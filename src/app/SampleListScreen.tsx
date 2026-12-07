@@ -6,8 +6,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { PullRow } from "@/pull/pull";
+import type { CallReport } from "@/report/schema";
 import { VERDICT_LABEL } from "@/report/labels";
 import type { Verdict } from "@/report/schema";
+import { BrokenPromiseCard } from "./BrokenPromiseCard";
 import { CallRow } from "./CallRow";
 import { FilterLink, hrefFor } from "./CallListScreen";
 import { countRows, filterRows, parseFilter, splitRows, type Filter } from "./callListModel";
@@ -24,11 +26,13 @@ type Props = {
   ownerSignedIn?: boolean;
   /** How many of the samples are real calls and how many are edits, counted from the cases. */
   sources?: { real: number; edited: number };
+  /** The report whose first broken promise shows as a card under the headline. */
+  featured?: CallReport;
 };
 
 const noop = () => {};
 
-export function SampleListScreen({ rows, ownerSignedIn = false, sources }: Props) {
+export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
   const counts = countRows(rows);
@@ -51,7 +55,7 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources }: Props
 
           {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
 
-          <DemoCallBand />
+          {featured ? <BrokenPromiseCard report={featured} /> : null}
 
           <h2 className="mt-10 max-w-[760px] text-lg font-semibold">
             {SAMPLE_WORDS.countHeading(counts.failed, counts.total)}
@@ -109,6 +113,8 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources }: Props
           )}
 
           {matches.some((r) => r.notes?.includes("request_not_checked")) ? <p className="mt-4 text-[13px] text-report-muted">{LIST_WORDS.requestNotChecked}</p> : null}
+
+          <DemoCallBand />
 
           <p className="mt-4 max-w-[760px] text-[13px] text-report-muted">{SAMPLE_WORDS.footer}</p>
         </main>

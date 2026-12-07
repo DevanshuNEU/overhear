@@ -10,6 +10,11 @@ export const SAMPLE_WORDS = {
   headlineNext: "Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
   listLabel: "Sample calls",
 
+  // The card under the headline: one real broken promise, then the way in.
+  cardLabel: "A real call to our demo clinic agent",
+  cardSeeReport: "See the full report",
+  cardOrCall: "or call the demo agent yourself",
+
   // Above the list: the count, then which calls are real and which are edits.
   countHeading: (failed: number, total: number) => `${failed} of ${total} sample ${total === 1 ? "call" : "calls"} failed.`,
   sourceNote: (real: number, edited: number) =>

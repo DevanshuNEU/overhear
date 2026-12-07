@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { SAMPLE_CASES, sampleRows, sampleSourceCounts } from "@/demo-samples";
+import { featuredSample, SAMPLE_CASES, sampleRows, sampleSourceCounts } from "@/demo-samples";
+import { firstBrokenFinding } from "./BrokenPromiseCard";
 import { countRows } from "./callListModel";
 import { currentHref, visit } from "@/test-utils/fakeNavigation";
 import { SampleListScreen } from "./SampleListScreen";
@@ -64,17 +65,48 @@ describe("the sample list", () => {
     expect(screen.getAllByText(/^\d+ (min|s)/).length).toBeGreaterThanOrEqual(rows.length);
   });
 
-  it("puts the demo call band under the headline and above the filters, and makes Run it on your calls the secondary action", () => {
+  it("shows one real broken promise under the headline, from the report itself, linking to that report", () => {
+    const report = featuredSample().report;
+    const broken = firstBrokenFinding(report);
+    expect(broken).toBeDefined();
+    render(<SampleListScreen rows={rows} featured={report} />);
+    const card = screen.getByRole("region", { name: "A real call to our demo clinic agent" });
+    expect(card).toHaveTextContent("Failed");
+    expect(card).toHaveTextContent(broken!.finding.text);
+    expect(within(card).getByText("Said")).toBeInTheDocument();
+    expect(within(card).getByText("Did")).toBeInTheDocument();
+    expect(within(card).queryByRole("link", { name: "Show in the call" })).toBeNull();
+    expect(within(card).getByRole("link", { name: "See the full report" })).toHaveAttribute("href", `/reports/${report.callId}`);
+    expect(within(card).getByRole("link", { name: "or call the demo agent yourself" })).toHaveAttribute("href", "#call");
+  });
+
+  it("has no card when it is not given a report", () => {
     render(<SampleListScreen rows={rows} />);
-    const headline = screen.getByRole("heading", { level: 1 });
-    const band = screen.getByRole("region", { name: "Try it on a call of your own." });
-    const filters = screen.getByRole("navigation", { name: "Show calls" });
-    expect(headline.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(band.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "A real call to our demo clinic agent" })).toBeNull();
+  });
+
+  it("orders the page: headline, the broken promise, the count and filters, the list, then the demo call band", () => {
+    render(<SampleListScreen rows={rows} featured={featuredSample().report} />);
+    const order = [
+      screen.getByRole("heading", { level: 1 }),
+      screen.getByRole("region", { name: "A real call to our demo clinic agent" }),
+      screen.getByRole("navigation", { name: "Show calls" }),
+      screen.getByRole("list", { name: "Look at these first" }),
+      screen.getByRole("region", { name: "Try it on a call of your own." }),
+    ];
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Try it on a call of your own." })).toHaveAttribute("id", "call");
     expect(screen.getByRole("button", { name: "Call the demo agent" })).toHaveClass("bg-report-accent");
     const runIt = screen.getByRole("link", { name: "Run it on your calls" });
     expect(runIt).toHaveClass("border", "border-report-line-strong");
     expect(runIt).not.toHaveClass("bg-report-accent");
+  });
+
+  it("features a sample that has a broken promise, and the real failed call is the one it features", () => {
+    const featured = featuredSample();
+    expect(SAMPLE_CASES.find((c) => c.id === "sample-failed")?.source).toBe("real");
+    expect(featured.report.verdict).toBe("failed");
+    expect(firstBrokenFinding(featured.report)).toBeDefined();
   });
 
   it("has the hosted shell and no pull controls", () => {

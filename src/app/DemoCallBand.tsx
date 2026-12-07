@@ -297,7 +297,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
           : null;
 
   return (
-    <section aria-labelledby="demo-call-lead" className="mt-8 border-y border-report-line py-5">
+    <section id="call" aria-labelledby="demo-call-lead" className="mt-10 scroll-mt-6 border-y border-report-line py-5">
       {stage.kind === "idle" || stage.kind === "asking" ? (
         <>
           <h2 id="demo-call-lead" className="text-base font-semibold">

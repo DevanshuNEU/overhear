@@ -423,7 +423,7 @@ describe("the demo call band", () => {
     render(<DemoCallBand />);
     press(WORDS.call);
     await flush();
-    expect(screen.getByText("The demo is busy. Try again in 8 minutes.")).toBeInTheDocument();
+    expect(screen.getByText("The demo is busy. Try again in 8 minutes, or open a sample call above.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(clients.length).toBe(0);
   });

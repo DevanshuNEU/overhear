@@ -65,3 +65,11 @@ export function sampleSourceCounts(): { real: number; edited: number } {
   const real = SAMPLE_CASES.filter((c) => c.source === "real").length;
   return { real, edited: SAMPLE_CASES.length - real };
 }
+
+/** The one call the top of the hosted page shows: the real call whose agent twice said it was transferring the caller. */
+export function featuredSample(): DemoSample {
+  const at = SAMPLE_CASES.findIndex((c) => c.id === "sample-failed");
+  const sample = at === -1 ? undefined : demoSamples()[at];
+  if (!sample) throw new Error("the featured sample, sample-failed, is not in SAMPLE_CASES");
+  return sample;
+}
