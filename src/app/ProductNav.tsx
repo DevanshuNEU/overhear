@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PAGE_NAME } from "@/report/labels";
 import { LIST_WORDS } from "./callListWords";
 import { FILES_WORDS } from "./filesWords";
-import { RUN_IT_URL, SAMPLE_WORDS } from "./sampleListWords";
+import { REPO_URL, RUN_IT_URL, SAMPLE_WORDS } from "./sampleListWords";
 
 export const NAV_WORDS = {
   label: "Main",
@@ -56,16 +56,22 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
           <Link href="/" className={`inline-flex min-h-11 items-center rounded-md text-sm font-semibold tracking-[-0.01em] text-report-ink-2 ${FOCUS}`}>
             {PAGE_NAME}
           </Link>
-          <nav aria-label={NAV_WORDS.label} className="flex items-center gap-x-1">
-            {item("calls", !hosted && view === "files" ? "/files" : "/", NAV_WORDS.calls)}
+          {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
+          <nav aria-label={NAV_WORDS.label} hidden={hosted} className="flex items-center gap-x-1">
+            {hosted ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
             {!hosted && view === "both" ? item("files", "/files", NAV_WORDS.files) : null}
             {hosted || view === "files" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
           </nav>
         </div>
         {hosted ? (
-          <a href={RUN_IT_URL} className={SECONDARY_LINK}>
-            {SAMPLE_WORDS.runIt}
-          </a>
+          <div className="flex items-center gap-x-2">
+            <a href={REPO_URL} className={`${LINK} text-report-ink-2 hover:text-report-ink`}>
+              {SAMPLE_WORDS.code}
+            </a>
+            <a href={RUN_IT_URL} className={SECONDARY_LINK}>
+              {SAMPLE_WORDS.runIt}
+            </a>
+          </div>
         ) : (
           (right ?? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : LIST_WORDS.connected}</p>)
         )}

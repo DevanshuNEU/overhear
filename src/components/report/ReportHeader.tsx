@@ -42,7 +42,7 @@ export function ReportHeader({ report, keep = false }: { report: CallReport; kee
     <header>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <VerdictBadge verdict={report.verdict} />
-        <span className="font-mono text-[13px] tabular-nums text-report-ink-2">{report.callId}</span>
+        <span className="min-w-0 font-mono text-[13px] tabular-nums text-report-ink-2 [overflow-wrap:anywhere]">{report.callId}</span>
         <CopyId value={report.callId} />
         {keep ? (
           <div className="sm:ml-auto">

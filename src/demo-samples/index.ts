@@ -73,3 +73,17 @@ export function featuredSample(): DemoSample {
   if (!sample) throw new Error("the featured sample, sample-failed, is not in SAMPLE_CASES");
   return sample;
 }
+
+export type SampleKind = "real" | "edit";
+
+/** Whether a sample is a real call or an edit of one, from the case's `source`. Undefined for a call that is not a sample. */
+export function sampleKind(callId: string): SampleKind | undefined {
+  const at = demoSamples().findIndex((s) => s.report.callId === callId);
+  if (at === -1) return undefined;
+  return SAMPLE_CASES[at].source === "real" ? "real" : "edit";
+}
+
+/** The kind of every sample, by call id, for the list. */
+export function sampleKinds(): Record<string, SampleKind> {
+  return Object.fromEntries(demoSamples().map((s, i) => [s.report.callId, SAMPLE_CASES[i].source === "real" ? "real" : "edit"] as const));
+}

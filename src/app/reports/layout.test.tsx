@@ -60,12 +60,12 @@ describe("the shell on a local call report", () => {
 describe("the shell on a hosted copy", () => {
   beforeEach(() => vi.stubEnv("OVERHEAR_LOCAL", ""));
 
-  it("has the hosted navigation: Overhear and Calls, no Test call, the way to run it on your calls", async () => {
+  it("has the hosted navigation: the name, the code, and the way to run it on your calls, with no Calls or Test call link", async () => {
     await shell();
     expect(screen.getByRole("link", { name: "Overhear" })).toHaveAttribute("href", "/");
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Calls" })).toHaveAttribute("aria-current", "true");
-    expect(within(nav).queryByRole("link", { name: "Test call" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Test call" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Code" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
     expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
     expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
     expect(screen.queryByText("Connected to Retell.")).not.toBeInTheDocument();

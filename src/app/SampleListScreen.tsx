@@ -28,11 +28,13 @@ type Props = {
   sources?: { real: number; edited: number };
   /** The report whose first broken promise shows as a card under the headline. */
   featured?: CallReport;
+  /** Whether each sample is a real call or an edit of one, by call id. */
+  kinds?: Record<string, "real" | "edit">;
 };
 
 const noop = () => {};
 
-export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured }: Props) {
+export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
   const counts = countRows(rows);
@@ -42,7 +44,7 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
   const from: Verdict | undefined = filter === "all" ? undefined : filter;
 
   const renderRows = (list: PullRow[]) =>
-    list.map((row) => <CallRow key={row.callId} row={row} timeZone="UTC" settled retrying={false} retryFailed={false} onRetry={noop} from={from} showTime={false} />);
+    list.map((row) => <CallRow key={row.callId} row={row} timeZone="UTC" settled retrying={false} retryFailed={false} onRetry={noop} from={from} showTime={false} tag={kinds?.[row.callId] ? SAMPLE_WORDS.kind[kinds[row.callId]] : undefined} />);
 
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-report-ink">

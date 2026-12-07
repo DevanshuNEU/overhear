@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { featuredSample, SAMPLE_CASES, sampleRows, sampleSourceCounts } from "@/demo-samples";
+import { featuredSample, SAMPLE_CASES, sampleKinds, sampleRows, sampleSourceCounts } from "@/demo-samples";
 import { firstBrokenFinding } from "./BrokenPromiseCard";
 import { countRows } from "./callListModel";
 import { currentHref, visit } from "@/test-utils/fakeNavigation";
@@ -78,6 +78,31 @@ describe("the sample list", () => {
     expect(within(card).queryByRole("link", { name: "Show in the call" })).toBeNull();
     expect(within(card).getByRole("link", { name: "See the full report" })).toHaveAttribute("href", `/reports/${report.callId}`);
     expect(within(card).getByRole("link", { name: "or call the demo agent yourself" })).toHaveAttribute("href", "#call");
+  });
+
+  it("leaves out the whole-turn disclosure on the card, which would only repeat the highlighted sentence", () => {
+    render(<SampleListScreen rows={rows} featured={featuredSample().report} />);
+    const card = screen.getByRole("region", { name: "A real call to our demo clinic agent" });
+    expect(within(card).queryByText("Whole turn")).toBeNull();
+  });
+
+  it("tags each row as a real call or an edit, and agrees with the count above the list", () => {
+    const kinds = sampleKinds();
+    const sources = sampleSourceCounts();
+    render(<SampleListScreen rows={rows} kinds={kinds} sources={sources} />);
+    expect(screen.getAllByText("Real call")).toHaveLength(sources.real);
+    expect(screen.getAllByText("Edit")).toHaveLength(sources.edited);
+    for (const row of rows) expect(within(document.querySelector(`[data-call-id="${row.callId}"]`) as HTMLElement).getByText(kinds[row.callId] === "real" ? "Real call" : "Edit")).toBeInTheDocument();
+  });
+
+  it("links to the code from the nav, next to the way to run it", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.getByRole("link", { name: "Code" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
+  });
+
+  it("says the footer covers Retell and LiveKit calls", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.getByText("Overhear runs on your computer with your Retell or LiveKit calls. Your calls never leave it.")).toBeInTheDocument();
   });
 
   it("has no card when it is not given a report", () => {

@@ -30,6 +30,8 @@ type Props = {
   showPlatform?: boolean;
   /** A call read from a file: its report opens with `src=files`, so the report steps along the files list. */
   source?: "files";
+  /** A short word after the length, such as whether a sample is a real call or an edit of one. */
+  tag?: string;
 };
 
 // On a phone: time, length and verdict on one line, the sentence under them. From sm up: one aligned line.
@@ -73,7 +75,7 @@ function Line({ row, settled, retryFailed }: { row: PullRow; settled: boolean; r
           : (row.lead ?? row.headline);
     return (
       <>
-        <span title={text} className={`block truncate text-sm leading-snug ${quiet ? "text-report-muted" : "font-medium text-report-ink"}`}>
+        <span title={text} className={`line-clamp-2 text-sm leading-snug sm:line-clamp-none sm:block sm:truncate ${quiet ? "text-report-muted" : "font-medium text-report-ink"}`}>
           {text}
         </span>
         {row.experienceProblems ? <span className="mt-0.5 block text-[13px] leading-snug text-report-ink-2">{experienceLine(row.experienceProblems)}</span> : null}
@@ -92,7 +94,7 @@ function Line({ row, settled, retryFailed }: { row: PullRow; settled: boolean; r
   return settled ? null : <Skeleton className="w-3/5 max-w-72" />;
 }
 
-export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry, from, showTime = true, showPlatform = false, source }: Props) {
+export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry, from, showTime = true, showPlatform = false, source, tag }: Props) {
   // A call read from a file may carry no start time (0): say so rather than print 1970.
   const started = row.startedAt > 0 ? formatCallTime(row.startedAt, timeZone) : null;
   const query = [source ? `src=${source}` : null, from ? `from=${from}` : null].filter(Boolean).join("&");
@@ -104,6 +106,7 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
       {showTime ? <span className="text-sm font-medium tabular-nums">{started ?? "Time unknown"}</span> : null}
       <span className="text-[13px] tabular-nums text-report-muted">
         {row.durationMs === null ? LIST_WORDS.unknownLength : formatDuration(row.durationMs)}
+        {tag ? <span className="block text-[13px] leading-snug">{tag}</span> : null}
         {showPlatform && row.platform ? <span className="block text-[13px] leading-snug">{PLATFORM_LABEL[row.platform]}</span> : null}
       </span>
       <span className="justify-self-end sm:justify-self-start">

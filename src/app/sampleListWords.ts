@@ -2,6 +2,9 @@
 // src/report/labels.ts). Real apostrophes, no dashes.
 
 /** Where "Run it on your calls" goes: the README section that says how to run Overhear on your own calls. One line to change. */
+/** The repository, for the Code link in the nav. */
+export const REPO_URL = "https://github.com/DevanshuNEU/overhear";
+
 export const RUN_IT_URL = "https://github.com/DevanshuNEU/overhear#run-it-on-your-calls";
 
 export const SAMPLE_WORDS = {
@@ -20,8 +23,14 @@ export const SAMPLE_WORDS = {
   sourceNote: (real: number, edited: number) =>
     `${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent. ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them that each break one rule, from the test suite.`,
 
+  // After the length on each row, and on each sample report.
+  kind: { real: "Real call", edit: "Edit" },
+  reportNote: "A sample report from Overhear. It checks what a voice agent told each caller against what its tools did.",
+  editNote: "An edit of a real call, changed to break one rule for the test suite.",
+
   // The shell's right side.
   runIt: "Run it on your calls",
+  code: "Code",
 
   // Under a filter with no matches, then the way out.
   noMatches: {
@@ -33,5 +42,5 @@ export const SAMPLE_WORDS = {
   showAll: "Show all sample calls",
 
   // Under the list.
-  footer: "Overhear runs on your computer with your own Retell key. Your calls never leave it.",
+  footer: "Overhear runs on your computer with your Retell or LiveKit calls. Your calls never leave it.",
 } as const;

@@ -11,7 +11,8 @@ import { PAGE_NAME, REPORT_TITLE } from "@/report/labels";
 import { echoableId } from "@/components/report/format";
 import type { CallReport } from "@/report/schema";
 import { SAMPLE_REPORTS } from "@/report/samples";
-import { sampleReport } from "@/demo-samples";
+import { sampleKind, sampleReport } from "@/demo-samples";
+import { SAMPLE_WORDS } from "@/app/sampleListWords";
 import { getReport, readyDelay } from "@/report/store";
 
 type Props = { params: Promise<{ callId: string }> };
@@ -41,9 +42,19 @@ export default async function ReportPage({ params }: Props) {
   // "Keep as a test" is for a real Retell call on this computer: never the hosted demo, never one of the built-in
   // samples, and never a call read from a file (keeping one reads the call from Retell again).
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
+  // On a hosted copy a visitor may arrive from a pasted link with no idea what this is: the built-in samples say so.
+  const kind = isLocalMode() ? undefined : sampleKind(found.report.callId);
   return (
-    <Suspense fallback={<LoadingView />}>
-      <Ready report={found.report} wait={readyDelay(found.report.callId)} keep={keep} />
-    </Suspense>
+    <>
+      {kind ? (
+        <p data-sample-note className="mb-5 max-w-[62ch] text-sm leading-snug text-report-muted">
+          {SAMPLE_WORDS.reportNote}
+          {kind === "edit" ? <> {SAMPLE_WORDS.editNote}</> : null}
+        </p>
+      ) : null}
+      <Suspense fallback={<LoadingView />}>
+        <Ready report={found.report} wait={readyDelay(found.report.callId)} keep={keep} />
+      </Suspense>
+    </>
   );
 }

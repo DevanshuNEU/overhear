@@ -27,7 +27,7 @@ export function BrokenPromiseCard({ report }: { report: CallReport }) {
         <Badge tone={VERDICT_TONE[report.verdict]} label={VERDICT_LABEL[report.verdict]} />
         <p className="text-[13px] text-report-muted">{SAMPLE_WORDS.cardLabel}</p>
       </div>
-      <FindingBlock finding={broken.finding} evidence={report.evidence} detections={report.detections} contract={broken.contract.contract} policy={report.policy} hideShowInCall />
+      <FindingBlock finding={broken.finding} evidence={report.evidence} detections={report.detections} contract={broken.contract.contract} policy={report.policy} hideShowInCall hideWholeTurn />
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
         <Link
           href={`/reports/${report.callId}`}
