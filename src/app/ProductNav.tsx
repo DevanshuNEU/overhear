@@ -63,12 +63,9 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
           </nav>
         </div>
         {hosted ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <p className="text-[13px] text-report-muted">{SAMPLE_WORDS.navNote}</p>
-            <a href={RUN_IT_URL} className={SECONDARY_LINK}>
-              {SAMPLE_WORDS.runIt}
-            </a>
-          </div>
+          <a href={RUN_IT_URL} className={SECONDARY_LINK}>
+            {SAMPLE_WORDS.runIt}
+          </a>
         ) : (
           (right ?? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : LIST_WORDS.connected}</p>)
         )}

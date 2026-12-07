@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { sampleRows } from "@/demo-samples";
+import { SAMPLE_CASES, sampleRows, sampleSourceCounts } from "@/demo-samples";
 import { countRows } from "./callListModel";
 import { currentHref, visit } from "@/test-utils/fakeNavigation";
 import { SampleListScreen } from "./SampleListScreen";
@@ -31,11 +31,26 @@ describe("the sample list", () => {
   });
 
 
-  it("leads with how many sample calls failed, then says no AI model decides", () => {
+  it("leads with the problem, then says what Overhear does and that code decides", () => {
     render(<SampleListScreen rows={rows} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      `${counts.failed} of ${rows.length} sample calls failed. Each one is checked against what the agent told the caller. No AI model decides the verdict.`,
+      "Catch the promises your voice agent breaks. Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
     );
+  });
+
+  it("puts the count above the list, with the real and edited counts taken from the cases", () => {
+    const sources = sampleSourceCounts();
+    expect(sources.real).toBe(SAMPLE_CASES.filter((c) => c.source === "real").length);
+    expect(sources.real + sources.edited).toBe(rows.length);
+    render(<SampleListScreen rows={rows} sources={sources} />);
+    const heading = screen.getByRole("heading", { level: 2, name: new RegExp(`^${counts.failed} of ${rows.length} sample calls failed\\.`) });
+    expect(heading).toHaveTextContent(`${sources.real} are real calls to our demo agent. ${sources.edited} are edits of them that each break one rule, from the test suite.`);
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent(/failed/);
+  });
+
+  it("says nothing about the sources when it is not told them", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.queryByText(/are real calls/)).toBeNull();
   });
 
   it("has one row per sample, each linking to its report", () => {
@@ -64,7 +79,7 @@ describe("the sample list", () => {
 
   it("has the hosted shell and no pull controls", () => {
     render(<SampleListScreen rows={rows} />);
-    expect(screen.getByText(SAMPLE_WORDS.navNote)).toBeInTheDocument();
+    expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
     expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
     expect(screen.queryByRole("link", { name: "Test call" })).toBeNull();
     for (const name of [/Check the last/, /Check again/, /Disconnect/, /Stop checking/]) expect(screen.queryByText(name)).toBeNull();

@@ -22,11 +22,13 @@ type Props = {
   rows: PullRow[];
   /** The server saw a valid owner cookie and ?owner=1: say so, above the call band. */
   ownerSignedIn?: boolean;
+  /** How many of the samples are real calls and how many are edits, counted from the cases. */
+  sources?: { real: number; edited: number };
 };
 
 const noop = () => {};
 
-export function SampleListScreen({ rows, ownerSignedIn = false }: Props) {
+export function SampleListScreen({ rows, ownerSignedIn = false, sources }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
   const counts = countRows(rows);
@@ -44,14 +46,19 @@ export function SampleListScreen({ rows, ownerSignedIn = false }: Props) {
         <ProductNav current="calls" hosted />
         <main>
           <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em]">
-            {SAMPLE_WORDS.failedHeadline(counts.failed, counts.total)} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
+            {SAMPLE_WORDS.headline} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
           </h1>
 
           {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
 
           <DemoCallBand />
 
-          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-8 flex flex-wrap gap-x-6 text-sm">
+          <h2 className="mt-10 max-w-[760px] text-lg font-semibold">
+            {SAMPLE_WORDS.countHeading(counts.failed, counts.total)}
+            {sources ? <span className="font-normal text-report-muted"> {SAMPLE_WORDS.sourceNote(sources.real, sources.edited)}</span> : null}
+          </h2>
+
+          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 flex flex-wrap gap-x-6 text-sm">
             <FilterLink label={LIST_WORDS.all} n={counts.total} filter="all" active={filter === "all"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.failed} n={counts.failed} tone="critical" filter="failed" active={filter === "failed"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.needs_review} n={counts.needsReview} tone="warning" filter="needs_review" active={filter === "needs_review"} onSelect={select} />

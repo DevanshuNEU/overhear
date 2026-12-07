@@ -17,7 +17,7 @@ import samplePassed from "../../eval/engine/cases/sample-passed.json";
 import mutTransferAddedAndWorked from "../../eval/engine/cases/mut-transfer-added-and-worked.json";
 import mutShortEmptyCall from "../../eval/engine/cases/mut-short-empty-call.json";
 
-type SampleCase = { id: string; tz?: string; record: Record<string, unknown>; expect: { verdict: string } };
+type SampleCase = { id: string; tz?: string; source: string; record: Record<string, unknown>; expect: { verdict: string } };
 
 /** The sample cases in the order the list shows them. Every id the brief names exists on this branch. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
@@ -58,4 +58,10 @@ export const sampleRows = (): PullRow[] => demoSamples().map((s) => s.row);
 /** The sample report for a call id, or undefined when the id is not a sample. */
 export function sampleReport(callId: string): CallReport | undefined {
   return demoSamples().find((s) => s.report.callId === callId)?.report;
+}
+
+/** How many samples are real calls to the demo agent, and how many are edits of them built to break one rule. Counted from each case's `source`, never typed. */
+export function sampleSourceCounts(): { real: number; edited: number } {
+  const real = SAMPLE_CASES.filter((c) => c.source === "real").length;
+  return { real, edited: SAMPLE_CASES.length - real };
 }

@@ -79,7 +79,8 @@ describe("/", () => {
     let page: React.ReactNode = null;
     expect(await redirectTarget(async () => (page = await Home()))).toBeNull();
     render(page);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^\d+ of 9 sample calls failed\./);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Catch the promises your voice agent breaks\./);
+    expect(screen.getByRole("heading", { level: 2, name: /^\d+ of 9 sample calls failed\./ })).toHaveTextContent(/3 are real calls to our demo agent\. 6 are edits/);
     expect(hasKey).not.toHaveBeenCalled();
   });
 

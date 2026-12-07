@@ -5,13 +5,17 @@
 export const RUN_IT_URL = "https://github.com/DevanshuNEU/overhear#run-it-on-your-calls";
 
 export const SAMPLE_WORDS = {
-  // The headline: the count, then what it means.
-  failedHeadline: (failed: number, total: number) => `${failed} of ${total} sample ${total === 1 ? "call" : "calls"} failed.`,
-  headlineNext: "Each one is checked against what the agent told the caller. No AI model decides the verdict.",
+  // The headline: the problem first, then what Overhear does about it.
+  headline: "Catch the promises your voice agent breaks.",
+  headlineNext: "Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
   listLabel: "Sample calls",
 
+  // Above the list: the count, then which calls are real and which are edits.
+  countHeading: (failed: number, total: number) => `${failed} of ${total} sample ${total === 1 ? "call" : "calls"} failed.`,
+  sourceNote: (real: number, edited: number) =>
+    `${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent. ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them that each break one rule, from the test suite.`,
+
   // The shell's right side.
-  navNote: "Sample calls from our demo agent.",
   runIt: "Run it on your calls",
 
   // Under a filter with no matches, then the way out.
