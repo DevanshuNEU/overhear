@@ -45,7 +45,7 @@ describe("the sample list", () => {
     expect(sources.real + sources.edited).toBe(rows.length);
     render(<SampleListScreen rows={rows} sources={sources} />);
     const heading = screen.getByRole("heading", { level: 2, name: new RegExp(`^${counts.failed} of ${rows.length} sample calls failed\\.`) });
-    expect(heading).toHaveTextContent(`${sources.real} are real calls to our demo agent. ${sources.edited} are edits of them that each break one rule, from the test suite.`);
+    expect(heading).toHaveTextContent(`${sources.real} are real calls to our demo agent. ${sources.edited} are edits of them, each changed to test a different outcome, from the test suite.`);
     expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent(/failed/);
   });
 

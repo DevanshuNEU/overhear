@@ -60,7 +60,7 @@ export function sampleReport(callId: string): CallReport | undefined {
   return demoSamples().find((s) => s.report.callId === callId)?.report;
 }
 
-/** How many samples are real calls to the demo agent, and how many are edits of them built to break one rule. Counted from each case's `source`, never typed. */
+/** How many samples are real calls to the demo agent, and how many are edits of them, each changed to test a different outcome. Counted from each case's `source`, never typed. */
 export function sampleSourceCounts(): { real: number; edited: number } {
   const real = SAMPLE_CASES.filter((c) => c.source === "real").length;
   return { real, edited: SAMPLE_CASES.length - real };

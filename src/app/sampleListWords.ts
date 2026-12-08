@@ -21,12 +21,12 @@ export const SAMPLE_WORDS = {
   // Above the list: the count, then which calls are real and which are edits.
   countHeading: (failed: number, total: number) => `${failed} of ${total} sample ${total === 1 ? "call" : "calls"} failed.`,
   sourceNote: (real: number, edited: number) =>
-    `${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent. ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them that each break one rule, from the test suite.`,
+    `${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent. ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them, each changed to test a different outcome, from the test suite.`,
 
   // After the length on each row, and on each sample report.
   kind: { real: "Real call", edit: "Edit" },
   reportNote: "A sample report from Overhear. It checks what a voice agent told each caller against what its tools did.",
-  editNote: "An edit of a real call, changed to break one rule for the test suite.",
+  editNote: "An edit of a real call, changed to test a different outcome, for the test suite.",
 
   // The shell's right side.
   runIt: "Run it on your calls",
