@@ -97,7 +97,10 @@ describe("the sample list", () => {
 
   it("links to the code from the nav, next to the way to run it", () => {
     render(<SampleListScreen rows={rows} />);
-    expect(screen.getByRole("link", { name: "Code" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
+    expect(screen.getByRole("link", { name: "Overhear on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
+    const icon = screen.getByRole("link", { name: "Overhear on GitHub" });
+    expect(icon.querySelector("svg[aria-hidden]")).not.toBeNull();
+    expect(icon).toHaveClass("size-11");
   });
 
   it("says the footer covers Retell and LiveKit calls", () => {

@@ -65,7 +65,7 @@ describe("the shell on a hosted copy", () => {
     expect(screen.getByRole("link", { name: "Overhear" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: "Calls" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Test call" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Code" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
+    expect(screen.getByRole("link", { name: "Overhear on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
     expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
     expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
     expect(screen.queryByText("Connected to Retell.")).not.toBeInTheDocument();

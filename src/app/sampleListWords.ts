@@ -30,7 +30,7 @@ export const SAMPLE_WORDS = {
 
   // The shell's right side.
   runIt: "Run it on your calls",
-  code: "Code",
+  codeLabel: "Overhear on GitHub",
 
   // Under a filter with no matches, then the way out.
   noMatches: {
