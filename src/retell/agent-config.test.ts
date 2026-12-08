@@ -23,11 +23,17 @@ describe("buildLlmConfig", () => {
     expect(cfg.general_prompt).toMatch(/medical advice/i);
   });
 
-  it("tells the agent to have callers spell their name, and to re-ask the spelling when verification fails", async () => {
+  it("asks for the spelling only when verification fails, never up front", async () => {
     const { buildLlmConfig } = await import("./agent-config");
     const prompt = buildLlmConfig("https://app.example").general_prompt;
-    expect(prompt).toMatch(/spell/i);
-    expect(prompt).toMatch(/verification fails|verified: false/i);
+    // Speech-to-text often can't read spelled letters, so a required spelling step stalled real and scripted calls before
+    // any booking (OVE-90). verify_patient already matches a misheard name to the file by date of birth plus similarity.
+    expect(prompt).not.toMatch(/always ask them to spell|never skip the spelling/i);
+    expect(prompt).toMatch(/don't ask the caller to spell their name up front/i);
+    expect(prompt).toMatch(/verified: false[^.]*spell|spell[^.]*verified: false/i);
+    expect(prompt).toMatch(/call verify_patient again with the spelled name/i);
+    // A caller who says the file found isn't them gets asked to spell, too.
+    expect(prompt).toMatch(/spelling only when[^.]*name on file isn't them/i);
   });
 
   it("reads the caller's name and date of birth back and waits for a yes before verify_patient", async () => {
