@@ -19,7 +19,7 @@ export const DEMO_CALL_WORDS = {
   sheetLabel: "Keep this open on the call",
   sheetKicker: "Call as this test patient",
   born: (date: string) => `Born ${date}`,
-  spellingLabel: (name: string) => `Spelled ${spelledName(name)}`,
+  spellLine: (name: string) => `If asked to spell it: ${hyphenSpelling(name)}.`,
   doctorsTerm: "Doctors",
   timesTerm: "Times",
   times: "Eastern Time. The clinic is in New York.",
@@ -41,6 +41,8 @@ export const DEMO_CALL_WORDS = {
   checking: "Checking your call",
   yourCall: "Your call",
   callAgain: "Call again",
+  openYourReport: "Open your report",
+  noPromiseNudge: "Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.",
 
   didNotConnect: "The call did not connect, so there is nothing to check.",
   timeout: "Retell has not finished processing your call. Check again in a minute.",
@@ -50,13 +52,13 @@ export const DEMO_CALL_WORDS = {
   error: "Something went wrong on our side. Try again.",
 } as const;
 
-/** A name spelled the way the agent asks for it: first name letters, then last name letters ("A, I, S, H, A, then R, A, H, M, A, N"). */
-export function spelledName(name: string): string {
+/** A name spelled for the line under the birth date: hyphen-joined letters, a comma between first and last name ("A-I-S-H-A, R-A-H-M-A-N"). */
+export function hyphenSpelling(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = (w: string) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()].join(", ");
+  const letters = (w: string) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()].join("-");
   const first = parts[0] ?? "";
   const rest = parts.slice(1).join("");
-  return rest ? `${letters(first)}, then ${letters(rest)}` : letters(first);
+  return rest ? `${letters(first)}, ${letters(rest)}` : letters(first);
 }
 
 /** A YYYY-MM-DD date in words (August 17, 1991), read as UTC so no time zone shifts the day. */

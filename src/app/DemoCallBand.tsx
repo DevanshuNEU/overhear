@@ -14,7 +14,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { RetellWebClient } from "retell-client-js-sdk";
 import type { PullRow } from "@/pull/pull";
 import { BUTTON, DEFAULT_POLL_MS, isRec, MIN_POLL_MS, PRIMARY, requestMicrophone } from "./callClient";
-import { CallRow } from "./CallRow";
+import { VerdictBadge } from "@/components/report/StatusBadge";
+import { rowSentence } from "./CallRow";
 import { DEMO_PERSONAS } from "@/demo/personas";
 import { DEMO_PROVIDERS } from "@/demo/providers";
 import { bornInWords, busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed } from "./demoCallWords";
@@ -78,21 +79,36 @@ function makeClient(): Client {
   return new RetellWebClient();
 }
 
-/** The name as letter chips, first and last name a gap apart. Read out as one spelling, so a screen reader does not say each chip. */
-function SpellingChips({ name }: { name: string }) {
-  const words = name.trim().split(/\s+/).filter(Boolean).map((w) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()]);
+/** The checked call, as a card like the one at the top of the page: the verdict, the one sentence, then the way to the report. Built only from what the ready row carries. */
+function ResultCard({ row, onAgain }: { row: PullRow; onAgain: () => void }) {
+  const sentence = rowSentence(row);
+  // A call where nothing was confirmed has no promise to check. Say so, and how to get one checked.
+  const noPromise = row.verdict === "nothing_done" || row.notes?.includes("no_promises_made") === true;
   return (
-    <div role="img" aria-label={WORDS.spellingLabel(name)} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-      {words.map((letters, w) => (
-        <span key={w} aria-hidden className="flex flex-wrap gap-1">
-          {letters.map((l, i) => (
-            <span key={i} className="inline-grid h-7 min-w-6 place-items-center rounded-md bg-report-accent-tint px-1.5 text-sm font-semibold text-report-accent">
-              {l}
-            </span>
-          ))}
-        </span>
-      ))}
-    </div>
+    <section
+      data-call-id={row.callId}
+      data-state={row.state === "report" ? row.verdict : row.state}
+      aria-label={WORDS.yourCall}
+      className="mt-3 max-w-[640px] rounded-md border border-report-line-strong bg-report-surface p-5 sm:p-6"
+    >
+      {row.state === "report" && row.verdict ? (
+        <div className="mb-4">
+          <VerdictBadge verdict={row.verdict} />
+        </div>
+      ) : null}
+      {sentence ? <p className="text-lg font-semibold leading-snug">{sentence}</p> : null}
+      {noPromise ? <p className="mt-3 text-sm text-report-muted">{WORDS.noPromiseNudge}</p> : null}
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+        {row.state === "report" ? (
+          <a href={`/reports/${encodeURIComponent(row.callId)}`} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
+            {WORDS.openYourReport}
+          </a>
+        ) : null}
+        <button type="button" onClick={onAgain} className={`${BUTTON} min-h-12 px-5 text-[15px]`}>
+          {WORDS.callAgain}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -108,7 +124,7 @@ function PatientSheet() {
         <>
           <p className="mt-3 font-display text-[22px] font-semibold leading-tight tracking-[-0.01em]">{first.name}</p>
           <p className="text-report-ink-2">{WORDS.born(bornInWords(first.dob))}</p>
-          <SpellingChips name={first.name} />
+          <p className="mt-3 text-sm text-report-muted">{WORDS.spellLine(first.name)}</p>
         </>
       ) : null}
       <dl className="mt-5 grid gap-3 border-t border-report-line pt-4 text-sm">
@@ -427,14 +443,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
         <h2 id="demo-call-lead" className="text-base font-semibold">
           {WORDS.yourCall}
         </h2>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-          <ul aria-label={WORDS.yourCall} className="-ml-3 min-w-0 flex-1 border-y border-report-line bg-report-surface">
-            <CallRow row={stage.row} timeZone="UTC" settled retrying={false} retryFailed={false} showTime={false} />
-          </ul>
-          <button type="button" onClick={again} className={BUTTON}>
-            {WORDS.callAgain}
-          </button>
-        </div>
+        <ResultCard row={stage.row} onAgain={again} />
       </motion.div>
     );
   } else {
@@ -460,7 +469,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
   // Two columns from 900 px: the left changes with the call, the sheet stays. The finished result takes the full width.
   const withSheet = stage.kind !== "ready";
   return (
-    <section id="call" aria-labelledby="demo-call-lead" className="mt-10 scroll-mt-6 border-y border-report-line py-8 sm:py-10">
+    <section id="call" aria-labelledby="demo-call-lead" className="mt-16 scroll-mt-6 border-y border-report-line py-8 sm:mt-20 sm:py-10">
       <div className={withSheet ? "grid items-start gap-8 min-[900px]:grid-cols-[1fr_420px] min-[900px]:gap-12" : ""}>
         <div className="min-w-0">{left}</div>
         {withSheet ? <PatientSheet /> : null}

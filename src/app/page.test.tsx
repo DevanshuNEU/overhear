@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { CONNECT_MESSAGE } from "@/pull/labels";
 import { KeyStoreError } from "@/pull/key-store";
 import { CONNECT_WORDS } from "./ConnectScreen";
@@ -80,7 +80,10 @@ describe("/", () => {
     expect(await redirectTarget(async () => (page = await Home()))).toBeNull();
     render(page);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Catch the promises your voice agent breaks\./);
-    expect(screen.getByRole("heading", { level: 2, name: /^\d+ of 9 sample calls failed\./ })).toHaveTextContent(/3 are real calls to our demo agent\. 6 are edits/);
+    expect(screen.getByRole("heading", { level: 2, name: "The dashboard, on 9 sample calls." })).toBeInTheDocument();
+    expect(screen.getByText(/3 are real calls to our demo agent and 6 are edits of them\.$/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "It checks bookings too." })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Example calls" })).getAllByRole("listitem")).toHaveLength(3);
     expect(hasKey).not.toHaveBeenCalled();
   });
 

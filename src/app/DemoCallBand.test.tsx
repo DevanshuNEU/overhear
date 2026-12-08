@@ -4,7 +4,7 @@ import { sampleRows } from "@/demo-samples";
 import { DemoCallBand } from "./DemoCallBand";
 import { DEMO_PERSONAS } from "@/demo/personas";
 import { DEMO_PROVIDERS } from "@/demo/providers";
-import { busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed, spelledName } from "./demoCallWords";
+import { busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed, hyphenSpelling } from "./demoCallWords";
 
 // A stand-in for the SDK's client: enough of an event emitter to drive call_started, call_ended and error without a microphone,
 // a transport or the network. Defined in vi.hoisted because vi.mock's factory is hoisted above the imports.
@@ -160,11 +160,9 @@ describe("the demo call band", () => {
     expect(within(sheet).getByText("Call as this test patient")).toBeInTheDocument();
     expect(within(sheet).getByText("Aisha Rahman")).toBeInTheDocument();
     expect(within(sheet).getByText("Born August 17, 1991")).toBeInTheDocument();
-    const chips = within(sheet).getByRole("img", { name: "Spelled A, I, S, H, A, then R, A, H, M, A, N" });
-    expect(chips.textContent).toBe("AISHARAHMAN");
-    // First and last name are separate groups, so the gap between them is a layout gap and not a space character.
-    expect(chips.children.length).toBe(2);
-    expect(chips.querySelector("span span")).toHaveClass("bg-report-accent-tint", "text-report-accent");
+    // No letter chips: the spelling is one plain line under the birth date.
+    expect(within(sheet).queryByRole("img")).toBeNull();
+    expect(within(sheet).getByText("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Devanshu|Chicholikar|D, E, V/);
     expect(DEMO_PERSONAS.map((p) => p.name)).toContain("Devanshu Chicholikar");
   });
@@ -195,11 +193,12 @@ describe("the demo call band", () => {
     expect(within(details).getByText("The agent will ask you to spell the name.")).toBeInTheDocument();
   });
 
-  it("derives the spelled form from the name", () => {
-    expect(spelledName("Aisha Rahman")).toBe("A, I, S, H, A, then R, A, H, M, A, N");
-    expect(spelledName("Kenji Watanabe")).toBe("K, E, N, J, I, then W, A, T, A, N, A, B, E");
-    expect(spelledName("Mary-Jane O'Neil")).toBe("M, A, R, Y, J, A, N, E, then O, N, E, I, L");
-    expect(spelledName("Cher")).toBe("C, H, E, R");
+  it("derives the spelled line from the persona's name, hyphen-joined with a comma between first and last", () => {
+    expect(hyphenSpelling("Aisha Rahman")).toBe("A-I-S-H-A, R-A-H-M-A-N");
+    expect(hyphenSpelling("Kenji Watanabe")).toBe("K-E-N-J-I, W-A-T-A-N-A-B-E");
+    expect(hyphenSpelling("Mary-Jane O'Neil")).toBe("M-A-R-Y-J-A-N-E, O-N-E-I-L");
+    expect(hyphenSpelling("Cher")).toBe("C-H-E-R");
+    expect(WORDS.spellLine("Aisha Rahman")).toBe("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.");
   });
 
   it("keeps the sheet and the two-column layout while connecting, live and checking, and changes only the left column", async () => {
@@ -331,11 +330,14 @@ describe("the demo call band", () => {
     expect(server.asked()).toBe(3);
     for (let i = 1; i < server.asks.length; i++) expect(server.asks[i] - server.asks[i - 1]).toBeGreaterThanOrEqual(2000);
     expect(screen.getByText("Your call")).toBeInTheDocument();
-    const row = document.querySelector('[data-call-id="call_1"]')!;
-    expect(row).toHaveAttribute("data-state", "failed");
-    expect(within(row as HTMLElement).getByRole("link")).toHaveAttribute("href", "/reports/call_1");
-    expect(within(row as HTMLElement).getByText("Failed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Call again" })).toBeInTheDocument();
+    const card = document.querySelector('[data-call-id="call_1"]')!;
+    expect(card).toHaveAttribute("data-state", "failed");
+    expect(within(card as HTMLElement).getByRole("link", { name: "Open your report" })).toHaveAttribute("href", "/reports/call_1");
+    expect(within(card as HTMLElement).getByText("Failed")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText(ROW.lead ?? ROW.headline!)).toBeInTheDocument();
+    expect(card.querySelector("button")).toHaveTextContent("Call again");
+    // A call with a broken promise has no nudge to book something.
+    expect(screen.queryByText(WORDS.noPromiseNudge)).toBeNull();
     // It stops asking once it has the answer.
     await advance(30_000);
     expect(server.asked()).toBe(3);
@@ -392,6 +394,51 @@ describe("the demo call band", () => {
     press("Hang up");
     await advance(3000);
     expect(screen.getByText(WORDS.didNotConnect)).toBeInTheDocument();
+  });
+
+  async function finishWith(row: object) {
+    const server = fakeServer({ results: [{ status: 200, body: { status: "ready", row: { ...row, callId: "call_1" } } }] });
+    render(<DemoCallBand />);
+    await connect();
+    press("Hang up");
+    await advance(3000);
+    return server;
+  }
+
+  it("Your call result: the verdict, the row's own sentence, Open your report and Call again, and no nudge when a promise was checked", async () => {
+    await finishWith(ROW);
+    const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(screen.getByRole("heading", { name: "Your call" })).toBeInTheDocument();
+    expect(card).toHaveTextContent(ROW.lead ?? ROW.headline!);
+    const buttons = within(card).getAllByRole("link").concat(within(card).getAllByRole("button"));
+    expect(buttons.map((b) => b.textContent)).toEqual(["Open your report", "Call again"]);
+    expect(within(card).getByRole("link", { name: "Open your report" })).toHaveClass("bg-report-accent");
+    expect(card.querySelector("ul")).toBeNull();
+  });
+
+  it("Your call result: a call where no promise was made says so, and how to get one checked", async () => {
+    const passed = sampleRows().find((r) => r.verdict === "passed" && r.notes?.includes("no_promises_made"));
+    const row = passed ?? { ...sampleRows().find((r) => r.verdict === "passed")!, notes: ["no_promises_made"] };
+    await finishWith(row);
+    const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(card).toHaveTextContent("No promises to check.");
+    expect(within(card).getByText("Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.")).toBeInTheDocument();
+  });
+
+  it("Your call result: a call with nothing done gets the same nudge", async () => {
+    const row = sampleRows().find((r) => r.verdict === "nothing_done")!;
+    await finishWith(row);
+    expect(screen.getByText(WORDS.noPromiseNudge)).toBeInTheDocument();
+  });
+
+  it("Your call result: a passed call that kept its promises gets no nudge, and Call again starts a new call", async () => {
+    const row = sampleRows().find((r) => r.verdict === "passed" && !r.notes?.includes("no_promises_made"))!;
+    const server = await finishWith(row);
+    expect(screen.getByText("Every promise was kept.")).toBeInTheDocument();
+    expect(screen.queryByText(WORDS.noPromiseNudge)).toBeNull();
+    press("Call again");
+    await flush();
+    expect(server.calls.filter((c) => c.method === "POST").length).toBe(2);
   });
 
   it("after a timeout, Check again asks about the same call, and Call again starts a new one", async () => {

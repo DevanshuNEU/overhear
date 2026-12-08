@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { visit } from "@/test-utils/fakeNavigation";
-import { RUN_IT_URL } from "@/app/sampleListWords";
 import ReportsLayout, { dynamic } from "./layout";
 
 const { yourDemoCallIds } = vi.hoisted(() => ({ yourDemoCallIds: vi.fn(async (): Promise<string[]> => []) }));
@@ -67,7 +66,7 @@ describe("the shell on a hosted copy", () => {
     expect(screen.queryByRole("link", { name: "Test call" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Overhear on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
     expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
-    expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
+    expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", "/#run");
     expect(screen.queryByText("Connected to Retell.")).not.toBeInTheDocument();
   });
 
