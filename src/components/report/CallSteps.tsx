@@ -126,14 +126,15 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
 
   const steps = useMemo(() => {
     if (rows === null || callId === null || yours) return null;
-    // Only calls with a report can be opened, so only they are steps.
+    // Where this call sits among all of them, whatever filter the person came from. Only calls with a report can be opened, so only they are steps.
+    const all = filterRows(rows, "all").filter((r) => r.state === "report");
+    const position = all.findIndex((r) => r.callId === callId) + 1;
     const list = filterRows(rows, from).filter((r) => r.state === "report");
     const at = list.findIndex((r) => r.callId === callId);
-    if (at === -1) return null;
-    // Where this call sits among all of them, whatever filter the person came from.
-    const all = filterRows(rows, "all").filter((r) => r.state === "report");
-    return { previous: list[at - 1]?.callId ?? null, next: list[at + 1]?.callId ?? null, position: all.findIndex((r) => r.callId === callId) + 1, total: all.length };
-  }, [rows, callId, from, yours]);
+    // A sample outside the filter it came with still says where it sits, with nowhere to step to. A local call outside its list shows only the way back.
+    if (at === -1) return hosted && position > 0 ? { previous: null, next: null, position, total: all.length } : null;
+    return { previous: list[at - 1]?.callId ?? null, next: list[at + 1]?.callId ?? null, position, total: all.length };
+  }, [rows, callId, from, yours, hosted]);
 
   const previousHref = steps?.previous ? reportHref(steps.previous, from, files) : null;
   const nextHref = steps?.next ? reportHref(steps.next, from, files) : null;

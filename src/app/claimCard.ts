@@ -1,7 +1,7 @@
 // What a card on the hosted home page shows about one finding, worked out from the sample's own report: the sentence
 // the agent said that made the claim (with the words to highlight), when it said it, and the thing the system did nearest the claim.
 // Shared by the hero card and the three example cards, so neither types a quote by hand.
-import type { CallReport, ContractResult, Finding } from "@/report/schema";
+import type { CallReport, ContractResult, Finding, Policy } from "@/report/schema";
 import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
@@ -67,18 +67,33 @@ function joined(values: string[]): string {
 
 /**
  * The Did line that says the decisive fact, in this order:
- *  1. a field differs: the committed values of the fields that differ ("Booked 2:00 PM.");
+ *  1. a field differs: the committed values of the fields that differ, worded for the kind of change ("Booked 2:00 PM.",
+ *     "Cancelled 2:00 PM."), or "Saved" when the policy names no kind;
  *  2. the tool the finding rests on failed: what it answered ("book_appointment failed: “slot_taken”.");
  *  3. a passed finding: the tool succeeded, for the same fields, or "before that" when no field was compared.
  * Undefined when none applies, so the caller keeps its plain line.
  */
-export function decisiveDid(evidence: Evidence, finding: Finding): string | undefined {
+/** The kind of the last change the finding cites, from the policy's tool roles. Undefined when the policy doesn't name one. */
+function changeKindOf(evidence: Evidence, finding: Finding, policy: Policy | undefined): keyof typeof SAMPLE_WORDS.committed | undefined {
+  if (!policy) return undefined;
+  const names = evidence.items.flatMap((it) =>
+    !finding.did.includes(it.seq) ? [] : it.kind === "tool_call" ? [it.name] : it.kind === "tool_result" ? [toolNameOf(evidence, it.id)] : it.kind === "backend_action" ? [it.tool] : [],
+  );
+  const kinds = names.flatMap((n) => {
+    const tool = n === undefined ? undefined : policy.tools[n];
+    return tool?.role === "change" && tool.kind ? [tool.kind] : [];
+  });
+  return kinds.at(-1);
+}
+
+export function decisiveDid(evidence: Evidence, finding: Finding, policy?: Policy): string | undefined {
   const differing = finding.fields.filter((f) => f.status === "differs" && f.committed !== null);
   if (differing.length > 0) {
     const [a, b] = differing;
     const values = differing.map((f) => f.committed as string);
     const dateAndTime = differing.length === 2 && a.type === "date" && b.type === "time";
-    return `${SAMPLE_WORDS.booked} ${dateAndTime ? `${values[0]} at ${values[1]}` : joined(values)}.`;
+    const verb = SAMPLE_WORDS.committed[changeKindOf(evidence, finding, policy) ?? "unknown"];
+    return `${verb} ${dateAndTime ? `${values[0]} at ${values[1]}` : joined(values)}.`;
   }
   const results = evidence.items.flatMap((it) => (it.kind === "tool_result" && finding.did.includes(it.seq) ? [it] : []));
   const failed = results.filter((r) => r.ok === false).at(-1);
@@ -109,7 +124,7 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   const quote = cited?.quote ?? turn.text;
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
   const last = describeActions(report.evidence, finding.did).at(-1);
-  const did = (opts.decisive ? decisiveDid(report.evidence, finding) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
+  const did = (opts.decisive ? decisiveDid(report.evidence, finding, report.policy) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
   return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }
 

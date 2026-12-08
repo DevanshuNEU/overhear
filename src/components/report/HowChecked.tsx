@@ -78,7 +78,7 @@ export function HowChecked({
           {keep && showKeep ? (
             <p className="text-[13px] text-report-ink-2">
               {HOW_CHECKED.keepPrompt}{" "}
-              <button type="button" onClick={() => keep.openPanel()} className={`inline-flex min-h-11 items-center rounded-md text-report-accent underline-offset-2 hover:underline ${FOCUS}`}>
+              <button type="button" onClick={() => keep.openPanel()} disabled={keep.phase !== "closed" && keep.phase !== "open"} className={`inline-flex min-h-11 items-center rounded-md text-report-accent underline-offset-2 enabled:hover:underline disabled:cursor-default disabled:text-report-ink-2 ${FOCUS}`}>
                 {HOW_CHECKED.keepAction}
               </button>
             </p>

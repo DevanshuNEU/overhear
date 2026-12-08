@@ -73,7 +73,13 @@ export function traceOf(args: { finding: Finding; evidence: Evidence; detections
   const lookup = (look: string, nothing: string) => steps.push({ time: null, text: didLines.length > 0 ? HOW_STEP.found(look, list(didLines)) : `${look} ${nothing}` });
   if (contract === "transfer_kept" && !readAloud) lookup(HOW_STEP.lookFor.transfer, absent);
   else if (contract === "promise_backed") lookup(HOW_STEP.lookFor.change, absent);
-  else if (contract === "verified_before_change") lookup(HOW_STEP.lookFor.identity, NOTHING_DID);
+  else if (contract === "verified_before_change") {
+    // The engine cites the identity check (when there is one) and then the change it guarded, the last thing in the finding's actions.
+    const change = didLines.at(-1);
+    const checks = didLines.slice(0, -1);
+    if (change !== undefined) steps.push({ time: null, text: HOW_STEP.guardedChange(change) });
+    steps.push({ time: null, text: checks.length > 0 ? HOW_STEP.found(HOW_STEP.lookFor.identity, list(checks)) : `${HOW_STEP.lookFor.identity} ${NOTHING_DID}` });
+  }
   else if (contract === "spoken_matches_committed" || contract === "committed_matches_request") steps.push({ time: null, text: HOW_STEP.compared[contract] });
   for (const f of finding.fields) {
     steps.push({ time: null, text: HOW_STEP.field(capitalize(f.field), comparedLine(f.from, f.values), f.committed ?? NOTHING_COMMITTED, fieldStatusLabel(f)) });
@@ -95,15 +101,18 @@ function clockSeconds(clock: string): number {
 
 /**
  * The steps of every finding of one rule, in time order. A step with no time of its own (a lookup, a comparison) takes the
- * time of the step before it in its finding, so it stays next to the claim it belongs to. Equal times keep the finding order,
+ * time of the step before it in its finding (or, before any, the finding's first timed step), so it stays next to the claim it belongs to. Equal times keep the finding order,
  * and a step that two findings say in the same words, such as the call ending, is said once. The engine's sentence about what
  * it could not settle is said once per distinct sentence.
  */
 export function mergedTrace(args: { findings: Finding[]; evidence: Evidence; detections: Detection[]; contract: ContractId; policy?: Policy; result: Result }): CheckTrace {
   const { findings, result, ...rest } = args;
   const rows = findings.flatMap((finding, f) => {
-    let at = -1;
-    return traceOf({ finding, ...rest }).steps.map((step, i) => {
+    const steps = traceOf({ finding, ...rest }).steps;
+    // Steps before the first timed one (the change a confirmation is judged against) take that step's time, so they stay with their own finding.
+    const firstTimed = steps.find((s) => s.time !== null);
+    let at = firstTimed?.time ? clockSeconds(firstTimed.time) : -1;
+    return steps.map((step, i) => {
       if (step.time !== null) at = clockSeconds(step.time);
       return { step, at, f, i };
     });

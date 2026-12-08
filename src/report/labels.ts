@@ -634,6 +634,7 @@ export const CLAIM_FOUND_SYNTAX = "Found the agent reading a tool command out lo
 export const HOW_STEP = {
   claim: (found: string, quote: string | null): string => (quote === null ? `${found}.` : `${found}: “${quote}”.`),
   changeFound: (lines: string): string => `Found the change that worked: ${lines}.`,
+  guardedChange: (line: string): string => `Found the change: ${line}.`,
   lookFor: {
     transfer: "Looked for a transfer attempt in the call.",
     change: "Looked for a change that worked before it.",

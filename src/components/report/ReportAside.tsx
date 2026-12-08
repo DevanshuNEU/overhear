@@ -2,7 +2,7 @@
 // sits after the rules and before the transcript, and the details are a disclosure named Call details.
 import { ChevronRight } from "lucide-react";
 import type { CallReport } from "@/report/schema";
-import { DETAILS_LABEL, FACT_LABEL, KEY_FACTS_LABEL, NEXT_HEADING, PLATFORM_LABEL, evidenceFact, formatDuration } from "@/report/labels";
+import { DETAILS_LABEL, FACT_LABEL, KEY_FACTS_LABEL, PLATFORM_LABEL, evidenceFact, formatDuration } from "@/report/labels";
 import { CopyId } from "./CopyId";
 import { NextSteps } from "./NextSteps";
 import { formatStarted } from "./format";
@@ -43,7 +43,7 @@ function DetailsList({ report }: { report: CallReport }) {
 export function ReportAside({ report, narrow = false, className = "" }: { report: CallReport; narrow?: boolean; className?: string }) {
   const hasSteps = nextStepsOf(report).length > 0;
   return (
-    <aside aria-labelledby={hasSteps ? "next-heading" : undefined} aria-label={hasSteps ? undefined : NEXT_HEADING} className={className}>
+    <aside aria-labelledby={hasSteps ? "next-heading" : undefined} aria-label={hasSteps ? undefined : DETAILS_LABEL} className={className}>
       <NextSteps report={report} />
       {narrow ? null : (
         <div className={`hidden xl:block ${hasSteps ? "mt-8 border-t border-report-line pt-6" : ""}`}>

@@ -369,6 +369,13 @@ describe("on a hosted copy", () => {
     expect(screen.getByText("Call 4 of 6")).toBeInTheDocument();
   });
 
+  it("still says where a sample sits when the filter it came with leaves it out, with nowhere to step", () => {
+    hosted("f1", "passed");
+    expect(screen.getByText("Call 1 of 6")).toBeInTheDocument();
+    none(STEP_LABEL.previous);
+    none(STEP_LABEL.next);
+  });
+
   it("goes back with the words All sample calls, and a filter keeps its own words", () => {
     hosted("f1");
     expect(link("All sample calls")).toHaveAttribute("href", "/");

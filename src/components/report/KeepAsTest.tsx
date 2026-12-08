@@ -143,6 +143,8 @@ function useKeep(report: CallReport) {
 
   /** Opens the panel and moves focus to its heading. */
   function openPanel() {
+    // Not while a keep is being saved, nor for a call already kept or being removed: the panel has nothing to ask then.
+    if (phase !== "closed" && phase !== "open") return;
     focusPanelRef.current = true;
     setPhase("open");
   }

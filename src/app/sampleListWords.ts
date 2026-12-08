@@ -35,7 +35,8 @@ export const SAMPLE_WORDS = {
   // The card beside the headline: one real broken promise.
   cardLabel: "A real call to our demo clinic agent",
   said: "Said",
-  booked: "Booked",
+  /** How the decisive Did line starts, by the kind of change the call made; "Saved" when the policy doesn't say. */
+  committed: { book: "Booked", cancel: "Cancelled", reschedule: "Moved to", update: "Changed to", unknown: "Saved" },
   theTool: "The tool",
   /** What a compared field is called in a sentence, where its name in the report is not the word a person uses. */
   fieldWord: { provider: "doctor" } as Record<string, string>,

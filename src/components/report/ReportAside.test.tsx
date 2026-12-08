@@ -20,7 +20,7 @@ describe("ReportAside", () => {
   it("is a column of details alone when there is nothing to do next, named for what it is", () => {
     render(<ReportAside report={passedSample} />);
     expect(screen.queryByRole("heading", { name: "What to do next" })).toBeNull();
-    expect(screen.getByRole("complementary", { name: "What to do next" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Call details" })).toBeInTheDocument();
   });
 
   it("makes the call ID a copy button at least 44 px tall, which says Copied", async () => {

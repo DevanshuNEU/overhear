@@ -16,6 +16,7 @@ import type { PullRow } from "@/pull/pull";
 import { BUTTON, DEFAULT_POLL_MS, isRec, MIN_POLL_MS, PRIMARY, requestMicrophone } from "./callClient";
 import { VerdictBadge } from "@/components/report/StatusBadge";
 import { rowSentence } from "./CallRow";
+import { LIST_WORDS } from "./callListWords";
 import { DEMO_PERSONAS } from "@/demo/personas";
 import { DEMO_PROVIDERS } from "@/demo/providers";
 import { bornInWords, busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed } from "./demoCallWords";
@@ -83,7 +84,8 @@ function makeClient(): Client {
 
 /** The checked call, as a card like the one at the top of the page: the verdict, the one sentence, then the way to the report. Built only from what the ready row carries. */
 function ResultCard({ row, onAgain }: { row: PullRow; onAgain: () => void }) {
-  const sentence = rowSentence(row);
+  // A row with no report still says what happened: no transcript, or a call Overhear could not check.
+  const sentence = rowSentence(row) ?? (row.state === "no_content" ? LIST_WORDS.noTranscript : row.state === "error" ? LIST_WORDS.couldntCheck : undefined);
   // A call where nothing was confirmed has no promise to check. Say so, and how to get one checked.
   const noPromise = row.verdict === "nothing_done" || row.notes?.includes("no_promises_made") === true;
   return (

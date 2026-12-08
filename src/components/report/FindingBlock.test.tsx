@@ -228,12 +228,18 @@ describe("FindingBlock", () => {
   });
 
   it("puts what was booked on top of the Did lane when a field differs, before the tool rows", () => {
-    setup();
+    const policy = { packs: ["scheduling" as const], tools: { book_appointment: { role: "change" as const, kind: "book" as const } }, fields: {} };
+    render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" policy={policy} />);
     const did = screen.getByRole("group", { name: "Did" });
     expect(did.firstElementChild!.nextElementSibling).toHaveTextContent("Booked Dr. Osei.");
     expect(did.querySelector("[data-did-lead]")!.nextElementSibling!.tagName).toBe("OL");
     // The table stays.
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("says only Saved when no policy names the kind of change, so a cancellation never reads as a booking", () => {
+    setup();
+    expect(screen.getByRole("group", { name: "Did" }).querySelector("[data-did-lead]")).toHaveTextContent("Saved Dr. Osei.");
   });
 
   it("adds no such line when no field differs", () => {

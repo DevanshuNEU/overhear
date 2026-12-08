@@ -86,7 +86,7 @@ function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallRe
             </section>
           ) : null}
         </div>
-        <ReportAside report={report} narrow={narrow} className="min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto" />
+        <ReportAside report={report} narrow={narrow} className={narrow ? "min-w-0" : "min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"} />
         <div className="min-w-0 xl:col-start-1 xl:row-start-3">
           <CallTimeline report={report} />
         </div>

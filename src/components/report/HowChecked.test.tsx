@@ -85,6 +85,15 @@ describe("How this was checked, on the failed sample", () => {
     fireEvent.click(within(details).getByRole("button", { name: HOW_CHECKED.keepAction }));
     expect(screen.getByRole("heading", { name: KEEP_WORDS.heading })).toBeInTheDocument();
   });
+
+  it("local: the keep line can't reopen the panel while a keep is being saved", () => {
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => (init?.method === "POST" ? new Promise<Response>(() => {}) : Promise.resolve(new Response(JSON.stringify({ pins: [], problems: [] }), { status: 200 })))));
+    const details = openFirst(true);
+    const line = within(details).getByRole("button", { name: HOW_CHECKED.keepAction });
+    fireEvent.click(line);
+    fireEvent.click(screen.getByRole("button", { name: KEEP_WORDS.keep }));
+    expect(line).toBeDisabled();
+  });
 });
 
 describe("the merged steps of a rule", () => {
@@ -122,6 +131,26 @@ describe("the steps", () => {
     render(<HowChecked findings={[promise.findings[0]]} result="passed" evidence={passedSample.evidence} detections={passedSample.detections} contract="promise_backed" policy={passedSample.policy} />);
     fireEvent.click(screen.getByText(HOW_CHECKED.trigger, { selector: "summary" }));
     expect(within(screen.getByRole("list", { name: HOW_CHECKED.stepsLabel })).getByText("Kept")).toBeInTheDocument();
+  });
+
+  it("name the change an identity check guarded apart from the check itself", () => {
+    const v = passedSample.results.find((c) => c.contract === "verified_before_change")!;
+    const texts = traceOf(args("verified_before_change", v.findings[0], passedSample)).steps.map((s) => s.text);
+    expect(texts).toEqual(["Found the change: book_appointment succeeded.", "Looked for an identity check that worked before the change. Found: verify_patient succeeded."]);
+  });
+
+  it("keep each confirmation's change next to its own claim when a rule has two", () => {
+    const spoken = passedSample.results.find((c) => c.contract === "spoken_matches_committed")!;
+    const first = spoken.findings[0];
+    const later = { ...first, said: [46], did: [20, 22] };
+    const texts = mergedTrace({ findings: [first, later], evidence: passedSample.evidence, detections: passedSample.detections, contract: "spoken_matches_committed", policy: passedSample.policy, result: "passed" }).steps.map((s) => s.text);
+    const changes = texts.flatMap((t, i) => (t.startsWith("Found the change that worked") ? [i] : []));
+    const claims = texts.flatMap((t, i) => (t.startsWith("Found the agent confirming") ? [i] : []));
+    expect(changes).toHaveLength(2);
+    expect(claims).toHaveLength(2);
+    expect(changes[0]).toBeLessThan(claims[0]);
+    expect(changes[1]).toBeGreaterThan(claims[0]);
+    expect(changes[1]).toBeLessThan(claims[1]);
   });
 
   it("compare the spoken details with the saved ones, field by field", () => {

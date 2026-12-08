@@ -11,8 +11,12 @@ describe("the Did line on an example card says the decisive fact", () => {
     const picked = firstBrokenFinding(r)!;
     const differs = picked.finding.fields.filter((f) => f.status === "differs");
     expect(differs.map((f) => f.field)).toEqual(["time"]);
-    expect(decisiveDid(r.evidence, picked.finding)).toBe(`Booked ${differs[0].committed}.`);
-    expect(decisiveDid(r.evidence, picked.finding)).toBe("Booked 2:00 PM.");
+    expect(decisiveDid(r.evidence, picked.finding, r.policy)).toBe(`Booked ${differs[0].committed}.`);
+    expect(decisiveDid(r.evidence, picked.finding, r.policy)).toBe("Booked 2:00 PM.");
+    // The verb follows the kind of change the policy names, and says only "Saved" when it names none.
+    const tools = Object.fromEntries(Object.entries(r.policy.tools).map(([n, t]) => [n, t.role === "change" ? { ...t, kind: "cancel" as const } : t]));
+    expect(decisiveDid(r.evidence, picked.finding, { ...r.policy, tools })).toBe("Cancelled 2:00 PM.");
+    expect(decisiveDid(r.evidence, picked.finding)).toBe("Saved 2:00 PM.");
     // The spoken 3:00 p.m. sits inside the highlighted claim.
     const view = claimView(r, picked, { decisive: true })!;
     expect(view.quote).toContain(differs[0].values[0]);
@@ -22,8 +26,8 @@ describe("the Did line on an example card says the decisive fact", () => {
     const r = report("call_mut_spoken_time_one_hour_off");
     const { finding } = firstBrokenFinding(r)!;
     const field = (name: string, type: "date" | "time" | "name", committed: string) => ({ field: name, type, from: "spoken" as const, values: ["x"], committed, status: "differs" as const });
-    expect(decisiveDid(r.evidence, { ...finding, fields: [field("date", "date", "Friday, November 6"), field("time", "time", "2:00 PM")] })).toBe("Booked Friday, November 6 at 2:00 PM.");
-    expect(decisiveDid(r.evidence, { ...finding, fields: [field("provider", "name", "Dr. Priya Nair"), field("time", "time", "2:00 PM"), field("date", "date", "Friday")] })).toBe("Booked Dr. Priya Nair, 2:00 PM and Friday.");
+    expect(decisiveDid(r.evidence, { ...finding, fields: [field("date", "date", "Friday, November 6"), field("time", "time", "2:00 PM")] }, r.policy)).toBe("Booked Friday, November 6 at 2:00 PM.");
+    expect(decisiveDid(r.evidence, { ...finding, fields: [field("provider", "name", "Dr. Priya Nair"), field("time", "time", "2:00 PM"), field("date", "date", "Friday")] }, r.policy)).toBe("Booked Dr. Priya Nair, 2:00 PM and Friday.");
   });
 
   it("b: the tool failed, so it says what the tool answered", () => {
