@@ -32,6 +32,10 @@ export const SAMPLE_WORDS = {
   // The card beside the headline: one real broken promise.
   cardLabel: "A real call to our demo clinic agent",
   said: "Said",
+  booked: "Booked",
+  theTool: "The tool",
+  /** What a compared field is called in a sentence, where its name in the report is not the word a person uses. */
+  fieldWord: { provider: "doctor" } as Record<string, string>,
   did: "Did",
 
   // The three example cards.

@@ -7,6 +7,7 @@ import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
 import { formatClock } from "@/components/report/format";
 import { NOTHING_DID } from "@/report/labels";
+import { SAMPLE_WORDS } from "./sampleListWords";
 
 export type ClaimView = {
   /** The finding's own sentence, as the report writes it. */
@@ -33,15 +34,73 @@ export function firstBrokenFinding(report: CallReport): Picked | undefined {
 
 /** The first finding that rests on something the agent said: for a call where nothing broke, the promise the booking backed. */
 export function firstSpokenFinding(report: CallReport): Picked | undefined {
-  for (const contract of report.results) {
-    const finding = contract.findings.find((f) => f.said.length > 0);
-    if (finding) return { contract, finding };
+  // One that compared fields says more (the date, the time, the doctor) than one that only saw the tool succeed.
+  for (const withFields of [true, false]) {
+    for (const contract of report.results) {
+      const finding = contract.findings.find((f) => f.said.length > 0 && (!withFields || f.fields.length > 0));
+      if (finding) return { contract, finding };
+    }
+  }
+  return undefined;
+}
+
+type Evidence = CallReport["evidence"];
+
+/** The tool a result belongs to: the call with the same id, wherever it sits in the record. */
+function toolNameOf(evidence: Evidence, id: string): string | undefined {
+  const call = evidence.items.find((it) => it.kind === "tool_call" && it.id === id);
+  return call && call.kind === "tool_call" ? call.name : undefined;
+}
+
+/** The error a failed tool gave, as its own code or message. Undefined when the result holds neither. */
+function errorOf(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const rec = payload as Record<string, unknown>;
+  for (const key of ["error", "message", "reason"]) if (typeof rec[key] === "string" && rec[key]) return rec[key] as string;
+  return undefined;
+}
+
+/** Values in a sentence: "a", "a and b", "a, b and c". */
+function joined(values: string[]): string {
+  return values.length <= 1 ? (values[0] ?? "") : `${values.slice(0, -1).join(", ")} and ${values.at(-1)}`;
+}
+
+/**
+ * The Did line that says the decisive fact, in this order:
+ *  1. a field differs: the committed values of the fields that differ ("Booked 2:00 PM.");
+ *  2. the tool the finding rests on failed: what it answered ("book_appointment failed: “slot_taken”.");
+ *  3. a passed finding: the tool succeeded, for the same fields, or "before that" when no field was compared.
+ * Undefined when none applies, so the caller keeps its plain line.
+ */
+export function decisiveDid(evidence: Evidence, finding: Finding): string | undefined {
+  const differing = finding.fields.filter((f) => f.status === "differs" && f.committed !== null);
+  if (differing.length > 0) {
+    const [a, b] = differing;
+    const values = differing.map((f) => f.committed as string);
+    const dateAndTime = differing.length === 2 && a.type === "date" && b.type === "time";
+    return `${SAMPLE_WORDS.booked} ${dateAndTime ? `${values[0]} at ${values[1]}` : joined(values)}.`;
+  }
+  const results = evidence.items.flatMap((it) => (it.kind === "tool_result" && finding.did.includes(it.seq) ? [it] : []));
+  const failed = results.filter((r) => r.ok === false).at(-1);
+  if (failed) {
+    const tool = toolNameOf(evidence, failed.id) ?? SAMPLE_WORDS.theTool;
+    const error = errorOf(failed.payload);
+    return error ? `${tool} failed: \u201c${error}\u201d.` : `${tool} failed.`;
+  }
+  const ok = results.filter((r) => r.ok === true && toolNameOf(evidence, r.id)).at(-1);
+  if (finding.result === "passed" && ok) {
+    const tool = toolNameOf(evidence, ok.id) as string;
+    const matched = finding.fields.filter((f) => f.status === "match");
+    if (finding.fields.length > 0 && matched.length === finding.fields.length) {
+      return `${tool} succeeded, for the same ${joined(matched.map((f) => SAMPLE_WORDS.fieldWord[f.field] ?? f.field))}.`;
+    }
+    if (finding.fields.length === 0) return `${tool} succeeded before that.`;
   }
   return undefined;
 }
 
 /** The claim a finding rests on: the quote, its time and the Did line. Undefined when the report holds no agent turn for it. */
-export function claimView(report: CallReport, { contract, finding }: Picked): ClaimView | undefined {
+export function claimView(report: CallReport, { contract, finding }: Picked, opts: { decisive?: boolean } = {}): ClaimView | undefined {
   const turn = report.evidence.items.find((it) => it.kind === "turn" && it.role === "agent" && finding.said.includes(it.seq));
   if (!turn || turn.kind !== "turn") return undefined;
   const cited =
@@ -50,6 +109,6 @@ export function claimView(report: CallReport, { contract, finding }: Picked): Cl
   const quote = cited?.quote ?? turn.text;
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
   const last = describeActions(report.evidence, finding.did).at(-1);
-  const did = last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID);
+  const did = (opts.decisive ? decisiveDid(report.evidence, finding) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
   return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }

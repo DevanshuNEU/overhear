@@ -20,7 +20,7 @@ export function exampleCards(): ExampleCard[] {
     const report = samples.find((s) => s.report.callId === id)?.report;
     if (!report) return [];
     const picked = firstBrokenFinding(report) ?? firstSpokenFinding(report);
-    const claim = picked ? claimView(report, picked) : undefined;
+    const claim = picked ? claimView(report, picked, { decisive: true }) : undefined;
     const kind = sampleKind(id);
     return claim && kind ? [{ callId: id, title, verdict: report.verdict, tag: SAMPLE_WORDS.provenance[kind], claim }] : [];
   });

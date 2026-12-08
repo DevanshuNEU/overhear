@@ -58,11 +58,12 @@ describe("the sample list", () => {
     expect(screen.queryByText(/are real calls/)).toBeNull();
   });
 
-  it("keeps the filters in one row that scrolls sideways, so no filter sits alone on a line", () => {
+  it("lays the filters out as three and two on a phone, so none sits alone or is cut off", () => {
     render(<SampleListScreen rows={rows} />);
     const nav = screen.getByRole("navigation", { name: "Show calls" });
-    expect(nav).toHaveClass("flex-nowrap", "overflow-x-auto");
-    expect(nav).not.toHaveClass("flex-wrap");
+    expect(nav).toHaveClass("grid", "grid-cols-[auto_auto_auto]", "sm:flex");
+    expect(nav).not.toHaveClass("overflow-x-auto");
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
   });
 
   it("has one row per sample, each linking to its report", () => {
