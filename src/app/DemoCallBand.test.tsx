@@ -202,7 +202,7 @@ describe("the demo call band", () => {
     expect(details.querySelector("summary")).toHaveTextContent("3 more test patients");
     const lines = Array.from(details.querySelectorAll("li")).map((li) => li.textContent);
     expect(lines).toEqual(["Marcus Bennett, born April 5, 1983", "Sofia Alvarez, born November 23, 1996", "Kenji Watanabe, born June 30, 1978"]);
-    expect(within(details).getByText("The agent will ask you to spell the name.")).toBeInTheDocument();
+    expect(within(details).getByText("If the agent can’t find the file, it will ask you to spell the name.")).toBeInTheDocument();
   });
 
   it("derives the spelled line from the persona's name, hyphen-joined with a comma between first and last", () => {

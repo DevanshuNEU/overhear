@@ -28,7 +28,7 @@ export const DEMO_CALL_WORDS = {
   cantHero: "In September she promised a transfer anyway. That’s the call at the top of this page.",
   morePatients: (n: number) => (n === 1 ? "One more test patient" : `${n} more test patients`),
   patientLine: (name: string, born: string) => `${name}, born ${born}`,
-  spellName: "The agent will ask you to spell the name.",
+  spellName: "If the agent can’t find the file, it will ask you to spell the name.",
 
   asking: "Allow the microphone to start",
   micBlocked: "Your browser blocked the microphone. Allow it for this site, then try again.",
