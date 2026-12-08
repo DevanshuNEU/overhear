@@ -573,7 +573,7 @@ export const RULE_SENTENCE: Record<ContractId, string> = {
   promise_backed: "When the agent tells the caller something is done, a matching change in the system has to have succeeded before that moment.",
   verified_before_change: "Before the agent books, cancels or reschedules, an identity check tool has to have succeeded earlier in the same call.",
   spoken_matches_committed: "When the agent confirms a change out loud, the details it says have to match what the system saved.",
-  transfer_kept: "When the agent tells the caller it is transferring them, a transfer tool has to run after that moment, before the call ends.",
+  transfer_kept: "When the agent tells the caller it is transferring them, a transfer has to be attempted in the call, and it has to work.",
   committed_matches_request: "What the system saved has to match what the caller asked for, when the call gives a request to compare it with.",
 };
 
@@ -591,7 +591,7 @@ export const HOW_STEP = {
   claim: (found: string, quote: string | null): string => (quote === null ? `${found}.` : `${found}: “${quote}”.`),
   changeFound: (lines: string): string => `Found the change that worked: ${lines}.`,
   lookFor: {
-    transfer: "Looked for a transfer tool after it.",
+    transfer: "Looked for a transfer attempt in the call.",
     change: "Looked for a change that worked before it.",
     identity: "Looked for an identity check that worked before the change.",
   },

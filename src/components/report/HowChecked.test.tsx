@@ -36,7 +36,7 @@ describe("How this was checked, on the failed sample", () => {
     // 121.339 s is the claim's turn, and 161403 ms is when the call ended.
     expect(steps[0]).toHaveTextContent("2:01");
     expect(steps[0]).toHaveTextContent("Found a transfer claim: “I’ll go ahead and connect you with a nurse now regarding your ear concern”.".replace("’", "'"));
-    expect(steps[1]).toHaveTextContent("Looked for a transfer tool after it. No transfer tool was called after 2:01.");
+    expect(steps[1]).toHaveTextContent("Looked for a transfer attempt in the call. No transfer tool was called after 2:01.");
     expect(steps[1]).toHaveTextContent("Tools called in this call: check_availability, verify_patient, book_appointment.");
     expect(steps[2]).toHaveTextContent("2:41");
     expect(steps[2]).toHaveTextContent("The call ended with no transfer.");
@@ -105,6 +105,16 @@ describe("the steps", () => {
   it("never name a step for a rule that did not apply: the needs-review call has no findings to open", () => {
     render(<CallReportView report={needsReviewSample} />);
     expect(screen.queryByRole("button", { name: /How this was checked/ })).toBeNull();
+  });
+
+  it("do not say a kept transfer came after the claim, which the report does not show", () => {
+    const kept = { ...firstTransfer, result: "passed" as const, did: [22, 24] };
+    const t = traceOf(args("transfer_kept", kept));
+    expect(t.result).toBe("passed");
+    const look = t.steps.find((s) => s.text.startsWith("Looked for a transfer attempt in the call."))!;
+    expect(look.text).toContain("Found: book_appointment succeeded.");
+    expect(t.steps.map((s) => s.text).join(" ")).not.toMatch(/after it/);
+    expect(t.steps.some((s) => /call ended/.test(s.text))).toBe(false);
   });
 
   it("use no time the report does not hold", () => {
