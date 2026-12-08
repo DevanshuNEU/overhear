@@ -158,11 +158,11 @@ describe("the demo call band", () => {
     render(<DemoCallBand />);
     const sheet = screen.getByRole("complementary", { name: "Keep this open on the call" });
     expect(within(sheet).getByText("Call as this test patient")).toBeInTheDocument();
-    expect(within(sheet).getByText("Aisha Rahman")).toBeInTheDocument();
-    expect(within(sheet).getByText("Born August 17, 1991")).toBeInTheDocument();
+    expect(within(sheet).getByText("Maya Shah")).toBeInTheDocument();
+    expect(within(sheet).getByText("Born May 14, 1992")).toBeInTheDocument();
     // No letter chips: the spelling is one plain line under the birth date.
     expect(within(sheet).queryByRole("img")).toBeNull();
-    expect(within(sheet).getByText("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.")).toBeInTheDocument();
+    expect(within(sheet).getByText("If asked to spell it: M-A-Y-A, S-H-A-H.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Devanshu|Chicholikar|D, E, V/);
     expect(DEMO_PERSONAS.map((p) => p.name)).toContain("Devanshu Chicholikar");
   });
@@ -199,9 +199,19 @@ describe("the demo call band", () => {
     const sheet = screen.getByRole("complementary");
     const details = sheet.querySelector("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(details.querySelector("summary")).toHaveTextContent("3 more test patients");
+    expect(details.querySelector("summary")).toHaveTextContent("9 more test patients");
     const lines = Array.from(details.querySelectorAll("li")).map((li) => li.textContent);
-    expect(lines).toEqual(["Marcus Bennett, born April 5, 1983", "Sofia Alvarez, born November 23, 1996", "Kenji Watanabe, born June 30, 1978"]);
+    expect(lines).toEqual([
+      "Arjun Mehta, born October 2, 1987",
+      "Diego Hernandez, born March 21, 1989",
+      "Lucia Ramirez, born July 8, 1995",
+      "Kofi Mensah, born December 3, 1984",
+      "Zara Okafor, born February 26, 1993",
+      "Luca Rossi, born September 12, 1990",
+      "Lena Fischer, born June 19, 1986",
+      "Emily Carter, born January 30, 1997",
+      "Oliver Hughes, born November 11, 1982",
+    ]);
     expect(within(details).getByText("If the agent can’t find the file, it will ask you to spell the name.")).toBeInTheDocument();
   });
 
@@ -210,7 +220,7 @@ describe("the demo call band", () => {
     expect(hyphenSpelling("Kenji Watanabe")).toBe("K-E-N-J-I, W-A-T-A-N-A-B-E");
     expect(hyphenSpelling("Mary-Jane O'Neil")).toBe("M-A-R-Y-J-A-N-E, O-N-E-I-L");
     expect(hyphenSpelling("Cher")).toBe("C-H-E-R");
-    expect(WORDS.spellLine("Aisha Rahman")).toBe("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.");
+    expect(WORDS.spellLine("Maya Shah")).toBe("If asked to spell it: M-A-Y-A, S-H-A-H.");
   });
 
   it("keeps the sheet and the two-column layout while connecting, live and checking, and changes only the left column", async () => {
@@ -223,7 +233,7 @@ describe("the demo call band", () => {
     await flush();
     expect(screen.getByText("Connecting")).toBeInTheDocument();
     expect(sheet()).toBeVisible();
-    expect(within(sheet()).getByText("Aisha Rahman")).toBeVisible();
+    expect(within(sheet()).getByText("Maya Shah")).toBeVisible();
     expect(screen.queryByText(WORDS.heading)).toBeNull();
     act(() => {
       client().connected = true;
@@ -235,7 +245,7 @@ describe("the demo call band", () => {
     press("Hang up");
     expect(screen.getByText("Checking your call")).toBeInTheDocument();
     expect(sheet()).toBeVisible();
-    expect(within(sheet()).getByText("Born August 17, 1991")).toBeVisible();
+    expect(within(sheet()).getByText("Born May 14, 1992")).toBeVisible();
   });
 
   it("sends the browser's time zone in the start request, and nothing else", async () => {

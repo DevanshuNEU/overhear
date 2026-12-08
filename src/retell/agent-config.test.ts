@@ -108,7 +108,7 @@ describe("buildAgentConfig", () => {
     expect(cfg.webhook_url).toBe("https://app.example/api/webhooks/retell");
     // Uncommon demo names get mangled by speech-to-text, so each persona's
     // first and last name must be boosted in the transcriber.
-    expect(cfg.boosted_keywords).toEqual(expect.arrayContaining(["Devanshu", "Chicholikar", "Rahman"]));
+    expect(cfg.boosted_keywords).toEqual(expect.arrayContaining(["Devanshu", "Chicholikar", "Shah", "Hernandez", "Mensah", "Okafor"]));
     // Names are the thing that has to be heard right, so trade a little latency for accuracy.
     expect(cfg.stt_mode).toBe("accurate");
     // The public demo must not run up Retell minutes: a call ends after 5 minutes.
