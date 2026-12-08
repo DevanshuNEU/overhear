@@ -6,6 +6,12 @@ import {
   NO_CONTENT_REASONS,
   NOT_A_RETELL_CALL,
   ruleCountLine,
+  keptRowTitle,
+  scopeLead,
+  scopeOf,
+  showTimeInCall,
+  STEP_LABEL,
+  PROVENANCE,
   PLATFORM_LABEL,
   RESULT_LABEL,
   TIER_LABEL,
@@ -84,5 +90,41 @@ describe("the call experience line", () => {
     expect(experienceChecked(["agent_ends_call"])).toBe("Checked: how the call ends.");
     expect(experienceChecked(["agent_ends_call", "error_handled"])).toBe("Checked: how the call ends and how errors are handled.");
     expect(experienceChecked(["agent_ends_call", "error_handled", "spoken_format"])).toBe("Checked: how the call ends, how errors are handled and how dates and times are read.");
+  });
+});
+
+describe("the report page's words", () => {
+  it("counts the scope: broken, couldn't check, kept, and leaves out what did not run or did not apply", () => {
+    const r = (result: "violated" | "unverified" | "passed" | "not_run" | "not_applicable") => ({ result });
+    expect(scopeOf([r("violated"), r("passed"), r("passed"), r("passed"), r("not_run")])).toEqual({
+      checked: 4,
+      parts: [
+        { count: 1, word: "broken", held: false },
+        { count: 3, word: "kept", held: true },
+      ],
+    });
+    expect(scopeOf([r("unverified"), r("passed")]).parts.map((p) => `${p.count} ${p.word}`)).toEqual(["1 couldn't check", "1 kept"]);
+    expect(scopeOf([r("not_applicable"), r("not_run")])).toEqual({ checked: 0, parts: [] });
+  });
+
+  it("says the scope lead in the singular and the plural", () => {
+    expect(scopeLead(1)).toBe("Overhear checked 1 rule against the call record.");
+    expect(scopeLead(4)).toBe("Overhear checked 4 rules against the call record.");
+  });
+
+  it("names the kept row, with other only when a rule above it did not hold", () => {
+    expect(keptRowTitle(3, true)).toBe("3 other rules kept");
+    expect(keptRowTitle(1, true)).toBe("1 other rule kept");
+    expect(keptRowTitle(4, false)).toBe("4 rules kept");
+  });
+
+  it("names a timestamp's jump link for the moment it shows", () => {
+    expect(showTimeInCall("2:01")).toBe("Show 2:01 in the call");
+  });
+
+  it("says the position among the samples, the provenance, and All sample calls", () => {
+    expect(STEP_LABEL.position(1, 9)).toBe("Call 1 of 9");
+    expect(STEP_LABEL.backSamples.all).toBe("All sample calls");
+    expect(PROVENANCE).toEqual({ real: "A real call to our demo clinic agent", edit: "Edited test case" });
   });
 });

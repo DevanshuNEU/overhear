@@ -7,7 +7,7 @@ import { LoadingView } from "@/components/report/LoadingView";
 import { UnreadableView } from "@/components/report/UnreadableView";
 import { getFileReport } from "@/files/store";
 import { isLocalMode } from "@/pull/local";
-import { PAGE_NAME, REPORT_TITLE } from "@/report/labels";
+import { PAGE_NAME, PROVENANCE, REPORT_TITLE } from "@/report/labels";
 import { previewTitle } from "../previewTitle";
 import { echoableId } from "@/components/report/format";
 import type { CallReport } from "@/report/schema";
@@ -32,9 +32,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** Holds the report back until it is ready. With no wait it shows at once, so a normal load never suspends. */
-function Ready({ report, wait, keep }: { report: CallReport; wait: Promise<void> | null; keep: boolean }) {
+function Ready({ report, wait, keep, provenance }: { report: CallReport; wait: Promise<void> | null; keep: boolean; provenance?: string }) {
   if (wait) use(wait);
-  return <CallReportView report={report} keep={keep} />;
+  return <CallReportView report={report} keep={keep} provenance={provenance} />;
 }
 
 // The lookup comes first and is not inside any loading boundary, so a missing call answers a real 404.
@@ -47,19 +47,11 @@ export default async function ReportPage({ params }: Props) {
   // "Keep as a test" is for a real Retell call on this computer: never the hosted demo, never one of the built-in
   // samples, and never a call read from a file (keeping one reads the call from Retell again).
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
-  // On a hosted copy a visitor may arrive from a pasted link with no idea what this is: the built-in samples say so.
+  // On a hosted copy the verdict says where the call came from: the built-in samples are real calls or edits of them.
   const kind = isLocalMode() ? undefined : sampleKind(found.report.callId);
   return (
-    <>
-      {kind ? (
-        <p data-sample-note className="mb-5 max-w-[62ch] text-sm leading-snug text-report-muted">
-          {SAMPLE_WORDS.reportNote}
-          {kind === "edit" ? <> {SAMPLE_WORDS.editNote}</> : null}
-        </p>
-      ) : null}
-      <Suspense fallback={<LoadingView />}>
-        <Ready report={found.report} wait={readyDelay(found.report.callId)} keep={keep} />
-      </Suspense>
-    </>
+    <Suspense fallback={<LoadingView />}>
+      <Ready report={found.report} wait={readyDelay(found.report.callId)} keep={keep} provenance={kind ? PROVENANCE[kind] : undefined} />
+    </Suspense>
   );
 }

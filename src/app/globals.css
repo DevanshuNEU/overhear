@@ -232,6 +232,14 @@ body:has(> .report) {
   white-space: nowrap;
   user-select: none;
 }
+/* The space the readable view adds between two sentences that ran together (highlight.tsx). Out of a selection, and gone
+   with the exact words, which show the turn as it was written. */
+.report [data-space] {
+  user-select: none;
+}
+.report [data-numbers="exact"] [data-space] {
+  display: none;
+}
 .report [data-numbers="exact"] [data-readable] {
   text-decoration: none;
 }

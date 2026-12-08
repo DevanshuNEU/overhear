@@ -33,10 +33,14 @@ describe("the first engine release's report shape (scheduling only)", () => {
     for (const title of ["Promises backed by the system", "Spoken details match the booking"]) {
       expect(screen.getByRole("heading", { level: 3, name: title })).toBeInTheDocument();
     }
-    expect(within(screen.getByRole("list", { name: "Key facts" })).getByText("1 broken, 2 kept")).toBeInTheDocument();
+    // The request rule that did not run is said in the scope line, not in a row of its own.
+    const scope = document.querySelector("[data-scope]")!;
+    expect(scope).toHaveTextContent("Overhear checked 3 rules against the call record. 1 broken, 2 kept.");
+    expect(scope).toHaveTextContent("It doesn't check yet whether the booking matched what the caller asked for.");
     const other = screen.getByRole("region", { name: "Other rules" });
-    expect(within(other).getByText("Booking matches the request")).toBeInTheDocument();
-    expect(within(other).getByText("1 rule not checked")).toBeInTheDocument();
+    expect(within(other).getByText("2 other rules kept")).toBeInTheDocument();
+    expect(screen.queryByText("1 rule not checked")).not.toBeInTheDocument();
+    expect(screen.queryByText("Booking matches the request")).not.toBeInTheDocument();
   });
 
   it("shows the passed call calmly, with its note, and every rule that ran collapsed", () => {
@@ -44,7 +48,10 @@ describe("the first engine release's report shape (scheduling only)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Every promise that applied was kept. The caller's request wasn't checked.");
     expect(screen.queryByText("Identity checked before changes")).not.toBeInTheDocument();
     expect(screen.queryByText("Broken")).not.toBeInTheDocument();
-    expect(container.querySelectorAll("section > details")).toHaveLength(2);
-    expect(within(screen.getByRole("list", { name: "Key facts" })).getByText("2 kept")).toBeInTheDocument();
+    // The rules that held are one closed row, and the rules inside it are closed too.
+    const kept = screen.getByText("2 rules kept", { selector: "span" }).closest("details")!;
+    expect(kept).not.toHaveAttribute("open");
+    expect(Array.from(kept.querySelectorAll("section > details")).every((x) => !x.hasAttribute("open"))).toBe(true);
+    expect(container.querySelector("[data-scope]")).toHaveTextContent("Overhear checked 2 rules against the call record. 2 kept.");
   });
 });

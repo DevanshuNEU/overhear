@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { CallReportView } from "./CallReportView";
 import { HowChecked } from "./HowChecked";
-import { CODE_PATH, REPO_BLOB, codeUrl, traceOf } from "./checkTrace";
+import { CODE_PATH, REPO_BLOB, codeUrl, mergedTrace, traceOf } from "./checkTrace";
 import { CONTRACT_TITLE, HOW_CHECKED, KEEP_WORDS, RULE_SENTENCE } from "@/report/labels";
-import { CONTRACT_IDS, type ContractId } from "@/report/schema";
+import { CONTRACT_IDS, type ContractId, type Finding } from "@/report/schema";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
 import { unverifiedSample } from "@/report/demo-states";
 
@@ -19,58 +19,96 @@ const failedTransfer = failedSample.results.find((c) => c.contract === "transfer
 const firstTransfer = failedTransfer.findings[0];
 const args = (contract: ContractId, finding = firstTransfer, report = failedSample) => ({ finding, evidence: report.evidence, detections: report.detections, contract, policy: report.policy });
 
+const summaryIn = (section: HTMLElement) => within(section).getByText(HOW_CHECKED.trigger, { selector: "summary" });
+
+/** The rule's disclosure on the failed sample, opened by clicking its summary. */
 function openFirst(keep = false) {
   render(<CallReportView report={failedSample} keep={keep} />);
-  const section = screen.getByRole("region", { name: "Promised transfers happen" });
-  fireEvent.click(within(section).getAllByRole("button", { name: /How this was checked/ })[0]);
-  return screen.getByRole("dialog");
+  const summary = summaryIn(screen.getByRole("region", { name: "Promised transfers happen" }));
+  fireEvent.click(summary);
+  return summary.closest("details")!;
 }
 
 describe("How this was checked, on the failed sample", () => {
-  it("opens a popover with the rule, the steps with the report's times, and the code link", () => {
-    const pop = openFirst();
-    expect(within(pop).getByRole("heading", { name: "Promised transfers happen" })).toBeInTheDocument();
-    expect(pop).toHaveTextContent(HOW_CHECKED.noModel);
-    expect(pop).toHaveTextContent(RULE_SENTENCE.transfer_kept);
-    const steps = within(within(pop).getByRole("list", { name: HOW_CHECKED.stepsLabel })).getAllByRole("listitem");
-    // 121.339 s is the claim's turn, and 161403 ms is when the call ended.
-    expect(steps[0]).toHaveTextContent("2:01");
-    expect(steps[0]).toHaveTextContent("Found a transfer claim: “I’ll go ahead and connect you with a nurse now regarding your ear concern”.".replace("’", "'"));
-    expect(steps[1]).toHaveTextContent("Looked for a transfer attempt in the call. No transfer tool was called after 2:01.");
-    expect(steps[1]).toHaveTextContent("Tools called in this call: check_availability, verify_patient, book_appointment.");
-    expect(steps[2]).toHaveTextContent("2:41");
-    expect(steps[2]).toHaveTextContent("The call ended with no transfer.");
-    expect(steps[3]).toHaveTextContent("Broken");
-    const link = within(pop).getByRole("link", { name: HOW_CHECKED.readCode });
+  it("is a disclosure that is closed until it is asked for", () => {
+    render(<CallReportView report={failedSample} />);
+    const summary = summaryIn(screen.getByRole("region", { name: "Promised transfers happen" }));
+    const details = summary.closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("is one per rule, after the rule's last finding, though the rule broke twice", () => {
+    render(<CallReportView report={failedSample} />);
+    expect(failedTransfer.findings).toHaveLength(2);
+    const section = screen.getByRole("region", { name: "Promised transfers happen" });
+    expect(within(section).getAllByText(HOW_CHECKED.trigger, { selector: "summary" })).toHaveLength(1);
+    const how = summaryIn(section).closest("details")!;
+    const articles = within(section).getAllByRole("article");
+    expect(articles).toHaveLength(2);
+    expect(articles[1].compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(articles[1]).not.toContainElement(how);
+  });
+
+  it("is named for its rule, and says the rule, the steps of both findings in time order, and the code link", () => {
+    const details = openFirst();
+    expect(summaryIn(details.closest("section")!)).toHaveAccessibleName("How this was checked: Promised transfers happen");
+    expect(details).toHaveTextContent(HOW_CHECKED.noModel);
+    expect(details).toHaveTextContent(RULE_SENTENCE.transfer_kept);
+    const steps = within(within(details).getByRole("list", { name: HOW_CHECKED.stepsLabel })).getAllByRole("listitem");
+    const text = steps.map((li) => li.textContent ?? "");
+    // 121 s and 142 s are the two claims' turns, and 161403 ms is when the call ended.
+    expect(text[0]).toContain("2:01");
+    expect(text[0]).toContain("Found a transfer claim");
+    expect(text[0]).toContain("connect you with a nurse now");
+    expect(text[1]).toContain("Looked for a transfer attempt in the call. No transfer tool was called after 2:01.");
+    expect(text[1]).toContain("Tools called in this call: check_availability, verify_patient, book_appointment.");
+    expect(text.findIndex((t) => t.includes("2:22") && t.includes("Found a transfer claim"))).toBe(2);
+    expect(text.filter((t) => t.includes("The call ended with no transfer.")).length).toBe(1);
+    expect(text[text.length - 2]).toContain("2:41");
+    expect(text[text.length - 1]).toContain("Broken");
+    const link = within(details).getByRole("link", { name: HOW_CHECKED.readCode });
     expect(link).toHaveAttribute("href", `${REPO_BLOB}src/engine/contracts/transfer-kept.ts`);
   });
 
-  it("closes on Escape", () => {
-    const pop = openFirst();
-    fireEvent.keyDown(pop, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("is a labelled button that opens from the keyboard's activation", () => {
-    render(<CallReportView report={failedSample} />);
-    const button = screen.getAllByRole("button", { name: /How this was checked/ })[0];
-    expect(button).toHaveAccessibleName("How this was checked: Promised transfers happen");
-    expect(button).toHaveAttribute("aria-haspopup", "dialog");
-  });
-
   it("hosted: the keep line is not there", () => {
-    const pop = openFirst(false);
-    expect(pop).not.toHaveTextContent(HOW_CHECKED.keepPrompt);
-    expect(within(pop).queryByRole("button", { name: HOW_CHECKED.keepAction })).toBeNull();
+    const details = openFirst(false);
+    expect(details).not.toHaveTextContent(HOW_CHECKED.keepPrompt);
+    expect(within(details).queryByRole("button", { name: HOW_CHECKED.keepAction })).toBeNull();
   });
 
   it("local: the keep line opens the Keep as a test panel", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ pins: [], problems: [] }), { status: 200 })));
-    const pop = openFirst(true);
-    expect(pop).toHaveTextContent(`${HOW_CHECKED.keepPrompt} ${HOW_CHECKED.keepAction}`);
-    fireEvent.click(within(pop).getByRole("button", { name: HOW_CHECKED.keepAction }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const details = openFirst(true);
+    expect(details).toHaveTextContent(`${HOW_CHECKED.keepPrompt} ${HOW_CHECKED.keepAction}`);
+    fireEvent.click(within(details).getByRole("button", { name: HOW_CHECKED.keepAction }));
     expect(screen.getByRole("heading", { name: KEEP_WORDS.heading })).toBeInTheDocument();
+  });
+});
+
+describe("the merged steps of a rule", () => {
+  const merged = (contract: ContractId, findings: Finding[], report = failedSample) =>
+    mergedTrace({ findings, evidence: report.evidence, detections: report.detections, contract, policy: report.policy, result: findings[0].result });
+
+  it("put the steps of every finding in time order, each lookup next to its own claim, and say the end once", () => {
+    const t = merged("transfer_kept", failedTransfer.findings);
+    expect(t.steps.map((s) => s.time).filter((x) => x !== null)).toEqual(["2:01", "2:22", "2:41"]);
+    expect(t.steps[0].text).toMatch(/^Found a transfer claim/);
+    expect(t.steps[1].text).toMatch(/^Looked for a transfer attempt/);
+    expect(t.steps[2].time).toBe("2:22");
+    expect(t.steps.filter((s) => /call ended/.test(s.text))).toHaveLength(1);
+  });
+
+  it("keep one finding's own steps as they were", () => {
+    expect(merged("transfer_kept", [firstTransfer]).steps).toEqual(traceOf(args("transfer_kept")).steps);
+  });
+
+  it("say what could not be settled once per distinct sentence", () => {
+    const rule = unverifiedSample.results.find((c) => c.result === "unverified")!;
+    const t = mergedTrace({ findings: [...rule.findings, ...rule.findings], evidence: unverifiedSample.evidence, detections: unverifiedSample.detections, contract: rule.contract, policy: unverifiedSample.policy, result: "unverified" });
+    const texts = [...new Set(rule.findings.filter((f) => f.result === "unverified").map((f) => f.text))];
+    expect(t.missing).toBe(texts.join(" "));
   });
 });
 
@@ -81,9 +119,9 @@ describe("the steps", () => {
     expect(t.result).toBe("passed");
     expect(t.steps[0].text).toMatch(/^Found a promise that something was done: /);
     expect(t.steps.some((s) => /Found: .*succeeded/.test(s.text))).toBe(true);
-    render(<HowChecked {...args("promise_backed", promise.findings[0], passedSample)} />);
-    fireEvent.click(screen.getByRole("button", { name: /How this was checked/ }));
-    expect(within(screen.getByRole("dialog")).getByText("Kept")).toBeInTheDocument();
+    render(<HowChecked findings={[promise.findings[0]]} result="passed" evidence={passedSample.evidence} detections={passedSample.detections} contract="promise_backed" policy={passedSample.policy} />);
+    fireEvent.click(screen.getByText(HOW_CHECKED.trigger, { selector: "summary" }));
+    expect(within(screen.getByRole("list", { name: HOW_CHECKED.stepsLabel })).getByText("Kept")).toBeInTheDocument();
   });
 
   it("compare the spoken details with the saved ones, field by field", () => {
@@ -104,7 +142,7 @@ describe("the steps", () => {
 
   it("never name a step for a rule that did not apply: the needs-review call has no findings to open", () => {
     render(<CallReportView report={needsReviewSample} />);
-    expect(screen.queryByRole("button", { name: /How this was checked/ })).toBeNull();
+    expect(screen.queryByText(HOW_CHECKED.trigger, { selector: "summary" })).toBeNull();
   });
 
   it("do not say a kept transfer came after the claim, which the report does not show", () => {

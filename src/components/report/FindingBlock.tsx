@@ -5,7 +5,6 @@ import type { ContractId, Detection, Evidence, Finding, Policy } from "@/report/
 import { citedClaims } from "./claims";
 import { FIELD_COLUMN_LABEL, NOTHING_COMMITTED, SHOW_IN_CALL, capitalize, comparedLine, fieldStatusLabel } from "@/report/labels";
 import { AbsenceProof } from "./AbsenceProof";
-import { HowChecked } from "./HowChecked";
 import { LaneRows } from "./LaneRows";
 
 const MARK_CLASS = {
@@ -24,7 +23,6 @@ export function FindingBlock({
   hideText = false,
   hideShowInCall = false,
   hideWholeTurn = false,
-  howChecked = false,
 }: {
   finding: Finding;
   evidence: Evidence;
@@ -40,14 +38,13 @@ export function FindingBlock({
   hideShowInCall?: boolean;
   /** Leave out the "Whole turn" disclosure, for the card at the top of the hosted list. */
   hideWholeTurn?: boolean;
-  /** Add the "How this was checked" control here. Off where the rule's heading holds it, and on the card at the top of the hosted list. */
-  howChecked?: boolean;
 }) {
   const id = useId();
   const claims = citedClaims(finding, contract, detections);
   const firstSeq = Math.min(...finding.asked, ...finding.said, ...finding.did);
-  // Under the sentence; or, when the sentence is hidden, after the evidence rather than alone under the heading.
-  const link = Number.isFinite(firstSeq) && !hideShowInCall ? (
+  // The time of each turn is the link into the call. Only a finding with no turn that has a time keeps a link of its own.
+  const timed = evidence.items.some((it) => it.kind === "turn" && it.startSec !== null && (it.role === "agent" ? finding.said : finding.asked).includes(it.seq));
+  const link = Number.isFinite(firstSeq) && !hideShowInCall && !timed ? (
     <a
       href={`#item-${firstSeq}`}
       aria-describedby={id}
@@ -62,11 +59,6 @@ export function FindingBlock({
         {finding.text}
       </p>
       {hideText ? null : link}
-      {howChecked ? (
-        <div className="mt-1">
-          <HowChecked finding={finding} evidence={evidence} detections={detections} contract={contract} policy={policy} />
-        </div>
-      ) : null}
       <LaneRows
         evidence={evidence}
         asked={finding.asked}
@@ -76,6 +68,7 @@ export function FindingBlock({
         markClass={MARK_CLASS[finding.result]}
         showEmptyDid
         hideWholeTurn={hideWholeTurn}
+        jump={!hideShowInCall}
         absence={<AbsenceProof evidence={evidence} policy={policy} contract={contract} finding={finding} />}
       />
       {hideText ? link : null}

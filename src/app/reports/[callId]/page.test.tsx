@@ -8,7 +8,6 @@ import { addReport, clearFiles } from "@/files/store";
 import { failedSample } from "@/report/samples";
 import { KEEP_WORDS } from "@/report/labels";
 import { sampleKinds } from "@/demo-samples";
-import { SAMPLE_WORDS } from "@/app/sampleListWords";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,32 +66,36 @@ describe("/reports/[callId]", () => {
     expect(await generateMetadata(params("call_nope"))).toEqual({ title: "call_nope - Overhear" });
   });
 
-  describe("the note on a hosted sample report", () => {
+  describe("the provenance on a hosted sample report", () => {
     const ids = (kind: "real" | "edit") => Object.entries(sampleKinds()).filter(([, k]) => k === kind).map(([id]) => id);
 
-    it("says what Overhear is on every sample, and that a real call is real by saying nothing more", async () => {
+    it("says a real call is a real call to the demo clinic agent, beside the verdict", async () => {
       expect(ids("real").length).toBeGreaterThan(0);
       for (const id of ids("real")) {
         const { container, unmount } = render(await ReportPage(params(id)));
-        expect(container.querySelector("[data-sample-note]")).toHaveTextContent(SAMPLE_WORDS.reportNote);
-        expect(container.querySelector("[data-sample-note]")).not.toHaveTextContent(SAMPLE_WORDS.editNote);
+        expect(container.querySelector("[data-provenance]")).toHaveTextContent("A real call to our demo clinic agent");
         unmount();
       }
     });
 
-    it("says an edited sample is an edit, taken from the case's source", async () => {
+    it("says an edited sample is an edited test case, taken from the case's source", async () => {
       expect(ids("edit").length).toBeGreaterThan(0);
       for (const id of ids("edit")) {
         const { container, unmount } = render(await ReportPage(params(id)));
-        expect(container.querySelector("[data-sample-note]")).toHaveTextContent(`${SAMPLE_WORDS.reportNote} ${SAMPLE_WORDS.editNote}`);
+        expect(container.querySelector("[data-provenance]")).toHaveTextContent("Edited test case");
         unmount();
       }
+    });
+
+    it("has no separate sample note any more", async () => {
+      const { container } = render(await ReportPage(params(ids("real")[0])));
+      expect(container.querySelector("[data-sample-note]")).toBeNull();
     });
 
     it("is not on a local copy, where the calls are the person's own", async () => {
       vi.stubEnv("OVERHEAR_LOCAL", "1");
       const { container } = render(await ReportPage(params(ids("real")[0])));
-      expect(container.querySelector("[data-sample-note]")).toBeNull();
+      expect(container.querySelector("[data-provenance]")).toBeNull();
     });
   });
 

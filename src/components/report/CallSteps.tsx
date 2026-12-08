@@ -130,7 +130,9 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
     const list = filterRows(rows, from).filter((r) => r.state === "report");
     const at = list.findIndex((r) => r.callId === callId);
     if (at === -1) return null;
-    return { previous: list[at - 1]?.callId ?? null, next: list[at + 1]?.callId ?? null };
+    // Where this call sits among all of them, whatever filter the person came from.
+    const all = filterRows(rows, "all").filter((r) => r.state === "report");
+    return { previous: list[at - 1]?.callId ?? null, next: list[at + 1]?.callId ?? null, position: all.findIndex((r) => r.callId === callId) + 1, total: all.length };
   }, [rows, callId, from, yours]);
 
   const previousHref = steps?.previous ? reportHref(steps.previous, from, files) : null;
@@ -210,6 +212,8 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
         <Arrow dir="right" />
       </>
     );
+    // A hosted copy leaves out a step that has nowhere to go; a local copy keeps it, disabled, so the links do not shift.
+    if (href === null && hosted) return null;
     if (href === null) {
       return (
         <span role="link" aria-disabled="true" title={title} className={`${ITEM} cursor-default text-report-muted`}>
@@ -233,6 +237,7 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
       {yours ? <p className="text-sm font-semibold">{YOUR_CALL_LABEL}</p> : null}
       {steps ? (
         <div className="flex items-center gap-x-2">
+          {hosted && steps.position > 0 ? <span className="mr-1 text-sm text-report-muted">{STEP_LABEL.position(steps.position, steps.total)}</span> : null}
           {step(previousHref, STEP_LABEL.previous, keys ? STEP_LABEL.previousTitle : STEP_LABEL.previousTitleOff, "left")}
           {step(nextHref, STEP_LABEL.next, keys ? STEP_LABEL.nextTitle : STEP_LABEL.nextTitleOff, "right")}
         </div>
