@@ -6,7 +6,7 @@ When your agent says "you're booked for Thursday at 3", Overhear finds the booki
 
 **See it on sample calls, or call the agent yourself:** https://overhear-demo.up.railway.app
 
-![A failed call in Overhear: the agent said it was transferring the caller twice, and no transfer was attempted](docs/images/report-failed.png)
+[![A 20-second walk through a failed call in Overhear: the agent said twice it was transferring the caller, no transfer tool was called, the steps the check took, and the jump to 2:01 in the transcript](docs/images/walkthrough.gif)](https://overhear-demo.up.railway.app)
 
 ## The call that started it
 
