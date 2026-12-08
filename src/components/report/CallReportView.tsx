@@ -65,7 +65,7 @@ function ReportBody({ report, keep, narrow, provenance }: { report: CallReport; 
               <h2 id="rows-heading" className="mb-4 text-base font-semibold">
                 {HEADING.rows}
               </h2>
-              <div className="border-b border-report-line">
+              <div>
                 {shown.map((c) => (
                   <ContractSection key={c.contract} contract={c} evidence={report.evidence} detections={report.detections} policy={report.policy} leadFinding={src?.kind === "finding" && src.contract === c.contract ? src.index : undefined} />
                 ))}
@@ -73,7 +73,7 @@ function ReportBody({ report, keep, narrow, provenance }: { report: CallReport; 
             </section>
           ) : null}
           {held.length > 0 || notApplicable.length > 0 || report.experience.ran.length > 0 ? (
-            <section aria-label={HEADING.otherRules} className="border-b border-report-line">
+            <section aria-label={HEADING.otherRules} className={`border-b border-report-line ${shown.length > 0 ? "-mt-6" : ""}`}>
               {held.length > 0 ? (
                 <FoldRow title={keptRowTitle(held.length, shown.length > 0)} detail={titlesLine(held)}>
                   {held.map((c) => (

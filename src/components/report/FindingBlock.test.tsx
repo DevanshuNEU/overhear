@@ -217,4 +217,13 @@ describe("FindingBlock", () => {
     const did = screen.getByRole("group", { name: "Did" });
     expect(did.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("reads a Said quote with a space where the sentences ran together, and the highlight keeps exactly the claim's words", () => {
+    const run = { ...evidence, items: evidence.items.map((it) => (it.kind === "turn" && it.seq === 2 ? { ...it, text: "Thanks, Dr. Lee.You're booked with Dr. Lee on Tuesday.Bye" } : it)) };
+    render(<FindingBlock finding={finding} evidence={run} detections={detections} contract="promise_backed" />);
+    const said = screen.getByRole("group", { name: "Said" });
+    expect(said.querySelector("[data-preview]")).toHaveTextContent("Thanks, Dr. Lee. You're booked with Dr. Lee on Tuesday.");
+    expect(said.querySelector("[data-preview]")!.querySelectorAll("[data-space]").length).toBe(1);
+    expect(said.querySelector("mark")!.textContent).toBe("You're booked");
+  });
 });

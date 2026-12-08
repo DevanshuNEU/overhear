@@ -3,7 +3,7 @@
 // report, so its words cannot drift from the report page. It holds no buttons: the buttons sit under the headline.
 import type { CallReport } from "@/report/schema";
 import { Badge, VERDICT_TONE } from "@/components/report/StatusBadge";
-import { markQuotes } from "@/components/report/highlight";
+import { markQuotesReadable } from "@/components/report/highlight";
 import { VERDICT_LABEL } from "@/report/labels";
 import { claimView, firstBrokenFinding } from "./claimCard";
 import { SAMPLE_WORDS } from "./sampleListWords";
@@ -36,7 +36,7 @@ export function BrokenPromiseCard({ report }: { report: CallReport }) {
       <p className="max-w-[48ch] text-lg font-semibold leading-snug">{view.text}</p>
       <div className="mt-5 grid gap-5 sm:grid-cols-2 sm:gap-0 sm:[&>*:first-child]:pr-6 sm:[&>*:last-child]:border-l sm:[&>*:last-child]:border-report-line sm:[&>*:last-child]:pl-6">
         <CardPart label={SAMPLE_WORDS.said} time={view.time}>
-          {markQuotes(view.quote, [view.quote], "bg-report-critical-mark")}
+          {markQuotesReadable(view.quote, [view.quote], "bg-report-critical-mark")}
         </CardPart>
         <CardPart label={SAMPLE_WORDS.did}>{view.did}</CardPart>
       </div>

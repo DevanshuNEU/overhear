@@ -58,10 +58,10 @@ describe("the sample list", () => {
     expect(screen.queryByText(/are real calls/)).toBeNull();
   });
 
-  it("lays the filters out as three and two on a phone, so none sits alone or is cut off", () => {
+  it("lays the filters out as a wrapping row, so none is cut off", () => {
     render(<SampleListScreen rows={rows} />);
     const nav = screen.getByRole("navigation", { name: "Show calls" });
-    expect(nav).toHaveClass("grid", "grid-cols-[auto_auto_auto]", "sm:flex");
+    expect(nav).toHaveClass("flex", "flex-wrap", "gap-x-5");
     expect(nav).not.toHaveClass("overflow-x-auto");
     expect(within(nav).getAllByRole("link")).toHaveLength(5);
   });

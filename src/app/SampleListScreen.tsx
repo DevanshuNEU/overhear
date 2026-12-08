@@ -87,10 +87,12 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
           </h2>
           {sources ? <p className="mt-3 max-w-[62ch] text-report-muted">{SAMPLE_WORDS.dashboardSub(sources.real, sources.edited)}</p> : null}
 
-          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 grid grid-cols-[auto_auto_auto] justify-start gap-x-5 whitespace-nowrap text-sm sm:flex sm:gap-x-6">
+          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 flex flex-wrap gap-x-5 whitespace-nowrap text-sm sm:gap-x-6">
             <FilterLink label={LIST_WORDS.all} n={counts.total} filter="all" active={filter === "all"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.failed} n={counts.failed} tone="critical" filter="failed" active={filter === "failed"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.needs_review} n={counts.needsReview} tone="warning" filter="needs_review" active={filter === "needs_review"} onSelect={select} />
+            {/* On a phone the row breaks after the third filter, so it reads three and two. */}
+            <span aria-hidden className="basis-full sm:hidden" />
             <FilterLink label={VERDICT_LABEL.passed} n={counts.passed} filter="passed" active={filter === "passed"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.nothing_done} n={counts.nothingDone} filter="nothing_done" active={filter === "nothing_done"} onSelect={select} />
           </nav>

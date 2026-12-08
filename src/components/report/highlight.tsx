@@ -114,6 +114,11 @@ function ReadableSpace() {
   );
 }
 
+/** markQuotes for a place with no "exact words" switch (a Said quote, a card): the readable spacing is always on. */
+export function markQuotesReadable(text: string, quotes: (string | MarkedQuote)[], markClass: string): ReactNode {
+  return markQuotes(text, quotes, markClass, { gaps: sentenceGaps(text) });
+}
+
 /**
  * Where a stream left no space between sentences: the offsets right after a . ! or ? that is followed directly by a capital
  * letter ("9:00 AM.You're"). The text is never changed; markQuotes puts a display-only space at each offset.

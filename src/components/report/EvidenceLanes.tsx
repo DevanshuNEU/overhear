@@ -6,7 +6,7 @@ import type { Detection, Evidence, Item } from "@/report/schema";
 import { BACKEND_LOG_TAG, LANE_LABEL, NOTHING_DID, WHOLE_TURN, showTimeInCall } from "@/report/labels";
 import { describeActions } from "./describe";
 import { formatClock } from "./format";
-import { markQuotes, windowAround } from "./highlight";
+import { markQuotesReadable, windowAround } from "./highlight";
 import { RawDetail } from "./RawDetail";
 
 type Turn = Extract<Item, { kind: "turn" }>;
@@ -55,14 +55,14 @@ function Turns({ turns, quotes, markClass, hideWholeTurn = false, jump = false }
           <div key={i} className="text-[15px] leading-relaxed">
             <p className="break-words">
               <Time sec={t.startSec} seq={t.seq} jump={jump} />
-              <span data-preview>{markQuotes(window ? window.text : t.text, claim, markClass)}</span>
+              <span data-preview>{markQuotesReadable(window ? window.text : t.text, claim, markClass)}</span>
             </p>
             {window && !hideWholeTurn ? (
               <details className="mt-1">
                 <summary className="inline-block cursor-pointer rounded py-0.5 text-[13px] text-report-muted hover:text-report-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
                   {WHOLE_TURN}
                 </summary>
-                <p className="mt-1 break-words text-report-ink-2">{markQuotes(t.text, claim, markClass)}</p>
+                <p className="mt-1 break-words text-report-ink-2">{markQuotesReadable(t.text, claim, markClass)}</p>
               </details>
             ) : null}
           </div>

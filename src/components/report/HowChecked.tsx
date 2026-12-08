@@ -40,9 +40,9 @@ export function HowChecked({
     <details className="group mt-2 border-t border-report-line">
       <summary
         aria-label={`${HOW_CHECKED.trigger}: ${title}`}
-        className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md text-sm text-report-ink-2 hover:text-report-accent ${FOCUS} [&::-webkit-details-marker]:hidden`}
+        className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md text-sm font-medium text-report-accent hover:underline ${FOCUS} [&::-webkit-details-marker]:hidden`}
       >
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-report-muted transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-report-accent transition-transform group-open:rotate-90 motion-reduce:transition-none" />
         {HOW_CHECKED.trigger}
       </summary>
       <div aria-labelledby={titleId} role="group" className="pb-2 pl-6 text-report-ink">

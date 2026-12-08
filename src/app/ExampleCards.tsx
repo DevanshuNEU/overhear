@@ -1,7 +1,7 @@
 // "It checks bookings too.": three short cards, each one a sample call and the one thing it shows. The whole card is a
 // link to that call's report. Everything on a card but its title is read from the sample (see exampleCardData.ts).
 import { Badge, VERDICT_TONE } from "@/components/report/StatusBadge";
-import { markQuotes } from "@/components/report/highlight";
+import { markQuotesReadable } from "@/components/report/highlight";
 import { VERDICT_LABEL } from "@/report/labels";
 import { CardPart } from "./BrokenPromiseCard";
 import type { ExampleCard } from "./exampleCardData";
@@ -29,7 +29,7 @@ export function ExampleCards({ cards }: { cards: ExampleCard[] }) {
               <span className="mt-4 text-lg font-semibold leading-snug">{c.title}</span>
               <div className="mt-4 grid gap-4">
                 <CardPart label={SAMPLE_WORDS.said} time={c.claim.time}>
-                  {markQuotes(c.claim.quote, [c.claim.quote], c.claim.result === "violated" ? "bg-report-critical-mark" : "bg-report-calm-mark")}
+                  {markQuotesReadable(c.claim.quote, [c.claim.quote], c.claim.result === "violated" ? "bg-report-critical-mark" : "bg-report-calm-mark")}
                 </CardPart>
                 <CardPart label={SAMPLE_WORDS.did}>{c.claim.did}</CardPart>
               </div>
