@@ -8,7 +8,7 @@ import { RawDetail } from "./RawDetail";
 import { RESULT_TONE } from "./StatusBadge";
 import { timelineRows, type TimelineRow } from "./rows";
 import { citedClaims } from "./claims";
-import { markedRanges, markQuotes } from "./highlight";
+import { markedRanges, markQuotes, sentenceGaps } from "./highlight";
 import { NumbersScope } from "./NumbersScope";
 import { readableSpans, type Span } from "./readable";
 import { railColumns, railMarks, threadsOf, type Thread } from "./threads";
@@ -83,13 +83,13 @@ function claimQuotes(turn: Turn, tags: Thread[], detections: Detection[]) {
 }
 
 /** What a turn shows: the findings tagged on it, and its words read once, with the spoken numbers outside any highlighted claim as spans. */
-type Reading = { tags: Thread[]; quotes: ReturnType<typeof claimQuotes>; spans: Span[] };
+type Reading = { tags: Thread[]; quotes: ReturnType<typeof claimQuotes>; spans: Span[]; gaps: number[] };
 
 function readTurn(turn: Turn, threads: Thread[], detections: Detection[]): Reading {
   const tags = threads.filter((t) => t.seqs.includes(turn.seq));
   const quotes = claimQuotes(turn, tags, detections);
   // The marked words keep their exact words, so the numbers are read around them.
-  return { tags, quotes, spans: readableSpans(turn.text, markedRanges(turn.text, quotes, MARK_CLASS.unverified)) };
+  return { tags, quotes, spans: readableSpans(turn.text, markedRanges(turn.text, quotes, MARK_CLASS.unverified)), gaps: sentenceGaps(turn.text) };
 }
 
 /** Turns by one speaker: when and who once, then each turn's words held to a readable line length. */
@@ -101,11 +101,11 @@ function Speech({ row, readings }: { row: Extract<TimelineRow, { kind: "speech" 
       <span className={`mr-2 text-[13px] font-medium sm:mr-0 sm:pt-0.5 ${row.role === "agent" ? "text-report-ink" : "text-report-muted"}`}>{SPEAKER_LABEL[row.role]}</span>
       <div className="min-w-0 space-y-1">
         {row.turns.map((turn, i) => {
-          const { tags, quotes, spans } = readings.get(turn.seq)!;
+          const { tags, quotes, spans, gaps } = readings.get(turn.seq)!;
           return (
-            <div key={turn.seq}>
+            <div key={turn.seq} data-finding={tags.length > 0 ? "" : undefined} className={`border-l-2 pl-3 ${tags.length > 0 ? "border-report-accent" : "border-transparent"}`}>
               <p id={i === 0 ? undefined : `item-${turn.seq}`} className="max-w-[68ch] scroll-mt-6 [overflow-wrap:anywhere] text-[15px] leading-relaxed target:bg-report-accent-tint">
-                {markQuotes(turn.text, quotes, MARK_CLASS.unverified, { spans })}
+                {markQuotes(turn.text, quotes, MARK_CLASS.unverified, { spans, gaps })}
               </p>
               {tags.length > 0 ? (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -148,7 +148,7 @@ export function CallTimeline({ report }: { report: CallReport }) {
   // Each turn is read once: its tags, claim quotes and spoken numbers. The switch shows only when some number was changed.
   const readings = new Map<number, Reading>();
   for (const row of rows) if (row.kind === "speech") for (const turn of row.turns) readings.set(turn.seq, readTurn(turn, tagged, report.detections));
-  const hasNumbers = [...readings.values()].some((r) => r.spans.length > 0);
+  const hasNumbers = [...readings.values()].some((r) => r.spans.length > 0 || r.gaps.length > 0);
   return (
     <section aria-labelledby={id}>
       <NumbersScope

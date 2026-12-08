@@ -174,10 +174,19 @@ describe("FindingBlock", () => {
     expect(Array.from(said.querySelectorAll("mark")).map((m) => m.textContent)).toEqual(["You're booked with Dr. Lee"]);
   });
 
-  it("links to the first item it rests on in the call, and is the target of the timeline's tags", () => {
+  it("is the target of the timeline's tags, and each turn's time links to that turn in the call, named for the moment", () => {
     render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" anchor="finding-promise_backed-0" />);
     expect(screen.getByRole("article")).toHaveAttribute("id", "finding-promise_backed-0");
-    expect(screen.getByRole("link", { name: "Show in the call" })).toHaveAttribute("href", "#item-1");
+    expect(within(screen.getByRole("group", { name: "Said" })).getByRole("link", { name: "Show 0:09 in the call" })).toHaveAttribute("href", "#item-2");
+    expect(within(screen.getByRole("group", { name: "Asked" })).getByRole("link", { name: "Show 0:03 in the call" })).toHaveAttribute("href", "#item-1");
+    // The time is the link: there is no separate "Show in the call" beside it.
+    expect(screen.queryByRole("link", { name: "Show in the call" })).toBeNull();
+  });
+
+  it("has plain times and no links where the page has no call to jump to", () => {
+    render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" hideShowInCall />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("0:09")).toBeInTheDocument();
   });
 
   it("has no link when it cites nothing", () => {
@@ -190,19 +199,20 @@ describe("FindingBlock", () => {
     expect(screen.getByRole("link", { name: "Show in the call" })).toHaveAttribute("href", "#item-3");
   });
 
-  it("describes the link by the finding it belongs to, so a list of links is not N identical names", () => {
-    render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" anchor="f" />);
-    expect(screen.getByRole("link", { name: "Show in the call" })).toHaveAccessibleDescription(finding.text);
-  });
-
   it("hides its sentence from the eye, not from a screen reader, when the lead above already said it", () => {
     render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" hideText />);
     expect(screen.getByText(finding.text)).toHaveClass("sr-only");
     expect(screen.getByRole("article", { name: finding.text })).toBeInTheDocument();
   });
 
-  it("puts the link to the call after the evidence when its sentence is hidden", () => {
+  it("keeps the time links in the lanes when its sentence is hidden", () => {
     render(<FindingBlock finding={finding} evidence={evidence} detections={detections} contract="promise_backed" hideText anchor="f" />);
+    expect(within(screen.getByRole("group", { name: "Said" })).getByRole("link", { name: "Show 0:09 in the call" })).toBeInTheDocument();
+  });
+
+  it("falls back to one Show in the call link, after the evidence when its sentence is hidden, when no turn it cites has a time", () => {
+    const untimed = { ...finding, asked: [], said: [], did: [3, 4] };
+    render(<FindingBlock finding={untimed} evidence={evidence} detections={detections} contract="promise_backed" hideText anchor="f" />);
     const link = screen.getByRole("link", { name: "Show in the call" });
     const did = screen.getByRole("group", { name: "Did" });
     expect(did.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

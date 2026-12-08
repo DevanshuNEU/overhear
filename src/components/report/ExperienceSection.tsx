@@ -1,9 +1,11 @@
-// How the call sounded to the caller, under the verdict. It never changes the verdict: a problem here is a
-// sentence the engine wrote and a link to the first agent turn it rests on, in plain ink with no status colour.
-// Only the checks that ran are named, so "no problems found" says what it rests on. No check ran, nothing shows.
+// How the call sounded to the caller. It never changes the verdict: a problem here is a sentence the engine wrote and a
+// link to the first agent turn it rests on, in plain ink with no status colour. With problems the section is open and
+// lists them. With none it is one collapsed row that says what was checked. Only the checks that ran are named. No
+// check ran, nothing shows.
 import { useId } from "react";
 import type { CallReport } from "@/report/schema";
 import { SHOW_IN_CALL, experienceChecked, experienceLine } from "@/report/labels";
+import { FoldRow } from "./FoldRow";
 
 const LINK =
   "mt-0.5 block w-fit rounded py-1 text-[13px] text-report-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
@@ -26,19 +28,18 @@ export function ExperienceSection({ report }: { report: CallReport }) {
   const headingId = useId();
   const { ran, problems } = report.experience;
   if (ran.length === 0) return null;
+  if (problems.length === 0) return <FoldRow title={experienceLine(0)} detail={experienceChecked(ran)} />;
   return (
-    <section aria-labelledby={headingId} className="mt-4">
-      <h2 id={headingId} className={`text-sm ${problems.length > 0 ? "font-semibold text-report-ink" : "text-report-ink-2"}`}>
+    <section aria-labelledby={headingId} className="border-t border-report-line pt-6">
+      <h2 id={headingId} className="text-base font-semibold text-report-ink">
         {experienceLine(problems.length)}
       </h2>
-      {problems.length > 0 ? (
-        <ul className="mt-2 space-y-2">
-          {problems.map((p, i) => (
-            <Problem key={i} text={p.text} first={Math.min(...p.seqs)} />
-          ))}
-        </ul>
-      ) : null}
-      <p className="mt-2 max-w-[62ch] text-[13px] leading-snug text-report-muted">{experienceChecked(ran)}</p>
+      <ul className="mt-3 space-y-3">
+        {problems.map((p, i) => (
+          <Problem key={i} text={p.text} first={Math.min(...p.seqs)} />
+        ))}
+      </ul>
+      <p className="mt-3 max-w-[62ch] text-[13px] leading-snug text-report-muted">{experienceChecked(ran)}</p>
     </section>
   );
 }

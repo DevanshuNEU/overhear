@@ -98,6 +98,16 @@ export const FACT_LABEL = {
   started: "Started",
   evidence: "Evidence",
   rules: "Rules",
+  callId: "Call ID",
+};
+
+/** The details list beside the answer, and its name on a phone, where it is a disclosure after the next steps. */
+export const DETAILS_LABEL = "Call details";
+
+/** Where a hosted sample report says the call came from, beside the verdict. A local copy says nothing. */
+export const PROVENANCE: Record<"real" | "edit", string> = {
+  real: "A real call to our demo clinic agent",
+  edit: "Edited test case",
 };
 
 export const HEADING = {
@@ -303,9 +313,13 @@ export const ORDER_NOTE: Record<"timestamps" | "none", string> = {
 
 /** The link from a finding to the first item it cites in the call timeline. */
 export const SHOW_IN_CALL = "Show in the call";
+/** The accessible name of a finding's timestamp, which jumps to that moment in the call. */
+export const showTimeInCall = (clock: string): string => `Show ${clock} in the call`;
 
 export const COPY_ID_LABEL = "Copy call ID";
 export const COPIED_LABEL = "Copied";
+/** The accessible name of the call id when the id itself is the copy button. */
+export const copyIdNamed = (id: string): string => `Copy call ID ${id}`;
 export const RAW_DETAIL_LABEL = "Raw detail";
 /** Shown inside the raw detail when the record cannot be turned into text (a value JSON cannot hold, or a loop). */
 export const RAW_UNAVAILABLE = "The raw record couldn't be shown.";
@@ -327,7 +341,7 @@ export const STEP_LABEL = {
   },
   /** The same links on a hosted copy, where the list is the sample calls. */
   backSamples: {
-    all: "Back to sample calls",
+    all: "All sample calls",
     failed: "Back to failed sample calls",
     needs_review: "Back to sample calls that need review",
     passed: "Back to passed sample calls",
@@ -335,6 +349,8 @@ export const STEP_LABEL = {
   },
   previous: "Previous call",
   next: "Next call",
+  /** Beside Previous and Next on a hosted copy: where this sample sits among all of them. */
+  position: (at: number, total: number): string => `Call ${at} of ${total}`,
   /** The shortcut sits in the link's title only, never on the page. */
   previousTitle: "Previous call (K)",
   nextTitle: "Next call (J)",
@@ -379,6 +395,26 @@ export function rulesSummary(results: { result: Result }[]): string {
   ].filter(([n]) => (n as number) > 0);
   return parts.length ? parts.map(([n, word]) => `${n} ${word}`).join(", ") : "None applied";
 }
+
+/** How many rules the scope line counts as checked, and the non-kept results to say first. Rules that did not apply or did not run are not counted. */
+export function scopeOf(results: { result: Result }[]): { checked: number; parts: { count: number; word: string; held: boolean }[] } {
+  const count = (r: Result) => results.filter((x) => x.result === r).length;
+  const parts = [
+    { count: count("violated"), word: "broken", held: false },
+    { count: count("unverified"), word: "couldn't check", held: false },
+    { count: count("passed"), word: "kept", held: true },
+  ].filter((p) => p.count > 0);
+  return { checked: parts.reduce((n, p) => n + p.count, 0), parts };
+}
+
+/** The scope line's first sentence: how many rules ran against the call record. */
+export const scopeLead = (checked: number): string => `Overhear checked ${checked} ${checked === 1 ? "rule" : "rules"} against the call record.`;
+export const SCOPE_NONE = "No rule applied to this call.";
+/** Added to the scope line when the request rule did not run. */
+export const SCOPE_REQUEST_NOT_CHECKED = "It doesn't check yet whether the booking matched what the caller asked for.";
+
+/** The one row for rules that held. "other" only when some rule above it did not hold. */
+export const keptRowTitle = (count: number, other: boolean): string => `${count} ${other ? "other " : ""}${count === 1 ? "rule" : "rules"} kept`;
 
 /** What a tool call looks like in the Did lane. The tool's name is the engineer's own, so it stays as written. */
 export function toolCallLine(name: string): string {

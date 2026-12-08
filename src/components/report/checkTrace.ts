@@ -88,6 +88,40 @@ export function traceOf(args: { finding: Finding; evidence: Evidence; detections
   return { steps, result: finding.result, missing: finding.result === "unverified" ? finding.text : null };
 }
 
+/** "2:01" or "1:02:03" as seconds, for putting steps in time order. */
+function clockSeconds(clock: string): number {
+  return clock.split(":").reduce((n, part) => n * 60 + Number(part), 0);
+}
+
+/**
+ * The steps of every finding of one rule, in time order. A step with no time of its own (a lookup, a comparison) takes the
+ * time of the step before it in its finding, so it stays next to the claim it belongs to. Equal times keep the finding order,
+ * and a step that two findings say in the same words, such as the call ending, is said once. The engine's sentence about what
+ * it could not settle is said once per distinct sentence.
+ */
+export function mergedTrace(args: { findings: Finding[]; evidence: Evidence; detections: Detection[]; contract: ContractId; policy?: Policy; result: Result }): CheckTrace {
+  const { findings, result, ...rest } = args;
+  const rows = findings.flatMap((finding, f) => {
+    let at = -1;
+    return traceOf({ finding, ...rest }).steps.map((step, i) => {
+      if (step.time !== null) at = clockSeconds(step.time);
+      return { step, at, f, i };
+    });
+  });
+  rows.sort((a, b) => a.at - b.at || a.f - b.f || a.i - b.i);
+  const seen = new Set<string>();
+  const steps = rows
+    .map((r) => r.step)
+    .filter((s) => {
+      const key = `${s.time}|${s.text}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const missing = [...new Set(findings.flatMap((finding) => (finding.result === "unverified" ? [finding.text] : [])))];
+  return { steps, result, missing: missing.length > 0 ? missing.join(" ") : null };
+}
+
 /** The rule's title as the finding shows it. */
 export const ruleTitle = (contract: ContractId): string => capitalize(CONTRACT_TITLE[contract]);
 export const resultWord = (result: Result): string => RESULT_LABEL[result];

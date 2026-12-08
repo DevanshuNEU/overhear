@@ -1,15 +1,14 @@
 // The third part of a failure, after what happened and how we know: what to do next. It shows only when there
-// is something to do, so a call that held has no empty column. Steps are checks the evidence supports.
+// is something to do, so a call that held has no empty block. Steps are checks the evidence supports.
 import type { CallReport } from "@/report/schema";
-import { NEXT_HEADING, COPY_ID_FOR_LOGS } from "@/report/labels";
-import { CopyId } from "./CopyId";
+import { NEXT_HEADING } from "@/report/labels";
 import { nextStepsOf } from "./stepsOf";
 
 export function NextSteps({ report, className = "" }: { report: CallReport; className?: string }) {
   const steps = nextStepsOf(report);
   if (steps.length === 0) return null;
   return (
-    <aside aria-labelledby="next-heading" className={className}>
+    <section aria-labelledby="next-heading" className={className}>
       <h2 id="next-heading" className="mb-4 text-base font-semibold">
         {NEXT_HEADING}
       </h2>
@@ -25,9 +24,6 @@ export function NextSteps({ report, className = "" }: { report: CallReport; clas
           </li>
         ))}
       </ol>
-      <div className="mt-6">
-        <CopyId value={report.callId} label={COPY_ID_FOR_LOGS} />
-      </div>
-    </aside>
+    </section>
   );
 }

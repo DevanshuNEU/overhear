@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { markQuotes, markedRanges, sentencesOf, windowAround } from "./highlight";
+import { markQuotes, markedRanges, sentenceGaps, sentencesOf, windowAround } from "./highlight";
 import { readableSegments } from "./readable";
 
 const marks = (text: string, quotes: string[]) => {
@@ -119,5 +119,60 @@ describe("markedRanges", () => {
   });
   it("is empty for no quotes", () => {
     expect(markedRanges("Hello.", [], "x")).toEqual([]);
+  });
+});
+
+describe("readable spacing", () => {
+  const spaced = (text: string, quotes: string[] = []) => {
+    const { container } = render(<p>{markQuotes(text, quotes, "x", { spans: [], gaps: sentenceGaps(text) })}</p>);
+    return { container, spaces: container.querySelectorAll("[data-space]") };
+  };
+
+  it("finds the offset after a . ! or ? that runs straight into a capital, and nowhere else", () => {
+    expect(sentenceGaps("9:00 AM.You're set!Thanks?Bye")).toEqual([8, 19, 26]);
+    expect(sentenceGaps("It is 3.5 miles. Then Dr. Nair, e.g. today.")).toEqual([]);
+    expect(sentenceGaps("done.you")).toEqual([]);
+  });
+
+  it("adds a display-only space where the sentences ran together, and the text itself is untouched", () => {
+    const text = "At 9:00 AM.You're set.";
+    const { container, spaces } = spaced(text);
+    expect(spaces).toHaveLength(1);
+    expect(spaces[0]).toHaveAttribute("aria-hidden", "true");
+    expect(spaces[0].textContent).toBe(" ");
+    expect(container.textContent).toBe("At 9:00 AM. You're set.");
+    // Without the space elements the words are exactly the ones that were written.
+    spaces.forEach((el) => el.remove());
+    expect(container.textContent).toBe(text);
+  });
+
+  it("puts nothing in when the turn already has its spaces, or when no gaps are given", () => {
+    expect(spaced("At 9:00 AM. You're set.").spaces).toHaveLength(0);
+    const { container } = render(<p>{markQuotes("At 9:00 AM.You're set.", [], "x")}</p>);
+    expect(container.querySelector("[data-space]")).toBeNull();
+    expect(container.textContent).toBe("At 9:00 AM.You're set.");
+  });
+
+  it("keeps the highlight on exactly its words when a space falls just before it, inside it or just after it", () => {
+    const before = spaced("Booked.I'll transfer you now.Bye", ["I'll transfer you now"]);
+    expect(Array.from(before.container.querySelectorAll("mark")).map((m) => m.textContent)).toEqual(["I'll transfer you now"]);
+    expect(before.spaces).toHaveLength(2);
+    // The space before the mark is outside it, the one after the mark is outside it.
+    expect(before.container.querySelector("mark")!.querySelector("[data-space]")).toBeNull();
+    const inside = spaced("Sure.Transferring you.Now bye.", ["Transferring you.Now bye"]);
+    expect(Array.from(inside.container.querySelectorAll("mark")).map((m) => m.textContent)).toEqual(["Transferring you. Now bye"]);
+    expect(inside.container.querySelector("mark")!.querySelectorAll("[data-space]")).toHaveLength(1);
+    inside.container.querySelectorAll("[data-space]").forEach((el) => el.remove());
+    expect(inside.container.textContent).toBe("Sure.Transferring you.Now bye.");
+  });
+
+  it("spaces a sentence that follows a converted number, and keeps the digits beside the exact words", () => {
+    const text = "Call five five five one two three four.Thanks";
+    const end = text.indexOf(".");
+    const spans = [{ start: text.indexOf("five"), end, shown: "555 1234", exact: text.slice(text.indexOf("five"), end) }];
+    const { container } = render(<p>{markQuotes(text, [], "x", { spans, gaps: sentenceGaps(text) })}</p>);
+    expect(container.querySelectorAll("[data-space]")).toHaveLength(1);
+    expect(container.querySelector("[data-readable] [data-digits]")!.textContent).toBe("555 1234");
+    expect(container.querySelector("[data-readable] [data-exact]")!.textContent).toBe("five five five one two three four");
   });
 });

@@ -349,3 +349,60 @@ describe("the shortcuts panel", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("on a hosted copy", () => {
+  const hosted = (callId: string, from?: string) => {
+    visit(`/reports/${callId}${from ? `?from=${from}` : ""}`, { callId });
+    return render(<CallSteps samples={ROWS} />);
+  };
+
+  it("says where the call sits among all of them, in the order the list shows", () => {
+    hosted("f1");
+    expect(screen.getByText("Call 1 of 6")).toBeInTheDocument();
+    cleanup();
+    hosted("r1");
+    expect(screen.getByText("Call 3 of 6")).toBeInTheDocument();
+  });
+
+  it("counts the position in all of the calls, not only the ones under the filter it came from", () => {
+    hosted("p1", "passed");
+    expect(screen.getByText("Call 4 of 6")).toBeInTheDocument();
+  });
+
+  it("goes back with the words All sample calls, and a filter keeps its own words", () => {
+    hosted("f1");
+    expect(link("All sample calls")).toHaveAttribute("href", "/");
+    cleanup();
+    hosted("p1", "passed");
+    expect(link("Back to passed sample calls")).toHaveAttribute("href", "/?show=passed");
+  });
+
+  it("hides Previous on the first call instead of showing it disabled", () => {
+    hosted("f1");
+    expect(link(STEP_LABEL.next)).toHaveAttribute("href", "/reports/f2");
+    none(STEP_LABEL.previous);
+    expect(screen.queryByRole("link", { hidden: true, name: STEP_LABEL.previous })).toBeNull();
+    expect(document.querySelector("[aria-disabled]")).toBeNull();
+  });
+
+  it("hides Next on the last call instead of showing it disabled", () => {
+    hosted("n1");
+    expect(link(STEP_LABEL.previous)).toHaveAttribute("href", "/reports/p2");
+    none(STEP_LABEL.next);
+    expect(document.querySelector("[aria-disabled]")).toBeNull();
+  });
+
+  it("asks for nothing: the order comes from the samples", () => {
+    hosted("r1");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("on a local copy", () => {
+  it("says no position, and keeps its way back wording", async () => {
+    open("r1");
+    await screen.findByRole("link", { name: STEP_LABEL.next });
+    expect(screen.queryByText(/^Call \d+ of \d+$/)).toBeNull();
+    expect(link("Back to all calls")).toBeInTheDocument();
+  });
+});
