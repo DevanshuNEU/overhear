@@ -31,6 +31,16 @@ describe("ensureDemoData", () => {
     expect(rows.map((r) => r.name)).toContain("Devanshu Chicholikar");
   });
 
+  it("adds a new list of patients to a clinic that has an older one, and keeps the older patients", async () => {
+    ctx = await createTestDb();
+    // A patient from an earlier list, as the live clinic holds.
+    await ctx.db.insert(patients).values({ name: "Aisha Rahman", dob: "1991-08-17" });
+    await ensureDemoData(ctx.db, clockAt(at));
+    const names = (await ctx.db.select().from(patients)).map((r) => r.name);
+    expect(names).toContain("Aisha Rahman");
+    for (const p of DEMO_PERSONAS) expect(names).toContain(p.name);
+  });
+
   it("sweeps away past-dated open slots so they go out of service", async () => {
     ctx = await createTestDb();
     const p = await addProvider(ctx.db);
@@ -180,10 +190,10 @@ describe("ensureDemoData", () => {
     await ensureDemoData(ctx.db, clockAt(at));
     // Remove a persona, then call again at the same instant: the throttle should
     // skip all work, so the persona stays gone.
-    await ctx.db.delete(patients).where(eq(patients.name, "Aisha Rahman"));
+    await ctx.db.delete(patients).where(eq(patients.name, "Maya Shah"));
     await ensureDemoData(ctx.db, clockAt(at));
 
-    const rows = await ctx.db.select().from(patients).where(eq(patients.name, "Aisha Rahman"));
+    const rows = await ctx.db.select().from(patients).where(eq(patients.name, "Maya Shah"));
     expect(rows).toHaveLength(0);
   });
 });

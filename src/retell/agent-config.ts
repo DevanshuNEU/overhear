@@ -156,7 +156,7 @@ export function buildLlmConfig(appUrl: string): RetellLlmConfig {
     "- When there are several options, offer two or three at most and ask which works, instead of listing everything.",
     "- Don't over-apologise or repeat yourself word for word. If something goes wrong, say so plainly and move on.",
     "- If the caller interrupts or changes their mind, go with it.",
-    "- When the caller is done, wrap up like a person would: a quick recap of what's booked, then \"anything else?\", then one warm goodbye that fits the call, e.g. \"Feel better soon, Aisha. Take care.\" Say goodbye once.",
+    "- When the caller is done, wrap up like a person would: a quick recap of what's booked, then \"anything else?\", then one warm goodbye that fits the call, e.g. \"Feel better soon, Maya. Take care.\" Say goodbye once.",
     "",
     "Getting the caller's details:",
     "- Ask for their full name and their date of birth.",
