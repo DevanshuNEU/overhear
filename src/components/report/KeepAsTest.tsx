@@ -168,6 +168,11 @@ function useKeepContext(): Keep {
   return keep;
 }
 
+/** The keep state when the report is in local mode (a KeepProvider is above), and null on the hosted page. */
+export function useOptionalKeep(): Keep | null {
+  return useContext(KeepContext);
+}
+
 export function KeepProvider({ report, children }: { report: CallReport; children: ReactNode }) {
   return <KeepContext.Provider value={useKeep(report)}>{children}</KeepContext.Provider>;
 }
