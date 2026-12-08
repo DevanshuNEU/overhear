@@ -240,12 +240,12 @@ describe("the call report view", () => {
     expect(row.nextElementSibling).toBe(screen.getByRole("heading", { level: 1 }));
   });
 
-  it("opens the panel under the facts, so the verdict and its sentence stay where they were", () => {
+  it("opens the panel under the scope line, so the verdict and its sentence stay where they were", () => {
     fakeServer();
     render(<CallReportView report={failedSample} keep />);
     fireEvent.click(screen.getByRole("button", { name: KEEP_WORDS.open }));
     const panel = screen.getByRole("region", { name: KEEP_WORDS.heading });
-    expect(follows(screen.getByRole("list", { name: "Key facts" }), panel)).toBe(true);
+    expect(follows(document.querySelector("[data-scope]")!, panel)).toBe(true);
     expect(follows(screen.getByRole("heading", { level: 1 }), panel)).toBe(true);
     // The action stays where it is, and says it is open; the panel has its own Keep and Cancel.
     expect(screen.getAllByRole("button", { name: KEEP_WORDS.keep })).toHaveLength(1);

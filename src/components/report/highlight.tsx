@@ -55,35 +55,76 @@ export function markedRanges(text: string, quotes: (string | MarkedQuote)[], mar
  * With `readable`, spoken numbers outside a mark show as digits (see readable.ts). A mark always shows the exact
  * words, so a number that a mark touches stays as spoken. A caller that has already read the turn passes its
  * `spans` (read with the marked ranges kept exact) instead, so the turn is read once.
+ *
+ * `gaps` are offsets in the text where the readable view adds a space (see sentenceGaps). The space is a separate element that
+ * only the readable view shows, placed at that offset in whatever piece of text it falls in, so the text itself, the marked
+ * words and every offset stay as they were, and the exact words show with no space added.
  */
-export function markQuotes(text: string, quotes: (string | MarkedQuote)[], markClass: string, opts?: { readable?: boolean; spans?: Span[] }): ReactNode {
+export function markQuotes(text: string, quotes: (string | MarkedQuote)[], markClass: string, opts?: { readable?: boolean; spans?: Span[]; gaps?: number[] }): ReactNode {
   const merged = markedRanges(text, quotes, markClass);
   const spans = opts?.spans ?? (opts?.readable ? readableSpans(text, merged) : []);
   // The words from `from` to `to`, with the digits for any spoken number inside.
+  const gaps = opts?.gaps ?? [];
+  const gap = (at: number): ReactNode[] => (gaps.includes(at) ? [<ReadableSpace key={`gap-${at}`} />] : []);
+  // The words from `from` to `to` as written, with the readable view's space at each gap strictly inside them.
+  const written = (from: number, to: number): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let cursor = from;
+    for (const at of gaps.filter((g) => g > from && g < to)) {
+      out.push(text.slice(cursor, at), ...gap(at));
+      cursor = at;
+    }
+    out.push(text.slice(cursor, to));
+    return out;
+  };
+  // The words from `from` to `to`, with the digits for any spoken number inside. A gap at `from` is added by the caller.
   const plain = (from: number, to: number): ReactNode[] => {
     const out: ReactNode[] = [];
     let cursor = from;
     for (const sp of spans.filter((x) => x.start >= from && x.end <= to)) {
-      if (sp.start > cursor) out.push(text.slice(cursor, sp.start));
-      out.push(<Digits key={sp.start} shown={sp.shown} exact={sp.exact} />);
+      if (sp.start > cursor) out.push(...written(cursor, sp.start));
+      out.push(...gap(sp.start), <Digits key={sp.start} shown={sp.shown} exact={sp.exact} />);
       cursor = sp.end;
     }
-    if (cursor < to) out.push(text.slice(cursor, to));
+    if (cursor < to) out.push(...written(cursor, to));
     return out;
   };
   const parts: ReactNode[] = [];
   let at = 0;
   for (const s of merged) {
-    if (s.start > at) parts.push(...plain(at, s.start));
+    if (s.start > at) parts.push(...gap(at), ...plain(at, s.start));
     parts.push(
+      ...gap(s.start),
       <mark key={s.start} className={`rounded-sm px-0.5 text-report-ink ${s.markClass}`}>
-        {text.slice(s.start, s.end)}
+        {gaps.length === 0 ? text.slice(s.start, s.end) : written(s.start, s.end)}
       </mark>,
     );
     at = s.end;
   }
-  if (at < text.length) parts.push(...plain(at, text.length));
+  if (at < text.length) parts.push(...gap(at), ...plain(at, text.length));
   return parts.map((p, i) => <Fragment key={i}>{p}</Fragment>);
+}
+
+/** The space the readable view adds after a sentence that ran into the next one. Hidden from assistive tech and from a selection. */
+function ReadableSpace() {
+  return (
+    <span data-space aria-hidden>
+      {" "}
+    </span>
+  );
+}
+
+/** markQuotes for a place with no "exact words" switch (a Said quote, a card): the readable spacing is always on. */
+export function markQuotesReadable(text: string, quotes: (string | MarkedQuote)[], markClass: string): ReactNode {
+  return markQuotes(text, quotes, markClass, { gaps: sentenceGaps(text) });
+}
+
+/**
+ * Where a stream left no space between sentences: the offsets right after a . ! or ? that is followed directly by a capital
+ * letter ("9:00 AM.You're"). The text is never changed; markQuotes puts a display-only space at each offset.
+ */
+export function sentenceGaps(text: string): number[] {
+  return Array.from(text.matchAll(/[.!?](?=[A-Z])/g), (m) => m.index + 1);
 }
 
 const ABBREVIATION = /\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|vs|a\.m|p\.m)\.$/i;

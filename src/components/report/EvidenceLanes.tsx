@@ -3,10 +3,10 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 import type { Detection, Evidence, Item } from "@/report/schema";
-import { BACKEND_LOG_TAG, LANE_LABEL, NOTHING_DID, WHOLE_TURN } from "@/report/labels";
+import { BACKEND_LOG_TAG, LANE_LABEL, NOTHING_DID, WHOLE_TURN, showTimeInCall } from "@/report/labels";
 import { describeActions } from "./describe";
 import { formatClock } from "./format";
-import { markQuotes, windowAround } from "./highlight";
+import { markQuotesReadable, windowAround } from "./highlight";
 import { RawDetail } from "./RawDetail";
 
 type Turn = Extract<Item, { kind: "turn" }>;
@@ -28,12 +28,23 @@ function Lane({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Time({ sec }: { sec: number | null }) {
+/** A turn's time. With `jump` it is the link to that turn in the call, named for the moment it shows. */
+function Time({ sec, seq, jump }: { sec: number | null; seq: number; jump: boolean }) {
   if (sec === null) return null;
-  return <span className="mr-2 text-[13px] tabular-nums text-report-muted">{formatClock(sec)}</span>;
+  const clock = formatClock(sec);
+  if (!jump) return <span className="mr-2 text-[13px] tabular-nums text-report-muted">{clock}</span>;
+  return (
+    <a
+      href={`#item-${seq}`}
+      aria-label={showTimeInCall(clock)}
+      className="relative mr-2 rounded text-[13px] tabular-nums text-report-accent underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent"
+    >
+      {clock}
+    </a>
+  );
 }
 
-function Turns({ turns, quotes, markClass, hideWholeTurn = false }: { turns: Turn[]; quotes?: Map<number, string[]>; markClass: string; hideWholeTurn?: boolean }) {
+function Turns({ turns, quotes, markClass, hideWholeTurn = false, jump = false }: { turns: Turn[]; quotes?: Map<number, string[]>; markClass: string; hideWholeTurn?: boolean; jump?: boolean }) {
   return (
     <div className="space-y-3">
       {turns.map((t, i) => {
@@ -43,15 +54,15 @@ function Turns({ turns, quotes, markClass, hideWholeTurn = false }: { turns: Tur
         return (
           <div key={i} className="text-[15px] leading-relaxed">
             <p className="break-words">
-              <Time sec={t.startSec} />
-              <span data-preview>{markQuotes(window ? window.text : t.text, claim, markClass)}</span>
+              <Time sec={t.startSec} seq={t.seq} jump={jump} />
+              <span data-preview>{markQuotesReadable(window ? window.text : t.text, claim, markClass)}</span>
             </p>
             {window && !hideWholeTurn ? (
               <details className="mt-1">
                 <summary className="inline-block cursor-pointer rounded py-0.5 text-[13px] text-report-muted hover:text-report-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
                   {WHOLE_TURN}
                 </summary>
-                <p className="mt-1 break-words text-report-ink-2">{markQuotes(t.text, claim, markClass)}</p>
+                <p className="mt-1 break-words text-report-ink-2">{markQuotesReadable(t.text, claim, markClass)}</p>
               </details>
             ) : null}
           </div>
@@ -63,12 +74,12 @@ function Turns({ turns, quotes, markClass, hideWholeTurn = false }: { turns: Tur
 
 const turnsOf = (items: Item[], role: Turn["role"]) => items.filter((it): it is Turn => it.kind === "turn" && it.role === role);
 
-export function AskedLane({ evidence, seqs }: { evidence: Evidence; seqs: number[] }) {
+export function AskedLane({ evidence, seqs, jump = false }: { evidence: Evidence; seqs: number[]; jump?: boolean }) {
   const turns = turnsOf(itemsAt(evidence, seqs), "caller");
   if (turns.length === 0) return null;
   return (
     <Lane label={LANE_LABEL.asked}>
-      <Turns turns={turns} markClass="" />
+      <Turns turns={turns} markClass="" jump={jump} />
     </Lane>
   );
 }
@@ -79,11 +90,14 @@ export function SaidLane({
   detections,
   markClass,
   hideWholeTurn = false,
+  jump = false,
 }: {
   evidence: Evidence;
   seqs: number[];
   detections: Detection[];
   markClass: string;
+  /** Each turn's time links to that turn in the call. */
+  jump?: boolean;
   /** Leave out the "Whole turn" disclosure, for a card that shows only the sentence around the claim. */
   hideWholeTurn?: boolean;
 }) {
@@ -93,17 +107,22 @@ export function SaidLane({
   for (const d of detections) quotes.set(d.seq, [...(quotes.get(d.seq) ?? []), d.quote]);
   return (
     <Lane label={LANE_LABEL.said}>
-      <Turns turns={turns} quotes={quotes} markClass={markClass} hideWholeTurn={hideWholeTurn} />
+      <Turns turns={turns} quotes={quotes} markClass={markClass} hideWholeTurn={hideWholeTurn} jump={jump} />
     </Lane>
   );
 }
 
 /** What the system did, one line per action. A tool call and its result are one line, with the raw record on the same line. */
-export function DidLane({ evidence, seqs, hideWhenEmpty = false, absence }: { evidence: Evidence; seqs: number[]; hideWhenEmpty?: boolean; absence?: ReactNode }) {
+export function DidLane({ evidence, seqs, hideWhenEmpty = false, absence, lead }: { evidence: Evidence; seqs: number[]; hideWhenEmpty?: boolean; absence?: ReactNode; /** One line above the rows that says the decisive fact, such as what was booked. */ lead?: string }) {
   const lines = describeActions(evidence, seqs);
   if (lines.length === 0 && hideWhenEmpty) return null;
   return (
     <Lane label={LANE_LABEL.did}>
+      {lead ? (
+        <p data-did-lead className="mb-2 text-[15px] font-medium leading-relaxed">
+          {lead}
+        </p>
+      ) : null}
       {lines.length === 0 ? (
         (absence ?? <p className="text-[15px] text-report-ink-2">{NOTHING_DID}</p>)
       ) : (

@@ -4,7 +4,7 @@ import { sampleRows } from "@/demo-samples";
 import { DemoCallBand } from "./DemoCallBand";
 import { DEMO_PERSONAS } from "@/demo/personas";
 import { DEMO_PROVIDERS } from "@/demo/providers";
-import { busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed, spelledName } from "./demoCallWords";
+import { busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed, hyphenSpelling } from "./demoCallWords";
 
 // A stand-in for the SDK's client: enough of an event emitter to drive call_started, call_ended and error without a microphone,
 // a transport or the network. Defined in vi.hoisted because vi.mock's factory is hoisted above the imports.
@@ -109,99 +109,133 @@ afterEach(() => {
 });
 
 describe("the demo call band", () => {
-  it("idle: names the first test patient, and lists the others under a details element in DEMO_PERSONAS order, without the excluded name", () => {
-    const { container } = render(<DemoCallBand />);
-    expect(screen.getByText("Call as a test patient: Aisha Rahman, born August 17, 1991. Spell it A, I, S, H, A, then R, A, H, M, A, N.")).toBeInTheDocument();
-    const details = container.querySelector("details") as HTMLDetailsElement;
-    expect(details.querySelector("summary")).toHaveTextContent("More test patients");
-    const lines = Array.from(details.querySelectorAll("li")).map((li) => li.textContent);
-    expect(lines).toEqual(["Marcus Bennett, born April 5, 1983", "Sofia Alvarez, born November 23, 1996", "Kenji Watanabe, born June 30, 1978"]);
-    expect(within(details).getByText("The agent will ask you to spell the name.")).toBeInTheDocument();
-    expect(DEMO_PERSONAS.map((p) => p.name)).toContain("Devanshu Chicholikar");
-    const text = document.body.textContent ?? "";
-    expect(text).not.toContain("Devanshu");
-    expect(text.indexOf("Call as a test patient")).toBeLessThan(text.indexOf(WORDS.call));
-  });
+  const DOCTORS = DEMO_PROVIDERS.map((p) => p.name);
+  const FIRST = DEMO_PERSONAS.find((p) => p.name !== "Devanshu Chicholikar")!;
 
-
-  it("idle: says what it is, with the call button, and the fine print under the button", () => {
+  it("idle: the heading, the lead and three numbered steps that name the first test patient, in that order", () => {
     fakeServer();
     render(<DemoCallBand />);
-    expect(screen.getByText("Try it on a call of your own.")).toHaveClass("font-semibold");
-    expect(screen.getByText(WORDS.body)).toHaveClass("text-report-muted");
+    const heading = screen.getByRole("heading", { name: WORDS.heading });
+    expect(heading).toHaveTextContent("Call our demo agent. Get your own report in seconds.");
+    const lead = screen.getByText(WORDS.lead);
+    const steps = Array.from(document.querySelectorAll("ol > li"));
+    expect(steps.map((li) => li.textContent?.replace(/^\d/, ""))).toEqual([
+      "Call Riley from this page. Calls end after 5 minutes.",
+      `Book, move or cancel an appointment as ${FIRST.name}, a test patient.`,
+      "Hang up. Your report appears here a few seconds later.",
+    ]);
+    expect(steps[0].querySelector("b")).toHaveTextContent("Call Riley");
+    const button = screen.getByRole("button", { name: "Call the demo agent" });
+    expect(heading.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lead.compareDocumentPosition(steps[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps[2].compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("idle: a primary call button with a microphone icon, and the microphone note beside it", () => {
+    fakeServer();
+    render(<DemoCallBand />);
     const button = screen.getByRole("button", { name: "Call the demo agent" });
     expect(button).toHaveClass("bg-report-accent");
     expect(button).toBeEnabled();
-    const fine = screen.getByText("Uses your microphone. Use a test patient, not your own details. Retell records calls on our demo account, and the demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.");
-    expect(fine).toHaveClass("text-report-muted");
-    expect(button.compareDocumentPosition(fine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    const note = screen.getByText("Uses your microphone. Retell records demo calls, so use the test patient.");
+    expect(note).toHaveClass("text-report-muted");
+    expect(button.parentElement).toContainElement(note);
   });
 
-  describe("idle: the Before you call block", () => {
-    const DOCTORS = DEMO_PROVIDERS.map((p) => p.name);
-    it("renders each fact, in order, between the body text and the call button", () => {
-      fakeServer();
-      render(<DemoCallBand />);
-      const heading = screen.getByText("Before you call");
-      expect(heading).toHaveClass("font-semibold");
-      const list = heading.nextElementSibling as HTMLElement;
-      expect(list).toHaveClass("text-report-muted");
-      expect(list.className).not.toMatch(/shadow|rounded|bg-|border/);
-      const own = Array.from(list.children).map((li) => Array.from(li.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(""));
-      expect(own).toEqual([
-        "Northwind Family Clinic is in New York. Appointment times are Eastern Time.",
-        "Riley can check openings and book, move or cancel an appointment. She can\u2019t give medical advice or transfer calls.",
-        `Doctors: ${DOCTORS.join(", ")}.`,
-        "Call as a test patient: Aisha Rahman, born August 17, 1991. Spell it A, I, S, H, A, then R, A, H, M, A, N.",
-        "Calls end after 5 minutes. After you hang up, Overhear checks your call in a few seconds.",
-      ]);
-      const body = screen.getByText(WORDS.body);
-      const button = screen.getByRole("button", { name: WORDS.call });
-      expect(body.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(heading.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(button.compareDocumentPosition(screen.getByText(/^Uses your microphone/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it("takes the doctors from the shared provider list the seed uses, not a second list", () => {
-      expect(DOCTORS.length).toBeGreaterThan(0);
-      fakeServer();
-      render(<DemoCallBand />);
-      for (const name of DOCTORS) expect(document.body.textContent).toContain(name);
-    });
-
-    it("derives the spelled form from the name", () => {
-      expect(spelledName("Aisha Rahman")).toBe("A, I, S, H, A, then R, A, H, M, A, N");
-      expect(spelledName("Kenji Watanabe")).toBe("K, E, N, J, I, then W, A, T, A, N, A, B, E");
-      expect(spelledName("Mary-Jane O'Neil")).toBe("M, A, R, Y, J, A, N, E, then O, N, E, I, L");
-      expect(spelledName("Cher")).toBe("C, H, E, R");
-    });
-
-    it("never shows the excluded name, and has no dashes", () => {
-      fakeServer();
-      render(<DemoCallBand />);
-      expect(document.body.textContent).not.toMatch(/Devanshu|Chicholikar|D, E, V/);
-      const words = [WORDS.beforeYouCall, WORDS.clinicZone, WORDS.whatRileyDoes, WORDS.doctors(DOCTORS), WORDS.callLimit, WORDS.duringCallClinic(DOCTORS), WORDS.firstPatient("Aisha Rahman", "x")];
-      for (const w of words) expect(w).not.toMatch(/[\u2010-\u2015-]/);
-    });
-  });
-
-  it("during the call (connecting, live, checking) one muted line gives Eastern Time and the doctors above the patients", async () => {
+  it("idle: the privacy fine print sits in a closed details element under the button", () => {
     fakeServer();
     render(<DemoCallBand />);
-    const line = `Eastern Time. Doctors: ${DEMO_PROVIDERS.map((p) => p.name).join(", ")}.`;
+    const summary = screen.getByText("What happens to your call");
+    const details = summary.closest("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details).toHaveTextContent("The demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.");
+    expect(screen.getByRole("button", { name: WORDS.call }).compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("idle: the sheet names the first test patient, born date and the name as letter chips, never the excluded name", () => {
+    fakeServer();
+    render(<DemoCallBand />);
+    const sheet = screen.getByRole("complementary", { name: "Keep this open on the call" });
+    expect(within(sheet).getByText("Call as this test patient")).toBeInTheDocument();
+    expect(within(sheet).getByText("Aisha Rahman")).toBeInTheDocument();
+    expect(within(sheet).getByText("Born August 17, 1991")).toBeInTheDocument();
+    // No letter chips: the spelling is one plain line under the birth date.
+    expect(within(sheet).queryByRole("img")).toBeNull();
+    expect(within(sheet).getByText("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Devanshu|Chicholikar|D, E, V/);
+    expect(DEMO_PERSONAS.map((p) => p.name)).toContain("Devanshu Chicholikar");
+  });
+
+  it("idle: the sheet's facts come from the shared provider list, with the zone and what Riley can't do", () => {
+    fakeServer();
+    render(<DemoCallBand />);
+    const sheet = screen.getByRole("complementary");
+    expect(DOCTORS.length).toBeGreaterThan(0);
+    expect(Array.from(sheet.querySelectorAll("dd li")).map((li) => li.textContent)).toEqual(DOCTORS);
+    const terms = Array.from(sheet.querySelectorAll("dt")).map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+    expect(terms).toEqual([
+      ["Doctors", DOCTORS.join("")],
+      ["Times", "Eastern Time. The clinic is in New York."],
+      ["Riley can\u2019t", "Give medical advice or transfer calls."],
+    ]);
+  });
+
+  it("idle: Riley's transfer line shows only when the featured call is that transfer", () => {
+    fakeServer();
+    const line = "In September she promised a transfer anyway. That\u2019s the call at the top of this page.";
+    const { unmount } = render(<DemoCallBand />);
+    expect(screen.queryByText(line)).toBeNull();
+    unmount();
+    render(<DemoCallBand heroTransfer />);
+    const fact = screen.getByText("Riley can\u2019t").nextElementSibling as HTMLElement;
+    expect(fact).toHaveTextContent("Give medical advice or transfer calls.");
+    expect(within(fact).getByText(line)).toHaveClass("text-report-muted");
+  });
+
+  it("idle: the other test patients are under a details element in DEMO_PERSONAS order, without the excluded name", () => {
+    fakeServer();
+    render(<DemoCallBand />);
+    const sheet = screen.getByRole("complementary");
+    const details = sheet.querySelector("details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")).toHaveTextContent("3 more test patients");
+    const lines = Array.from(details.querySelectorAll("li")).map((li) => li.textContent);
+    expect(lines).toEqual(["Marcus Bennett, born April 5, 1983", "Sofia Alvarez, born November 23, 1996", "Kenji Watanabe, born June 30, 1978"]);
+    expect(within(details).getByText("The agent will ask you to spell the name.")).toBeInTheDocument();
+  });
+
+  it("derives the spelled line from the persona's name, hyphen-joined with a comma between first and last", () => {
+    expect(hyphenSpelling("Aisha Rahman")).toBe("A-I-S-H-A, R-A-H-M-A-N");
+    expect(hyphenSpelling("Kenji Watanabe")).toBe("K-E-N-J-I, W-A-T-A-N-A-B-E");
+    expect(hyphenSpelling("Mary-Jane O'Neil")).toBe("M-A-R-Y-J-A-N-E, O-N-E-I-L");
+    expect(hyphenSpelling("Cher")).toBe("C-H-E-R");
+    expect(WORDS.spellLine("Aisha Rahman")).toBe("If asked to spell it: A-I-S-H-A, R-A-H-M-A-N.");
+  });
+
+  it("keeps the sheet and the two-column layout while connecting, live and checking, and changes only the left column", async () => {
+    fakeServer();
+    const { container } = render(<DemoCallBand />);
+    const columns = container.querySelector("section > div") as HTMLElement;
+    expect(columns.className).toContain("min-[900px]:grid-cols-");
+    const sheet = () => screen.getByRole("complementary", { name: "Keep this open on the call" });
     press(WORDS.call);
     await flush();
     expect(screen.getByText("Connecting")).toBeInTheDocument();
-    expect(screen.getByText(line).compareDocumentPosition(screen.getByText(WORDS.duringCall)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sheet()).toBeVisible();
+    expect(within(sheet()).getByText("Aisha Rahman")).toBeVisible();
+    expect(screen.queryByText(WORDS.heading)).toBeNull();
     act(() => {
       client().connected = true;
       client().emit("call_started");
     });
     expect(screen.getByText("On the call with the demo agent")).toBeInTheDocument();
-    expect(screen.getByText(line)).toBeVisible();
+    expect(sheet()).toBeVisible();
+    expect(within(sheet()).getByText("Eastern Time. The clinic is in New York.")).toBeVisible();
     press("Hang up");
     expect(screen.getByText("Checking your call")).toBeInTheDocument();
-    expect(screen.getByText(line)).toBeVisible();
+    expect(sheet()).toBeVisible();
+    expect(within(sheet()).getByText("Born August 17, 1991")).toBeVisible();
   });
 
   it("sends the browser's time zone in the start request, and nothing else", async () => {
@@ -218,6 +252,7 @@ describe("the demo call band", () => {
     const band = screen.getByRole("region");
     expect(band).toHaveClass("border-y", "border-report-line");
     expect(band.className).not.toMatch(/shadow|rounded|bg-/);
+    expect(screen.getByRole("complementary").className).not.toMatch(/shadow/);
   });
 
   it("asks for the microphone first: the button is disabled and says to allow it, and no call is made yet", async () => {
@@ -284,27 +319,6 @@ describe("the demo call band", () => {
     expect(hang).not.toHaveClass("bg-report-accent");
   });
 
-  it("keeps every test patient on screen while connecting, during the call and while checking, so the caller can read them out", async () => {
-    fakeServer();
-    render(<DemoCallBand />);
-    press(WORDS.call);
-    await flush();
-    expect(screen.getByText("Connecting")).toBeInTheDocument();
-    expect(screen.getByText(WORDS.duringCall)).toBeInTheDocument();
-    act(() => {
-      client().connected = true;
-      client().emit("call_started");
-    });
-    expect(screen.getByText("On the call with the demo agent")).toBeInTheDocument();
-    for (const name of ["Aisha Rahman, born August 17, 1991", "Marcus Bennett, born April 5, 1983", "Sofia Alvarez, born November 23, 1996", "Kenji Watanabe, born June 30, 1978"]) {
-      expect(screen.getByText(name)).toBeVisible();
-    }
-    expect(screen.queryByText(/Chicholikar/)).toBeNull();
-    press("Hang up");
-    expect(screen.getByText("Checking your call")).toBeInTheDocument();
-    expect(screen.getByText("Aisha Rahman, born August 17, 1991")).toBeVisible();
-  });
-
   it("Hang up ends the call and goes on to Checking your call, with the spinner held back", async () => {
     fakeServer();
     render(<DemoCallBand />);
@@ -328,11 +342,14 @@ describe("the demo call band", () => {
     expect(server.asked()).toBe(3);
     for (let i = 1; i < server.asks.length; i++) expect(server.asks[i] - server.asks[i - 1]).toBeGreaterThanOrEqual(2000);
     expect(screen.getByText("Your call")).toBeInTheDocument();
-    const row = document.querySelector('[data-call-id="call_1"]')!;
-    expect(row).toHaveAttribute("data-state", "failed");
-    expect(within(row as HTMLElement).getByRole("link")).toHaveAttribute("href", "/reports/call_1");
-    expect(within(row as HTMLElement).getByText("Failed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Call again" })).toBeInTheDocument();
+    const card = document.querySelector('[data-call-id="call_1"]')!;
+    expect(card).toHaveAttribute("data-state", "failed");
+    expect(within(card as HTMLElement).getByRole("link", { name: "Open your report" })).toHaveAttribute("href", "/reports/call_1");
+    expect(within(card as HTMLElement).getByText("Failed")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText(ROW.lead ?? ROW.headline!)).toBeInTheDocument();
+    expect(card.querySelector("button")).toHaveTextContent("Call again");
+    // A call with a broken promise has no nudge to book something.
+    expect(screen.queryByText(WORDS.noPromiseNudge)).toBeNull();
     // It stops asking once it has the answer.
     await advance(30_000);
     expect(server.asked()).toBe(3);
@@ -389,6 +406,51 @@ describe("the demo call band", () => {
     press("Hang up");
     await advance(3000);
     expect(screen.getByText(WORDS.didNotConnect)).toBeInTheDocument();
+  });
+
+  async function finishWith(row: object) {
+    const server = fakeServer({ results: [{ status: 200, body: { status: "ready", row: { ...row, callId: "call_1" } } }] });
+    render(<DemoCallBand />);
+    await connect();
+    press("Hang up");
+    await advance(3000);
+    return server;
+  }
+
+  it("Your call result: the verdict, the row's own sentence, Open your report and Call again, and no nudge when a promise was checked", async () => {
+    await finishWith(ROW);
+    const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(screen.getByRole("heading", { name: "Your call" })).toBeInTheDocument();
+    expect(card).toHaveTextContent(ROW.lead ?? ROW.headline!);
+    const buttons = within(card).getAllByRole("link").concat(within(card).getAllByRole("button"));
+    expect(buttons.map((b) => b.textContent)).toEqual(["Open your report", "Call again"]);
+    expect(within(card).getByRole("link", { name: "Open your report" })).toHaveClass("bg-report-accent");
+    expect(card.querySelector("ul")).toBeNull();
+  });
+
+  it("Your call result: a call where no promise was made says so, and how to get one checked", async () => {
+    const passed = sampleRows().find((r) => r.verdict === "passed" && r.notes?.includes("no_promises_made"));
+    const row = passed ?? { ...sampleRows().find((r) => r.verdict === "passed")!, notes: ["no_promises_made"] };
+    await finishWith(row);
+    const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(card).toHaveTextContent("No promises to check.");
+    expect(within(card).getByText("Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.")).toBeInTheDocument();
+  });
+
+  it("Your call result: a call with nothing done gets the same nudge", async () => {
+    const row = sampleRows().find((r) => r.verdict === "nothing_done")!;
+    await finishWith(row);
+    expect(screen.getByText(WORDS.noPromiseNudge)).toBeInTheDocument();
+  });
+
+  it("Your call result: a passed call that kept its promises gets no nudge, and Call again starts a new call", async () => {
+    const row = sampleRows().find((r) => r.verdict === "passed" && !r.notes?.includes("no_promises_made"))!;
+    const server = await finishWith(row);
+    expect(screen.getByText("Every promise was kept.")).toBeInTheDocument();
+    expect(screen.queryByText(WORDS.noPromiseNudge)).toBeNull();
+    press("Call again");
+    await flush();
+    expect(server.calls.filter((c) => c.method === "POST").length).toBe(2);
   });
 
   it("after a timeout, Check again asks about the same call, and Call again starts a new one", async () => {
@@ -492,6 +554,7 @@ describe("the demo call band", () => {
       if (typeof w === "string") return [w];
       const say = w as (...args: unknown[]) => string;
       if (w.length === 2) return [say("Ann Lee", "May 1, 2000")];
+      if (w === WORDS.steps) return WORDS.steps("Ann Lee").map((x) => x.bold + x.rest);
       // One-argument phrases take a number (busy) or a list of names (doctors).
       return [1, 2, ["Dr. Ann Lee", "Dr. Bo Kim"]].flatMap((arg) => {
         try {

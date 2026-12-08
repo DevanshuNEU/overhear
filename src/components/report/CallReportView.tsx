@@ -1,42 +1,63 @@
 // The call detail screen for one report. It reads only the report it is given: the stored headline,
 // the contract results, and the evidence the findings point into.
 import type { CallReport, ContractResult, Result } from "@/report/schema";
-import { ChevronRight } from "lucide-react";
-import { CONTRACT_TITLE, HEADING, capitalize, ruleCountLine } from "@/report/labels";
+import { CONTRACT_TITLE, HEADING, capitalize, keptRowTitle, ruleCountLine } from "@/report/labels";
 import { CallTimeline } from "./CallTimeline";
 import { ContractSection } from "./ContractSection";
+import { ExperienceSection } from "./ExperienceSection";
+import { FoldRow } from "./FoldRow";
 import { GapsSection } from "./GapsSection";
-import { NextSteps } from "./NextSteps";
+import { KeepProvider } from "./KeepAsTest";
 import { OpenTarget } from "./OpenTarget";
+import { ReportAside } from "./ReportAside";
 import { answerOf } from "./answer";
 import { ReasonsSection } from "./ReasonsSection";
 import { ReportHeader } from "./ReportHeader";
 
-const SHOWN: Result[] = ["violated", "unverified", "passed"];
+const OPEN: Result[] = ["violated", "unverified"];
 
-/** Broken first, then unchecked, then held. Contracts that did not apply or did not run are listed apart. */
+/** Broken first, then unchecked. These are open on the page. */
 function sortedForReading(results: ContractResult[]): ContractResult[] {
-  return SHOWN.flatMap((r) => results.filter((c) => c.result === r));
+  return OPEN.flatMap((r) => results.filter((c) => c.result === r));
 }
 
+/** The rule names as a muted line: the first capitalised, the rest as they sit in a sentence. */
+const titlesLine = (contracts: ContractResult[]): string => contracts.map((c, i) => (i === 0 ? capitalize(CONTRACT_TITLE[c.contract]) : CONTRACT_TITLE[c.contract])).join(", ");
+
 /**
- * `keep` adds "Keep as a test" under the facts. Local mode only: the hosted demo never asks for it.
- * `narrow` is for a report that sits beside something else: one column at every width, with the next steps under the answer.
+ * `keep` adds "Keep as a test" beside the verdict. Local mode only: the hosted demo never asks for it.
+ * `narrow` is for a report that sits beside something else: one column at every width, with the next steps under the rules.
+ * `provenance` is for a hosted sample: where the call came from, beside the verdict.
  */
-export function CallReportView({ report, keep = false, narrow = false }: { report: CallReport; keep?: boolean; narrow?: boolean }) {
+export function CallReportView({ report, keep = false, narrow = false, provenance, edit }: { report: CallReport; keep?: boolean; narrow?: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
+  // Local mode shares one keep state across the page, so a rule's "How this was checked" can open the panel in the header.
+  return keep ? (
+    <KeepProvider report={report}>
+      <ReportBody report={report} keep narrow={narrow} provenance={provenance} edit={edit} />
+    </KeepProvider>
+  ) : (
+    <ReportBody report={report} keep={false} narrow={narrow} provenance={provenance} edit={edit} />
+  );
+}
+
+function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallReport; keep: boolean; narrow: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
   const shown = sortedForReading(report.results);
-  const skipped = report.results.filter((c) => !SHOWN.includes(c.result));
+  const held = report.results.filter((c) => c.result === "passed");
+  const notApplicable = report.results.filter((c) => c.result === "not_applicable");
   const answer = answerOf(report);
   const src = answer?.source;
   const leadReason = src?.kind === "reason" ? src.index : undefined;
+  // The header, the rules, the aside and the call are grid items of one grid. At 1280 and wider the aside is the right
+  // column, level with the verdict and sticky. Below that the order in the page is the reading order: the answer, the
+  // rules, what to do next, then the call. The main column never changes width between calls.
   return (
-    <div className="space-y-12">
+    <div>
       <OpenTarget />
-      <ReportHeader report={report} keep={keep} />
-      {/* One layout for every call: at 1280 and wider two columns, with the right one empty when there are no steps, so the main column never changes width between calls. Steps go under the answer in a narrow window. */}
-      <div className={narrow ? "space-y-12" : "space-y-12 max-w-[1040px] xl:max-w-none xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:items-start xl:gap-x-14 xl:space-y-0"}>
-        <NextSteps report={report} className={narrow ? "" : "xl:order-2 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto"} />
-        <div className="min-w-0 space-y-12">
+      <div className={narrow ? "space-y-12" : "max-w-[1040px] space-y-12 xl:grid xl:max-w-none xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-x-14 xl:gap-y-12 xl:space-y-0"}>
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <ReportHeader report={report} keep={keep} provenance={provenance} edit={edit} />
+        </div>
+        <div className="min-w-0 space-y-12 xl:col-start-1 xl:row-start-2">
           <ReasonsSection report={report} leadReason={leadReason} />
           <GapsSection report={report} saidInLead={leadReason === undefined ? undefined : report.reasons[leadReason].text} />
           {shown.length > 0 ? (
@@ -44,42 +65,29 @@ export function CallReportView({ report, keep = false, narrow = false }: { repor
               <h2 id="rows-heading" className="mb-4 text-base font-semibold">
                 {HEADING.rows}
               </h2>
-              <div className="border-b border-report-line">
+              <div>
                 {shown.map((c) => (
                   <ContractSection key={c.contract} contract={c} evidence={report.evidence} detections={report.detections} policy={report.policy} leadFinding={src?.kind === "finding" && src.contract === c.contract ? src.index : undefined} />
                 ))}
               </div>
             </section>
           ) : null}
-          {skipped.length > 0 ? (
-            <section aria-labelledby="other-heading">
-              <h2 id="other-heading" className="mb-3 text-base font-semibold">
-                {HEADING.otherRules}
-              </h2>
-              {/* One result, one line: a count that opens to the rules. */}
-              <div className="divide-y divide-report-line border-y border-report-line">
-                {(["not_run", "not_applicable"] as const).map((result) => {
-                  const group = skipped.filter((c) => c.result === result);
-                  if (group.length === 0) return null;
-                  return (
-                    <details key={result} className="group">
-                      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-md py-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent [&::-webkit-details-marker]:hidden">
-                        <ChevronRight aria-hidden className="size-4 shrink-0 text-report-muted transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                        {ruleCountLine(result, group.length)}
-                      </summary>
-                      <ul className="pb-3 pl-7 text-sm text-report-ink-2">
-                        {group.map((c) => (
-                          <li key={c.contract} className="py-1">
-                            {capitalize(CONTRACT_TITLE[c.contract])}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  );
-                })}
-              </div>
+          {held.length > 0 || notApplicable.length > 0 || report.experience.ran.length > 0 ? (
+            <section aria-label={HEADING.otherRules} className={`border-b border-report-line ${shown.length > 0 ? "-mt-6" : ""}`}>
+              {held.length > 0 ? (
+                <FoldRow title={keptRowTitle(held.length, shown.length > 0)} detail={titlesLine(held)}>
+                  {held.map((c) => (
+                    <ContractSection key={c.contract} contract={c} evidence={report.evidence} detections={report.detections} policy={report.policy} />
+                  ))}
+                </FoldRow>
+              ) : null}
+              {notApplicable.length > 0 ? <FoldRow title={ruleCountLine("not_applicable", notApplicable.length)} detail={titlesLine(notApplicable)} /> : null}
+              <ExperienceSection report={report} />
             </section>
           ) : null}
+        </div>
+        <ReportAside report={report} narrow={narrow} className={narrow ? "min-w-0" : "min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"} />
+        <div className="min-w-0 xl:col-start-1 xl:row-start-3">
           <CallTimeline report={report} />
         </div>
       </div>

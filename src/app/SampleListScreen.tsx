@@ -9,15 +9,21 @@ import type { PullRow } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { VERDICT_LABEL } from "@/report/labels";
 import type { Verdict } from "@/report/schema";
+import { PAGE_NAME } from "@/report/labels";
 import { BrokenPromiseCard } from "./BrokenPromiseCard";
+import { BUTTON, PRIMARY } from "./callClient";
 import { CallRow } from "./CallRow";
+import { HowItDecides } from "./HowItDecides";
+import { ExampleCards } from "./ExampleCards";
+import type { ExampleCard } from "./exampleCardData";
+import { RunSection } from "./RunSection";
 import { FilterLink, hrefFor } from "./CallListScreen";
 import { countRows, filterRows, parseFilter, splitRows, type Filter } from "./callListModel";
 import { LIST_WORDS } from "./callListWords";
 import { DEMO_CALL_WORDS } from "./demoCallWords";
 import { DemoCallBand } from "./DemoCallBand";
-import { ProductNav } from "./ProductNav";
-import { SAMPLE_WORDS } from "./sampleListWords";
+import { ProductNav, WordmarkMark } from "./ProductNav";
+import { REPO_URL, SAMPLE_WORDS } from "./sampleListWords";
 
 type Props = {
   /** The sample calls, as the server checked them. */
@@ -30,11 +36,15 @@ type Props = {
   featured?: CallReport;
   /** Whether each sample is a real call or an edit of one, by call id. */
   kinds?: Record<string, "real" | "edit">;
+  /** The three example cards under the hero, worked out on the server from the sample reports. */
+  examples?: ExampleCard[];
+  /** The report at the top is the September 23 transfer call, so the call sheet can point at it. */
+  heroTransfer?: boolean;
 };
 
 const noop = () => {};
 
-export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds }: Props) {
+export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds, examples = [], heroTransfer = false }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
   const counts = countRows(rows);
@@ -48,26 +58,46 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
 
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-report-ink">
-      <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
-        <ProductNav current="calls" hosted />
+      <div className="mx-auto max-w-[1224px] px-4 pb-24 pt-6 sm:px-6">
+        <ProductNav current="calls" hosted home />
         <main>
-          <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em]">
-            {SAMPLE_WORDS.headline} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
-          </h1>
+          <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
+            <div>
+              <h1 className="max-w-[16ch] font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] sm:max-w-[18ch] lg:text-[46px]">{SAMPLE_WORDS.headline}</h1>
+              <p className="mt-4 max-w-[52ch] text-[18px] leading-relaxed text-report-ink-2 sm:text-[19px]">{SAMPLE_WORDS.sub}</p>
+              {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                {featured ? (
+                  <Link href={`/reports/${featured.callId}`} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
+                    {SAMPLE_WORDS.seeReport}
+                  </Link>
+                ) : null}
+                <a href="#call" className={`${BUTTON} min-h-12 px-5 text-[15px]`}>
+                  {SAMPLE_WORDS.callDemo}
+                </a>
+              </div>
+              <p className="mt-5 max-w-[52ch] text-sm text-report-muted">{SAMPLE_WORDS.heroNote}</p>
+            </div>
+            {featured ? <BrokenPromiseCard report={featured} /> : null}
+          </div>
 
-          {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
+          <HowItDecides />
 
-          {featured ? <BrokenPromiseCard report={featured} /> : null}
+          <ExampleCards cards={examples} />
 
-          <h2 className="mt-10 max-w-[760px] text-lg font-semibold">
-            {SAMPLE_WORDS.countHeading(counts.failed, counts.total)}
-            {sources ? <span className="font-normal text-report-muted"> {SAMPLE_WORDS.sourceNote(sources.real, sources.edited)}</span> : null}
+          <DemoCallBand heroTransfer={heroTransfer} />
+
+          <h2 id="samples" className="mt-16 scroll-mt-6 font-display text-2xl font-semibold leading-tight tracking-[-0.01em] sm:mt-20">
+            {SAMPLE_WORDS.dashboardHeading(counts.total)}
           </h2>
+          {sources ? <p className="mt-3 max-w-[62ch] text-report-muted">{SAMPLE_WORDS.dashboardSub(sources.real, sources.edited)}</p> : null}
 
-          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 flex flex-wrap gap-x-6 text-sm">
+          <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 flex flex-wrap gap-x-5 whitespace-nowrap text-sm sm:gap-x-6">
             <FilterLink label={LIST_WORDS.all} n={counts.total} filter="all" active={filter === "all"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.failed} n={counts.failed} tone="critical" filter="failed" active={filter === "failed"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.needs_review} n={counts.needsReview} tone="warning" filter="needs_review" active={filter === "needs_review"} onSelect={select} />
+            {/* On a phone the row breaks after the third filter, so it reads three and two. */}
+            <span aria-hidden className="basis-full sm:hidden" />
             <FilterLink label={VERDICT_LABEL.passed} n={counts.passed} filter="passed" active={filter === "passed"} onSelect={select} />
             <FilterLink label={VERDICT_LABEL.nothing_done} n={counts.nothingDone} filter="nothing_done" active={filter === "nothing_done"} onSelect={select} />
           </nav>
@@ -116,10 +146,20 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
 
           {matches.some((r) => r.notes?.includes("request_not_checked")) ? <p className="mt-4 text-[13px] text-report-muted">{LIST_WORDS.requestNotChecked}</p> : null}
 
-          <DemoCallBand />
-
-          <p className="mt-4 max-w-[760px] text-[13px] text-report-muted">{SAMPLE_WORDS.footer}</p>
+          <RunSection />
         </main>
+        <footer className="mt-16 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-report-line pt-6 text-sm text-report-muted sm:mt-20">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-2 font-display text-[16px] font-semibold text-report-ink">
+              <WordmarkMark />
+              {PAGE_NAME}
+            </span>
+            <p>{SAMPLE_WORDS.footerLicense}</p>
+          </div>
+          <a href={REPO_URL} className="inline-flex min-h-11 items-center rounded-md text-report-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
+            {SAMPLE_WORDS.github}
+          </a>
+        </footer>
       </div>
     </div>
   );

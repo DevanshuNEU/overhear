@@ -1,34 +1,78 @@
-// Every word the hosted sample list says that is not a verdict or a result label (those come from
+// Every word the hosted home page says that is not a verdict or a result label (those come from
 // src/report/labels.ts). Real apostrophes, no dashes.
 
-/** Where "Run it on your calls" goes: the README section that says how to run Overhear on your own calls. One line to change. */
-/** The repository, for the Code link in the nav. */
+/** The repository, for the GitHub link in the nav and the footer. */
 export const REPO_URL = "https://github.com/DevanshuNEU/overhear";
 
+/** The README section that says how to run Overhear on your own calls. One line to change. */
 export const RUN_IT_URL = "https://github.com/DevanshuNEU/overhear#run-it-on-your-calls";
 
+/** The four commands that start Overhear on your own calls, as the README gives them. The block shows them and the Copy button copies them. */
+export const RUN_COMMANDS = ["git clone https://github.com/DevanshuNEU/overhear.git", "cd overhear", "npm ci", "npm run local"] as const;
+
+/** The three example cards: which sample calls they show and the title each one gets. Everything else on a card (the quote, the time, the Did line, the badge, the tag) is read from the sample's own report. */
+export const EXAMPLE_CARDS = [
+  { id: "call_mut_booking_result_failed", title: "Booking failed" },
+  { id: "call_mut_spoken_time_one_hour_off", title: "Wrong time confirmed" },
+  { id: "call_sample_passed", title: "Booking matched" },
+] as const;
+
+/** The page that says what a policy file is. */
+export const POLICY_URL = "https://github.com/DevanshuNEU/overhear/blob/master/docs/policy.md";
+
 export const SAMPLE_WORDS = {
-  // The headline: the problem first, then what Overhear does about it.
+  // The hero: the problem, then what Overhear does about it, then the way in.
   headline: "Catch the promises your voice agent breaks.",
-  headlineNext: "Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
+  sub: "Overhear checks what your agent told each caller against what its tools did. Code decides the verdict, not an AI model.",
+  heroNote: "Works with Retell and LiveKit Agents. Runs on your computer, so your calls stay there.",
+  seeReport: "See the full report",
+  callDemo: "Call the demo agent",
   listLabel: "Sample calls",
 
-  // The card under the headline: one real broken promise, then the way in.
+  // The description under a link to a sample report.
+  previewDescription: "A sample report from Overhear.",
+
+  // The card beside the headline: one real broken promise.
   cardLabel: "A real call to our demo clinic agent",
-  cardSeeReport: "See the full report",
-  cardOrCall: "or call the demo agent yourself",
+  said: "Said",
+  /** How the decisive Did line starts, by the kind of change the call made; "Saved" when the policy doesn't say. */
+  committed: { book: "Booked", cancel: "Cancelled", reschedule: "Moved to", update: "Changed to", unknown: "Saved" },
+  theTool: "The tool",
+  /** What a compared field is called in a sentence, where its name in the report is not the word a person uses. */
+  fieldWord: { provider: "doctor" } as Record<string, string>,
+  did: "Did",
 
-  // Above the list: the count, then which calls are real and which are edits.
-  countHeading: (failed: number, total: number) => `${failed} of ${total} sample ${total === 1 ? "call" : "calls"} failed.`,
-  sourceNote: (real: number, edited: number) =>
-    `${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent. ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them, each changed to test a different outcome, from the test suite.`,
+  // The three example cards.
+  examplesHeading: "It checks bookings too.",
+  examplesSub: "Two are real calls edited to break one rule, from the test suite. The last is a real call where every promise was kept.",
+  examplesLabel: "Example calls",
+  provenance: { real: "Real call", edit: "Edited test case" },
+  openReport: "Open the report",
 
-  // After the length on each row, and on each sample report.
-  kind: { real: "Real call", edit: "Edit" },
-  reportNote: "A sample report from Overhear. It checks what a voice agent told each caller against what its tools did.",
-  editNote: "An edit of a real call, changed to test a different outcome, for the test suite.",
+  // "How it decides": three steps, then how the tools are found.
+  decidesHeading: "How it decides",
+  decidesLabel: "How Overhear decides",
+  decidesSteps: [
+    { bold: "Reads the call record.", rest: " The agent’s words, and every tool call and result, from Retell or a LiveKit session report." },
+    { bold: "Finds the promises.", rest: " Phrase rules, not a model, find what the agent said it did: booked, cancelled, moved, transferred, notified." },
+    { bold: "Checks each one against the tools.", rest: " Code matches each promise to the tool that should back it. When the record can’t show it either way, the rule reads Couldn’t check." },
+  ],
+  decidesToolsBefore: "It reads your tools from their names, or a ",
+  decidesPolicyLink: "policy file",
+  decidesToolsAfter: " names them exactly.",
 
-  // The shell's right side.
+  // The dashboard section: the count, then which calls are real and which are edits.
+  dashboardHeading: (total: number) => `The dashboard, on ${total} sample ${total === 1 ? "call" : "calls"}.`,
+  dashboardSub: (real: number, edited: number) =>
+    `What you see on your own calls, with the ones that broke a promise first. ${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent and ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them.`,
+
+  // After the length on each row of the list.
+  kind: { real: "Real call", edit: "Edited test case" },
+
+  // The nav.
+  navLabel: "Sections",
+  navSamples: "Sample calls",
+  navCall: "Live call",
   runIt: "Run it on your calls",
   codeLabel: "Overhear on GitHub",
 
@@ -41,6 +85,28 @@ export const SAMPLE_WORDS = {
   },
   showAll: "Show all sample calls",
 
-  // Under the list.
-  footer: "Overhear runs on your computer with your Retell or LiveKit calls. Your calls never leave it.",
+  // Run it on your own calls.
+  runHeading: "Run it on your own calls.",
+  runSub: "Use a Retell API key or LiveKit session reports. Overhear runs on your computer, so your key goes only to Retell and your calls never leave the machine.",
+  runSteps: [
+    { bold: "Start it", rest: " with the commands. You need Node 20.9 or newer." },
+    { bold: "Paste your Retell API key,", rest: " or open your LiveKit session reports." },
+    { bold: "Read your last 25 calls,", rest: " failed ones first, each with the proof." },
+  ],
+  fullSetup: "Full setup on GitHub",
+  commandsLabel: "Commands to run Overhear",
+  copy: "Copy",
+  copied: "Copied",
+  ciBefore: "In CI: ",
+  ciCommand: "npm run check -- reports/",
+  ciAfter: " exits 1 when any call broke a promise.",
+
+  // The footer.
+  footerLicense: "Open source under Apache 2.0.",
+  github: "GitHub",
+
+  // The page for an address that is not a page.
+  notFound: "There’s no page here.",
+  notFoundLink: "Go to the sample calls",
+  notFoundLocalLink: "Go to your calls",
 } as const;

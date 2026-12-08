@@ -98,6 +98,22 @@ export const FACT_LABEL = {
   started: "Started",
   evidence: "Evidence",
   rules: "Rules",
+  callId: "Call ID",
+};
+
+/** The details list beside the answer, and its name on a phone, where it is a disclosure after the next steps. */
+export const DETAILS_LABEL = "Call details";
+
+/** Under the badge of an edited test case: what the edit changed, and the link to the call it came from. */
+export const EDIT_CHANGED = "What was changed:";
+export const EDIT_SOURCE_LINK = "See the real call it came from";
+/** The tab title of a report: the headline, then the product. Local mode has no call text in it. */
+export const reportTabTitle = (headline: string | null): string => `${headline ?? REPORT_TITLE} | ${PAGE_NAME}`;
+
+/** Where a hosted sample report says the call came from, beside the verdict. A local copy says nothing. */
+export const PROVENANCE: Record<"real" | "edit", string> = {
+  real: "A real call to our demo clinic agent",
+  edit: "Edited test case",
 };
 
 export const HEADING = {
@@ -303,9 +319,13 @@ export const ORDER_NOTE: Record<"timestamps" | "none", string> = {
 
 /** The link from a finding to the first item it cites in the call timeline. */
 export const SHOW_IN_CALL = "Show in the call";
+/** The accessible name of a finding's timestamp, which jumps to that moment in the call. */
+export const showTimeInCall = (clock: string): string => `Show ${clock} in the call`;
 
 export const COPY_ID_LABEL = "Copy call ID";
 export const COPIED_LABEL = "Copied";
+/** The accessible name of the call id when the id itself is the copy button. */
+export const copyIdNamed = (id: string): string => `Copy call ID ${id}`;
 export const RAW_DETAIL_LABEL = "Raw detail";
 /** Shown inside the raw detail when the record cannot be turned into text (a value JSON cannot hold, or a loop). */
 export const RAW_UNAVAILABLE = "The raw record couldn't be shown.";
@@ -327,7 +347,7 @@ export const STEP_LABEL = {
   },
   /** The same links on a hosted copy, where the list is the sample calls. */
   backSamples: {
-    all: "Back to sample calls",
+    all: "All sample calls",
     failed: "Back to failed sample calls",
     needs_review: "Back to sample calls that need review",
     passed: "Back to passed sample calls",
@@ -335,6 +355,8 @@ export const STEP_LABEL = {
   },
   previous: "Previous call",
   next: "Next call",
+  /** Beside Previous and Next on a hosted copy: where this sample sits among all of them. */
+  position: (at: number, total: number): string => `Call ${at} of ${total}`,
   /** The shortcut sits in the link's title only, never on the page. */
   previousTitle: "Previous call (K)",
   nextTitle: "Next call (J)",
@@ -379,6 +401,28 @@ export function rulesSummary(results: { result: Result }[]): string {
   ].filter(([n]) => (n as number) > 0);
   return parts.length ? parts.map(([n, word]) => `${n} ${word}`).join(", ") : "None applied";
 }
+
+/** How many rules the scope line counts as checked, and the non-kept results to say first. Rules that did not apply or did not run are not counted. */
+export function scopeOf(results: { result: Result }[]): { checked: number; parts: { count: number; word: string; held: boolean }[] } {
+  const count = (r: Result) => results.filter((x) => x.result === r).length;
+  const parts = [
+    { count: count("violated"), word: "broken", held: false },
+    { count: count("unverified"), word: "couldn't check", held: false },
+    { count: count("passed"), word: "kept", held: true },
+  ].filter((p) => p.count > 0);
+  return { checked: parts.reduce((n, p) => n + p.count, 0), parts };
+}
+
+/** The scope line's first sentence: how many rules ran against the call record. */
+export const scopeLead = (checked: number): string => `Overhear checked ${checked} ${checked === 1 ? "rule" : "rules"} against the call record.`;
+export const SCOPE_NONE = "No rule applied to this call.";
+/** The same, when the verdict is needs review: it says where the reason is. */
+export const SCOPE_NONE_REVIEW = "No rule applied to this call. It needs review for the reason below.";
+/** Added to the scope line when the request rule did not run. */
+export const SCOPE_REQUEST_NOT_CHECKED = "It doesn't check yet whether the booking matched what the caller asked for.";
+
+/** The one row for rules that held. "other" only when some rule above it did not hold. */
+export const keptRowTitle = (count: number, other: boolean): string => `${count} ${other ? "other " : ""}${count === 1 ? "rule" : "rules"} kept`;
 
 /** What a tool call looks like in the Did lane. The tool's name is the engineer's own, so it stays as written. */
 export function toolCallLine(name: string): string {
@@ -428,7 +472,7 @@ export const NEXT_STEPS: Record<ContractId, NextStep[]> = {
     { lead: "Check the agent's prompt.", text: "Check that it tells the agent to wait for the identity check to succeed before it calls a tool that changes a booking." },
   ],
   spoken_matches_committed: [
-    { lead: "Compare the two values.", text: "Where there is a table, it puts what the agent said next to what was committed, and the row marked Differs is the one to chase." },
+    { lead: "Compare the two values.", text: "In the table, the row marked Differs is the one to chase: what the agent said next to what was committed." },
     { lead: "Find where the agent got it.", text: "Check whether the agent spoke the caller's words or the tool result that held the value, then whether it passed that same value to the booking tool." },
   ],
   transfer_kept: [
@@ -439,7 +483,7 @@ export const NEXT_STEPS: Record<ContractId, NextStep[]> = {
     TRANSFER_PROMPT,
   ],
   committed_matches_request: [
-    { lead: "Compare with the request.", text: "Where there is a table, it puts what the engine read as the caller's request next to what was committed, and the row marked Differs is the one to chase." },
+    { lead: "Compare with the request.", text: "In the table, the row marked Differs is the one to chase: what the caller asked for next to what was committed." },
     { lead: "Check the engine's reading.", text: "Check the transcript for what the caller actually asked. If they changed their mind, check the agent took the last request and not the first." },
   ],
 };
@@ -556,3 +600,51 @@ export const KEEP_WORDS = {
 
 /** The switch above the transcript. Speech to text writes numbers as words; the screen shows digits, and this shows the exact words. */
 export const NUMBERS_SWITCH = { toExact: "Show exact words", toDigits: "Show numbers as digits" } as const;
+
+// ---------- How this was checked ----------
+
+export const HOW_CHECKED = {
+  trigger: "How this was checked",
+  noModel: "A check written in code. No AI model scores it.",
+  readCode: "Read the code",
+  keepPrompt: "Think this verdict is wrong?",
+  keepAction: "Keep this call as a test.",
+  stepsLabel: "Steps the code took",
+} as const;
+
+/** One plain sentence per rule: what the code holds the call to. */
+export const RULE_SENTENCE: Record<ContractId, string> = {
+  promise_backed: "When the agent tells the caller something is done, a matching change in the system has to have succeeded before that moment.",
+  verified_before_change: "Before the agent books, cancels or reschedules, an identity check tool has to have succeeded earlier in the same call.",
+  spoken_matches_committed: "When the agent confirms a change out loud, the details it says have to match what the system saved.",
+  transfer_kept: "When the agent tells the caller it is transferring them, a transfer has to be attempted in the call, and it has to work.",
+  committed_matches_request: "What the system saved has to match what the caller asked for, when the call gives a request to compare it with.",
+};
+
+/** The step that finds the words a rule rests on. */
+export const CLAIM_FOUND: Partial<Record<ContractId, string>> = {
+  promise_backed: "Found a promise that something was done",
+  spoken_matches_committed: "Found the agent confirming a change",
+  transfer_kept: "Found a transfer claim",
+};
+export const CLAIM_FOUND_ANY = "Found what the agent said";
+export const CLAIM_FOUND_SYNTAX = "Found the agent reading a tool command out loud";
+
+/** The lines of the steps the code took, built from what the report holds. */
+export const HOW_STEP = {
+  claim: (found: string, quote: string | null): string => (quote === null ? `${found}.` : `${found}: “${quote}”.`),
+  changeFound: (lines: string): string => `Found the change that worked: ${lines}.`,
+  guardedChange: (line: string): string => `Found the change: ${line}.`,
+  lookFor: {
+    transfer: "Looked for a transfer attempt in the call.",
+    change: "Looked for a change that worked before it.",
+    identity: "Looked for an identity check that worked before the change.",
+  },
+  found: (look: string, lines: string): string => `${look} Found: ${lines}.`,
+  compared: {
+    spoken_matches_committed: "Compared what the agent said with what the system saved.",
+    committed_matches_request: "Compared what the system saved with what the caller asked for.",
+  },
+  field: (field: string, compared: string, saved: string, status: string): string => `${field}: ${compared}. Saved: ${saved}. ${status}.`,
+  endedNoTransfer: "The call ended with no transfer.",
+} as const;

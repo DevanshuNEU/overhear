@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_CASES, demoSamples, sampleReport, sampleRows } from "./index";
+import { SAMPLE_CASES, demoSamples, firstSentence, sampleEdit, sampleReport, sampleRows } from "./index";
 
 describe("the demo samples", () => {
   it("lists the nine cases in order", () => {
@@ -29,5 +29,32 @@ describe("the demo samples", () => {
   it("has a row and a report for every sample, under the same call id", () => {
     for (const row of sampleRows()) expect(sampleReport(row.callId)?.callId).toBe(row.callId);
     expect(sampleReport("call_nope")).toBeUndefined();
+  });
+});
+
+describe("firstSentence", () => {
+  it("stops at a period followed by a capital letter and keeps the text as written", () => {
+    expect(firstSentence("The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.")).toBe("The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.");
+    expect(firstSentence("One thing changed. A second sentence.")).toBe("One thing changed.");
+    // A question inside a quote doesn't end the sentence.
+    expect(firstSentence('The caller says "Hello?" at 156 s and "Hello? Anyone there?" at 178 s, then hangs up. They waited.')).toBe(
+      'The caller says "Hello?" at 156 s and "Hello? Anyone there?" at 178 s, then hangs up.',
+    );
+  });
+});
+
+describe("sampleEdit", () => {
+  it("is set for each of the six edits, pointing at a sample call, and for no real call", () => {
+    const ids = demoSamples().map((s) => s.report.callId);
+    const edits = ids.filter((id) => sampleEdit(id) !== undefined);
+    expect(edits).toHaveLength(6);
+    for (const id of edits) {
+      const e = sampleEdit(id)!;
+      expect(e.changed.length).toBeGreaterThan(10);
+      expect(ids).toContain(e.sourceCallId);
+    }
+    expect(sampleEdit("call_sample_passed")).toBeUndefined();
+    expect(sampleEdit("call_nope")).toBeUndefined();
+    expect(sampleEdit("call_mut_spoken_time_one_hour_off")).toEqual({ changed: "The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.", sourceCallId: "call_sample_passed" });
   });
 });

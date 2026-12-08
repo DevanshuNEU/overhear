@@ -6,6 +6,7 @@ import { citedClaims } from "./claims";
 import { FIELD_COLUMN_LABEL, NOTHING_COMMITTED, SHOW_IN_CALL, capitalize, comparedLine, fieldStatusLabel } from "@/report/labels";
 import { AbsenceProof } from "./AbsenceProof";
 import { LaneRows } from "./LaneRows";
+import { decisiveDid } from "@/app/claimCard";
 
 const MARK_CLASS = {
   violated: "bg-report-critical-mark",
@@ -41,9 +42,12 @@ export function FindingBlock({
 }) {
   const id = useId();
   const claims = citedClaims(finding, contract, detections);
+  // When a compared field differs, the first thing in the Did lane is what was committed for it.
+  const didLead = finding.fields.some((f) => f.status === "differs" && f.committed !== null) ? decisiveDid(evidence, finding, policy) : undefined;
   const firstSeq = Math.min(...finding.asked, ...finding.said, ...finding.did);
-  // Under the sentence; or, when the sentence is hidden, after the evidence rather than alone under the heading.
-  const link = Number.isFinite(firstSeq) && !hideShowInCall ? (
+  // The time of each turn is the link into the call. Only a finding with no turn that has a time keeps a link of its own.
+  const timed = evidence.items.some((it) => it.kind === "turn" && it.startSec !== null && (it.role === "agent" ? finding.said : finding.asked).includes(it.seq));
+  const link = Number.isFinite(firstSeq) && !hideShowInCall && !timed ? (
     <a
       href={`#item-${firstSeq}`}
       aria-describedby={id}
@@ -66,7 +70,9 @@ export function FindingBlock({
         detections={claims}
         markClass={MARK_CLASS[finding.result]}
         showEmptyDid
+        didLead={didLead}
         hideWholeTurn={hideWholeTurn}
+        jump={!hideShowInCall}
         absence={<AbsenceProof evidence={evidence} policy={policy} contract={contract} finding={finding} />}
       />
       {hideText ? link : null}

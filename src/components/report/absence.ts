@@ -2,6 +2,8 @@
 // lane, the steps and the lead. Where it does not hold, those places say what the engine found, never what the
 // record shows. Pure functions, so the rule is tested without a browser.
 import type { ContractId, Evidence, Finding, Policy } from "@/report/schema";
+import { noChangeBefore, noTransferAfter, toolsCalledLine } from "@/report/labels";
+import { formatClock } from "./format";
 
 type Item = Evidence["items"][number];
 type Turn = Extract<Item, { kind: "turn" }>;
@@ -60,4 +62,23 @@ export function absenceIsProven(evidence: Evidence, policy: Policy | undefined, 
 export function everyAbsenceIsProven(evidence: Evidence, policy: Policy | undefined, contract: ContractId, findings: Finding[]): boolean {
   const broken = findings.filter((f) => f.result === "violated");
   return broken.length > 0 && broken.every((f) => absenceIsProven(evidence, policy, contract, f));
+}
+
+/**
+ * What the Did lane says when a finding rests on something not done: the proof line when the record bears the absence
+ * out, and the list of tools the call used when that list is complete. One place, so the lane and the "How this was
+ * checked" steps say the same thing.
+ */
+export function absenceTexts(evidence: Evidence, policy: Policy | undefined, contract: ContractId, finding: Finding): { proof: string | null; tools: string | null } {
+  const names = [...new Set(evidence.items.flatMap((it) => (it.kind === "tool_call" ? [it.name] : [])))];
+  let proof: string | null = null;
+  if (absenceIsProven(evidence, policy, contract, finding)) {
+    const claim = claimTurn(evidence, finding);
+    const clock = claim && claim.startSec !== null ? formatClock(claim.startSec) : null;
+    proof = contract === "transfer_kept" ? noTransferAfter(clock) : noChangeBefore(clock);
+  }
+  // The list reads as every tool the call used, so it shows only when it is. An empty list says no tools were
+  // called at all, which is an absence too, so it needs the same proof as the line above it.
+  const tools = toolListIsComplete(evidence) && (names.length > 0 || proof !== null) ? toolsCalledLine(names) : null;
+  return { proof, tools };
 }

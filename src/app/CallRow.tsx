@@ -58,21 +58,21 @@ function Verdict({ row, settled }: { row: PullRow; settled: boolean }) {
   );
 }
 
+/** The one sentence a checked call gets in the list, and on the result card after a demo call. */
+export function rowSentence(row: PullRow): string | undefined {
+  if (row.verdict === "passed") return row.notes?.includes("no_promises_made") ? LIST_WORDS.noPromises : LIST_WORDS.everyPromiseKept;
+  // A Nothing done row already wears the badge, so its line drops the leading "Nothing done." (the report keeps it).
+  if (row.verdict === "nothing_done") return (row.lead ?? row.headline ?? "").replace(/^Nothing done\.\s*/, "");
+  return row.lead ?? row.headline;
+}
+
 function Line({ row, settled, retryFailed }: { row: PullRow; settled: boolean; retryFailed: boolean }) {
   if (row.state === "report") {
     // The sentence the call screen leads with says what went wrong; a Nothing done call has none and keeps its short
     // line, in quiet type. A Passed call says only what differs from the others: whether there were promises to check. Call experience problems sit under it in the same quiet type, whatever the verdict,
     // so a long sentence is never cut short to make room.
     const quiet = row.verdict === "passed" || row.verdict === "nothing_done";
-    // A Nothing done row already wears the badge, so its line drops the leading "Nothing done." (the report keeps it).
-    const text =
-      row.verdict === "passed"
-        ? row.notes?.includes("no_promises_made")
-          ? LIST_WORDS.noPromises
-          : LIST_WORDS.everyPromiseKept
-        : row.verdict === "nothing_done"
-          ? (row.lead ?? row.headline ?? "").replace(/^Nothing done\.\s*/, "")
-          : (row.lead ?? row.headline);
+    const text = rowSentence(row);
     return (
       <>
         <span title={text} className={`line-clamp-2 text-sm leading-snug sm:line-clamp-none sm:block sm:truncate ${quiet ? "text-report-muted" : "font-medium text-report-ink"}`}>

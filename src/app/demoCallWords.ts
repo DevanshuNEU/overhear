@@ -2,21 +2,33 @@
 // The verdict itself comes from the call row (src/report/labels.ts).
 
 export const DEMO_CALL_WORDS = {
-  lead: "Try it on a call of your own.",
-  body: "Call our demo clinic agent from your browser. Book, move or cancel an appointment, hang up, and see what Overhear finds in your call.",
-  beforeYouCall: "Before you call",
-  clinicZone: "Northwind Family Clinic is in New York. Appointment times are Eastern Time.",
-  whatRileyDoes: "Riley can check openings and book, move or cancel an appointment. She can’t give medical advice or transfer calls.",
-  doctors: (names: string[]) => `Doctors: ${names.join(", ")}.`,
-  firstPatient: (name: string, born: string) => `Call as a test patient: ${name}, born ${born}. Spell it ${spelledName(name)}.`,
-  callLimit: "Calls end after 5 minutes. After you hang up, Overhear checks your call in a few seconds.",
-  duringCallClinic: (names: string[]) => `Eastern Time. Doctors: ${names.join(", ")}.`,
-  morePatients: "More test patients",
+  // The idle band: a heading, a lead and three steps on the left; the test patient to call as, on a sheet, on the right.
+  heading: "Call our demo agent. Get your own report in seconds.",
+  lead: "Riley answers the phone at Northwind Family Clinic. Talk to her from your browser, then see what Overhear finds in your call.",
+  steps: (patient: string) => [
+    { bold: "Call Riley", rest: " from this page. Calls end after 5 minutes." },
+    { bold: "Book, move or cancel", rest: ` an appointment as ${patient}, a test patient.` },
+    { bold: "Hang up.", rest: " Your report appears here a few seconds later." },
+  ],
+  call: "Call the demo agent",
+  usesMic: "Uses your microphone. Retell records demo calls, so use the test patient.",
+  privacySummary: "What happens to your call",
+  privacy: "The demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.",
+
+  // The sheet: kept on screen for the whole call, because the caller reads it while talking.
+  sheetLabel: "Keep this open on the call",
+  sheetKicker: "Call as this test patient",
+  born: (date: string) => `Born ${date}`,
+  spellLine: (name: string) => `If asked to spell it: ${hyphenSpelling(name)}.`,
+  doctorsTerm: "Doctors",
+  timesTerm: "Times",
+  times: "Eastern Time. The clinic is in New York.",
+  cantTerm: "Riley can’t",
+  cant: "Give medical advice or transfer calls.",
+  cantHero: "In September she promised a transfer anyway. That’s the call at the top of this page.",
+  morePatients: (n: number) => (n === 1 ? "One more test patient" : `${n} more test patients`),
   patientLine: (name: string, born: string) => `${name}, born ${born}`,
   spellName: "The agent will ask you to spell the name.",
-  duringCall: "Test patients you can call as. The agent will ask you to spell the name.",
-  call: "Call the demo agent",
-  finePrint: "Uses your microphone. Use a test patient, not your own details. Retell records calls on our demo account, and the demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.",
 
   asking: "Allow the microphone to start",
   micBlocked: "Your browser blocked the microphone. Allow it for this site, then try again.",
@@ -30,6 +42,8 @@ export const DEMO_CALL_WORDS = {
   checking: "Checking your call",
   yourCall: "Your call",
   callAgain: "Call again",
+  openYourReport: "Open your report",
+  noPromiseNudge: "Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.",
 
   didNotConnect: "The call did not connect, so there is nothing to check.",
   timeout: "Retell has not finished processing your call. Check again in a minute.",
@@ -39,13 +53,13 @@ export const DEMO_CALL_WORDS = {
   error: "Something went wrong on our side. Try again.",
 } as const;
 
-/** A name spelled the way the agent asks for it: first name letters, then last name letters ("A, I, S, H, A, then R, A, H, M, A, N"). */
-export function spelledName(name: string): string {
+/** A name spelled for the line under the birth date: hyphen-joined letters, a comma between first and last name ("A-I-S-H-A, R-A-H-M-A-N"). */
+export function hyphenSpelling(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = (w: string) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()].join(", ");
+  const letters = (w: string) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()].join("-");
   const first = parts[0] ?? "";
   const rest = parts.slice(1).join("");
-  return rest ? `${letters(first)}, then ${letters(rest)}` : letters(first);
+  return rest ? `${letters(first)}, ${letters(rest)}` : letters(first);
 }
 
 /** A YYYY-MM-DD date in words (August 17, 1991), read as UTC so no time zone shifts the day. */

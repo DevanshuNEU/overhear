@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { CallTimeline } from "./CallTimeline";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
 import { spokenNumbersSample, unverifiedSample } from "@/report/demo-states";
 import { mixedResultsOnOneTurn } from "@/report/samples/variants.fixture";
+
+/** The same report with a space after every full stop that ran into a capital, so only spoken numbers can change the readable view. */
+const spaced = <T extends { evidence: { items: { kind: string; text?: string }[] } }>(report: T): T => ({
+  ...report,
+  evidence: { ...report.evidence, items: report.evidence.items.map((it) => (it.kind === "turn" && it.text ? { ...it, text: it.text.replace(/([.!?])(?=[A-Z])/g, "$1 ") } : it)) },
+});
 
 const rowOf = (seq: number) => document.getElementById(`item-${seq}`)!.closest("li")!;
 
@@ -192,8 +198,8 @@ describe("CallTimeline", () => {
       expect(scope()).toHaveAttribute("data-numbers", "digits");
     });
 
-    it("offers no switch on a call with no spoken numbers", () => {
-      render(<CallTimeline report={needsReviewSample} />);
+    it("offers no switch on a call with no spoken numbers and no sentences run together", () => {
+      render(<CallTimeline report={spaced(needsReviewSample)} />);
       expect(screen.queryByRole("button", { name: /Show exact words|Show numbers as digits/ })).not.toBeInTheDocument();
     });
 
@@ -224,7 +230,7 @@ describe("CallTimeline", () => {
         },
         detections: failedSample.detections.map((d) => (d.seq === 25 ? { ...d, quote: swap(d.quote) } : d)),
       };
-      render(<CallTimeline report={report} />);
+      render(<CallTimeline report={spaced(report)} />);
       expect(document.getElementById("item-25")!.querySelector("mark")!.textContent).toContain("twenty two");
       expect(screen.queryByRole("button", { name: /Show exact words|Show numbers as digits/ })).not.toBeInTheDocument();
       expect(document.querySelector("[data-readable]")).toBeNull();
@@ -241,5 +247,57 @@ describe("CallTimeline", () => {
       render(<CallTimeline report={report} />);
       expect(document.getElementById("item-25")!.querySelector("[data-readable] [data-digits]")!.textContent).toBe("22");
     });
+
+    it("reads two sentences that ran together with a space, and the exact words show them as written", () => {
+      const report = {
+        ...failedSample,
+        evidence: {
+          ...failedSample.evidence,
+          items: failedSample.evidence.items.map((it) => (it.kind === "turn" && it.seq === 25 ? { ...it, text: "Thanks for waiting.Transferring you to a nurse now" } : it)),
+        },
+        detections: failedSample.detections.map((d) => (d.seq === 25 ? { ...d, quote: "Transferring you to a nurse now" } : d)),
+      };
+      render(<CallTimeline report={report} />);
+      const turn = document.getElementById("item-25")!;
+      expect(turn.querySelector("[data-space]")).not.toBeNull();
+      expect(turn).toHaveTextContent("Thanks for waiting. Transferring you to a nurse now");
+      // The highlight is still the claim's own words.
+      expect(turn.querySelector("mark")!.textContent).toBe("Transferring you to a nurse now");
+      const scopeBox = document.querySelector("[data-numbers]")!;
+      fireEvent.click(screen.getByRole("button", { name: "Show exact words" }));
+      expect(scopeBox).toHaveAttribute("data-numbers", "exact");
+      // The page's style hides the space with the exact words; the markup keeps the written text intact.
+      const copy = turn.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("[data-space]").forEach((el) => el.remove());
+      expect(copy).toHaveTextContent("Thanks for waiting.Transferring you to a nurse now");
+    });
+
+    it("offers the switch when only the spacing was changed", () => {
+      const report = {
+        ...failedSample,
+        evidence: {
+          ...failedSample.evidence,
+          items: failedSample.evidence.items.map((it) => (it.kind === "turn" && it.seq === 25 ? { ...it, text: "Thanks.Bye" } : it)),
+        },
+      };
+      // The same call with every sentence already spaced has nothing to read differently, so no switch.
+      render(<CallTimeline report={spaced(report)} />);
+      expect(screen.queryByRole("button", { name: "Show exact words" })).not.toBeInTheDocument();
+      cleanup();
+      render(<CallTimeline report={report} />);
+      expect(screen.getByRole("button", { name: "Show exact words" })).toBeInTheDocument();
+    });
+  });
+});
+
+describe("CallTimeline, the turns that carry a finding", () => {
+  it("have a 2 px accent edge on the left, as a border, and the others have an invisible one so nothing shifts", () => {
+    render(<CallTimeline report={failedSample} />);
+    const tagged = document.getElementById("item-25")!.querySelector("[data-finding]") as HTMLElement;
+    expect(tagged).toHaveClass("border-l-2", "border-report-accent");
+    expect(tagged.className).not.toMatch(/\bbg-|shadow/);
+    const plain = document.getElementById("item-1")!.querySelector("div.border-l-2") as HTMLElement;
+    expect(plain).toHaveClass("border-transparent");
+    expect(plain).not.toHaveAttribute("data-finding");
   });
 });

@@ -22,10 +22,22 @@ describe("ExperienceSection", () => {
     expect(link).toHaveAccessibleDescription(needsReviewSample.experience.problems[0].text);
   });
 
-  it("says the call had no problems, and names the checks that ran", () => {
-    render(<ExperienceSection report={failedSample} />);
-    const section = screen.getByRole("region", { name: "Call experience: no problems found" });
-    expect(section).toHaveTextContent("Checked: how the call ends, how errors are handled and how dates and times are read.");
+  it("is open when there are problems, and collapsed when there are none", () => {
+    const withProblems = render(<ExperienceSection report={passedSample} />);
+    expect(withProblems.container.querySelector("details")).toBeNull();
+    expect(screen.getByRole("region", { name: "Call experience: 2 problems" })).toBeVisible();
+    withProblems.unmount();
+    const none = render(<ExperienceSection report={failedSample} />);
+    const details = none.container.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText("Call experience: no problems found")).toBeInTheDocument();
+  });
+
+  it("says the call had no problems in one collapsed row, with the checks that ran as its second line", () => {
+    const { container } = render(<ExperienceSection report={failedSample} />);
+    const summary = container.querySelector("summary")!;
+    expect(summary).toHaveTextContent("Call experience: no problems found");
+    expect(summary).toHaveTextContent("Checked: how the call ends, how errors are handled and how dates and times are read.");
     expect(screen.queryByRole("link")).toBeNull();
   });
 

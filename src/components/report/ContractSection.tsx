@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import type { ContractResult, Detection, Evidence, Policy } from "@/report/schema";
 import { CONTRACT_TITLE, SEE_GAPS, capitalize } from "@/report/labels";
 import { FindingBlock } from "./FindingBlock";
+import { HowChecked } from "./HowChecked";
 import { ResultBadge } from "./StatusBadge";
 import { contractAnchor, findingAnchor } from "./threads";
 
@@ -25,11 +26,15 @@ export function ContractSection({
   const id = useId();
   const title = capitalize(CONTRACT_TITLE[contract.contract]);
   const findings = (
-    <div className="divide-y divide-report-line">
-      {contract.findings.map((f, i) => (
-        <FindingBlock key={i} finding={f} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} anchor={findingAnchor(contract.contract, i)} hideText={leadFinding === i} />
-      ))}
-    </div>
+    <>
+      <div className="divide-y divide-report-line">
+        {contract.findings.map((f, i) => (
+          <FindingBlock key={i} finding={f} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} anchor={findingAnchor(contract.contract, i)} hideText={leadFinding === i} />
+        ))}
+      </div>
+      {/* One for the rule, after its last finding, with the steps of all of them. */}
+      {contract.findings.length > 0 ? <HowChecked findings={contract.findings} result={contract.result} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} /> : null}
+    </>
   );
 
   if (contract.result === "passed") {
@@ -55,7 +60,7 @@ export function ContractSection({
   return (
     <section id={contractAnchor(contract.contract)} aria-labelledby={id} className="scroll-mt-6 border-t border-report-line pb-8 pt-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 id={id} className="text-xl font-semibold tracking-[-0.01em]">
+        <h3 id={id} className="min-w-0 text-xl font-semibold tracking-[-0.01em]">
           {title}
         </h3>
         <ResultBadge result={contract.result} />

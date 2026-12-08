@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PAGE_NAME } from "@/report/labels";
 import { LIST_WORDS } from "./callListWords";
 import { FILES_WORDS } from "./filesWords";
-import { REPO_URL, RUN_IT_URL, SAMPLE_WORDS } from "./sampleListWords";
+import { REPO_URL, SAMPLE_WORDS } from "./sampleListWords";
 
 export const NAV_WORDS = {
   label: "Main",
@@ -28,6 +28,8 @@ type Props = {
   className?: string;
   /** A hosted copy: no Test call, and on the right a note and the link to run Overhear on your own calls. */
   hosted?: boolean;
+  /** The hosted home page: its section links scroll within the page. Anywhere else they go to the home page's sections. */
+  home?: boolean;
   /** Local mode only. With files open and no key, Calls links to /files; with both, a third item Files does. Default: the key alone. */
   view?: NavView;
 };
@@ -48,7 +50,18 @@ function GitHubMark() {
   );
 }
 
-export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, view = "retell" }: Props) {
+/** Two short bars of unequal length, stacked: what was said over what was done. The top bar takes the ink colour, the bottom one the accent. */
+export function WordmarkMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none">
+      <rect x="1" y="3" width="14" height="4" rx="1" className="fill-report-ink" />
+      <rect x="1" y="9" width="9" height="4" rx="1" className="fill-report-accent" />
+    </svg>
+  );
+}
+
+export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, home = false, view = "retell" }: Props) {
+  const anchor = (id: string) => `${home ? "" : "/"}#${id}`;
   const item = (id: "calls" | "test-call" | "files", href: string, label: string) => {
     const page = current === id;
     const here = page || (id === "calls" && section === "calls");
@@ -62,7 +75,8 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
     <header className={`-mt-3 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <div className="flex items-center gap-x-4">
-          <Link href="/" className={`inline-flex min-h-11 items-center rounded-md text-sm font-semibold tracking-[-0.01em] text-report-ink-2 ${FOCUS}`}>
+          <Link href="/" className={`inline-flex min-h-11 items-center gap-2 rounded-md font-display text-[18px] font-semibold tracking-[-0.01em] text-report-ink ${FOCUS}`}>
+            <WordmarkMark />
             {PAGE_NAME}
           </Link>
           {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
@@ -73,7 +87,15 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
           </nav>
         </div>
         {hosted ? (
-          <div className="flex items-center gap-x-2">
+          <div className="flex items-center gap-x-1 sm:gap-x-2">
+            <nav aria-label={SAMPLE_WORDS.navLabel} className="hidden items-center gap-x-1 sm:flex">
+              <a href={anchor("samples")} className={`${LINK} text-report-ink-2 hover:text-report-ink`}>
+                {SAMPLE_WORDS.navSamples}
+              </a>
+              <a href={anchor("call")} className={`${LINK} text-report-ink-2 hover:text-report-ink`}>
+                {SAMPLE_WORDS.navCall}
+              </a>
+            </nav>
             <a
               href={REPO_URL}
               aria-label={SAMPLE_WORDS.codeLabel}
@@ -82,7 +104,7 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
             >
               <GitHubMark />
             </a>
-            <a href={RUN_IT_URL} className={SECONDARY_LINK}>
+            <a href={anchor("run")} className={SECONDARY_LINK}>
               {SAMPLE_WORDS.runIt}
             </a>
           </div>

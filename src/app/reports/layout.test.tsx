@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { visit } from "@/test-utils/fakeNavigation";
-import { RUN_IT_URL } from "@/app/sampleListWords";
 import ReportsLayout, { dynamic } from "./layout";
 
 const { yourDemoCallIds } = vi.hoisted(() => ({ yourDemoCallIds: vi.fn(async (): Promise<string[]> => []) }));
@@ -67,13 +66,13 @@ describe("the shell on a hosted copy", () => {
     expect(screen.queryByRole("link", { name: "Test call" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Overhear on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
     expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
-    expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
+    expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", "/#run");
     expect(screen.queryByText("Connected to Retell.")).not.toBeInTheDocument();
   });
 
   it("goes back to the sample calls and never to the old demo", async () => {
     await shell();
-    expect(screen.getByRole("link", { name: "Back to sample calls" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "All sample calls" })).toHaveAttribute("href", "/");
     for (const link of screen.getAllByRole("link")) expect(link.getAttribute("href")).not.toMatch(/^\/(demo|how-it-works|eval)/);
   });
 
@@ -95,7 +94,7 @@ describe("the shell on a hosted report of a call the visitor made", () => {
     visit("/reports/call_mine", { callId: "call_mine" });
     await shell();
     expect(screen.getByText("Your call")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to sample calls" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "All sample calls" })).toHaveAttribute("href", "/");
     expect(screen.queryByText("Next call")).not.toBeInTheDocument();
     expect(screen.queryByText("Previous call")).not.toBeInTheDocument();
   });

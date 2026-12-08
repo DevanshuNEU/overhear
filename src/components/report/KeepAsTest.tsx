@@ -143,6 +143,8 @@ function useKeep(report: CallReport) {
 
   /** Opens the panel and moves focus to its heading. */
   function openPanel() {
+    // Not while a keep is being saved, nor for a call already kept or being removed: the panel has nothing to ask then.
+    if (phase !== "closed" && phase !== "open") return;
     focusPanelRef.current = true;
     setPhase("open");
   }
@@ -166,6 +168,11 @@ function useKeepContext(): Keep {
   const keep = useContext(KeepContext);
   if (!keep) throw new Error("keep-no-provider");
   return keep;
+}
+
+/** The keep state when the report is in local mode (a KeepProvider is above), and null on the hosted page. */
+export function useOptionalKeep(): Keep | null {
+  return useContext(KeepContext);
 }
 
 export function KeepProvider({ report, children }: { report: CallReport; children: ReactNode }) {

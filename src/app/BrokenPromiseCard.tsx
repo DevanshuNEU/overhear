@@ -1,43 +1,44 @@
-// The card under the hosted headline: one real broken promise, shown the way the report shows it, with the way into the
-// whole report. It is built from the sample's own report, so its words and highlights cannot drift from the report page.
-import Link from "next/link";
-import type { CallReport, ContractResult, Finding } from "@/report/schema";
-import { FindingBlock } from "@/components/report/FindingBlock";
+// The card beside the hosted headline: one real broken promise, in three short parts. The answer sentence, what the
+// agent said (only the claim, with its time) and the first thing the system did. It is built from the sample's own
+// report, so its words cannot drift from the report page. It holds no buttons: the buttons sit under the headline.
+import type { CallReport } from "@/report/schema";
 import { Badge, VERDICT_TONE } from "@/components/report/StatusBadge";
+import { markQuotesReadable } from "@/components/report/highlight";
 import { VERDICT_LABEL } from "@/report/labels";
+import { claimView, firstBrokenFinding } from "./claimCard";
 import { SAMPLE_WORDS } from "./sampleListWords";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
+export { firstBrokenFinding } from "./claimCard";
 
-/** The first finding in the report that broke a promise, with the contract it came from. */
-export function firstBrokenFinding(report: CallReport): { contract: ContractResult; finding: Finding } | undefined {
-  for (const contract of report.results) {
-    const finding = contract.findings.find((f) => f.result === "violated");
-    if (finding) return { contract, finding };
-  }
-  return undefined;
+/** One labelled part of a card: "Said 2:01" over the words, or "Did" over the line. */
+export function CardPart({ label, time, children }: { label: string; time?: string | null; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-1.5 text-[13px] font-medium text-report-muted">
+        {label}
+        {time ? <span className="ml-2 tabular-nums">{time}</span> : null}
+      </p>
+      <p className="break-words text-[15px] leading-relaxed">{children}</p>
+    </div>
+  );
 }
 
 export function BrokenPromiseCard({ report }: { report: CallReport }) {
   const broken = firstBrokenFinding(report);
-  if (!broken) return null;
+  const view = broken ? claimView(report, broken) : undefined;
+  if (!view) return null;
   return (
-    <section aria-label={SAMPLE_WORDS.cardLabel} className="mt-8 max-w-[760px] rounded-md border border-report-line-strong bg-report-surface p-4 sm:p-5">
+    <section aria-label={SAMPLE_WORDS.cardLabel} className="min-w-0 rounded-md border border-report-line-strong bg-report-surface p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge tone={VERDICT_TONE[report.verdict]} label={VERDICT_LABEL[report.verdict]} />
         <p className="text-[13px] text-report-muted">{SAMPLE_WORDS.cardLabel}</p>
       </div>
-      <FindingBlock finding={broken.finding} evidence={report.evidence} detections={report.detections} contract={broken.contract.contract} policy={report.policy} hideShowInCall hideWholeTurn />
-      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-        <Link
-          href={`/reports/${report.callId}`}
-          className={`inline-flex min-h-11 items-center justify-center rounded-md bg-report-accent px-4 text-sm font-semibold text-white hover:bg-report-accent/90 ${FOCUS}`}
-        >
-          {SAMPLE_WORDS.cardSeeReport}
-        </Link>
-        <a href="#call" className={`inline-flex min-h-11 items-center rounded-md text-sm font-medium text-report-accent underline-offset-2 hover:underline ${FOCUS}`}>
-          {SAMPLE_WORDS.cardOrCall}
-        </a>
+      <p className="max-w-[48ch] text-lg font-semibold leading-snug">{view.text}</p>
+      <div className="mt-5 grid gap-5 sm:grid-cols-2 sm:gap-0 sm:[&>*:first-child]:pr-6 sm:[&>*:last-child]:border-l sm:[&>*:last-child]:border-report-line sm:[&>*:last-child]:pl-6">
+        <CardPart label={SAMPLE_WORDS.said} time={view.time}>
+          {markQuotesReadable(view.quote, [view.quote], "bg-report-critical-mark")}
+        </CardPart>
+        <CardPart label={SAMPLE_WORDS.did}>{view.did}</CardPart>
       </div>
     </section>
   );

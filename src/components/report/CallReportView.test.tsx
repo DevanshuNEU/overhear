@@ -14,8 +14,12 @@ describe("CallReportView on the failed sample", () => {
     setup();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The agent said twice that it was transferring the caller");
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    expect(screen.getByText(report.callId)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy call ID" })).toBeInTheDocument();
+  });
+
+  it("puts the call id in the aside as a copy button, once for the desktop list and once in the phone disclosure", () => {
+    setup();
+    expect(screen.getAllByRole("button", { name: `Copy call ID ${report.callId}` })).toHaveLength(2);
+    expect(within(screen.getByRole("banner")).queryByText(report.callId)).toBeNull();
   });
 
   it("answers first with the broken rule, and adds no stored headline after it", () => {
@@ -59,20 +63,29 @@ describe("CallReportView on the failed sample", () => {
     expect(details).toHaveTextContent("Now let me book that appointment");
   });
 
-  it("shows the key facts with units and a denominator", () => {
-    setup();
-    const facts = screen.getByRole("list", { name: "Key facts" });
+  it("shows the call details in the aside with units, and no facts row in the main column", () => {
+    const { container } = setup();
+    const facts = container.querySelector("aside dl") as HTMLElement;
     expect(within(facts).getByText("Retell")).toBeInTheDocument();
     expect(within(facts).getByText("2 min 41 s")).toBeInTheDocument();
     expect(within(facts).getByText("Call record only")).toBeInTheDocument();
-    expect(within(facts).getByText("1 broken, 3 kept")).toBeInTheDocument();
     expect(within(facts).getByText(/Sep 23, 2026.*UTC/)).toBeInTheDocument();
+    expect(within(facts).queryByText("Rules")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Key facts" })).toBeNull();
+  });
+
+  it("says the scope under the headline: how many rules ran, and how they came out", () => {
+    const { container } = setup();
+    const scope = container.querySelector("[data-scope]")!;
+    expect(scope).toHaveTextContent("Overhear checked 4 rules against the call record. 1 broken, 3 kept.");
+    expect(scope.querySelector("strong")).toHaveTextContent("1 broken");
+    expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(scope) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens the violated contract with its finding, said words and an empty did lane", () => {
     setup();
     const section = screen.getByRole("region", { name: capitalize(CONTRACT_TITLE.transfer_kept) });
-    expect(within(section).getByText("Broken")).toBeInTheDocument();
+    expect(within(section).getByRole("heading", { level: 3 }).nextElementSibling).toHaveTextContent("Broken");
     const findings = within(section).getAllByRole("article");
     expect(findings).toHaveLength(2);
     expect(within(findings[0]).getByText(/At 2:01 the agent said it was transferring the caller/)).toBeInTheDocument();
@@ -88,22 +101,29 @@ describe("CallReportView on the failed sample", () => {
     expect(within(findings[0]).getByRole("group", { name: "Did" })).toHaveTextContent("No transfer tool was called after 2:01.");
   });
 
-  it("collapses the contracts that held to one line each", () => {
+  it("collapses the contracts that held into one row, and each of them to one line inside it", () => {
     const { container } = setup();
-    const held = Array.from(container.querySelectorAll("details")).filter((d) => d.querySelector("summary")?.textContent?.includes("Kept"));
+    const other = screen.getByRole("region", { name: "Other rules" });
+    const row = within(other).getByText("3 other rules kept", { selector: "span" }).closest("details")!;
+    expect(row.open).toBe(false);
+    expect(row.querySelector("summary")).toHaveTextContent("Promises backed by the system, identity checked before changes, spoken details match the booking");
+    const held = Array.from(container.querySelectorAll("section[aria-labelledby] > details")).filter((d) => d.querySelector("summary")?.textContent?.includes("Kept"));
     expect(held).toHaveLength(3);
-    for (const d of held) expect(d.open).toBe(false);
+    for (const d of held) expect((d as HTMLDetailsElement).open).toBe(false);
+    // They are not among the open rules.
     const rows = screen.getByRole("region", { name: "Said and did" });
-    expect(within(rows).getByRole("heading", { level: 3, name: "Promises backed by the system" })).toBeInTheDocument();
+    expect(within(rows).queryByRole("heading", { level: 3, name: "Promises backed by the system" })).toBeNull();
+    expect(within(row).getByRole("heading", { level: 3, name: "Promises backed by the system" })).toBeInTheDocument();
   });
 
   it("shows what the system did for a kept promise: the call, its result and the compared details", () => {
     const { container } = setup();
-    const promise = Array.from(container.querySelectorAll("details")).find((d) => d.textContent?.includes("Promises backed by the system"))!;
+    const rules = Array.from(container.querySelectorAll<HTMLElement>("section[aria-labelledby] > details"));
+    const promise = rules.find((d) => d.querySelector("summary")?.textContent?.includes("Promises backed by the system"))!;
     // The call and its result are one line.
     expect(within(promise).getByText("book_appointment succeeded")).toBeInTheDocument();
     expect(within(promise).queryByText("Called book_appointment")).not.toBeInTheDocument();
-    const spoken = Array.from(container.querySelectorAll("details")).find((d) => d.textContent?.includes("Spoken details match the booking"))!;
+    const spoken = rules.find((d) => d.querySelector("summary")?.textContent?.includes("Spoken details match the booking"))!;
     const table = within(spoken).getByRole("table");
     expect(within(table).getByText("Spoken: Dr. Nair")).toBeInTheDocument();
     expect(within(table).getByText("Dr. Priya Nair")).toBeInTheDocument();
@@ -115,20 +135,17 @@ describe("CallReportView on the failed sample", () => {
       const odd = { ...report, evidence: { ...report.evidence, callFields: { ...report.evidence.callFields, duration_ms } } };
       const { unmount } = render(<CallReportView report={odd} />);
       expect(screen.queryByText("Length")).not.toBeInTheDocument();
-      expect(screen.getByText("Platform")).toBeInTheDocument();
+      expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
       unmount();
     }
   });
 
-  it("counts the other rules by what happened to them, one line each, that opens on request", () => {
+  it("has no row for the rule that was not checked: the scope line says it instead", () => {
     const { container } = setup();
     const other = screen.getByRole("region", { name: "Other rules" });
-    const details = other.querySelectorAll("details");
-    expect(details).toHaveLength(1);
-    expect(details[0].open).toBe(false);
-    expect(within(other).getByText("1 rule not checked")).toBeInTheDocument();
-    expect(within(details[0]).getByText("Booking matches the request")).toBeInTheDocument();
-    expect(container).toBeTruthy();
+    expect(within(other).queryByText(/not checked/)).toBeNull();
+    expect(screen.queryByText("Booking matches the request")).toBeNull();
+    expect(container.querySelector("[data-scope]")).toHaveTextContent("It doesn't check yet whether the booking matched what the caller asked for.");
   });
 
   it("gives every contract a heading, open or collapsed", () => {
@@ -156,10 +173,10 @@ describe("CallReportView on a call where no rule applied", () => {
   it("does not call the rules that did not apply unchecked, and does not list them one by one", () => {
     render(<CallReportView report={needsReviewSample} />);
     const other = screen.getByRole("region", { name: "Other rules" });
-    // One result, one line: a count that opens to the five rules.
-    expect(within(other).getByText("5 rules didn't apply")).toBeInTheDocument();
-    expect(other.querySelectorAll("details")).toHaveLength(1);
-    expect(within(other).getAllByRole("listitem")).toHaveLength(5);
+    // One result, one row: a count, with the five rules named on its second line.
+    const row = within(other).getByText("5 rules didn't apply", { selector: "span" }).closest("details")!;
+    expect(row.open).toBe(false);
+    for (const title of Object.values(CONTRACT_TITLE)) expect(row.querySelector("summary")).toHaveTextContent(new RegExp(title, "i"));
     expect(within(other).queryByText(/not checked/)).not.toBeInTheDocument();
   });
 });
@@ -178,9 +195,8 @@ describe("CallReportView on a call that needs review", () => {
     render(<CallReportView report={needsReviewSample} />);
     expect(screen.getByText("Needs review")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(needsReviewSample.reasons[0].text);
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.indexOf("Why it needs review")).toBeGreaterThanOrEqual(0);
-    expect(headings.indexOf("Why it needs review")).toBeLessThan(headings.indexOf("Other rules"));
+    const why = screen.getByRole("heading", { level: 2, name: "Why it needs review" });
+    expect(why.compareDocumentPosition(screen.getByRole("region", { name: "Other rules" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -190,7 +206,7 @@ describe("CallReportView on an unverified result", () => {
   it("opens each rule it could not check, with one line that points to the gap and not the gap again", () => {
     setup();
     const section = screen.getByRole("region", { name: "Promises backed by the system" });
-    expect(within(section).getByText("Couldn't check")).toBeInTheDocument();
+    expect(within(section).getByRole("heading", { level: 3 }).nextElementSibling).toHaveTextContent("Couldn't check");
     expect(within(section).getByRole("link", { name: "See what we couldn't check." })).toHaveAttribute("href", "#gaps");
     expect(within(section).queryByText("A tool result gave no success signal")).not.toBeInTheDocument();
     expect(within(section).getByRole("group", { name: "Did" })).toHaveTextContent("book_appointment gave no success signal");
@@ -211,11 +227,11 @@ describe("CallReportView on an unverified result", () => {
     expect(screen.queryByRole("region", { name: "Why it needs review" })).not.toBeInTheDocument();
   });
 
-  it("lists what we could not check before the rules, and counts the gaps in the key facts", () => {
-    setup();
+  it("lists what we could not check before the rules, counts the gaps in the call details, and says it in the scope line", () => {
+    const { container } = setup();
     expect(screen.getByRole("region", { name: "What we couldn't check" })).toBeInTheDocument();
-    const facts = screen.getByRole("list", { name: "Key facts" });
-    expect(within(facts).getByText("Call record only, 1 gap")).toBeInTheDocument();
+    expect(within(container.querySelector("aside dl") as HTMLElement).getByText("Call record only, 1 gap")).toBeInTheDocument();
+    expect(container.querySelector("[data-scope]")).toHaveTextContent("couldn't check");
   });
 
   it("does not pass anything it could not check", () => {
@@ -244,13 +260,22 @@ describe("CallReportView on variants the schema allows", () => {
 });
 
 describe("CallReportView call experience", () => {
-  it("puts the call experience line right under the verdict, before the key facts", () => {
+  it("with problems, is an open section after the rules and before the call", () => {
     render(<CallReportView report={passedSample} />);
-    const header = screen.getByRole("banner");
-    const line = within(header).getByRole("region", { name: "Call experience: 2 problems" });
-    const facts = within(header).getByRole("list", { name: "Key facts" });
+    const line = screen.getByRole("region", { name: "Call experience: 2 problems" });
+    expect(line.closest("details")).toBeNull();
+    const kept = screen.getByRole("region", { name: "Other rules" });
+    expect(kept.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy();
+    const call = screen.getByRole("heading", { level: 2, name: "The call" });
+    expect(line.compareDocumentPosition(call) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(line.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("with none, is one collapsed row that says what was checked", () => {
+    render(<CallReportView report={failedSample} />);
+    const row = screen.getByText("Call experience: no problems found", { selector: "span" }).closest("details")!;
+    expect(row.open).toBe(false);
+    expect(row.querySelector("summary")).toHaveTextContent("Checked: how the call ends, how errors are handled and how dates and times are read.");
   });
 
   it("shows no call experience line for a report where no check ran", () => {

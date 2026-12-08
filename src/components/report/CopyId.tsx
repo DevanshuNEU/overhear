@@ -3,10 +3,13 @@
 // Copies the call id. The only thing on this screen that needs the browser.
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { COPIED_LABEL, COPY_ID_LABEL } from "@/report/labels";
+import { COPIED_LABEL, COPY_ID_LABEL, copyIdNamed } from "@/report/labels";
 
-/** `label` makes it a bordered button with words, for the next-steps column. Without it, an icon beside the call id. */
-export function CopyId({ value, label }: { value: string; label?: string }) {
+/**
+ * `label` makes it a bordered button with words. `asId` makes the call id itself the button, with "Copied" beside it once it is
+ * copied, for the details list. Without either, an icon beside the call id.
+ */
+export function CopyId({ value, label, asId = false }: { value: string; label?: string; asId?: boolean }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -26,6 +29,24 @@ export function CopyId({ value, label }: { value: string; label?: string }) {
   }
 
   const Icon = copied ? Check : Copy;
+  if (asId) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-2">
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={copyIdNamed(value)}
+          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md py-1 text-left font-mono text-[13px] tabular-nums text-report-ink hover:text-report-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent"
+        >
+          <span title={value} className="min-w-0 truncate">{value}</span>
+          <Icon aria-hidden className="size-4 shrink-0 text-report-muted" />
+        </button>
+        <span role="status" className="text-[13px] text-report-muted">
+          {copied ? COPIED_LABEL : ""}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-2">
       <button

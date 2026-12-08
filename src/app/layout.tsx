@@ -15,9 +15,25 @@ const bricolage = localFont({
   weight: "500 800",
 });
 
+/** The hosted origin, for the absolute address of link previews: APP_URL when it is a valid address, else the demo's own. */
+const HOSTED_ORIGIN = "https://overhear-demo.up.railway.app";
+function publicOrigin(): URL {
+  try {
+    return new URL(process.env.APP_URL ?? HOSTED_ORIGIN);
+  } catch {
+    return new URL(HOSTED_ORIGIN);
+  }
+}
+
+const TITLE = "Overhear: catch the promises your voice agent breaks";
+const DESCRIPTION = "A voice agent told a caller it was transferring them. No transfer was attempted. Overhear catches it from the call record.";
+
 export const metadata: Metadata = {
-  title: "Overhear",
-  description: "Checks that your voice agent did what it told the caller.",
+  metadataBase: publicOrigin(),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { type: "website", siteName: "Overhear", title: TITLE, description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
