@@ -41,8 +41,12 @@ describe("/reports/[callId]", () => {
     expect(document.body).not.toHaveTextContent("Transferring you to a nurse now");
   });
 
-  it("titles the tab with the stored headline and the call id, since the page itself leads with a specific sentence", async () => {
-    expect(await generateMetadata(params(failedSample.callId))).toMatchObject({ title: `${failedSample.headline} - ${failedSample.callId} - Overhear` });
+  it("titles the tab with the headline cut at a word boundary, never the call id", async () => {
+    const { title } = (await generateMetadata(params(failedSample.callId))) as { title: string };
+    expect(title).toMatch(/ \| Overhear$/);
+    expect(title).toContain("The agent said twice that it was transferring");
+    expect(title).not.toContain(failedSample.callId);
+    expect(title.length).toBeLessThanOrEqual(70 + " | Overhear".length + 1);
   });
 
   it("gives a hosted report a link preview: its headline and a fixed description", async () => {
@@ -52,7 +56,7 @@ describe("/reports/[callId]", () => {
 
   it("in local mode gives the tab title only, with nothing a link preview could carry", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    expect(await generateMetadata(params(failedSample.callId))).toEqual({ title: `${failedSample.headline} - ${failedSample.callId} - Overhear` });
+    expect(await generateMetadata(params(failedSample.callId))).toEqual({ title: "Call report | Overhear" });
   });
 
   it("never repeats an address that does not look like an id in the tab's title, and falls back to a plain title", async () => {
@@ -83,6 +87,28 @@ describe("/reports/[callId]", () => {
       for (const id of ids("edit")) {
         const { container, unmount } = render(await ReportPage(params(id)));
         expect(container.querySelector("[data-provenance]")).toHaveTextContent("Edited test case");
+        unmount();
+      }
+    });
+
+    it("explains each edited case: what was changed and a link to the real call it came from", async () => {
+      expect(ids("edit")).toHaveLength(6);
+      const known = new Set(Object.keys(sampleKinds()));
+      for (const id of ids("edit")) {
+        const { container, unmount } = render(await ReportPage(params(id)));
+        const note = container.querySelector("[data-edit-note]");
+        expect(note, id).not.toBeNull();
+        expect(note!.textContent).toMatch(/^What was changed: \S/);
+        const href = screen.getByRole("link", { name: "See the real call it came from" }).getAttribute("href")!;
+        expect(known.has(href.replace("/reports/", "")), href).toBe(true);
+        unmount();
+      }
+    });
+
+    it("gives a real call no such note", async () => {
+      for (const id of ids("real")) {
+        const { container, unmount } = render(await ReportPage(params(id)));
+        expect(container.querySelector("[data-edit-note]")).toBeNull();
         unmount();
       }
     });

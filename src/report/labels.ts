@@ -104,6 +104,12 @@ export const FACT_LABEL = {
 /** The details list beside the answer, and its name on a phone, where it is a disclosure after the next steps. */
 export const DETAILS_LABEL = "Call details";
 
+/** Under the badge of an edited test case: what the edit changed, and the link to the call it came from. */
+export const EDIT_CHANGED = "What was changed:";
+export const EDIT_SOURCE_LINK = "See the real call it came from";
+/** The tab title of a report: the headline, then the product. Local mode has no call text in it. */
+export const reportTabTitle = (headline: string | null): string => `${headline ?? REPORT_TITLE} | ${PAGE_NAME}`;
+
 /** Where a hosted sample report says the call came from, beside the verdict. A local copy says nothing. */
 export const PROVENANCE: Record<"real" | "edit", string> = {
   real: "A real call to our demo clinic agent",
@@ -410,6 +416,8 @@ export function scopeOf(results: { result: Result }[]): { checked: number; parts
 /** The scope line's first sentence: how many rules ran against the call record. */
 export const scopeLead = (checked: number): string => `Overhear checked ${checked} ${checked === 1 ? "rule" : "rules"} against the call record.`;
 export const SCOPE_NONE = "No rule applied to this call.";
+/** The same, when the verdict is needs review: it says where the reason is. */
+export const SCOPE_NONE_REVIEW = "No rule applied to this call. It needs review for the reason below.";
 /** Added to the scope line when the request rule did not run. */
 export const SCOPE_REQUEST_NOT_CHECKED = "It doesn't check yet whether the booking matched what the caller asked for.";
 
@@ -464,7 +472,7 @@ export const NEXT_STEPS: Record<ContractId, NextStep[]> = {
     { lead: "Check the agent's prompt.", text: "Check that it tells the agent to wait for the identity check to succeed before it calls a tool that changes a booking." },
   ],
   spoken_matches_committed: [
-    { lead: "Compare the two values.", text: "Where there is a table, it puts what the agent said next to what was committed, and the row marked Differs is the one to chase." },
+    { lead: "Compare the two values.", text: "In the table, the row marked Differs is the one to chase: what the agent said next to what was committed." },
     { lead: "Find where the agent got it.", text: "Check whether the agent spoke the caller's words or the tool result that held the value, then whether it passed that same value to the booking tool." },
   ],
   transfer_kept: [
@@ -475,7 +483,7 @@ export const NEXT_STEPS: Record<ContractId, NextStep[]> = {
     TRANSFER_PROMPT,
   ],
   committed_matches_request: [
-    { lead: "Compare with the request.", text: "Where there is a table, it puts what the engine read as the caller's request next to what was committed, and the row marked Differs is the one to chase." },
+    { lead: "Compare with the request.", text: "In the table, the row marked Differs is the one to chase: what the caller asked for next to what was committed." },
     { lead: "Check the engine's reading.", text: "Check the transcript for what the caller actually asked. If they changed their mind, check the agent took the last request and not the first." },
   ],
 };

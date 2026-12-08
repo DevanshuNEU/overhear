@@ -1,7 +1,8 @@
 // The answer: the verdict, where a hosted sample came from, the one sentence, and the scope line that says how many
 // rules the code held the call to. The call's facts sit in the aside (ReportAside), not here.
+import Link from "next/link";
 import type { CallReport } from "@/report/schema";
-import { SCOPE_NONE, SCOPE_REQUEST_NOT_CHECKED, scopeLead, scopeOf } from "@/report/labels";
+import { EDIT_CHANGED, EDIT_SOURCE_LINK, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, scopeLead, scopeOf } from "@/report/labels";
 import { answerOf } from "./answer";
 import { KeepAction, KeepPanel } from "./KeepAsTest";
 import { VerdictBadge } from "./StatusBadge";
@@ -23,11 +24,14 @@ function QuietHeadline({ text }: { text: string }) {
  */
 function ScopeLine({ report }: { report: CallReport }) {
   const { checked, parts } = scopeOf(report.results);
-  const requestNotChecked = report.results.some((c) => c.contract === "committed_matches_request" && c.result === "not_run");
+  // The request rule is not run on any call, so the sentence only means something where a change was committed:
+  // a rule about what was said or what was verified before a change had a booking, cancel or reschedule to look at.
+  const committedChange = report.results.some((c) => (c.contract === "spoken_matches_committed" || c.contract === "verified_before_change") && c.result !== "not_applicable" && c.result !== "not_run");
+  const requestNotChecked = committedChange && report.results.some((c) => c.contract === "committed_matches_request" && c.result === "not_run");
   return (
     <p data-scope className="mt-3 max-w-[62ch] text-[15px] leading-snug text-report-ink-2">
       {checked === 0 ? (
-        SCOPE_NONE
+        report.verdict === "needs_review" ? SCOPE_NONE_REVIEW : SCOPE_NONE
       ) : (
         <>
           {scopeLead(checked)}{" "}
@@ -50,7 +54,7 @@ function ScopeLine({ report }: { report: CallReport }) {
  * KeepProvider sits above, in CallReportView, so a rule's "How this was checked" can open the same panel.
  * `provenance` (hosted samples only) says whether the call is real or an edit.
  */
-export function ReportHeader({ report, keep = false, provenance }: { report: CallReport; keep?: boolean; provenance?: string }) {
+export function ReportHeader({ report, keep = false, provenance, edit }: { report: CallReport; keep?: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
   const answer = answerOf(report);
   return (
     <header>
@@ -63,6 +67,16 @@ export function ReportHeader({ report, keep = false, provenance }: { report: Cal
           </div>
         ) : null}
       </div>
+      {edit ? (
+        <div data-edit-note className="mt-1 max-w-[62ch] text-sm leading-snug text-report-muted">
+          <p>
+            {EDIT_CHANGED} {edit.changed}
+          </p>
+          <Link href={edit.href} className="inline-flex min-h-11 items-center rounded text-report-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
+            {EDIT_SOURCE_LINK}
+          </Link>
+        </div>
+      ) : null}
       <h1 className="mt-3 max-w-[40ch] break-words font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[34px]">
         {answer ? <span data-answer>{answer.text}</span> : report.verdict === "nothing_done" ? <QuietHeadline text={report.headline} /> : <span data-headline>{report.headline}</span>}
       </h1>

@@ -226,4 +226,18 @@ describe("FindingBlock", () => {
     expect(said.querySelector("[data-preview]")!.querySelectorAll("[data-space]").length).toBe(1);
     expect(said.querySelector("mark")!.textContent).toBe("You're booked");
   });
+
+  it("puts what was booked on top of the Did lane when a field differs, before the tool rows", () => {
+    setup();
+    const did = screen.getByRole("group", { name: "Did" });
+    expect(did.firstElementChild!.nextElementSibling).toHaveTextContent("Booked Dr. Osei.");
+    expect(did.querySelector("[data-did-lead]")!.nextElementSibling!.tagName).toBe("OL");
+    // The table stays.
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("adds no such line when no field differs", () => {
+    setup({ ...finding, fields: finding.fields.map((f) => ({ ...f, status: "unresolved" as const })) });
+    expect(document.querySelector("[data-did-lead]")).toBeNull();
+  });
 });

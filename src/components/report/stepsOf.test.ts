@@ -151,10 +151,10 @@ describe("the step words", () => {
     expect(text("promise_backed")).toContain("backs the promise");
     // An identity check can be missing or can fail.
     expect(text("verified_before_change")).toContain("made and succeeded");
-    // The request is the engine's reading, and may be wrong.
-    expect(text("committed_matches_request")).toContain("engine read");
+    // The request is compared with what was committed, in the table.
+    expect(text("committed_matches_request")).toContain("what the caller asked for next to what was committed");
     // Not every finding has a table.
-    expect(text("spoken_matches_committed")).toContain("Where there is a table");
+    expect(text("spoken_matches_committed")).toContain("In the table, the row marked Differs");
     // Leads ask for a check; they do not order a remedy.
     for (const c of CONTRACT_IDS) for (const s of NEXT_STEPS[c]) expect(s.lead).not.toMatch(/^(Change|Make) /);
   });

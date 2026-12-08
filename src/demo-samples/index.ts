@@ -17,7 +17,7 @@ import samplePassed from "../../eval/engine/cases/sample-passed.json";
 import mutTransferAddedAndWorked from "../../eval/engine/cases/mut-transfer-added-and-worked.json";
 import mutShortEmptyCall from "../../eval/engine/cases/mut-short-empty-call.json";
 
-type SampleCase = { id: string; tz?: string; source: string; record: Record<string, unknown>; expect: { verdict: string } };
+type SampleCase = { id: string; tz?: string; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
 
 /** The sample cases in the order the list shows them. Every id the brief names exists on this branch. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
@@ -86,4 +86,23 @@ export function sampleKind(callId: string): SampleKind | undefined {
 /** The kind of every sample, by call id, for the list. */
 export function sampleKinds(): Record<string, SampleKind> {
   return Object.fromEntries(demoSamples().map((s, i) => [s.report.callId, SAMPLE_CASES[i].source === "real" ? "real" : "edit"] as const));
+}
+
+/** The first sentence of a note: up to the first ". " followed by a capital letter, or the whole note when there is none. Kept as written. */
+export function firstSentence(note: string): string {
+  const m = /[.!?](?= [A-Z])/.exec(note);
+  return (m ? note.slice(0, m.index + 1) : note).trim();
+}
+
+export type SampleEdit = { /** What the case changed, as its first sentence. */ changed: string; /** The call id of the real call the edit derives from. */ sourceCallId: string };
+
+/** For an edited sample: what was changed and which sample call it came from. Undefined for a real call, a call that is not a sample, or a case with no note or a source that is not a sample. */
+export function sampleEdit(callId: string): SampleEdit | undefined {
+  const at = demoSamples().findIndex((s) => s.report.callId === callId);
+  if (at === -1) return undefined;
+  const c = SAMPLE_CASES[at];
+  if (c.source === "real" || !c.label?.note || !c.derivedFrom) return undefined;
+  const from = SAMPLE_CASES.findIndex((x) => x.id === c.derivedFrom);
+  if (from === -1) return undefined;
+  return { changed: firstSentence(c.label.note), sourceCallId: demoSamples()[from].report.callId };
 }

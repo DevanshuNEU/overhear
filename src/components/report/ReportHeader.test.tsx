@@ -31,13 +31,21 @@ describe("the scope line", () => {
   });
 
   it("says no rule applied when none did, and adds nothing about the request", () => {
-    expect(scope(needsReviewSample)).toBe("No rule applied to this call.");
+    const noPromise: CallReport = { ...passedSample, verdict: "nothing_done", results: passedSample.results.map((c) => ({ ...c, result: "not_applicable" as const })) };
+    expect(scope(noPromise)).toBe("No rule applied to this call.");
+  });
+
+  it("points a needs review call with no rule applied to its reason", () => {
+    expect(scope(needsReviewSample)).toBe("No rule applied to this call. It needs review for the reason below.");
   });
 
   it("adds the request sentence when the request rule did not run, and only then", () => {
     expect(scope(withRequest(passedSample, "not_run"))).toContain(REQUEST);
     expect(scope(withRequest(passedSample, "not_applicable"))).not.toContain(REQUEST);
-    expect(scope(withRequest(needsReviewSample, "not_run"))).toBe(`No rule applied to this call. ${REQUEST}`);
+    // A call that committed no change does not show it, whatever the request rule did.
+    expect(scope(withRequest(needsReviewSample, "not_run"))).not.toContain(REQUEST);
+    const noChange: CallReport = { ...passedSample, results: withRequest(passedSample, "not_run").results.map((c) => (c.contract === "committed_matches_request" ? c : { ...c, result: "not_applicable" as const })) };
+    expect(scope(noChange)).not.toContain(REQUEST);
   });
 
   it("says a single rule in the singular", () => {
@@ -70,5 +78,19 @@ describe("the provenance beside the verdict", () => {
     );
     expect(screen.getByRole("button", { name: /Keep as a test/ })).toBeInTheDocument();
     expect(screen.getByText("A real call to our demo clinic agent")).toBeInTheDocument();
+  });
+});
+
+describe("the edited test case note", () => {
+  it("says what was changed and links to the call it came from", () => {
+    const { container } = render(<ReportHeader report={failedSample} provenance="Edited test case" edit={{ changed: "A booking was flipped to a failure.", href: "/reports/call_sample_passed" }} />);
+    const note = container.querySelector("[data-edit-note]")!;
+    expect(note).toHaveTextContent("What was changed: A booking was flipped to a failure.");
+    expect(screen.getByRole("link", { name: "See the real call it came from" })).toHaveAttribute("href", "/reports/call_sample_passed");
+  });
+
+  it("adds nothing without an edit", () => {
+    const { container } = render(<ReportHeader report={failedSample} provenance="A real call to our demo clinic agent" />);
+    expect(container.querySelector("[data-edit-note]")).toBeNull();
   });
 });

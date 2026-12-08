@@ -29,18 +29,18 @@ const titlesLine = (contracts: ContractResult[]): string => contracts.map((c, i)
  * `narrow` is for a report that sits beside something else: one column at every width, with the next steps under the rules.
  * `provenance` is for a hosted sample: where the call came from, beside the verdict.
  */
-export function CallReportView({ report, keep = false, narrow = false, provenance }: { report: CallReport; keep?: boolean; narrow?: boolean; provenance?: string }) {
+export function CallReportView({ report, keep = false, narrow = false, provenance, edit }: { report: CallReport; keep?: boolean; narrow?: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
   // Local mode shares one keep state across the page, so a rule's "How this was checked" can open the panel in the header.
   return keep ? (
     <KeepProvider report={report}>
-      <ReportBody report={report} keep narrow={narrow} provenance={provenance} />
+      <ReportBody report={report} keep narrow={narrow} provenance={provenance} edit={edit} />
     </KeepProvider>
   ) : (
-    <ReportBody report={report} keep={false} narrow={narrow} provenance={provenance} />
+    <ReportBody report={report} keep={false} narrow={narrow} provenance={provenance} edit={edit} />
   );
 }
 
-function ReportBody({ report, keep, narrow, provenance }: { report: CallReport; keep: boolean; narrow: boolean; provenance?: string }) {
+function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallReport; keep: boolean; narrow: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
   const shown = sortedForReading(report.results);
   const held = report.results.filter((c) => c.result === "passed");
   const notApplicable = report.results.filter((c) => c.result === "not_applicable");
@@ -55,7 +55,7 @@ function ReportBody({ report, keep, narrow, provenance }: { report: CallReport; 
       <OpenTarget />
       <div className={narrow ? "space-y-12" : "max-w-[1040px] space-y-12 xl:grid xl:max-w-none xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-x-14 xl:gap-y-12 xl:space-y-0"}>
         <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-          <ReportHeader report={report} keep={keep} provenance={provenance} />
+          <ReportHeader report={report} keep={keep} provenance={provenance} edit={edit} />
         </div>
         <div className="min-w-0 space-y-12 xl:col-start-1 xl:row-start-2">
           <ReasonsSection report={report} leadReason={leadReason} />
