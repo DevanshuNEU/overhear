@@ -378,3 +378,54 @@ describe("ClinicService", () => {
     expect(logged.result).toEqual(out.result);
   });
 });
+
+describe("checkAvailability provider filter", () => {
+  async function twoDoctors(db: TestDB) {
+    const [nair] = await db.insert(providers).values({ name: "Dr. Priya Nair", specialty: "Pediatrics" }).returning();
+    const [osei] = await db.insert(providers).values({ name: "Dr. Amara Osei", specialty: "Family Medicine" }).returning();
+    await db.insert(appointmentSlots).values([
+      { providerId: nair.id, startsAt: new Date("2026-10-01T15:00:00Z") },
+      { providerId: osei.id, startsAt: new Date("2026-10-01T16:00:00Z") },
+    ]);
+    return { nair, osei };
+  }
+  const clock = () => new Date("2026-09-26T12:00:00Z");
+
+  it.each(["Dr. Nair", "nair", "Doctor Priya Nair", "Priya Nair", "Dr Priya Nair", "Dr. Priya Nair"])(
+    "finds Dr. Priya Nair's openings when asked for %j",
+    async (name) => {
+      ctx = await createTestDb();
+      await twoDoctors(ctx.db);
+      const svc = makeClinicService(ctx.db, clock);
+      const { slots } = (await svc.checkAvailability("c", { providerName: name })).result;
+      expect(slots).toHaveLength(1);
+      expect(slots[0].providerName).toBe("Dr. Priya Nair");
+    },
+  );
+
+  it("returns no slots for a name that matches no doctor, never all doctors", async () => {
+    ctx = await createTestDb();
+    await twoDoctors(ctx.db);
+    const svc = makeClinicService(ctx.db, clock);
+    expect((await svc.checkAvailability("c", { providerName: "Dr. Lee" })).result.slots).toHaveLength(0);
+  });
+
+  it("returns every doctor who shares a last name, picking none silently", async () => {
+    ctx = await createTestDb();
+    const { nair } = await twoDoctors(ctx.db);
+    const [other] = await ctx.db.insert(providers).values({ name: "Dr. Anil Nair", specialty: "Cardiology" }).returning();
+    await ctx.db.insert(appointmentSlots).values({ providerId: other.id, startsAt: new Date("2026-10-01T17:00:00Z") });
+    const svc = makeClinicService(ctx.db, clock);
+    const both = (await svc.checkAvailability("c", { providerName: "Dr. Nair" })).result.slots;
+    expect(both.map((s) => s.providerName).sort()).toEqual(["Dr. Anil Nair", "Dr. Priya Nair"]);
+    const one = (await svc.checkAvailability("c", { providerName: "Priya Nair" })).result.slots;
+    expect(one.map((s) => s.providerId)).toEqual([nair.id]);
+  });
+
+  it("still returns every doctor when no name is given", async () => {
+    ctx = await createTestDb();
+    await twoDoctors(ctx.db);
+    const svc = makeClinicService(ctx.db, clock);
+    expect((await svc.checkAvailability("c", {})).result.slots).toHaveLength(2);
+  });
+});
