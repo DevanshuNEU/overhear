@@ -113,11 +113,16 @@ export function SaidLane({
 }
 
 /** What the system did, one line per action. A tool call and its result are one line, with the raw record on the same line. */
-export function DidLane({ evidence, seqs, hideWhenEmpty = false, absence }: { evidence: Evidence; seqs: number[]; hideWhenEmpty?: boolean; absence?: ReactNode }) {
+export function DidLane({ evidence, seqs, hideWhenEmpty = false, absence, lead }: { evidence: Evidence; seqs: number[]; hideWhenEmpty?: boolean; absence?: ReactNode; /** One line above the rows that says the decisive fact, such as what was booked. */ lead?: string }) {
   const lines = describeActions(evidence, seqs);
   if (lines.length === 0 && hideWhenEmpty) return null;
   return (
     <Lane label={LANE_LABEL.did}>
+      {lead ? (
+        <p data-did-lead className="mb-2 text-[15px] font-medium leading-relaxed">
+          {lead}
+        </p>
+      ) : null}
       {lines.length === 0 ? (
         (absence ?? <p className="text-[15px] text-report-ink-2">{NOTHING_DID}</p>)
       ) : (
