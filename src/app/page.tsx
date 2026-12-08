@@ -5,7 +5,7 @@
 import { cookies } from "next/headers";
 import { OWNER_COOKIE, verifyOwnerCookie } from "@/demo-call/owner";
 import { env } from "@/lib/env";
-import { sampleRows } from "@/demo-samples";
+import { featuredSample, sampleKinds, sampleRows, sampleSourceCounts } from "@/demo-samples";
 import { hasFiles } from "@/files/store";
 import { displayConfigPath, hasKey, KeyStoreError } from "@/pull/key-store";
 import { isLocalMode } from "@/pull/local";
@@ -38,7 +38,7 @@ async function ownerSignedIn(searchParams: Props["searchParams"]): Promise<boole
 }
 
 export default async function Home({ searchParams }: Props = {}) {
-  if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
+  if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} sources={sampleSourceCounts()} featured={featuredSample().report} kinds={sampleKinds()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
 
   const { stored, storeError } = await savedKey();
   return <HomeScreen stored={stored} location={displayConfigPath()} storeError={storeError} filesOpen={hasFiles()} />;

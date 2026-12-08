@@ -7,6 +7,8 @@ import { analyzeRecord } from "@/engine/analyze";
 import { addReport, clearFiles } from "@/files/store";
 import { failedSample } from "@/report/samples";
 import { KEEP_WORDS } from "@/report/labels";
+import { sampleKinds } from "@/demo-samples";
+import { SAMPLE_WORDS } from "@/app/sampleListWords";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -53,6 +55,35 @@ describe("/reports/[callId]", () => {
 
   it("titles the tab with the call id alone when there is no report to read", async () => {
     expect(await generateMetadata(params("call_nope"))).toEqual({ title: "call_nope - Overhear" });
+  });
+
+  describe("the note on a hosted sample report", () => {
+    const ids = (kind: "real" | "edit") => Object.entries(sampleKinds()).filter(([, k]) => k === kind).map(([id]) => id);
+
+    it("says what Overhear is on every sample, and that a real call is real by saying nothing more", async () => {
+      expect(ids("real").length).toBeGreaterThan(0);
+      for (const id of ids("real")) {
+        const { container, unmount } = render(await ReportPage(params(id)));
+        expect(container.querySelector("[data-sample-note]")).toHaveTextContent(SAMPLE_WORDS.reportNote);
+        expect(container.querySelector("[data-sample-note]")).not.toHaveTextContent(SAMPLE_WORDS.editNote);
+        unmount();
+      }
+    });
+
+    it("says an edited sample is an edit, taken from the case's source", async () => {
+      expect(ids("edit").length).toBeGreaterThan(0);
+      for (const id of ids("edit")) {
+        const { container, unmount } = render(await ReportPage(params(id)));
+        expect(container.querySelector("[data-sample-note]")).toHaveTextContent(`${SAMPLE_WORDS.reportNote} ${SAMPLE_WORDS.editNote}`);
+        unmount();
+      }
+    });
+
+    it("is not on a local copy, where the calls are the person's own", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      const { container } = render(await ReportPage(params(ids("real")[0])));
+      expect(container.querySelector("[data-sample-note]")).toBeNull();
+    });
   });
 
   describe("Keep as a test", () => {

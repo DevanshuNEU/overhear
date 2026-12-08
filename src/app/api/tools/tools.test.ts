@@ -8,14 +8,17 @@ import { eq } from "drizzle-orm";
 import { createTestDb, type TestDB } from "@/db/testing";
 import { providers, appointmentSlots, actionEvents } from "@/db/schema";
 import { POST as checkAvailability } from "./check-availability/route";
+import { localDate, zonedInstant } from "@/lib/clinic-time";
 
 beforeEach(async () => {
   const { db } = await createTestDb();
   testCtx.db = db;
   const [p] = await db.insert(providers).values({ name: "Dr. Lee", specialty: "Family" }).returning();
-  // Relative to now: check_availability never offers a past slot, so a fixed
-  // date here turns into a failing test the day it passes.
-  await db.insert(appointmentSlots).values({ providerId: p.id, startsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) });
+  // Relative to now: check_availability never offers a past slot, so a fixed date here turns into a failing test the
+  // day it passes. Eleven in the morning Eastern, because it also never offers a slot outside clinic hours, so
+  // "seven days from now" at this minute fails whenever the test runs in the evening.
+  const [y, m, d] = localDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)).split("-").map(Number);
+  await db.insert(appointmentSlots).values({ providerId: p.id, startsAt: zonedInstant(y, m, d, 11) });
 });
 
 function reqOf(sig: string, body: unknown) {

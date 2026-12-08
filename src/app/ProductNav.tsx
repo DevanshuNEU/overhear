@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PAGE_NAME } from "@/report/labels";
 import { LIST_WORDS } from "./callListWords";
 import { FILES_WORDS } from "./filesWords";
-import { RUN_IT_URL, SAMPLE_WORDS } from "./sampleListWords";
+import { REPO_URL, RUN_IT_URL, SAMPLE_WORDS } from "./sampleListWords";
 
 export const NAV_WORDS = {
   label: "Main",
@@ -39,6 +39,15 @@ const SECONDARY_LINK =
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
 const LINK = `inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium ${FOCUS}`;
 
+/** The GitHub mark. Lucide has no brand icons, so it is drawn here; it takes its colour from the text around it. */
+function GitHubMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-6" fill="currentColor">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  );
+}
+
 export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, view = "retell" }: Props) {
   const item = (id: "calls" | "test-call" | "files", href: string, label: string) => {
     const page = current === id;
@@ -56,15 +65,23 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
           <Link href="/" className={`inline-flex min-h-11 items-center rounded-md text-sm font-semibold tracking-[-0.01em] text-report-ink-2 ${FOCUS}`}>
             {PAGE_NAME}
           </Link>
-          <nav aria-label={NAV_WORDS.label} className="flex items-center gap-x-1">
-            {item("calls", !hosted && view === "files" ? "/files" : "/", NAV_WORDS.calls)}
+          {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
+          <nav aria-label={NAV_WORDS.label} hidden={hosted} className="flex items-center gap-x-1">
+            {hosted ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
             {!hosted && view === "both" ? item("files", "/files", NAV_WORDS.files) : null}
             {hosted || view === "files" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
           </nav>
         </div>
         {hosted ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <p className="text-[13px] text-report-muted">{SAMPLE_WORDS.navNote}</p>
+          <div className="flex items-center gap-x-2">
+            <a
+              href={REPO_URL}
+              aria-label={SAMPLE_WORDS.codeLabel}
+              title={SAMPLE_WORDS.codeLabel}
+              className={`inline-flex size-11 items-center justify-center rounded-md text-report-ink-2 hover:text-report-ink ${FOCUS}`}
+            >
+              <GitHubMark />
+            </a>
             <a href={RUN_IT_URL} className={SECONDARY_LINK}>
               {SAMPLE_WORDS.runIt}
             </a>

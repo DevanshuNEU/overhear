@@ -21,6 +21,8 @@ export function FindingBlock({
   policy,
   anchor,
   hideText = false,
+  hideShowInCall = false,
+  hideWholeTurn = false,
 }: {
   finding: Finding;
   evidence: Evidence;
@@ -32,12 +34,16 @@ export function FindingBlock({
   anchor?: string;
   /** The lead above has said this finding's sentence word for word, so only a screen reader still gets it here. */
   hideText?: boolean;
+  /** Left out where the page has no call timeline to jump to, such as the card at the top of the hosted list. */
+  hideShowInCall?: boolean;
+  /** Leave out the "Whole turn" disclosure, for the card at the top of the hosted list. */
+  hideWholeTurn?: boolean;
 }) {
   const id = useId();
   const claims = citedClaims(finding, contract, detections);
   const firstSeq = Math.min(...finding.asked, ...finding.said, ...finding.did);
   // Under the sentence; or, when the sentence is hidden, after the evidence rather than alone under the heading.
-  const link = Number.isFinite(firstSeq) ? (
+  const link = Number.isFinite(firstSeq) && !hideShowInCall ? (
     <a
       href={`#item-${firstSeq}`}
       aria-describedby={id}
@@ -60,6 +66,7 @@ export function FindingBlock({
         detections={claims}
         markClass={MARK_CLASS[finding.result]}
         showEmptyDid
+        hideWholeTurn={hideWholeTurn}
         absence={<AbsenceProof evidence={evidence} policy={policy} contract={contract} finding={finding} />}
       />
       {hideText ? link : null}

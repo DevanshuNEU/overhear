@@ -33,7 +33,7 @@ function Time({ sec }: { sec: number | null }) {
   return <span className="mr-2 text-[13px] tabular-nums text-report-muted">{formatClock(sec)}</span>;
 }
 
-function Turns({ turns, quotes, markClass }: { turns: Turn[]; quotes?: Map<number, string[]>; markClass: string }) {
+function Turns({ turns, quotes, markClass, hideWholeTurn = false }: { turns: Turn[]; quotes?: Map<number, string[]>; markClass: string; hideWholeTurn?: boolean }) {
   return (
     <div className="space-y-3">
       {turns.map((t, i) => {
@@ -46,7 +46,7 @@ function Turns({ turns, quotes, markClass }: { turns: Turn[]; quotes?: Map<numbe
               <Time sec={t.startSec} />
               <span data-preview>{markQuotes(window ? window.text : t.text, claim, markClass)}</span>
             </p>
-            {window ? (
+            {window && !hideWholeTurn ? (
               <details className="mt-1">
                 <summary className="inline-block cursor-pointer rounded py-0.5 text-[13px] text-report-muted hover:text-report-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
                   {WHOLE_TURN}
@@ -78,11 +78,14 @@ export function SaidLane({
   seqs,
   detections,
   markClass,
+  hideWholeTurn = false,
 }: {
   evidence: Evidence;
   seqs: number[];
   detections: Detection[];
   markClass: string;
+  /** Leave out the "Whole turn" disclosure, for a card that shows only the sentence around the claim. */
+  hideWholeTurn?: boolean;
 }) {
   const turns = turnsOf(itemsAt(evidence, seqs), "agent");
   if (turns.length === 0) return null;
@@ -90,7 +93,7 @@ export function SaidLane({
   for (const d of detections) quotes.set(d.seq, [...(quotes.get(d.seq) ?? []), d.quote]);
   return (
     <Lane label={LANE_LABEL.said}>
-      <Turns turns={turns} quotes={quotes} markClass={markClass} />
+      <Turns turns={turns} quotes={quotes} markClass={markClass} hideWholeTurn={hideWholeTurn} />
     </Lane>
   );
 }

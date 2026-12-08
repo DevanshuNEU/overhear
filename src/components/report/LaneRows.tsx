@@ -13,6 +13,7 @@ export function LaneRows({
   markClass,
   showEmptyDid,
   absence,
+  hideWholeTurn = false,
 }: {
   evidence: Evidence;
   asked: number[];
@@ -23,6 +24,7 @@ export function LaneRows({
   showEmptyDid: boolean;
   /** Shown in the Did lane, in place of the plain statement, when nothing was done. */
   absence?: ReactNode;
+  hideWholeTurn?: boolean;
 }) {
   // The Said lane draws only agent turns, so the two-column layout waits for one.
   const hasSaid = said.some((seq) => evidence.items.some((it) => it.seq === seq && it.kind === "turn" && it.role === "agent"));
@@ -34,7 +36,7 @@ export function LaneRows({
         </div>
       ) : null}
       <div className={`mt-4 grid gap-6 ${hasSaid ? "md:grid-cols-2 md:gap-0 md:[&>*:first-child]:pr-8 md:[&>*:last-child]:border-l md:[&>*:last-child]:border-report-line md:[&>*:last-child]:pl-8" : ""}`}>
-        {hasSaid ? <SaidLane evidence={evidence} seqs={said} detections={detections} markClass={markClass} /> : null}
+        {hasSaid ? <SaidLane evidence={evidence} seqs={said} detections={detections} markClass={markClass} hideWholeTurn={hideWholeTurn} /> : null}
         <DidLane evidence={evidence} seqs={did} hideWhenEmpty={!showEmptyDid} absence={absence} />
       </div>
     </>

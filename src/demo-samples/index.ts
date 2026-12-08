@@ -17,7 +17,7 @@ import samplePassed from "../../eval/engine/cases/sample-passed.json";
 import mutTransferAddedAndWorked from "../../eval/engine/cases/mut-transfer-added-and-worked.json";
 import mutShortEmptyCall from "../../eval/engine/cases/mut-short-empty-call.json";
 
-type SampleCase = { id: string; tz?: string; record: Record<string, unknown>; expect: { verdict: string } };
+type SampleCase = { id: string; tz?: string; source: string; record: Record<string, unknown>; expect: { verdict: string } };
 
 /** The sample cases in the order the list shows them. Every id the brief names exists on this branch. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
@@ -58,4 +58,32 @@ export const sampleRows = (): PullRow[] => demoSamples().map((s) => s.row);
 /** The sample report for a call id, or undefined when the id is not a sample. */
 export function sampleReport(callId: string): CallReport | undefined {
   return demoSamples().find((s) => s.report.callId === callId)?.report;
+}
+
+/** How many samples are real calls to the demo agent, and how many are edits of them, each changed to test a different outcome. Counted from each case's `source`, never typed. */
+export function sampleSourceCounts(): { real: number; edited: number } {
+  const real = SAMPLE_CASES.filter((c) => c.source === "real").length;
+  return { real, edited: SAMPLE_CASES.length - real };
+}
+
+/** The one call the top of the hosted page shows: the real call whose agent twice said it was transferring the caller. */
+export function featuredSample(): DemoSample {
+  const at = SAMPLE_CASES.findIndex((c) => c.id === "sample-failed");
+  const sample = at === -1 ? undefined : demoSamples()[at];
+  if (!sample) throw new Error("the featured sample, sample-failed, is not in SAMPLE_CASES");
+  return sample;
+}
+
+export type SampleKind = "real" | "edit";
+
+/** Whether a sample is a real call or an edit of one, from the case's `source`. Undefined for a call that is not a sample. */
+export function sampleKind(callId: string): SampleKind | undefined {
+  const at = demoSamples().findIndex((s) => s.report.callId === callId);
+  if (at === -1) return undefined;
+  return SAMPLE_CASES[at].source === "real" ? "real" : "edit";
+}
+
+/** The kind of every sample, by call id, for the list. */
+export function sampleKinds(): Record<string, SampleKind> {
+  return Object.fromEntries(demoSamples().map((s, i) => [s.report.callId, SAMPLE_CASES[i].source === "real" ? "real" : "edit"] as const));
 }

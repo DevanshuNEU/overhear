@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { sampleRows } from "@/demo-samples";
+import { featuredSample, SAMPLE_CASES, sampleKinds, sampleRows, sampleSourceCounts } from "@/demo-samples";
+import { firstBrokenFinding } from "./BrokenPromiseCard";
 import { countRows } from "./callListModel";
 import { currentHref, visit } from "@/test-utils/fakeNavigation";
 import { SampleListScreen } from "./SampleListScreen";
@@ -31,11 +32,26 @@ describe("the sample list", () => {
   });
 
 
-  it("leads with how many sample calls failed, then says no AI model decides", () => {
+  it("leads with the problem, then says what Overhear does and that code decides", () => {
     render(<SampleListScreen rows={rows} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      `${counts.failed} of ${rows.length} sample calls failed. Each one is checked against what the agent told the caller. No AI model decides the verdict.`,
+      "Catch the promises your voice agent breaks. Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
     );
+  });
+
+  it("puts the count above the list, with the real and edited counts taken from the cases", () => {
+    const sources = sampleSourceCounts();
+    expect(sources.real).toBe(SAMPLE_CASES.filter((c) => c.source === "real").length);
+    expect(sources.real + sources.edited).toBe(rows.length);
+    render(<SampleListScreen rows={rows} sources={sources} />);
+    const heading = screen.getByRole("heading", { level: 2, name: new RegExp(`^${counts.failed} of ${rows.length} sample calls failed\\.`) });
+    expect(heading).toHaveTextContent(`${sources.real} are real calls to our demo agent. ${sources.edited} are edits of them, each changed to test a different outcome, from the test suite.`);
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent(/failed/);
+  });
+
+  it("says nothing about the sources when it is not told them", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.queryByText(/are real calls/)).toBeNull();
   });
 
   it("has one row per sample, each linking to its report", () => {
@@ -49,22 +65,81 @@ describe("the sample list", () => {
     expect(screen.getAllByText(/^\d+ (min|s)/).length).toBeGreaterThanOrEqual(rows.length);
   });
 
-  it("puts the demo call band under the headline and above the filters, and makes Run it on your calls the secondary action", () => {
+  it("shows one real broken promise under the headline, from the report itself, linking to that report", () => {
+    const report = featuredSample().report;
+    const broken = firstBrokenFinding(report);
+    expect(broken).toBeDefined();
+    render(<SampleListScreen rows={rows} featured={report} />);
+    const card = screen.getByRole("region", { name: "A real call to our demo clinic agent" });
+    expect(card).toHaveTextContent("Failed");
+    expect(card).toHaveTextContent(broken!.finding.text);
+    expect(within(card).getByText("Said")).toBeInTheDocument();
+    expect(within(card).getByText("Did")).toBeInTheDocument();
+    expect(within(card).queryByRole("link", { name: "Show in the call" })).toBeNull();
+    expect(within(card).getByRole("link", { name: "See the full report" })).toHaveAttribute("href", `/reports/${report.callId}`);
+    expect(within(card).getByRole("link", { name: "or call the demo agent yourself" })).toHaveAttribute("href", "#call");
+  });
+
+  it("leaves out the whole-turn disclosure on the card, which would only repeat the highlighted sentence", () => {
+    render(<SampleListScreen rows={rows} featured={featuredSample().report} />);
+    const card = screen.getByRole("region", { name: "A real call to our demo clinic agent" });
+    expect(within(card).queryByText("Whole turn")).toBeNull();
+  });
+
+  it("tags each row as a real call or an edit, and agrees with the count above the list", () => {
+    const kinds = sampleKinds();
+    const sources = sampleSourceCounts();
+    render(<SampleListScreen rows={rows} kinds={kinds} sources={sources} />);
+    expect(screen.getAllByText("Real call")).toHaveLength(sources.real);
+    expect(screen.getAllByText("Edit")).toHaveLength(sources.edited);
+    for (const row of rows) expect(within(document.querySelector(`[data-call-id="${row.callId}"]`) as HTMLElement).getByText(kinds[row.callId] === "real" ? "Real call" : "Edit")).toBeInTheDocument();
+  });
+
+  it("links to the code from the nav, next to the way to run it", () => {
     render(<SampleListScreen rows={rows} />);
-    const headline = screen.getByRole("heading", { level: 1 });
-    const band = screen.getByRole("region", { name: "Try it on a call of your own." });
-    const filters = screen.getByRole("navigation", { name: "Show calls" });
-    expect(headline.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(band.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Overhear on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear");
+    const icon = screen.getByRole("link", { name: "Overhear on GitHub" });
+    expect(icon.querySelector("svg[aria-hidden]")).not.toBeNull();
+    expect(icon).toHaveClass("size-11");
+  });
+
+  it("says the footer covers Retell and LiveKit calls", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.getByText("Overhear runs on your computer with your Retell or LiveKit calls. Your calls never leave it.")).toBeInTheDocument();
+  });
+
+  it("has no card when it is not given a report", () => {
+    render(<SampleListScreen rows={rows} />);
+    expect(screen.queryByRole("region", { name: "A real call to our demo clinic agent" })).toBeNull();
+  });
+
+  it("orders the page: headline, the broken promise, the count and filters, the list, then the demo call band", () => {
+    render(<SampleListScreen rows={rows} featured={featuredSample().report} />);
+    const order = [
+      screen.getByRole("heading", { level: 1 }),
+      screen.getByRole("region", { name: "A real call to our demo clinic agent" }),
+      screen.getByRole("navigation", { name: "Show calls" }),
+      screen.getByRole("list", { name: "Look at these first" }),
+      screen.getByRole("region", { name: "Try it on a call of your own." }),
+    ];
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Try it on a call of your own." })).toHaveAttribute("id", "call");
     expect(screen.getByRole("button", { name: "Call the demo agent" })).toHaveClass("bg-report-accent");
     const runIt = screen.getByRole("link", { name: "Run it on your calls" });
     expect(runIt).toHaveClass("border", "border-report-line-strong");
     expect(runIt).not.toHaveClass("bg-report-accent");
   });
 
+  it("features a sample that has a broken promise, and the real failed call is the one it features", () => {
+    const featured = featuredSample();
+    expect(SAMPLE_CASES.find((c) => c.id === "sample-failed")?.source).toBe("real");
+    expect(featured.report.verdict).toBe("failed");
+    expect(firstBrokenFinding(featured.report)).toBeDefined();
+  });
+
   it("has the hosted shell and no pull controls", () => {
     render(<SampleListScreen rows={rows} />);
-    expect(screen.getByText(SAMPLE_WORDS.navNote)).toBeInTheDocument();
+    expect(screen.queryByText("Sample calls from our demo agent.")).toBeNull();
     expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", RUN_IT_URL);
     expect(screen.queryByRole("link", { name: "Test call" })).toBeNull();
     for (const name of [/Check the last/, /Check again/, /Disconnect/, /Stop checking/]) expect(screen.queryByText(name)).toBeNull();

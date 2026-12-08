@@ -34,7 +34,7 @@ export const DEMO_CALL_WORDS = {
   didNotConnect: "The call did not connect, so there is nothing to check.",
   timeout: "Retell has not finished processing your call. Check again in a minute.",
   checkAgain: "Check again",
-  busy: (minutes: number) => `The demo is busy. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  busy: (minutes: number) => `The demo is busy. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}, or open a sample call above.`,
   ownerSignedIn: "You’re signed in as the owner for 12 hours. Your calls skip the visitor limits.",
   error: "Something went wrong on our side. Try again.",
 } as const;
