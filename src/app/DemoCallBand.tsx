@@ -9,7 +9,8 @@
 //      than every 2, until it says ready, timeout or did_not_connect. A ready answer is the list's own row for the call.
 // There is no live transcript here: the report shows the whole call a few seconds after hang-up. Nothing is stored in the tab.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mic } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { RetellWebClient } from "retell-client-js-sdk";
 import type { PullRow } from "@/pull/pull";
 import { BUTTON, DEFAULT_POLL_MS, isRec, MIN_POLL_MS, PRIMARY, requestMicrophone } from "./callClient";
@@ -58,6 +59,8 @@ const SHOWN_PERSONAS = DEMO_PERSONAS.filter((p) => p.name !== HIDDEN_PERSONA);
 const DOCTOR_NAMES = DEMO_PROVIDERS.map((p) => p.name);
 
 /** Hang up is a critical outline: the same button, with the critical colour for its border and its words. */
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
+
 const HANG_UP = BUTTON.replace("border-report-line-strong", "border-report-critical text-report-critical");
 
 /** A list row from the result route, or null when the answer is not one. Built field by field. */
@@ -75,22 +78,65 @@ function makeClient(): Client {
   return new RetellWebClient();
 }
 
-/** Every shown test patient, as a plain list, for while a call is starting, running or being checked. */
-function PatientsDuringCall() {
+/** The name as letter chips, first and last name a gap apart. Read out as one spelling, so a screen reader does not say each chip. */
+function SpellingChips({ name }: { name: string }) {
+  const words = name.trim().split(/\s+/).filter(Boolean).map((w) => [...w.replace(/[^\p{L}]/gu, "").toUpperCase()]);
   return (
-    <div className="mt-3 max-w-[640px] text-sm text-report-muted">
-      <p>{WORDS.duringCallClinic(DOCTOR_NAMES)}</p>
-      {SHOWN_PERSONAS.length > 0 ? (
+    <div role="img" aria-label={WORDS.spellingLabel(name)} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {words.map((letters, w) => (
+        <span key={w} aria-hidden className="flex flex-wrap gap-1">
+          {letters.map((l, i) => (
+            <span key={i} className="inline-grid h-7 min-w-6 place-items-center rounded-md bg-report-accent-tint px-1.5 text-sm font-semibold text-report-accent">
+              {l}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The sheet the caller reads from while talking: the first test patient, spelled, then what the clinic and the agent do. It stays on screen for the whole call. */
+function PatientSheet() {
+  const first = SHOWN_PERSONAS[0];
+  const others = SHOWN_PERSONAS.slice(1);
+  const FACT = "grid gap-0.5 sm:grid-cols-[7rem_1fr] sm:gap-3";
+  return (
+    <aside aria-label={WORDS.sheetLabel} className="rounded-xl border border-report-line bg-report-surface p-5 sm:p-6">
+      <p className="text-[13px] text-report-muted">{WORDS.sheetKicker}</p>
+      {first ? (
         <>
-          <p className="mt-2 text-[13px]">{WORDS.duringCall}</p>
-          <ul className="mt-1">
-            {SHOWN_PERSONAS.map((p) => (
+          <p className="mt-3 font-display text-[22px] font-semibold leading-tight tracking-[-0.01em]">{first.name}</p>
+          <p className="text-report-ink-2">{WORDS.born(bornInWords(first.dob))}</p>
+          <SpellingChips name={first.name} />
+        </>
+      ) : null}
+      <dl className="mt-5 grid gap-3 border-t border-report-line pt-4 text-sm">
+        <div className={FACT}>
+          <dt className="text-[13px] text-report-muted">{WORDS.doctorsTerm}</dt>
+          <dd>{WORDS.doctors(DOCTOR_NAMES)}</dd>
+        </div>
+        <div className={FACT}>
+          <dt className="text-[13px] text-report-muted">{WORDS.timesTerm}</dt>
+          <dd>{WORDS.times}</dd>
+        </div>
+        <div className={FACT}>
+          <dt className="text-[13px] text-report-muted">{WORDS.cantTerm}</dt>
+          <dd>{WORDS.cant}</dd>
+        </div>
+      </dl>
+      {others.length > 0 ? (
+        <details className="mt-4 text-sm">
+          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-accent ${FOCUS}`}>{WORDS.morePatients(others.length)}</summary>
+          <ul className="mt-1 space-y-1">
+            {others.map((p) => (
               <li key={p.name}>{WORDS.patientLine(p.name, bornInWords(p.dob))}</li>
             ))}
           </ul>
-        </>
+          <p className="mt-2 text-[13px] text-report-muted">{WORDS.spellName}</p>
+        </details>
       ) : null}
-    </div>
+    </aside>
   );
 }
 
@@ -296,105 +342,123 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
           ? WORDS.busy(stage.minutes)
           : null;
 
-  return (
-    <section id="call" aria-labelledby="demo-call-lead" className="mt-10 scroll-mt-6 border-y border-report-line py-5">
-      {stage.kind === "idle" || stage.kind === "asking" ? (
-        <>
-          <h2 id="demo-call-lead" className="text-base font-semibold">
-            {WORDS.lead}
-          </h2>
-          <p className="mt-1 max-w-[640px] text-sm text-report-muted">{WORDS.body}</p>
-          <h3 className="mt-3 text-sm font-semibold">{WORDS.beforeYouCall}</h3>
-          <ul className="mt-1 max-w-[640px] space-y-1 text-sm text-report-muted">
-            <li>{WORDS.clinicZone}</li>
-            <li>{WORDS.whatRileyDoes}</li>
-            <li>{WORDS.doctors(DOCTOR_NAMES)}</li>
-            {SHOWN_PERSONAS.length > 0 ? (
-              <li>
-                {WORDS.firstPatient(SHOWN_PERSONAS[0].name, bornInWords(SHOWN_PERSONAS[0].dob))}
-                {SHOWN_PERSONAS.length > 1 ? (
-                  <details className="mt-1">
-                    <summary className="cursor-pointer">{WORDS.morePatients}</summary>
-                    <ul className="mt-1">
-                      {SHOWN_PERSONAS.slice(1).map((p) => (
-                        <li key={p.name}>{WORDS.patientLine(p.name, bornInWords(p.dob))}</li>
-                      ))}
-                    </ul>
-                    <p className="mt-1 text-[13px]">{WORDS.spellName}</p>
-                  </details>
-                ) : null}
-              </li>
-            ) : null}
-            <li>{WORDS.callLimit}</li>
-          </ul>
-          <button type="button" onClick={() => void start()} disabled={stage.kind === "asking"} className={`${PRIMARY} mt-4`}>
+  const reduce = useReducedMotion();
+  const first = SHOWN_PERSONAS[0];
+
+  /** The left column: it changes with the call. The sheet beside it does not. */
+  let left: React.ReactNode;
+  if (stage.kind === "idle" || stage.kind === "asking") {
+    left = (
+      <>
+        <h2 id="demo-call-lead" className="font-display text-2xl font-semibold leading-tight tracking-[-0.01em]">
+          {WORDS.heading}
+        </h2>
+        <p className="mt-3 max-w-[46ch] text-report-ink-2">{WORDS.lead}</p>
+        <ol className="mt-6 grid gap-3">
+          {WORDS.steps(first?.name ?? "").map((step, i) => (
+            <li key={step.bold} className="grid grid-cols-[1.75rem_1fr] items-baseline gap-3">
+              <span aria-hidden className="inline-grid size-6 place-items-center rounded-full border border-report-line-strong text-xs text-report-ink-2">
+                {i + 1}
+              </span>
+              <span>
+                <b className="font-semibold">{step.bold}</b>
+                {step.rest}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" onClick={() => void start()} disabled={stage.kind === "asking"} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
+            <Mic aria-hidden className="size-[18px]" />
             {stage.kind === "asking" ? WORDS.asking : WORDS.call}
           </button>
-          <p className="mt-2 max-w-[640px] text-[13px] text-report-muted">{WORDS.finePrint}</p>
-        </>
-      ) : stage.kind === "connecting" ? (
-        <>
-          <p id="demo-call-lead" role="status" className="text-sm font-semibold">
-            {WORDS.connecting}
-          </p>
-          <PatientsDuringCall />
-        </>
-      ) : stage.kind === "live" ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <p id="demo-call-lead" className="text-sm font-semibold">
-            {WORDS.live}{" "}
-            <span aria-label={WORDS.elapsedLabel} className="ml-2 font-normal tabular-nums text-report-ink-2">
-              {formatElapsed(elapsed)}
-            </span>
-          </p>
-          <button type="button" onClick={hangUp} className={HANG_UP}>
-            {WORDS.hangUp}
-          </button>
-          <div className="basis-full">
-            <PatientsDuringCall />
-          </div>
+          <span className="text-[13px] text-report-muted">{WORDS.usesMic}</span>
         </div>
-      ) : stage.kind === "checking" ? (
-        <>
-          <p id="demo-call-lead" role="status" className="flex items-center gap-2 text-sm font-semibold">
-            {WORDS.checking}
-            <span aria-hidden className="report-delayed inline-flex">
-              <Loader2 className="size-4 motion-safe:animate-spin" />
-            </span>
-          </p>
-          <PatientsDuringCall />
-        </>
-      ) : stage.kind === "ready" ? (
-        <>
-          <h2 id="demo-call-lead" className="text-base font-semibold">
-            {WORDS.yourCall}
-          </h2>
-          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-            <ul aria-label={WORDS.yourCall} className="-ml-3 min-w-0 flex-1 border-y border-report-line bg-report-surface">
-              <CallRow row={stage.row} timeZone="UTC" settled retrying={false} retryFailed={false} showTime={false} />
-            </ul>
-            <button type="button" onClick={again} className={BUTTON}>
-              {WORDS.callAgain}
+        <details className="mt-3 max-w-[60ch] text-[13px] text-report-muted">
+          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-ink-2 ${FOCUS}`}>{WORDS.privacySummary}</summary>
+          <p className="pb-2">{WORDS.privacy}</p>
+        </details>
+      </>
+    );
+  } else if (stage.kind === "connecting") {
+    left = (
+      <p id="demo-call-lead" role="status" className="text-base font-semibold">
+        {WORDS.connecting}
+      </p>
+    );
+  } else if (stage.kind === "live") {
+    left = (
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p id="demo-call-lead" className="flex items-center gap-2 text-base font-semibold">
+          <motion.span
+            aria-hidden
+            className="inline-block size-2 rounded-full bg-report-accent"
+            animate={reduce ? undefined : { opacity: [1, 0.35, 1] }}
+            transition={reduce ? undefined : { duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+          />
+          {WORDS.live}
+          <span aria-label={WORDS.elapsedLabel} className="ml-2 font-normal tabular-nums text-report-ink-2">
+            {formatElapsed(elapsed)}
+          </span>
+        </p>
+        <button type="button" onClick={hangUp} className={HANG_UP}>
+          {WORDS.hangUp}
+        </button>
+      </div>
+    );
+  } else if (stage.kind === "checking") {
+    left = (
+      <p id="demo-call-lead" role="status" className="flex items-center gap-2 text-base font-semibold">
+        {WORDS.checking}
+        <span aria-hidden className="report-delayed inline-flex">
+          <Loader2 className="size-4 motion-safe:animate-spin" />
+        </span>
+      </p>
+    );
+  } else if (stage.kind === "ready") {
+    left = (
+      <motion.div initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: "easeOut" }}>
+        <h2 id="demo-call-lead" className="text-base font-semibold">
+          {WORDS.yourCall}
+        </h2>
+        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <ul aria-label={WORDS.yourCall} className="-ml-3 min-w-0 flex-1 border-y border-report-line bg-report-surface">
+            <CallRow row={stage.row} timeZone="UTC" settled retrying={false} retryFailed={false} showTime={false} />
+          </ul>
+          <button type="button" onClick={again} className={BUTTON}>
+            {WORDS.callAgain}
+          </button>
+        </div>
+      </motion.div>
+    );
+  } else {
+    left = (
+      <>
+        <p id="demo-call-lead" role="status" className="max-w-[640px] text-base font-semibold">
+          {sentence}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          {stage.kind === "problem" && stage.problem === "timeout" ? (
+            <button type="button" onClick={checkAgain} className={BUTTON}>
+              {WORDS.checkAgain}
             </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p id="demo-call-lead" role="status" className="max-w-[640px] text-sm font-semibold">
-            {sentence}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {stage.kind === "problem" && stage.problem === "timeout" ? (
-              <button type="button" onClick={checkAgain} className={BUTTON}>
-                {WORDS.checkAgain}
-              </button>
-            ) : null}
-            <button type="button" onClick={again} className={BUTTON}>
-              {stage.kind === "problem" && stage.problem === "timeout" ? WORDS.callAgain : WORDS.tryAgain}
-            </button>
-          </div>
-        </>
-      )}
+          ) : null}
+          <button type="button" onClick={again} className={BUTTON}>
+            {stage.kind === "problem" && stage.problem === "timeout" ? WORDS.callAgain : WORDS.tryAgain}
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  // Two columns from 900 px: the left changes with the call, the sheet stays. The finished result takes the full width.
+  const withSheet = stage.kind !== "ready";
+  return (
+    <section id="call" aria-labelledby="demo-call-lead" className="mt-10 scroll-mt-6 border-y border-report-line py-8 sm:py-10">
+      <div className={withSheet ? "grid items-start gap-8 min-[900px]:grid-cols-[1fr_420px] min-[900px]:gap-12" : ""}>
+        <div className="min-w-0">{left}</div>
+        {withSheet ? <PatientSheet /> : null}
+      </div>
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkBasicAuth, isExcludedPath } from "./auth-gate";
+import { checkBasicAuth, isExcludedPath, isPublicSamplePath } from "./auth-gate";
 
 function basicHeader(user: string, pass: string): string {
   return `Basic ${btoa(`${user}:${pass}`)}`;
@@ -25,6 +25,14 @@ describe("checkBasicAuth", () => {
 
   it("rejects malformed base64", () => {
     expect(checkBasicAuth("Basic not-base64!!!", "secret")).toBe(false);
+  });
+});
+
+describe("isPublicSamplePath", () => {
+  it("includes the link preview image and the tab icon, and not a lookalike", () => {
+    expect(isPublicSamplePath("/opengraph-image")).toBe(true);
+    expect(isPublicSamplePath("/icon.svg")).toBe(true);
+    expect(isPublicSamplePath("/opengraph-image/x")).toBe(false);
   });
 });
 

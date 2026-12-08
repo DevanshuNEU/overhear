@@ -23,12 +23,13 @@ export function isExcludedPath(pathname: string): boolean {
 }
 
 /**
- * The pages the public sample calls need: the list at "/" and a report at "/reports/{id}". With
+ * The pages the public sample calls need: the list at "/" and a report at "/reports/{id}", and the two pictures a link
+ * preview and a browser tab fetch without a login: "/opengraph-image" and "/icon.svg". With
  * OVERHEAR_PUBLIC_SAMPLES=1 on a hosted copy these skip the password. Nothing else does, and Next's own files are
  * already excluded above.
  */
 export function isPublicSamplePath(pathname: string): boolean {
-  return pathname === "/" || pathname.startsWith("/reports/") || isDemoCallPath(pathname);
+  return pathname === "/" || pathname.startsWith("/reports/") || isDemoCallPath(pathname) || pathname === "/icon.svg" || pathname === "/opengraph-image";
 }
 
 /** The routes of the live demo call: "/api/demo-calls" and "/api/demo-calls/{id}". They skip the password only with the same flag as the samples. */

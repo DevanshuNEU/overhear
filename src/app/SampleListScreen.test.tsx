@@ -120,10 +120,10 @@ describe("the sample list", () => {
       screen.getByRole("region", { name: "A real call to our demo clinic agent" }),
       screen.getByRole("navigation", { name: "Show calls" }),
       screen.getByRole("list", { name: "Look at these first" }),
-      screen.getByRole("region", { name: "Try it on a call of your own." }),
+      screen.getByRole("region", { name: "Call our demo agent. Get your own report in seconds." }),
     ];
     for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Try it on a call of your own." })).toHaveAttribute("id", "call");
+    expect(screen.getByRole("region", { name: "Call our demo agent. Get your own report in seconds." })).toHaveAttribute("id", "call");
     expect(screen.getByRole("button", { name: "Call the demo agent" })).toHaveClass("bg-report-accent");
     const runIt = screen.getByRole("link", { name: "Run it on your calls" });
     expect(runIt).toHaveClass("border", "border-report-line-strong");

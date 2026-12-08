@@ -43,6 +43,16 @@ describe("/reports/[callId]", () => {
   });
 
   it("titles the tab with the stored headline and the call id, since the page itself leads with a specific sentence", async () => {
+    expect(await generateMetadata(params(failedSample.callId))).toMatchObject({ title: `${failedSample.headline} - ${failedSample.callId} - Overhear` });
+  });
+
+  it("gives a hosted report a link preview: its headline and a fixed description", async () => {
+    const meta = await generateMetadata(params(failedSample.callId));
+    expect(meta).toMatchObject({ description: "A sample report from Overhear.", openGraph: { title: failedSample.headline }, twitter: { title: failedSample.headline } });
+  });
+
+  it("in local mode gives the tab title only, with nothing a link preview could carry", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
     expect(await generateMetadata(params(failedSample.callId))).toEqual({ title: `${failedSample.headline} - ${failedSample.callId} - Overhear` });
   });
 

@@ -13,6 +13,9 @@ export const SAMPLE_WORDS = {
   headlineNext: "Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
   listLabel: "Sample calls",
 
+  // The description under a link to a sample report.
+  previewDescription: "A sample report from Overhear.",
+
   // The card under the headline: one real broken promise, then the way in.
   cardLabel: "A real call to our demo clinic agent",
   cardSeeReport: "See the full report",

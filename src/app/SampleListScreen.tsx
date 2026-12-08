@@ -48,16 +48,18 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
 
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-report-ink">
-      <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
+      <div className="mx-auto max-w-[1224px] px-4 pb-24 pt-6 sm:px-6">
         <ProductNav current="calls" hosted />
         <main>
-          <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em]">
-            {SAMPLE_WORDS.headline} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
-          </h1>
-
-          {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
-
-          {featured ? <BrokenPromiseCard report={featured} /> : null}
+          <div className="grid gap-x-12 gap-y-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+            <div>
+              <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em] lg:text-[28px] lg:tracking-[-0.015em]">
+                {SAMPLE_WORDS.headline} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
+              </h1>
+              {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
+            </div>
+            {featured ? <BrokenPromiseCard report={featured} /> : null}
+          </div>
 
           <h2 className="mt-10 max-w-[760px] text-lg font-semibold">
             {SAMPLE_WORDS.countHeading(counts.failed, counts.total)}

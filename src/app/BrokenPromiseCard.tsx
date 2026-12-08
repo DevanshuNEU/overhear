@@ -22,7 +22,7 @@ export function BrokenPromiseCard({ report }: { report: CallReport }) {
   const broken = firstBrokenFinding(report);
   if (!broken) return null;
   return (
-    <section aria-label={SAMPLE_WORDS.cardLabel} className="mt-8 max-w-[760px] rounded-md border border-report-line-strong bg-report-surface p-4 sm:p-5">
+    <section aria-label={SAMPLE_WORDS.cardLabel} className="mt-8 min-w-0 rounded-md lg:mt-0 border border-report-line-strong bg-report-surface p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge tone={VERDICT_TONE[report.verdict]} label={VERDICT_LABEL[report.verdict]} />
         <p className="text-[13px] text-report-muted">{SAMPLE_WORDS.cardLabel}</p>

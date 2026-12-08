@@ -48,6 +48,16 @@ function GitHubMark() {
   );
 }
 
+/** Two short bars of unequal length, stacked: what was said over what was done. The top bar takes the ink colour, the bottom one the accent. */
+export function WordmarkMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none">
+      <rect x="1" y="3" width="14" height="4" rx="1" className="fill-report-ink" />
+      <rect x="1" y="9" width="9" height="4" rx="1" className="fill-report-accent" />
+    </svg>
+  );
+}
+
 export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, view = "retell" }: Props) {
   const item = (id: "calls" | "test-call" | "files", href: string, label: string) => {
     const page = current === id;
@@ -62,7 +72,8 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
     <header className={`-mt-3 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
         <div className="flex items-center gap-x-4">
-          <Link href="/" className={`inline-flex min-h-11 items-center rounded-md text-sm font-semibold tracking-[-0.01em] text-report-ink-2 ${FOCUS}`}>
+          <Link href="/" className={`inline-flex min-h-11 items-center gap-2 rounded-md font-display text-[18px] font-semibold tracking-[-0.01em] text-report-ink ${FOCUS}`}>
+            <WordmarkMark />
             {PAGE_NAME}
           </Link>
           {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
