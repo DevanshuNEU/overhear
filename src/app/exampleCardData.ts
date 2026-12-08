@@ -12,6 +12,8 @@ export type ExampleCard = {
   /** "Real call" or "Edited test case". */
   tag: string;
   claim: ClaimView;
+  /** How many call experience problems the report lists, so the card can say so. */
+  experienceProblems: number;
 };
 
 export function exampleCards(): ExampleCard[] {
@@ -22,6 +24,6 @@ export function exampleCards(): ExampleCard[] {
     const picked = firstBrokenFinding(report) ?? firstSpokenFinding(report);
     const claim = picked ? claimView(report, picked, { decisive: true }) : undefined;
     const kind = sampleKind(id);
-    return claim && kind ? [{ callId: id, title, verdict: report.verdict, tag: SAMPLE_WORDS.provenance[kind], claim }] : [];
+    return claim && kind ? [{ callId: id, title, verdict: report.verdict, tag: SAMPLE_WORDS.provenance[kind], claim, experienceProblems: report.experience.problems.length }] : [];
   });
 }

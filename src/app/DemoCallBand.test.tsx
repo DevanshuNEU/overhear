@@ -138,7 +138,7 @@ describe("the demo call band", () => {
     expect(button).toHaveClass("bg-report-accent");
     expect(button).toBeEnabled();
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    const note = screen.getByText("Uses your microphone.");
+    const note = screen.getByText("Uses your microphone. Retell records demo calls, so use the test patient.");
     expect(note).toHaveClass("text-report-muted");
     expect(button.parentElement).toContainElement(note);
   });
@@ -149,7 +149,7 @@ describe("the demo call band", () => {
     const summary = screen.getByText("What happens to your call");
     const details = summary.closest("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(details).toHaveTextContent("Use a test patient, not your own details. Retell records calls on our demo account, and the demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.");
+    expect(details).toHaveTextContent("The demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.");
     expect(screen.getByRole("button", { name: WORDS.call }).compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -179,6 +179,18 @@ describe("the demo call band", () => {
       ["Times", "Eastern Time. The clinic is in New York."],
       ["Riley can\u2019t", "Give medical advice or transfer calls."],
     ]);
+  });
+
+  it("idle: Riley's transfer line shows only when the featured call is that transfer", () => {
+    fakeServer();
+    const line = "In September she promised a transfer anyway. That\u2019s the call at the top of this page.";
+    const { unmount } = render(<DemoCallBand />);
+    expect(screen.queryByText(line)).toBeNull();
+    unmount();
+    render(<DemoCallBand heroTransfer />);
+    const fact = screen.getByText("Riley can\u2019t").nextElementSibling as HTMLElement;
+    expect(fact).toHaveTextContent("Give medical advice or transfer calls.");
+    expect(within(fact).getByText(line)).toHaveClass("text-report-muted");
   });
 
   it("idle: the other test patients are under a details element in DEMO_PERSONAS order, without the excluded name", () => {

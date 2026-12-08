@@ -11,6 +11,7 @@ import { displayConfigPath, hasKey, KeyStoreError } from "@/pull/key-store";
 import { isLocalMode } from "@/pull/local";
 import type { ConnectError } from "@/pull/labels";
 import { logSafe, safeError } from "@/pull/redact";
+import { isSeptemberTransfer } from "./claimCard";
 import { exampleCards } from "./exampleCardData";
 import { HomeScreen } from "./HomeScreen";
 import { SampleListScreen } from "./SampleListScreen";
@@ -39,7 +40,7 @@ async function ownerSignedIn(searchParams: Props["searchParams"]): Promise<boole
 }
 
 export default async function Home({ searchParams }: Props = {}) {
-  if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} sources={sampleSourceCounts()} featured={featuredSample().report} kinds={sampleKinds()} examples={exampleCards()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
+  if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} sources={sampleSourceCounts()} featured={featuredSample().report} heroTransfer={isSeptemberTransfer(featuredSample().report, featuredSample().row.startedAt)} kinds={sampleKinds()} examples={exampleCards()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
 
   const { stored, storeError } = await savedKey();
   return <HomeScreen stored={stored} location={displayConfigPath()} storeError={storeError} filesOpen={hasFiles()} />;

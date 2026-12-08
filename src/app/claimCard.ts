@@ -112,3 +112,10 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   const did = (opts.decisive ? decisiveDid(report.evidence, finding) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
   return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }
+
+/** Whether a report is the September 23 call where the agent promised a transfer it never made: the call at the top of the hosted page. Read from the report and its start time, so the line that points at it stays true. */
+export function isSeptemberTransfer(report: CallReport, startedAt: number): boolean {
+  const day = new Date(startedAt);
+  const september23 = day.getUTCFullYear() === 2026 && day.getUTCMonth() === 8 && day.getUTCDate() === 23;
+  return september23 && report.results.some((c) => c.contract === "transfer_kept" && c.findings.some((f) => f.result === "violated"));
+}

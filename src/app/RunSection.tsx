@@ -1,7 +1,7 @@
 "use client";
 
-// "Run it on your own calls.": what to do on the left, the four commands on the right with a Copy button. The commands
-// scroll sideways inside their block, so the clone URL never breaks in the middle of a word on a phone.
+// "Run it on your own calls.": what to do on the left, the four commands on the right with a Copy button. Long lines
+// wrap inside their block, so the clone URL is never clipped on a phone. Copy still copies the original lines.
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { RUN_COMMANDS, RUN_IT_URL, SAMPLE_WORDS as WORDS } from "./sampleListWords";
@@ -56,8 +56,8 @@ export function RunSection() {
           <div className="rounded-md border border-report-line-strong bg-report-surface">
             <div className="p-4 sm:p-5">
               {/* tabIndex so the sideways scroll is reachable from the keyboard. */}
-              <pre aria-label={WORDS.commandsLabel} tabIndex={0} className={`overflow-x-auto rounded font-mono text-sm leading-7 ${FOCUS}`}>
-                <code>{RUN_COMMANDS.join("\n")}</code>
+              <pre aria-label={WORDS.commandsLabel} tabIndex={0} className={`whitespace-pre-wrap [overflow-wrap:anywhere] rounded font-mono text-sm leading-7 ${FOCUS}`}>
+                <code className="[overflow-wrap:anywhere]">{RUN_COMMANDS.join("\n")}</code>
               </pre>
             </div>
             <div className="flex items-center border-t border-report-line px-4 py-2 sm:px-5">

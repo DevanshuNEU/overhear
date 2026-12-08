@@ -52,6 +52,8 @@ type Config = Parameters<RetellWebClient["startCall"]>[0];
 type Props = {
   /** Milliseconds between asks for the result once the call has ended. Never less than 2000. */
   pollMs?: number;
+  /** The featured report is the September 23 transfer call, so the sheet says Riley promised one anyway. */
+  heroTransfer?: boolean;
 };
 
 /** A real person's name that stays in the data and never shows on the page. */
@@ -113,7 +115,7 @@ function ResultCard({ row, onAgain }: { row: PullRow; onAgain: () => void }) {
 }
 
 /** The sheet the caller reads from while talking: the first test patient, spelled, then what the clinic and the agent do. It stays on screen for the whole call. */
-function PatientSheet() {
+function PatientSheet({ heroTransfer }: { heroTransfer: boolean }) {
   const first = SHOWN_PERSONAS[0];
   const others = SHOWN_PERSONAS.slice(1);
   const FACT = "grid gap-0.5 sm:grid-cols-[7rem_1fr] sm:gap-3";
@@ -144,7 +146,10 @@ function PatientSheet() {
         </div>
         <div className={FACT}>
           <dt className="text-[13px] text-report-muted">{WORDS.cantTerm}</dt>
-          <dd>{WORDS.cant}</dd>
+          <dd>
+            {WORDS.cant}
+            {heroTransfer ? <span className="mt-1 block text-report-muted">{WORDS.cantHero}</span> : null}
+          </dd>
         </div>
       </dl>
       {others.length > 0 ? (
@@ -162,7 +167,7 @@ function PatientSheet() {
   );
 }
 
-export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
+export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [elapsed, setElapsed] = useState(0);
   const [pollFor, setPollFor] = useState<string | null>(null);
@@ -472,7 +477,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
     <section id="call" aria-labelledby="demo-call-lead" className="mt-16 scroll-mt-6 border-y border-report-line py-8 sm:mt-20 sm:py-10">
       <div className={withSheet ? "grid items-start gap-8 min-[900px]:grid-cols-[1fr_420px] min-[900px]:gap-12" : ""}>
         <div className="min-w-0">{left}</div>
-        {withSheet ? <PatientSheet /> : null}
+        {withSheet ? <PatientSheet heroTransfer={heroTransfer} /> : null}
       </div>
     </section>
   );

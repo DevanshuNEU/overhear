@@ -11,9 +11,9 @@ export const DEMO_CALL_WORDS = {
     { bold: "Hang up.", rest: " Your report appears here a few seconds later." },
   ],
   call: "Call the demo agent",
-  usesMic: "Uses your microphone.",
+  usesMic: "Uses your microphone. Retell records demo calls, so use the test patient.",
   privacySummary: "What happens to your call",
-  privacy: "Use a test patient, not your own details. Retell records calls on our demo account, and the demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.",
+  privacy: "The demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.",
 
   // The sheet: kept on screen for the whole call, because the caller reads it while talking.
   sheetLabel: "Keep this open on the call",
@@ -25,6 +25,7 @@ export const DEMO_CALL_WORDS = {
   times: "Eastern Time. The clinic is in New York.",
   cantTerm: "Riley can’t",
   cant: "Give medical advice or transfer calls.",
+  cantHero: "In September she promised a transfer anyway. That’s the call at the top of this page.",
   morePatients: (n: number) => (n === 1 ? "One more test patient" : `${n} more test patients`),
   patientLine: (name: string, born: string) => `${name}, born ${born}`,
   spellName: "The agent will ask you to spell the name.",

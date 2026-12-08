@@ -13,6 +13,7 @@ import { PAGE_NAME } from "@/report/labels";
 import { BrokenPromiseCard } from "./BrokenPromiseCard";
 import { BUTTON, PRIMARY } from "./callClient";
 import { CallRow } from "./CallRow";
+import { HowItDecides } from "./HowItDecides";
 import { ExampleCards } from "./ExampleCards";
 import type { ExampleCard } from "./exampleCardData";
 import { RunSection } from "./RunSection";
@@ -37,11 +38,13 @@ type Props = {
   kinds?: Record<string, "real" | "edit">;
   /** The three example cards under the hero, worked out on the server from the sample reports. */
   examples?: ExampleCard[];
+  /** The report at the top is the September 23 transfer call, so the call sheet can point at it. */
+  heroTransfer?: boolean;
 };
 
 const noop = () => {};
 
-export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds, examples = [] }: Props) {
+export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds, examples = [], heroTransfer = false }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
   const counts = countRows(rows);
@@ -78,9 +81,11 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
             {featured ? <BrokenPromiseCard report={featured} /> : null}
           </div>
 
+          <HowItDecides />
+
           <ExampleCards cards={examples} />
 
-          <DemoCallBand />
+          <DemoCallBand heroTransfer={heroTransfer} />
 
           <h2 id="samples" className="mt-16 scroll-mt-6 font-display text-2xl font-semibold leading-tight tracking-[-0.01em] sm:mt-20">
             {SAMPLE_WORDS.dashboardHeading(counts.total)}

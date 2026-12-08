@@ -17,6 +17,9 @@ export const EXAMPLE_CARDS = [
   { id: "call_sample_passed", title: "Booking matched" },
 ] as const;
 
+/** The page that says what a policy file is. */
+export const POLICY_URL = "https://github.com/DevanshuNEU/overhear/blob/master/docs/policy.md";
+
 export const SAMPLE_WORDS = {
   // The hero: the problem, then what Overhear does about it, then the way in.
   headline: "Catch the promises your voice agent breaks.",
@@ -45,15 +48,25 @@ export const SAMPLE_WORDS = {
   provenance: { real: "Real call", edit: "Edited test case" },
   openReport: "Open the report",
 
+  // "How it decides": three steps, then how the tools are found.
+  decidesHeading: "How it decides",
+  decidesLabel: "How Overhear decides",
+  decidesSteps: [
+    { bold: "Reads the call record.", rest: " The agent’s words, and every tool call and result, from Retell or a LiveKit session report." },
+    { bold: "Finds the promises.", rest: " Phrase rules, not a model, find what the agent said it did: booked, cancelled, moved, transferred, notified." },
+    { bold: "Checks each one against the tools.", rest: " Code matches each promise to the tool that should back it. When the record can’t show it either way, the rule reads Couldn’t check." },
+  ],
+  decidesToolsBefore: "It reads your tools from their names, or a ",
+  decidesPolicyLink: "policy file",
+  decidesToolsAfter: " names them exactly.",
+
   // The dashboard section: the count, then which calls are real and which are edits.
   dashboardHeading: (total: number) => `The dashboard, on ${total} sample ${total === 1 ? "call" : "calls"}.`,
   dashboardSub: (real: number, edited: number) =>
     `What you see on your own calls, with the ones that broke a promise first. ${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent and ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them.`,
 
   // After the length on each row of the list.
-  kind: { real: "Real call", edit: "Edit" },
-  reportNote: "A sample report from Overhear. It checks what a voice agent told each caller against what its tools did.",
-  editNote: "An edit of a real call, changed to test a different outcome, for the test suite.",
+  kind: { real: "Real call", edit: "Edited test case" },
 
   // The nav.
   navLabel: "Sections",
