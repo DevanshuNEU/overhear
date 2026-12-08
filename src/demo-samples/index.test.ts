@@ -36,6 +36,10 @@ describe("firstSentence", () => {
   it("stops at a period followed by a capital letter and keeps the text as written", () => {
     expect(firstSentence("The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.")).toBe("The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.");
     expect(firstSentence("One thing changed. A second sentence.")).toBe("One thing changed.");
+    // A question inside a quote doesn't end the sentence.
+    expect(firstSentence('The caller says "Hello?" at 156 s and "Hello? Anyone there?" at 178 s, then hangs up. They waited.')).toBe(
+      'The caller says "Hello?" at 156 s and "Hello? Anyone there?" at 178 s, then hangs up.',
+    );
   });
 });
 

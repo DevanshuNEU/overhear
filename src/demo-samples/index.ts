@@ -90,8 +90,14 @@ export function sampleKinds(): Record<string, SampleKind> {
 
 /** The first sentence of a note: up to the first ". " followed by a capital letter, or the whole note when there is none. Kept as written. */
 export function firstSentence(note: string): string {
-  const m = /[.!?](?= [A-Z])/.exec(note);
-  return (m ? note.slice(0, m.index + 1) : note).trim();
+  // A ? or ! inside a quote ("Hello? Anyone there?") ends the quoted words, not the sentence, so only marks outside quotes count.
+  let quoted = false;
+  for (let i = 0; i < note.length; i++) {
+    const ch = note[i];
+    if (ch === '"' || ch === "“" || ch === "”") quoted = ch === "“" ? true : ch === "”" ? false : !quoted;
+    else if (!quoted && /[.!?]/.test(ch) && /^ [A-Z]/.test(note.slice(i + 1, i + 3))) return note.slice(0, i + 1).trim();
+  }
+  return note.trim();
 }
 
 export type SampleEdit = { /** What the case changed, as its first sentence. */ changed: string; /** The call id of the real call the edit derives from. */ sourceCallId: string };
