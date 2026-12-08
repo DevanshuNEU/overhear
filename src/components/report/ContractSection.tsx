@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import type { ContractResult, Detection, Evidence, Policy } from "@/report/schema";
 import { CONTRACT_TITLE, SEE_GAPS, capitalize } from "@/report/labels";
 import { FindingBlock } from "./FindingBlock";
+import { HowChecked } from "./HowChecked";
 import { ResultBadge } from "./StatusBadge";
 import { contractAnchor, findingAnchor } from "./threads";
 
@@ -24,10 +25,13 @@ export function ContractSection({
 }) {
   const id = useId();
   const title = capitalize(CONTRACT_TITLE[contract.contract]);
+  // A rule open on the page with one finding holds the control beside its title. Several findings each hold their own, and a
+  // rule that held is one line that opens, so its control sits inside with the finding.
+  const inHeading = contract.result !== "passed" && contract.findings.length === 1;
   const findings = (
     <div className="divide-y divide-report-line">
       {contract.findings.map((f, i) => (
-        <FindingBlock key={i} finding={f} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} anchor={findingAnchor(contract.contract, i)} hideText={leadFinding === i} />
+        <FindingBlock key={i} finding={f} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} anchor={findingAnchor(contract.contract, i)} hideText={leadFinding === i} howChecked={!inHeading} />
       ))}
     </div>
   );
@@ -55,9 +59,12 @@ export function ContractSection({
   return (
     <section id={contractAnchor(contract.contract)} aria-labelledby={id} className="scroll-mt-6 border-t border-report-line pb-8 pt-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 id={id} className="text-xl font-semibold tracking-[-0.01em]">
-          {title}
-        </h3>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+          <h3 id={id} className="text-xl font-semibold tracking-[-0.01em]">
+            {title}
+          </h3>
+          {inHeading ? <HowChecked finding={contract.findings[0]} evidence={evidence} detections={detections} contract={contract.contract} policy={policy} /> : null}
+        </div>
         <ResultBadge result={contract.result} />
       </div>
       {contract.result === "unverified" && evidence.gaps.length > 0 ? (

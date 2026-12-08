@@ -4,7 +4,7 @@ import { FACT_LABEL, KEY_FACTS_LABEL, PLATFORM_LABEL, evidenceFact, formatDurati
 import { answerOf } from "./answer";
 import { CopyId } from "./CopyId";
 import { ExperienceSection } from "./ExperienceSection";
-import { KeepAction, KeepPanel, KeepProvider } from "./KeepAsTest";
+import { KeepAction, KeepPanel } from "./KeepAsTest";
 import { VerdictBadge } from "./StatusBadge";
 import { formatStarted } from "./format";
 
@@ -34,7 +34,8 @@ function QuietHeadline({ text }: { text: string }) {
 
 /**
  * `keep` (local mode only) adds "Keep as a test": one quiet action at the end of the verdict row, and, when it is clicked, a
- * panel under the facts. Closed, it adds nothing between the verdict and the sentence that answers the page.
+ * panel under the facts. Closed, it adds nothing between the verdict and the sentence that answers the page. The KeepProvider
+ * sits above, in CallReportView, so a finding's popover can open the same panel.
  */
 export function ReportHeader({ report, keep = false }: { report: CallReport; keep?: boolean }) {
   const answer = answerOf(report);
@@ -65,5 +66,5 @@ export function ReportHeader({ report, keep = false }: { report: CallReport; kee
       {keep ? <KeepPanel /> : null}
     </header>
   );
-  return keep ? <KeepProvider report={report}>{header}</KeepProvider> : header;
+  return header;
 }

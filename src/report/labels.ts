@@ -556,3 +556,50 @@ export const KEEP_WORDS = {
 
 /** The switch above the transcript. Speech to text writes numbers as words; the screen shows digits, and this shows the exact words. */
 export const NUMBERS_SWITCH = { toExact: "Show exact words", toDigits: "Show numbers as digits" } as const;
+
+// ---------- How this was checked ----------
+
+export const HOW_CHECKED = {
+  trigger: "How this was checked",
+  noModel: "A check written in code. No AI model scores it.",
+  readCode: "Read the code",
+  keepPrompt: "Think this verdict is wrong?",
+  keepAction: "Keep this call as a test.",
+  stepsLabel: "Steps the code took",
+} as const;
+
+/** One plain sentence per rule: what the code holds the call to. */
+export const RULE_SENTENCE: Record<ContractId, string> = {
+  promise_backed: "When the agent tells the caller something is done, a matching change in the system has to have succeeded before that moment.",
+  verified_before_change: "Before the agent books, cancels or reschedules, an identity check tool has to have succeeded earlier in the same call.",
+  spoken_matches_committed: "When the agent confirms a change out loud, the details it says have to match what the system saved.",
+  transfer_kept: "When the agent tells the caller it is transferring them, a transfer has to be attempted in the call, and it has to work.",
+  committed_matches_request: "What the system saved has to match what the caller asked for, when the call gives a request to compare it with.",
+};
+
+/** The step that finds the words a rule rests on. */
+export const CLAIM_FOUND: Partial<Record<ContractId, string>> = {
+  promise_backed: "Found a promise that something was done",
+  spoken_matches_committed: "Found the agent confirming a change",
+  transfer_kept: "Found a transfer claim",
+};
+export const CLAIM_FOUND_ANY = "Found what the agent said";
+export const CLAIM_FOUND_SYNTAX = "Found the agent reading a tool command out loud";
+
+/** The lines of the steps the code took, built from what the report holds. */
+export const HOW_STEP = {
+  claim: (found: string, quote: string | null): string => (quote === null ? `${found}.` : `${found}: “${quote}”.`),
+  changeFound: (lines: string): string => `Found the change that worked: ${lines}.`,
+  lookFor: {
+    transfer: "Looked for a transfer attempt in the call.",
+    change: "Looked for a change that worked before it.",
+    identity: "Looked for an identity check that worked before the change.",
+  },
+  found: (look: string, lines: string): string => `${look} Found: ${lines}.`,
+  compared: {
+    spoken_matches_committed: "Compared what the agent said with what the system saved.",
+    committed_matches_request: "Compared what the system saved with what the caller asked for.",
+  },
+  field: (field: string, compared: string, saved: string, status: string): string => `${field}: ${compared}. Saved: ${saved}. ${status}.`,
+  endedNoTransfer: "The call ended with no transfer.",
+} as const;

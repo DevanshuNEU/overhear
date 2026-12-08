@@ -7,6 +7,7 @@ import { CallTimeline } from "./CallTimeline";
 import { ContractSection } from "./ContractSection";
 import { GapsSection } from "./GapsSection";
 import { NextSteps } from "./NextSteps";
+import { KeepProvider } from "./KeepAsTest";
 import { OpenTarget } from "./OpenTarget";
 import { answerOf } from "./answer";
 import { ReasonsSection } from "./ReasonsSection";
@@ -24,6 +25,17 @@ function sortedForReading(results: ContractResult[]): ContractResult[] {
  * `narrow` is for a report that sits beside something else: one column at every width, with the next steps under the answer.
  */
 export function CallReportView({ report, keep = false, narrow = false }: { report: CallReport; keep?: boolean; narrow?: boolean }) {
+  // Local mode shares one keep state across the page, so a finding's popover can open the panel in the header.
+  return keep ? (
+    <KeepProvider report={report}>
+      <ReportBody report={report} keep narrow={narrow} />
+    </KeepProvider>
+  ) : (
+    <ReportBody report={report} keep={false} narrow={narrow} />
+  );
+}
+
+function ReportBody({ report, keep, narrow }: { report: CallReport; keep: boolean; narrow: boolean }) {
   const shown = sortedForReading(report.results);
   const skipped = report.results.filter((c) => !SHOWN.includes(c.result));
   const answer = answerOf(report);

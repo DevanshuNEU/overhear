@@ -5,6 +5,7 @@ import type { ContractId, Detection, Evidence, Finding, Policy } from "@/report/
 import { citedClaims } from "./claims";
 import { FIELD_COLUMN_LABEL, NOTHING_COMMITTED, SHOW_IN_CALL, capitalize, comparedLine, fieldStatusLabel } from "@/report/labels";
 import { AbsenceProof } from "./AbsenceProof";
+import { HowChecked } from "./HowChecked";
 import { LaneRows } from "./LaneRows";
 
 const MARK_CLASS = {
@@ -23,6 +24,7 @@ export function FindingBlock({
   hideText = false,
   hideShowInCall = false,
   hideWholeTurn = false,
+  howChecked = false,
 }: {
   finding: Finding;
   evidence: Evidence;
@@ -38,6 +40,8 @@ export function FindingBlock({
   hideShowInCall?: boolean;
   /** Leave out the "Whole turn" disclosure, for the card at the top of the hosted list. */
   hideWholeTurn?: boolean;
+  /** Add the "How this was checked" control here. Off where the rule's heading holds it, and on the card at the top of the hosted list. */
+  howChecked?: boolean;
 }) {
   const id = useId();
   const claims = citedClaims(finding, contract, detections);
@@ -58,6 +62,11 @@ export function FindingBlock({
         {finding.text}
       </p>
       {hideText ? null : link}
+      {howChecked ? (
+        <div className="mt-1">
+          <HowChecked finding={finding} evidence={evidence} detections={detections} contract={contract} policy={policy} />
+        </div>
+      ) : null}
       <LaneRows
         evidence={evidence}
         asked={finding.asked}
