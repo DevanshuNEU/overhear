@@ -227,6 +227,19 @@ describe("ClinicService", () => {
     expect(v.result.patientId).toBe(aisha.id);
   });
 
+  it("won't guess between two close names with the same date of birth: only an exact name picks one", async () => {
+    ctx = await createTestDb();
+    await ctx.db.insert(patients).values([
+      { name: "Maria Lopes", dob: "1990-03-03" },
+      { name: "Maria Lopez", dob: "1990-03-03" },
+    ]);
+    const svc = makeClinicService(ctx.db);
+    // Speech-to-text dropped a letter: close to both files, so neither is used.
+    expect((await svc.verifyPatient("call_1", { name: "Maria Lope", dob: "1990-03-03" })).result).toEqual({ verified: false });
+    // Spelled out, the name matches one file exactly.
+    expect((await svc.verifyPatient("call_1", { name: "Maria Lopes", dob: "1990-03-03" })).result.patientName).toBe("Maria Lopes");
+  });
+
   it("refuses to cancel an already-cancelled appointment", async () => {
     ctx = await createTestDb();
     const { slot, pat } = await fixture(ctx.db);

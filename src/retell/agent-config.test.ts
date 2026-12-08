@@ -32,6 +32,8 @@ describe("buildLlmConfig", () => {
     expect(prompt).toMatch(/don't ask the caller to spell their name up front/i);
     expect(prompt).toMatch(/verified: false[^.]*spell|spell[^.]*verified: false/i);
     expect(prompt).toMatch(/call verify_patient again with the spelled name/i);
+    // A caller who says the file found isn't them gets asked to spell, too.
+    expect(prompt).toMatch(/spelling only when[^.]*name on file isn't them/i);
   });
 
   it("reads the caller's name and date of birth back and waits for a yes before verify_patient", async () => {

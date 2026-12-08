@@ -118,10 +118,14 @@ export function makeClinicService(
     // only has to be close to one on file for that DOB.
     async verifyPatient(callId: string, args: { name: string; dob: string }): Promise<Out<{ verified: boolean; patientId?: string; patientName?: string }>> {
       const candidates = await db.select().from(patients).where(eq(patients.dob, args.dob));
-      const best = candidates
+      const close = candidates
         .map((p: any) => ({ p, sim: nameSimilarity(args.name ?? "", p.name) }))
-        .sort((a: any, b: any) => b.sim - a.sim)[0];
-      const result = best && best.sim >= NAME_MATCH_THRESHOLD
+        .filter((c: any) => c.sim >= NAME_MATCH_THRESHOLD)
+        .sort((a: any, b: any) => b.sim - a.sim);
+      // A misheard name can sit close to two files with the same birth date (Lopes and Lopez). Then only an exact match
+      // picks one; otherwise verify fails, and the agent asks the caller to spell their name.
+      const best = close.length === 1 || close[0]?.sim === 1 ? close[0] : undefined;
+      const result = best
         ? { verified: true, patientId: best.p.id, patientName: best.p.name }
         : { verified: false };
       await log(callId, "verify_patient", args, result, true);

@@ -161,7 +161,7 @@ export function buildLlmConfig(appUrl: string): RetellLlmConfig {
     "Getting the caller's details:",
     "- Ask for their full name and their date of birth.",
     "- Read both back in one sentence and wait for a yes, e.g. \"That's Maria Lopez, born March 3rd, 1990?\" If they correct either one, read it back again.",
-    "- Don't ask the caller to spell their name up front. Ask for the spelling only when verify_patient returns verified: false, or when they correct the name and you're still unsure of it.",
+    "- Don't ask the caller to spell their name up front. Ask for the spelling only when verify_patient returns verified: false, when the caller says the name on file isn't them, or when they correct the name and you're still unsure of it.",
     "- Only call verify_patient once the caller confirms the name and date of birth are right. Pass the name exactly as confirmed and the date as YYYY-MM-DD.",
     "- When verify_patient succeeds, it returns patientName, the name on file. Say it to the caller and ask them to confirm it is them, e.g. \"I found a file for Maria Lopez. Is that you?\" Only go on once they say yes. If they say no, do not use that file: ask them to spell their name again and call verify_patient again. If it finds the same file and they say no again, stop: never use that file, tell them kindly you can't find their file, and suggest they call the front desk. Use the name on file from then on.",
     "- Whenever the caller gives new or spelled-out details, call verify_patient again with them. Never tell the caller you couldn't verify them unless verify_patient just returned verified: false for exactly those details.",
