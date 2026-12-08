@@ -56,6 +56,7 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
               <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em] lg:text-[28px] lg:tracking-[-0.015em]">
                 {SAMPLE_WORDS.headline} <span className="text-report-muted">{SAMPLE_WORDS.headlineNext}</span>
               </h1>
+              <p className="mt-4 hidden text-base text-report-muted lg:block">{SAMPLE_WORDS.heroNote}</p>
               {ownerSignedIn ? <p className="mt-4 text-sm text-report-muted">{DEMO_CALL_WORDS.ownerSignedIn}</p> : null}
             </div>
             {featured ? <BrokenPromiseCard report={featured} /> : null}

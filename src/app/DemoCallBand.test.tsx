@@ -174,9 +174,10 @@ describe("the demo call band", () => {
     render(<DemoCallBand />);
     const sheet = screen.getByRole("complementary");
     expect(DOCTORS.length).toBeGreaterThan(0);
+    expect(Array.from(sheet.querySelectorAll("dd li")).map((li) => li.textContent)).toEqual(DOCTORS);
     const terms = Array.from(sheet.querySelectorAll("dt")).map((t) => [t.textContent, t.nextElementSibling?.textContent]);
     expect(terms).toEqual([
-      ["Doctors", DOCTORS.join(", ")],
+      ["Doctors", DOCTORS.join("")],
       ["Times", "Eastern Time. The clinic is in New York."],
       ["Riley can\u2019t", "Give medical advice or transfer calls."],
     ]);

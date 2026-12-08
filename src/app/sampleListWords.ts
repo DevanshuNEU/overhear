@@ -12,6 +12,7 @@ export const SAMPLE_WORDS = {
   headline: "Catch the promises your voice agent breaks.",
   headlineNext: "Overhear puts what the agent told each caller next to what its tools did. Code decides the verdict, not an AI model.",
   listLabel: "Sample calls",
+  heroNote: "Works with Retell and LiveKit Agents. Runs on your computer, so your calls never leave it.",
 
   // The description under a link to a sample report.
   previewDescription: "A sample report from Overhear.",

@@ -9,7 +9,7 @@
 //      than every 2, until it says ready, timeout or did_not_connect. A ready answer is the list's own row for the call.
 // There is no live transcript here: the report shows the whole call a few seconds after hang-up. Nothing is stored in the tab.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic } from "lucide-react";
+import { ChevronRight, Loader2, Mic } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { RetellWebClient } from "retell-client-js-sdk";
 import type { PullRow } from "@/pull/pull";
@@ -114,7 +114,13 @@ function PatientSheet() {
       <dl className="mt-5 grid gap-3 border-t border-report-line pt-4 text-sm">
         <div className={FACT}>
           <dt className="text-[13px] text-report-muted">{WORDS.doctorsTerm}</dt>
-          <dd>{WORDS.doctors(DOCTOR_NAMES)}</dd>
+          <dd>
+            <ul>
+              {DOCTOR_NAMES.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </dd>
         </div>
         <div className={FACT}>
           <dt className="text-[13px] text-report-muted">{WORDS.timesTerm}</dt>
@@ -126,8 +132,8 @@ function PatientSheet() {
         </div>
       </dl>
       {others.length > 0 ? (
-        <details className="mt-4 text-sm">
-          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-accent ${FOCUS}`}>{WORDS.morePatients(others.length)}</summary>
+        <details className="group mt-4 text-sm">
+          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-accent ${FOCUS}`}><ChevronRight aria-hidden className="mr-1 size-4 shrink-0 motion-safe:transition-transform group-open:rotate-90" />{WORDS.morePatients(others.length)}</summary>
           <ul className="mt-1 space-y-1">
             {others.map((p) => (
               <li key={p.name}>{WORDS.patientLine(p.name, bornInWords(p.dob))}</li>
@@ -374,8 +380,8 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS }: Props) {
           </button>
           <span className="text-[13px] text-report-muted">{WORDS.usesMic}</span>
         </div>
-        <details className="mt-3 max-w-[60ch] text-[13px] text-report-muted">
-          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-ink-2 ${FOCUS}`}>{WORDS.privacySummary}</summary>
+        <details className="group mt-3 max-w-[60ch] text-[13px] text-report-muted">
+          <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-ink-2 ${FOCUS}`}><ChevronRight aria-hidden className="mr-1 size-4 shrink-0 motion-safe:transition-transform group-open:rotate-90" />{WORDS.privacySummary}</summary>
           <p className="pb-2">{WORDS.privacy}</p>
         </details>
       </>

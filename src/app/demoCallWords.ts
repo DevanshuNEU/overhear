@@ -21,7 +21,6 @@ export const DEMO_CALL_WORDS = {
   born: (date: string) => `Born ${date}`,
   spellingLabel: (name: string) => `Spelled ${spelledName(name)}`,
   doctorsTerm: "Doctors",
-  doctors: (names: string[]) => names.join(", "),
   timesTerm: "Times",
   times: "Eastern Time. The clinic is in New York.",
   cantTerm: "Riley can’t",
