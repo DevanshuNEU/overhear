@@ -1,4 +1,4 @@
-// A read-only client for Open Dental's API. It is the only code that talks to Open Dental.
+// A read-only client for Open Dental's API. It is the only code that READS from Open Dental, and the clinic writer (src/clinic/opendental-writer.ts, the only code that writes) reads through it too.
 // - GET only. There is no code path that sends anything else.
 // - The base URL is fixed. It is not an option, so a stray setting can never send the key to another host.
 // - The key goes only in the `Authorization: ODFHIR <developerKey>/<customerKey>` header. It is never logged, never in a
@@ -99,8 +99,9 @@ export class RequestGate {
 const gates = new Map<string, RequestGate>();
 
 /**
- * One gate per customer key for the whole process, so two readers on one key share the same 5 s spacing instead of
- * doubling the load on that office. The first reader to use a key fixes the gap, clock and sleep for it.
+ * One gate per gate name and customer key for the whole process, so two readers with the same name on one key share the
+ * same spacing instead of doubling the load on that office. The first reader to use a name and key fixes the gap, clock
+ * and sleep for it. Monitoring readers share the default name; the clinic writer uses its own.
  */
 function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep, name: string): RequestGate {
   const id = `${name}:${keys.developerKey}/${keys.customerKey}`;

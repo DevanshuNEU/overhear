@@ -13,6 +13,9 @@ const schema = z.object({
   // into Open Dental's shared test database through src/clinic/opendental-writer.ts.
   CLINIC_BACKEND: z.enum(["opendental", "local"]).default("local"),
   // Most demo bookings written to Open Dental per clinic day. Counted from our own database.
+  // Open Dental keys for a hosted deploy. Server-side only. Both or neither; the keys file is the fallback.
+  OD_DEVELOPER_KEY: z.string().optional(),
+  OD_CUSTOMER_KEY: z.string().optional(),
   OD_DEMO_DAILY_CAP: z.coerce.number().int().min(0).default(25),
 });
 

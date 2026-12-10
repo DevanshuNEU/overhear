@@ -24,10 +24,9 @@ describe("seed", () => {
     await seed(ctx.db);
 
     const rows = await ctx.db.select().from(providers);
-    for (const p of rows) {
-      expect([1, 3]).toContain(p.odProvNum); // the two dentists, DOC1 and DOC2
-      expect(p.odOp).toBe(p.odProvNum === 1 ? 1 : 2); // Op 1 is DOC1's, Op 2 is DOC2's
-    }
+    const byName = Object.fromEntries(rows.map((p) => [p.name, [p.odProvNum, p.odOp]]));
+    // Op 1 is DOC1's, Op 2 is DOC2's, Op 3 is "Doctor Overflow". No two demo doctors share an operatory.
+    expect(byName).toEqual({ "Dr. Amara Osei": [1, 1], "Dr. Priya Nair": [3, 2], "Dr. Miguel Torres": [1, 3] });
   });
 
   it("puts every slot inside Eastern business hours, DST-correct", async () => {

@@ -1,70 +1,83 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- `db` is the postgres-js DB in production and a PGlite DB in
  * tests; their drizzle types don't unify. Same untyped boundary as clinic/service.ts. */
-// The demo clinic's writer for Open Dental. This is the ONLY file allowed to POST or PUT to Open Dental.
+// The demo clinic's writer for Open Dental. This is the ONLY file allowed to POST or PUT to Open Dental
+// (src/clinic/boundaries.test.ts checks it).
 //
 // What it does: books, cancels and reschedules demo appointments as real rows in Open Dental's shared test database, so
-// the product can read the real schedule afterwards. Every row it makes carries the Note `overhear-demo:<6 hex>`, and it
-// touches no row that does not.
+// the product can read the real schedule afterwards. Every appointment it makes carries the Note `overhear-demo:<6 hex>`,
+// stored on our own row, and every later change requires that EXACT tag and the PatNum stored with it. Patients carry
+// their own tag in ChartNumber (the test database drops a Note sent with a new patient), derived from our patient id.
 //
 // Rules it keeps:
-// - Fixed base URL (the reader's), the reader's auth header shape, a 15 s timeout, no redirects. Its own reads are
-//   spaced by its own gate (0 ms by default, backoff on 429), separate from the 5 s gate that monitoring readers keep.
-// - It never logs, and no result or error holds a key, a request body or a response body. Results carry fixed text.
+// - Fixed base URL (the reader's), the reader's auth header shape, no redirects. Writes time out at 15 s and reads at 5 s,
+//   and a whole tool call has an overall deadline of 10 s. Its own reads are not spaced (0 ms) and never retried; they
+//   use their own gate, separate from the 5 s gate that monitoring readers keep.
+// - It never logs, and no result or error holds a key, a request body, a response body or a PatNum. Results carry fixed text.
+// - Before EVERY write (patient create, book, reschedule, cancel) it takes an attempt: one transaction under an advisory
+//   lock counts today's attempts (Eastern day) against the daily cap and this call's attempts against the per-call
+//   limit, and inserts one only when both are under. An attempt whose outcome is uncertain still counts.
 // - Booking claims the local slot first, then reads that day once and refuses (`slot_taken`) if ANY active row on the
 //   operatory overlaps, ours or a stranger's. A stranger's length comes from its Pattern; a row with no readable length
-//   counts as a clash.
-// - Patients are tagged in ChartNumber (the test database drops a Note sent with a new patient). The tag is 20
-//   characters, the most ChartNumber holds.
+//   counts as a clash. A time that does not carry a Pacific offset (-08:00 or -07:00) is not trusted.
 // - Open Dental's wall time is US Pacific. The demo clinic speaks US Eastern. Times are converted by instant, so each
 //   zone's own daylight saving rules apply (they switch at different instants, three hours apart).
 //
 // An UNCERTAIN write is never retried. A write is uncertain when the request left but we got no usable answer: a
-// timeout, a dropped connection, or a 5xx (the server may have committed before failing). Then we do not send it again.
-// We read instead:
-//   book:       list the day and look for our exact tag. Found: the booking happened, adopt that AptNum. Not found:
-//               release the local slot and report schedule_unavailable. The list itself failing: we cannot tell, so we
-//               KEEP the local slot claimed (a row may exist) and report schedule_unavailable.
+// timeout, the call deadline, a dropped connection, or a 5xx (the server may have committed before failing). Then we do
+// not send it again. We read instead, with a fresh 5 s limit of its own:
+//   book:       list the day and look for our exact tag with the same PatNum, Op and start. Found: the booking happened,
+//               adopt that AptNum. Not found: release the local slot and report schedule_unavailable. The list itself
+//               failing: we cannot tell, so we KEEP the local slot claimed (a row may exist) and report schedule_unavailable.
 //   cancel:     read the row by number. Broken: it happened. Anything else: it did not, and we report unavailable.
 //   reschedule: read the row by number. Start equals the new time: it happened. Anything else: it did not.
 // A 400, 401, 403 or 429 means Open Dental refused or never ran the request, so there is nothing to look up.
 // Residual risk: a write still in flight at the server could land after our lookup. Its tagged row then blocks that time
 // for the next booking (the overlap check sees it), and the slot is cleaned up by hand. That is accepted for a demo.
-import { and, count, eq, gte, isNotNull } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import { demoOdMapping } from "@/demo/providers";
-import { appointmentSlots, appointments, patients, providers } from "@/db/schema";
+import { appointmentSlots, appointments, odWriteAttempts, patients, providers } from "@/db/schema";
 import { localDate, toLocalIso, zonedInstant } from "@/lib/clinic-time";
 import { OPEN_DENTAL_BASE, createOpenDentalReader, type Sleep } from "@/schedule/opendental/client";
 import { isOpenDentalKeyShaped, type OpenDentalKeys } from "@/schedule/opendental/keys";
-import type { FoundRead, ScheduleRead } from "@/schedule/types";
+import type { FoundRead } from "@/schedule/types";
 
-/** Every row we make starts its Note with this. */
+/** Every tag we write starts with this. It is only the front of a tag: ownership always compares the whole tag. */
 export const DEMO_TAG_PREFIX = "overhear-demo:";
 /** Open Dental's wall clock (the test database runs on US Pacific). */
 export const OD_WALL_TZ = "America/Los_Angeles";
 export const DEFAULT_DAILY_CAP = 25;
+/** Most writes one call may make. */
+export const DEFAULT_CALL_LIMIT = 3;
 /** How long one demo appointment holds its operatory. */
 export const SLOT_MINUTES = 60;
 /** Pattern is one character per 5 minutes ("/" with the provider, "X" without). This is 60 minutes: "//XXXXXXXX//". */
 export const SLOT_PATTERN = `//${"X".repeat(SLOT_MINUTES / 5 - 4)}//`;
 
-const TIMEOUT_MS = 15_000;
-const APT_NUM = /^[1-9]\d{0,9}$/;
+const WRITE_TIMEOUT_MS = 15_000;
+const READ_TIMEOUT_MS = 5_000;
+const DEADLINE_MS = 10_000;
+/** AptNum is at most 9 digits. */
+export const APT_NUM = /^[1-9]\d{0,8}$/;
 const WALL = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
+/** Pacific standard and daylight offsets. Any other offset means the time is not in the zone we convert to. */
+const PACIFIC_OFFSETS = [-480, -420];
+/** Arbitrary constant: every attempt takes this lock, so the count and the insert cannot interleave. */
+const LOCK_KEY = 116_001;
 
-export type WriterError = "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "not_found" | "not_ours";
-export type WriterResult =
-  | { ok: true; appointmentId: string; patNum: number }
-  | { ok: false; error?: WriterError; message?: string };
+export type WriterError = "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours";
+export type WriterResult = { ok: true; appointmentId: string } | { ok: false; error?: WriterError; message?: string };
 export type CancelResult = { ok: true; appointmentId: string } | { ok: false; error?: WriterError | "not_owner"; message?: string };
 
 const SAY: Record<WriterError, string> = {
   slot_taken: "That time was just taken by someone else. Offer the caller another time.",
   schedule_unavailable: "The clinic schedule is not reachable right now, so nothing was changed. Tell the caller and offer to try again.",
   daily_cap_reached: "The demo has reached its limit of bookings for today. Tell the caller it cannot book more today and to try again tomorrow.",
+  call_limit_reached: "This call has made as many changes as the demo allows. Tell the caller to call back for anything more.",
   not_found: "That appointment is no longer on the schedule.",
   not_ours: "That appointment was not made by this demo, so it cannot be changed here.",
 };
-const refuse = (error: WriterError): { ok: false; error: WriterError; message: string } => ({ ok: false, error, message: SAY[error] });
+const OWN_ROW_TAKEN = "That time is already booked on this clinic's schedule. Offer the caller another time.";
+const refuse = (error: WriterError, message: string = SAY[error]): { ok: false; error: WriterError; message: string } => ({ ok: false, error, message });
 
 export type WriterOptions = {
   db: any;
@@ -75,10 +88,16 @@ export type WriterOptions = {
   sleep?: Sleep;
   /** Spacing between the writer's own reads (default 0: the test key showed no throttling). */
   minGapMs?: number;
-  /** First wait after a 429 on a read; it doubles, and Retry-After wins when longer (default 1000). */
-  backoffBaseMs?: number;
+  /** One write's timeout (default 15 s). */
   timeoutMs?: number;
+  /** One read's timeout (default 5 s, or the write timeout when that is shorter). */
+  readTimeoutMs?: number;
+  /** The whole tool call's deadline (default 10 s). */
+  deadlineMs?: number;
+  /** Open Dental write attempts per Eastern day (default 25). */
   dailyCap?: number;
+  /** Open Dental write attempts per call id (default 3). */
+  callLimit?: number;
 };
 
 /** "2027-03-14 06:00:00": the instant as Open Dental's wall clock reads it. */
@@ -86,38 +105,56 @@ export function toOdWall(instant: Date): string {
   return toLocalIso(instant, OD_WALL_TZ).slice(0, 19).replace("T", " ");
 }
 
+/** The ChartNumber we give a patient: our prefix and six hex digits of our own patient id. Exactly 20 characters. */
+export function patientTag(patientId: string): string {
+  return `${DEMO_TAG_PREFIX}${patientId.replace(/-/g, "").slice(0, 6).toLowerCase()}`;
+}
+
 const wallMinutes = (wall: string): number | null => {
   const m = WALL.exec(wall);
   return m === null ? null : Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 60_000;
 };
 
+/** A start we can compare with our Pacific wall time: it has an offset, and it is a Pacific one. */
+const pacific = (read: FoundRead) => read.startLocal === null || (read.startOffsetMinutes !== null && PACIFIC_OFFSETS.includes(read.startOffsetMinutes));
+
 type Sent = { dropped: boolean; status: number; text: string };
+type Run = { callId: string; signal: AbortSignal };
+type Day = { kind: "free" } | { kind: "unavailable" } | { kind: "taken"; recordId: string | null };
+type Local = { id: string; slotId: string; patientId: string; status: string; odPatNum: number | null; odTag: string | null };
 
 export function createOpenDentalWriter(options: WriterOptions) {
   const { db } = options;
   const doFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
-  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? WRITE_TIMEOUT_MS;
+  const readTimeoutMs = options.readTimeoutMs ?? Math.min(READ_TIMEOUT_MS, timeoutMs);
+  const deadlineMs = options.deadlineMs ?? DEADLINE_MS;
   const dailyCap = options.dailyCap ?? DEFAULT_DAILY_CAP;
+  const callLimit = options.callLimit ?? DEFAULT_CALL_LIMIT;
   if (!isOpenDentalKeyShaped(options.keys?.developerKey) || !isOpenDentalKeyShaped(options.keys?.customerKey)) {
     throw new Error("The Open Dental keys are not usable.");
   }
   // Held in this closure only, never a property of anything we return.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
   const reader = createOpenDentalReader({
-    keys: options.keys, fetch: doFetch, now: () => now().getTime(), sleep: options.sleep, minGapMs: options.minGapMs ?? 0, backoffBaseMs: options.backoffBaseMs ?? 1000,
-    gateName: "clinic-writer", timeoutMs,
+    keys: options.keys, fetch: doFetch, now: () => now().getTime(), sleep: options.sleep, minGapMs: options.minGapMs ?? 0,
+    maxAttempts: 1, gateName: "clinic-writer", timeoutMs: readTimeoutMs,
   });
 
-  /** One request, with the timeout. Never throws, and drops every error text (it could name the host or a header). */
-  async function send(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<Sent> {
+  const newRun = (callId: string): Run => ({ callId, signal: AbortSignal.timeout(deadlineMs) });
+  /** A fresh, short limit for the read that settles an uncertain write: the call deadline has often passed by then. */
+  const recovery = (): AbortSignal => AbortSignal.timeout(readTimeoutMs);
+
+  /** One request, with its own timeout and the call's deadline. Never throws, and drops every error text. */
+  async function send(method: "GET" | "POST" | "PUT", path: string, signal: AbortSignal, body?: unknown): Promise<Sent> {
     try {
       const res = await doFetch(`${OPEN_DENTAL_BASE}${path}`, {
         method,
         headers: { Authorization: authorization, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(method === "GET" ? readTimeoutMs : timeoutMs)]),
       });
       return { dropped: false, status: res.status, text: await res.text() };
     } catch {
@@ -138,7 +175,6 @@ export function createOpenDentalWriter(options: WriterOptions) {
   const uncertain = (s: Sent) => s.dropped || s.status >= 500;
 
   const newTag = () => `${DEMO_TAG_PREFIX}${[...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
-  const isOurs = (note: unknown) => typeof note === "string" && note.startsWith(DEMO_TAG_PREFIX);
   // Exactly what Open Dental says when a PatNum does not exist.
   const PATIENT_MISSING = "Patient not found.";
 
@@ -146,67 +182,83 @@ export function createOpenDentalWriter(options: WriterOptions) {
     await db.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, slotId));
   }
 
-  async function overCap(): Promise<boolean> {
+  /**
+   * Takes one write attempt, or says why not. One transaction under an advisory lock: count today's attempts and this
+   * call's, insert one only when both are under their limits.
+   */
+  async function reserve(callId: string, kind: "patient" | "book" | "reschedule" | "cancel"): Promise<"ok" | "daily_cap_reached" | "call_limit_reached"> {
     const at = now();
     const [y, m, d] = localDate(at).split("-").map(Number);
     const dayStart = zonedInstant(y, m, d, 0);
-    const [row] = await db.select({ n: count() }).from(appointments)
-      .where(and(isNotNull(appointments.odAptNum), gte(appointments.createdAt, dayStart)));
-    return Number(row?.n ?? 0) >= dailyCap;
+    return db.transaction(async (tx: any) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
+      const [today] = await tx.select({ n: count() }).from(odWriteAttempts).where(gte(odWriteAttempts.createdAt, dayStart));
+      if (Number(today?.n ?? 0) >= dailyCap) return "daily_cap_reached";
+      const [mine] = await tx.select({ n: count() }).from(odWriteAttempts).where(eq(odWriteAttempts.callId, callId));
+      if (Number(mine?.n ?? 0) >= callLimit) return "call_limit_reached";
+      await tx.insert(odWriteAttempts).values({ callId, kind, createdAt: at });
+      return "ok";
+    });
   }
 
   /** The patient's PatNum on Open Dental, re-creating the patient when it is gone or is not ours. */
-  async function ensurePatient(persona: { id: string; name: string; dob: string; odPatNum: number | null }): Promise<{ ok: true; patNum: number } | { ok: false }> {
+  async function ensurePatient(run: Run, persona: { id: string; name: string; dob: string; odPatNum: number | null }): Promise<{ ok: true; patNum: number } | { ok: false; error: WriterError }> {
+    const tag = patientTag(persona.id);
     if (persona.odPatNum !== null && persona.odPatNum !== undefined) {
-      const got = await send("GET", `/patients/${persona.odPatNum}`);
-      if (got.dropped) return { ok: false };
+      const got = await send("GET", `/patients/${persona.odPatNum}`, run.signal);
+      if (got.dropped) return { ok: false, error: "schedule_unavailable" };
       if (okStatus(got)) {
         const row = parse(got.text);
-        // A reset can hand the same PatNum to someone else's patient. Only a tagged record is ours to book against.
-        if (isRow(row) && row.PatNum === persona.odPatNum && isOurs(row.ChartNumber)) return { ok: true, patNum: persona.odPatNum };
-        if (!isRow(row)) return { ok: false };
+        if (!isRow(row)) return { ok: false, error: "schedule_unavailable" };
+        // A reset can hand the same PatNum to someone else's patient. Only the exact tag of this patient is ours.
+        if (row.PatNum === persona.odPatNum && row.ChartNumber === tag) return { ok: true, patNum: persona.odPatNum };
       } else if (!(got.status === 404 && parse(got.text) === PATIENT_MISSING)) {
-        return { ok: false };
+        return { ok: false, error: "schedule_unavailable" };
       }
       // Missing, or not ours any more: fall through and make a new one.
     }
+    const taken = await reserve(run.callId, "patient");
+    if (taken !== "ok") return { ok: false, error: taken };
     const parts = persona.name.trim().split(/\s+/);
     const lName = parts.length > 1 ? parts[parts.length - 1] : parts[0];
     const fName = parts.length > 1 ? parts.slice(0, -1).join(" ") : "Demo";
     // Never retried: if this create is uncertain a stray tagged patient may exist. It is harmless and the next booking
     // makes a fresh one.
-    const made = await send("POST", "/patients", { LName: lName, FName: fName, Birthdate: persona.dob, ChartNumber: newTag() });
-    if (!okStatus(made)) return { ok: false };
+    const made = await send("POST", "/patients", run.signal, { LName: lName, FName: fName, Birthdate: persona.dob, ChartNumber: tag });
+    if (!okStatus(made)) return { ok: false, error: "schedule_unavailable" };
     const row = parse(made.text);
-    if (!isRow(row) || !Number.isInteger(row.PatNum)) return { ok: false };
+    if (!isRow(row) || !Number.isInteger(row.PatNum)) return { ok: false, error: "schedule_unavailable" };
     const patNum = row.PatNum as number;
     await db.update(patients).set({ odPatNum: patNum }).where(eq(patients.id, persona.id));
     return { ok: true, patNum };
   }
 
   /** Does any active row on this operatory overlap [wall, wall + SLOT_MINUTES)? `ignore` is a row of ours being moved. */
-  async function dayStatus(wall: string, op: number, ignore?: string): Promise<"free" | "taken" | "unavailable"> {
-    const listing = await reader.listDay(wall.slice(0, 10));
-    if (listing.outcome !== "listed") return "unavailable";
+  async function dayStatus(run: Run, wall: string, op: number, ignore?: string): Promise<Day> {
+    const listing = await reader.listDay(wall.slice(0, 10), run.signal);
+    if (listing.outcome !== "listed") return { kind: "unavailable" };
     const start = wallMinutes(wall)!;
     const end = start + SLOT_MINUTES;
+    let clash: Day | null = null;
     for (const read of listing.reads) {
       // A row we cannot read could be sitting on the slot: we cannot say the slot is free.
-      if (read.outcome !== "found") return "unavailable";
+      if (read.outcome !== "found") return { kind: "unavailable" };
       if (read.recordId === ignore) continue;
+      if (!pacific(read)) return { kind: "unavailable" };
       if (read.active === false || (read.op !== null && read.op !== op)) continue;
       const theirs = read.startLocal === null ? null : wallMinutes(read.startLocal);
       // An unknown start or length cannot be shown clear of our slot, so it counts as a clash.
-      if (theirs === null || read.lengthMinutes === null) return "taken";
-      if (theirs < end && theirs + read.lengthMinutes > start) return "taken";
+      if (theirs === null || read.lengthMinutes === null || (theirs < end && theirs + read.lengthMinutes > start)) clash ??= { kind: "taken", recordId: read.recordId };
     }
-    return "free";
+    return clash ?? { kind: "free" };
   }
 
-  async function findByTag(wall: string, tag: string): Promise<FoundRead | "none" | "unknown"> {
-    const listing = await reader.listDay(wall.slice(0, 10));
+  /** Our row for this tag, PatNum, operatory and start, among the day's rows. */
+  async function findByTag(wall: string, tag: string, patNum: number, op: number): Promise<FoundRead | "none" | "unknown"> {
+    const listing = await reader.listDay(wall.slice(0, 10), recovery());
     if (listing.outcome !== "listed") return "unknown";
-    const hit = listing.reads.find((r): r is FoundRead => r.outcome === "found" && r.note === tag);
+    const hit = listing.reads.find((r): r is FoundRead =>
+      r.outcome === "found" && r.note === tag && r.patientRef === String(patNum) && r.op === op && r.startLocal === wall && pacific(r));
     if (hit) return hit;
     // A row we could not read might be ours.
     return listing.reads.some((r) => r.outcome !== "found") ? "unknown" : "none";
@@ -219,18 +271,49 @@ export function createOpenDentalWriter(options: WriterOptions) {
     if (!row) return undefined;
     // A database seeded before the mapping existed has nulls for the demo doctors: fill them in by name.
     const fallback = row.odProvNum === null || row.odOp === null ? demoOdMapping(row.name) : undefined;
-    return { startsAt: row.startsAt as Date, odProvNum: row.odProvNum ?? fallback?.odProvNum ?? null, odOp: row.odOp ?? fallback?.odOp ?? null };
+    return { startsAt: row.startsAt as Date, odProvNum: (row.odProvNum ?? fallback?.odProvNum ?? null) as number | null, odOp: (row.odOp ?? fallback?.odOp ?? null) as number | null };
   }
 
-  async function adopt(slotId: string, patientId: string, aptNum: number) {
-    await db.insert(appointments).values({ slotId, patientId, odAptNum: aptNum });
+  /** Our local row for an Open Dental AptNum that is still booked. */
+  async function ownRow(aptNum: string): Promise<Local | undefined> {
+    const [row] = await db.select({
+      id: appointments.id, slotId: appointments.slotId, patientId: appointments.patientId, status: appointments.status,
+      odPatNum: appointments.odPatNum, odTag: appointments.odTag,
+    }).from(appointments).where(and(eq(appointments.odAptNum, Number(aptNum)), eq(appointments.status, "booked")));
+    return row as Local | undefined;
+  }
+
+  async function markCancelled(local: { id: string; slotId: string }) {
+    await db.transaction(async (tx: any) => {
+      await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, local.id));
+      await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
+    });
+  }
+
+  /**
+   * The rule that keeps us off other people's rows: before any PUT, read the row and require the EXACT tag we stored for
+   * it, the PatNum we stored with it, and a Scheduled status. A reused AptNum with another tag is refused.
+   */
+  async function checkOurRow(run: Run, aptNum: string, local: Local): Promise<{ kind: "ok" } | { kind: "broken" } | { kind: "failed"; result: CancelResult }> {
+    const read = await reader.readById(aptNum, run.signal);
+    if (read.outcome === "could_not_read") return { kind: "failed", result: refuse("schedule_unavailable") };
+    if (read.outcome === "absent") return { kind: "failed", result: refuse("not_found") };
+    if (local.odTag === null || local.odPatNum === null || read.note !== local.odTag || read.patientRef !== String(local.odPatNum)) {
+      return { kind: "failed", result: refuse("not_ours") };
+    }
+    if (read.active === false) return { kind: "broken" };
+    if (read.active !== true) return { kind: "failed", result: refuse("schedule_unavailable") };
+    return { kind: "ok" };
+  }
+
+  async function giveBack(slotId: string, error: WriterError, keep = false, message?: string) {
+    if (!keep) await releaseSlot(slotId);
+    return refuse(error, message);
   }
 
   return {
-    ensurePatient,
-
-    async bookAppointment(patientId: string, slotId: string): Promise<WriterResult> {
-      if (await overCap()) return refuse("daily_cap_reached");
+    async bookAppointment(callId: string, patientId: string, slotId: string): Promise<WriterResult> {
+      const run = newRun(callId);
       // Claim the slot locally first, so two callers in this app cannot both get it.
       const [claimed] = await db.update(appointmentSlots).set({ status: "booked" })
         .where(and(eq(appointmentSlots.id, slotId), eq(appointmentSlots.status, "open"))).returning();
@@ -238,32 +321,26 @@ export function createOpenDentalWriter(options: WriterOptions) {
       let keepClaim = false;
       try {
         const slot = await slotWithProvider(slotId);
-        if (!slot || slot.odProvNum === null || slot.odOp === null) {
-          await releaseSlot(slotId);
-          return refuse("schedule_unavailable");
-        }
+        if (!slot || slot.odProvNum === null || slot.odOp === null) return await giveBack(slotId, "schedule_unavailable");
         const wall = toOdWall(new Date(slot.startsAt));
         const [persona] = await db.select().from(patients).where(eq(patients.id, patientId));
         if (!persona) {
           await releaseSlot(slotId);
           return { ok: false };
         }
-        const patient = await ensurePatient(persona);
-        if (!patient.ok) {
-          await releaseSlot(slotId);
-          return refuse("schedule_unavailable");
+        const patient = await ensurePatient(run, persona);
+        if (!patient.ok) return await giveBack(slotId, patient.error);
+        const day = await dayStatus(run, wall, slot.odOp);
+        if (day.kind === "unavailable") return await giveBack(slotId, "schedule_unavailable");
+        if (day.kind === "taken") {
+          // Open Dental has a row there. The local slot stays booked so the agent stops offering it.
+          const mine = day.recordId === null ? [] : await db.select({ id: appointments.id }).from(appointments).where(eq(appointments.odAptNum, Number(day.recordId)));
+          return refuse("slot_taken", mine.length > 0 ? OWN_ROW_TAKEN : SAY.slot_taken);
         }
-        const taken = await dayStatus(wall, slot.odOp);
-        if (taken === "unavailable") {
-          await releaseSlot(slotId);
-          return refuse("schedule_unavailable");
-        }
-        if (taken === "taken") {
-          // Open Dental has someone there. The local slot stays booked so the agent stops offering it.
-          return refuse("slot_taken");
-        }
+        const attempt = await reserve(callId, "book");
+        if (attempt !== "ok") return await giveBack(slotId, attempt);
         const tag = newTag();
-        const sent = await send("POST", "/appointments", {
+        const sent = await send("POST", "/appointments", run.signal, {
           PatNum: patient.patNum, AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN, Note: tag,
         });
         let aptNum: number | null = null;
@@ -273,45 +350,44 @@ export function createOpenDentalWriter(options: WriterOptions) {
         }
         if (aptNum === null) {
           // A 2xx we could not read, a drop, a timeout or a 5xx: do not send again. Look for our tag instead.
-          if (!sent.dropped && !uncertain(sent) && !okStatus(sent)) {
-            await releaseSlot(slotId);
-            return refuse("schedule_unavailable");
-          }
-          const found = await findByTag(wall, tag);
-          if (found === "none") {
-            await releaseSlot(slotId);
-            return refuse("schedule_unavailable");
-          }
+          if (!sent.dropped && !uncertain(sent) && !okStatus(sent)) return await giveBack(slotId, "schedule_unavailable");
+          const found = await findByTag(wall, tag, patient.patNum, slot.odOp);
+          if (found === "none") return await giveBack(slotId, "schedule_unavailable");
           if (found === "unknown") {
             keepClaim = true;
             return refuse("schedule_unavailable");
           }
           aptNum = Number(found.recordId);
         }
-        await adopt(slotId, patientId, aptNum);
-        return { ok: true, appointmentId: String(aptNum), patNum: patient.patNum };
+        // The row exists on Open Dental from here on, so the local slot is not given back whatever happens next.
+        keepClaim = true;
+        await db.insert(appointments).values({ slotId, patientId, odAptNum: aptNum, odPatNum: patient.patNum, odTag: tag });
+        return { ok: true, appointmentId: String(aptNum) };
       } catch {
         if (!keepClaim) await releaseSlot(slotId).catch(() => undefined);
         return refuse("schedule_unavailable");
       }
     },
 
-    async cancelAppointment(aptNum: string, verifiedPatientId: string): Promise<CancelResult> {
+    async cancelAppointment(callId: string, aptNum: string, verifiedPatientId: string): Promise<CancelResult> {
       if (!APT_NUM.test(aptNum)) return { ok: false };
+      const run = newRun(callId);
       try {
         const local = await ownRow(aptNum);
-        if (!local || local.status !== "booked") return { ok: false };
+        if (!local) return { ok: false };
         if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
-        const checked = await checkOurRow(aptNum, local.odPatNum);
+        const checked = await checkOurRow(run, aptNum, local);
         if (checked.kind === "failed") return checked.result;
         if (checked.kind === "broken") {
           await markCancelled(local);
           return { ok: true, appointmentId: aptNum };
         }
-        const sent = await send("PUT", `/appointments/${aptNum}/Break`, { sendToUnscheduledList: "false" });
+        const attempt = await reserve(callId, "cancel");
+        if (attempt !== "ok") return refuse(attempt);
+        const sent = await send("PUT", `/appointments/${aptNum}/Break`, run.signal, { sendToUnscheduledList: "false" });
         let done = okStatus(sent);
         if (!done && uncertain(sent)) {
-          const after = await reader.readById(aptNum);
+          const after = await reader.readById(aptNum, recovery());
           done = after.outcome === "found" && after.status === "Broken";
         }
         if (!done) return refuse("schedule_unavailable");
@@ -322,13 +398,14 @@ export function createOpenDentalWriter(options: WriterOptions) {
       }
     },
 
-    async rescheduleAppointment(aptNum: string, newSlotId: string, verifiedPatientId: string): Promise<CancelResult> {
+    async rescheduleAppointment(callId: string, aptNum: string, newSlotId: string, verifiedPatientId: string): Promise<CancelResult> {
       if (!APT_NUM.test(aptNum)) return { ok: false };
+      const run = newRun(callId);
       let claimedNew = false;
       let keepClaim = false;
       try {
         const local = await ownRow(aptNum);
-        if (!local || local.status !== "booked") return { ok: false };
+        if (!local) return { ok: false };
         if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
         const [claimed] = await db.update(appointmentSlots).set({ status: "booked" })
           .where(and(eq(appointmentSlots.id, newSlotId), eq(appointmentSlots.status, "open"))).returning();
@@ -336,29 +413,38 @@ export function createOpenDentalWriter(options: WriterOptions) {
         claimedNew = true;
         const slot = await slotWithProvider(newSlotId);
         if (!slot || slot.odProvNum === null || slot.odOp === null) return await giveBack(newSlotId, "schedule_unavailable");
-        const checked = await checkOurRow(aptNum, local.odPatNum);
+        const checked = await checkOurRow(run, aptNum, local);
         if (checked.kind === "failed") {
           await releaseSlot(newSlotId);
           return checked.result;
         }
         if (checked.kind === "broken") return await giveBack(newSlotId, "not_found");
         const wall = toOdWall(new Date(slot.startsAt));
-        const free = await dayStatus(wall, slot.odOp, aptNum);
-        if (free === "unavailable") return await giveBack(newSlotId, "schedule_unavailable");
-        if (free === "taken") return await giveBack(newSlotId, "slot_taken", true);
-        const sent = await send("PUT", `/appointments/${aptNum}`, { AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN });
+        const day = await dayStatus(run, wall, slot.odOp, aptNum);
+        if (day.kind === "unavailable") return await giveBack(newSlotId, "schedule_unavailable");
+        if (day.kind === "taken") {
+          const mine = day.recordId === null ? [] : await db.select({ id: appointments.id }).from(appointments).where(eq(appointments.odAptNum, Number(day.recordId)));
+          return await giveBack(newSlotId, "slot_taken", true, mine.length > 0 ? OWN_ROW_TAKEN : SAY.slot_taken);
+        }
+        const attempt = await reserve(callId, "reschedule");
+        if (attempt !== "ok") return await giveBack(newSlotId, attempt);
+        const sent = await send("PUT", `/appointments/${aptNum}`, run.signal, { AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN });
         let done = okStatus(sent);
         if (!done && uncertain(sent)) {
-          const after = await reader.readById(aptNum);
-          if (after.outcome === "found") done = after.startLocal === wall && after.active === true;
+          const after = await reader.readById(aptNum, recovery());
+          if (after.outcome === "found") done = after.startLocal === wall && after.active === true && pacific(after);
           else if (after.outcome === "could_not_read") keepClaim = true;
         }
         if (!done) {
           if (keepClaim) return refuse("schedule_unavailable");
           return await giveBack(newSlotId, "schedule_unavailable");
         }
-        await db.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
-        await db.update(appointments).set({ slotId: newSlotId }).where(eq(appointments.id, local.id));
+        // The move happened on Open Dental, so both local changes land together or not at all.
+        keepClaim = true;
+        await db.transaction(async (tx: any) => {
+          await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
+          await tx.update(appointments).set({ slotId: newSlotId }).where(eq(appointments.id, local.id));
+        });
         return { ok: true, appointmentId: aptNum };
       } catch {
         if (claimedNew && !keepClaim) await releaseSlot(newSlotId).catch(() => undefined);
@@ -366,39 +452,6 @@ export function createOpenDentalWriter(options: WriterOptions) {
       }
     },
   };
-
-  async function giveBack(slotId: string, error: WriterError, keep = false) {
-    if (!keep) await releaseSlot(slotId);
-    return refuse(error);
-  }
-
-  /** Our local row for an Open Dental AptNum, with the patient's PatNum. */
-  async function ownRow(aptNum: string) {
-    const [row] = await db.select({
-      id: appointments.id, slotId: appointments.slotId, patientId: appointments.patientId, status: appointments.status,
-      odPatNum: patients.odPatNum,
-    }).from(appointments).innerJoin(patients, eq(appointments.patientId, patients.id)).where(eq(appointments.odAptNum, Number(aptNum)));
-    return row as { id: string; slotId: string; patientId: string; status: string; odPatNum: number | null } | undefined;
-  }
-
-  async function markCancelled(local: { id: string; slotId: string }) {
-    await db.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, local.id));
-    await releaseSlot(local.slotId);
-  }
-
-  /**
-   * The rule that keeps us off other people's rows: before any PUT, read the row and require our tag, the patient we
-   * made for this person, and a Scheduled status.
-   */
-  async function checkOurRow(aptNum: string, odPatNum: number | null): Promise<{ kind: "ok" } | { kind: "broken" } | { kind: "failed"; result: CancelResult }> {
-    const read: ScheduleRead = await reader.readById(aptNum);
-    if (read.outcome === "could_not_read") return { kind: "failed", result: refuse("schedule_unavailable") };
-    if (read.outcome === "absent") return { kind: "failed", result: refuse("not_found") };
-    if (!isOurs(read.note) || (odPatNum !== null && read.patientRef !== String(odPatNum))) return { kind: "failed", result: refuse("not_ours") };
-    if (read.active === false) return { kind: "broken" };
-    if (read.active !== true) return { kind: "failed", result: refuse("schedule_unavailable") };
-    return { kind: "ok" };
-  }
 }
 
 export type OpenDentalWriter = ReturnType<typeof createOpenDentalWriter>;

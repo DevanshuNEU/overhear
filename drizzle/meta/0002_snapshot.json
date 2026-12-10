@@ -1,5 +1,5 @@
 {
-  "id": "9fa0bf95-0543-4963-a365-843587af7121",
+  "id": "ad9404bb-f706-4d3e-ae2d-77ed25254b56",
   "prevId": "550f1f64-cc6b-4151-8a65-b8cecb292c36",
   "version": "7",
   "dialect": "postgresql",
@@ -162,9 +162,38 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "od_pat_num": {
+          "name": "od_pat_num",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "od_tag": {
+          "name": "od_tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "appointments_od_apt_num_booked": {
+          "name": "appointments_od_apt_num_booked",
+          "columns": [
+            {
+              "expression": "od_apt_num",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"appointments\".\"status\" = 'booked' and \"appointments\".\"od_apt_num\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "appointments_slot_id_appointment_slots_id_fk": {
           "name": "appointments_slot_id_appointment_slots_id_fk",
@@ -248,6 +277,76 @@
         }
       },
       "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.od_write_attempts": {
+      "name": "od_write_attempts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "call_id": {
+          "name": "call_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "od_write_attempts_created_at": {
+          "name": "od_write_attempts_created_at",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "od_write_attempts_call_id": {
+          "name": "od_write_attempts_call_id",
+          "columns": [
+            {
+              "expression": "call_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

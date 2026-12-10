@@ -1,16 +1,20 @@
 // @vitest-environment node
 // The Open Dental writer and the clinic service routed to it, on an in-memory fake. Nothing here touches the network.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/testing";
-import { appointmentSlots, appointments, patients, providers } from "@/db/schema";
+import { appointmentSlots, appointments, odWriteAttempts, patients, providers } from "@/db/schema";
 import { zonedInstant } from "@/lib/clinic-time";
 import { clinicBackendSettings } from "@/lib/env";
 import { resetGatesForTests } from "@/schedule/opendental/client";
 import { appointmentRow } from "@/schedule/opendental/fake";
 import { createWritableFakeOpenDental, type WritableFakeOpenDental } from "./opendental-fake";
-import { createOpenDentalWriter, toOdWall } from "./opendental-writer";
+import { createOpenDentalWriter, patientTag, toOdWall } from "./opendental-writer";
 import { makeClinicService } from "./service";
+import { odKeysPresent, resolveOdKeys } from "./od-keys";
 
 const KEYS = { developerKey: "DEVKEY-secret-123", customerKey: "CUSTKEY-secret-456" };
 const TAG = /^overhear-demo:[0-9a-f]{6}$/;
@@ -37,7 +41,7 @@ const db = () => ctx!.db;
 // 10:00 Eastern on 2026-12-14 is 07:00 Pacific.
 const at = (hour: number, day = 14) => zonedInstant(2026, 12, day, hour);
 
-async function setup(opts: { dailyCap?: number; timeoutMs?: number; odPatNum?: number | null; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; minGapMs?: number | undefined } = {}) {
+async function setup(opts: { dailyCap?: number; callLimit?: number; deadlineMs?: number; timeoutMs?: number; odPatNum?: number | null; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; minGapMs?: number | undefined } = {}) {
   ctx = await createTestDb();
   const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family", odProvNum: PROV, odOp: OP }).returning();
   const slots = await db().insert(appointmentSlots).values([10, 13, 15].map((h) => ({ providerId: prov.id, startsAt: at(h) }))).returning();
@@ -45,7 +49,7 @@ async function setup(opts: { dailyCap?: number; timeoutMs?: number; odPatNum?: n
   const writer = createOpenDentalWriter({
     db: db(), keys: KEYS, fetch: opts.fetch ?? fake.fetch, sleep: opts.sleep ?? (async () => {}),
     minGapMs: "minGapMs" in opts ? opts.minGapMs : 0,
-    dailyCap: opts.dailyCap, timeoutMs: opts.timeoutMs,
+    dailyCap: opts.dailyCap, callLimit: opts.callLimit, deadlineMs: opts.deadlineMs, timeoutMs: opts.timeoutMs,
   });
   const svc = makeClinicService(db(), undefined, { backend: "opendental", writer });
   await svc.verifyPatient("c1", { name: "Jordan Ellis", dob: "1985-03-14" });
@@ -62,7 +66,7 @@ describe("Open Dental writer: booking", () => {
 
     expect(result.ok).toBe(true);
     expect(result.appointmentId).toBe("1000");
-    expect(result.patNum).toBe(500);
+    expect(result).toEqual({ ok: true, appointmentId: "1000" }); // no PatNum in the tool result
     const [post] = postsTo("/appointments");
     expect(post.body).toMatchObject({ PatNum: 500, AptDateTime: "2026-12-14 07:00:00", Op: OP, ProvNum: PROV });
     expect(String(post.body.Note)).toMatch(TAG);
@@ -125,7 +129,7 @@ describe("Open Dental writer: booking", () => {
   it("reads the day once and waits for nothing: no spacing sleeps on a booking", async () => {
     const sleeps: number[] = [];
     const { svc, slots, pat } = await setup({ odPatNum: 77, sleep: async (ms) => void sleeps.push(ms), minGapMs: undefined });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
     expect(sleeps).toEqual([]);
     const dayReads = fake.requests.filter((r) => r.url.includes("/appointments?"));
@@ -134,14 +138,16 @@ describe("Open Dental writer: booking", () => {
     expect(new Set(dayReads.map((r) => new URL(r.url).searchParams.get("dateStart")))).toEqual(new Set(["2026-12-14"]));
   });
 
-  it("backs off on a 429 while reading the day", async () => {
+  it("does not retry a read that Open Dental throttles: one request, then schedule_unavailable and the slot is released", async () => {
     const sleeps: number[] = [];
-    const { svc, slots, pat } = await setup({ odPatNum: 77, sleep: async (ms) => void sleeps.push(ms) });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77, sleep: async (ms) => void sleeps.push(ms) });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptRead({ status: 429, body: "slow down" });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
-    expect(result.ok).toBe(true);
-    expect(sleeps).toEqual([1000]);
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(sleeps).toEqual([]);
+    expect(fake.requests.filter((r) => r.url.includes("/appointments?"))).toHaveLength(1);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
   });
 
   it("does not change the pace of a monitoring reader on the same key", async () => {
@@ -202,7 +208,7 @@ describe("Open Dental writer: booking", () => {
 
   it("reuses a stored PatNum that is ours, with no patient write", async () => {
     const { svc, slots, pat } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, LName: "Ellis", FName: "Jordan", ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, LName: "Ellis", FName: "Jordan", ChartNumber: patientTag(pat.id) });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
     expect(result.ok).toBe(true);
     expect(postsTo("/patients")).toHaveLength(0);
@@ -266,7 +272,7 @@ describe("Eastern to Pacific", () => {
 describe("an uncertain write is never retried", () => {
   it("a drop after the row landed: finds our tag by listing the day and does not write twice", async () => {
     const { svc, slots, pat } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite({ applyThen: "drop" });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
 
@@ -277,7 +283,7 @@ describe("an uncertain write is never retried", () => {
 
   it("a real timeout after the row landed: same, no second write", async () => {
     const { svc, slots, pat } = await setup({ odPatNum: 77, timeoutMs: 40 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite({ applyThen: "hang" });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
 
@@ -287,7 +293,7 @@ describe("an uncertain write is never retried", () => {
 
   it("a 5xx after the row landed is also found by its tag", async () => {
     const { svc, slots, pat } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite({ applyThen: 503 });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
     expect(result).toMatchObject({ ok: true, appointmentId: "1000" });
@@ -296,7 +302,7 @@ describe("an uncertain write is never retried", () => {
 
   it("a drop before the row landed: no row on the day, so the slot is released and nothing is sent again", async () => {
     const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite("network");
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
 
@@ -308,7 +314,7 @@ describe("an uncertain write is never retried", () => {
 
   it("when the lookup itself fails the slot stays claimed, because a row may exist", async () => {
     const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite({ applyThen: "drop", after: () => fake.scriptRead("network", "network", "network") });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
 
@@ -322,7 +328,7 @@ describe("an uncertain write is never retried", () => {
 describe("a refused write gives schedule_unavailable and releases the slot", () => {
   it.each([[429], [400], [503], [401]])("status %i", async (status) => {
     const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptWrite({ status });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
 
@@ -335,7 +341,7 @@ describe("a refused write gives schedule_unavailable and releases the slot", () 
 
   it("a day that cannot be read blocks the booking", async () => {
     const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
     fake.scriptRead({ status: 429, body: "slow down" }, { status: 429, body: "slow down" }, { status: 429, body: "slow down" });
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
     expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
@@ -344,10 +350,22 @@ describe("a refused write gives schedule_unavailable and releases the slot", () 
   });
 });
 
-describe("daily cap", () => {
-  it("stops at the cap with an error the agent can say, and writes nothing more", async () => {
-    const { svc, slots, pat, slotRow } = await setup({ dailyCap: 1 });
-    expect((await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id })).result.ok).toBe(true);
+describe("write attempts, the daily cap and the per-call limit", () => {
+  const attempts = () => db().select().from(odWriteAttempts);
+
+  it("takes one attempt before each write: patient create, book, reschedule and cancel", async () => {
+    const { svc, slots, pat } = await setup({ callLimit: 10 });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect((await attempts()).map((a) => a.kind).sort()).toEqual(["book", "patient"]);
+    await svc.rescheduleAppointment("c1", { appointmentId: result.appointmentId!, newSlotId: slots[1].id });
+    await svc.cancelAppointment("c1", { appointmentId: result.appointmentId! });
+    expect((await attempts()).map((a) => a.kind).sort()).toEqual(["book", "cancel", "patient", "reschedule"]);
+    expect((await attempts()).every((a) => a.callId === "c1")).toBe(true);
+  });
+
+  it("stops at the daily cap with an error the agent can say, and sends no write over it", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ dailyCap: 2, callLimit: 10 });
+    expect((await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id })).result.ok).toBe(true); // patient + book
     const before = fake.writes.length;
     const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[1].id });
 
@@ -355,6 +373,49 @@ describe("daily cap", () => {
     expect(result.message).toMatch(/limit of bookings for today/);
     expect(fake.writes).toHaveLength(before);
     expect((await slotRow(slots[1].id)).status).toBe("open");
+    expect(await attempts()).toHaveLength(2);
+  });
+
+  it("applies the cap to a cancel and to a reschedule too", async () => {
+    const { svc, slots, pat } = await setup({ dailyCap: 2, callLimit: 10 });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const before = fake.writes.length;
+    expect((await svc.cancelAppointment("c1", { appointmentId: result.appointmentId! })).result).toMatchObject({ error: "daily_cap_reached" });
+    expect((await svc.rescheduleAppointment("c1", { appointmentId: result.appointmentId!, newSlotId: slots[1].id })).result).toMatchObject({ error: "daily_cap_reached" });
+    expect(fake.writes).toHaveLength(before);
+  });
+
+  it("counts an attempt that was refused by Open Dental", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    fake.scriptWrite({ status: 429 });
+    await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(await attempts()).toHaveLength(1);
+  });
+
+  it("holds under concurrency: at most the cap's worth of writes get through", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77, dailyCap: 2 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    const results = await Promise.all(slots.map((s) => svc.bookAppointment("c1", { patientId: pat.id, slotId: s.id })));
+    expect(results.filter((r) => r.result.ok)).toHaveLength(2);
+    expect(results.filter((r) => r.result.error === "daily_cap_reached")).toHaveLength(1);
+    expect(postsTo("/appointments")).toHaveLength(2);
+    expect(await attempts()).toHaveLength(2);
+  });
+
+  it("allows 3 writes per call and refuses the 4th, keyed by the Retell call id", async () => {
+    const { svc, slots, pat } = await setup();
+    const a = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id }); // patient + book
+    expect(a.result.ok).toBe(true);
+    expect((await svc.cancelAppointment("c1", { appointmentId: a.result.appointmentId! })).result.ok).toBe(true); // 3rd
+    const before = fake.writes.length;
+    const d = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[1].id }); // 4th
+    expect(d.result).toMatchObject({ ok: false, error: "call_limit_reached" });
+    expect(d.result.message).toMatch(/call back/);
+    expect(fake.writes).toHaveLength(before);
+    // Another call is not held back by it.
+    await svc.verifyPatient("c2", { name: "Jordan Ellis", dob: "1985-03-14" });
+    expect((await svc.bookAppointment("c2", { patientId: pat.id, slotId: slots[1].id })).result.ok).toBe(true);
   });
 
   it("reads the cap and the backend from the env, defaulting to 25 and local", () => {
@@ -449,44 +510,87 @@ describe("cancel and reschedule", () => {
 });
 
 describe("only rows we created", () => {
-  async function pointedAtStranger(note: string) {
+  const OURS = "overhear-demo:abcdef";
+  // Local data that points at an Open Dental row with a given tag and patient, as a reset that reused an AptNum could leave it.
+  async function pointedAt(row: { note: string; patNum?: number }, stored: { tag: string | null; patNum: number | null } = { tag: OURS, patNum: 77 }) {
     const s = await setup({ odPatNum: 77 });
-    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:abcdef" });
-    // Local data that points at someone else's Open Dental row, as a reset could leave it.
-    fake.addStranger(appointmentRow(60, { PatNum: 77, Note: note, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(s.pat.id) });
+    fake.addStranger(appointmentRow(60, { PatNum: row.patNum ?? 77, Note: row.note, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
     await db().update(appointmentSlots).set({ status: "booked" }).where(eq(appointmentSlots.id, s.slots[0].id));
-    await db().insert(appointments).values({ slotId: s.slots[0].id, patientId: s.pat.id, odAptNum: 60 });
+    await db().insert(appointments).values({ slotId: s.slots[0].id, patientId: s.pat.id, odAptNum: 60, odTag: stored.tag, odPatNum: stored.patNum });
     return s;
   }
+  const puts = () => fake.writes.filter((w) => w.method === "PUT");
 
-  it("refuses to cancel an untagged row, with no PUT", async () => {
-    const { svc } = await pointedAtStranger("front desk entry");
+  it("refuses to cancel a row with no tag, with no PUT", async () => {
+    const { svc } = await pointedAt({ note: "front desk entry" });
     const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
     expect(result).toMatchObject({ ok: false, error: "not_ours" });
-    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+    expect(puts()).toHaveLength(0);
     expect(fake.appointment(60)?.AptStatus).toBe("Scheduled");
   });
 
+  it("refuses a reused AptNum that carries a different tag, even with our prefix and the right patient", async () => {
+    const { svc } = await pointedAt({ note: "overhear-demo:ffffff" });
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
+    expect(result).toMatchObject({ ok: false, error: "not_ours" });
+    expect(puts()).toHaveLength(0);
+  });
+
   it("refuses to reschedule an untagged row, with no PUT, and releases the new slot", async () => {
-    const { svc, slots, slotRow } = await pointedAtStranger("front desk entry");
+    const { svc, slots, slotRow } = await pointedAt({ note: "front desk entry" });
     const { result } = await svc.rescheduleAppointment("c1", { appointmentId: "60", newSlotId: slots[1].id });
     expect(result).toMatchObject({ ok: false, error: "not_ours" });
-    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+    expect(puts()).toHaveLength(0);
     expect((await slotRow(slots[1].id)).status).toBe("open");
   });
 
-  it("refuses a tagged row that belongs to a different patient on Open Dental", async () => {
-    const { svc } = await pointedAtStranger("overhear-demo:abcdef");
-    fake.addStranger(appointmentRow(60, { PatNum: 78, ChartNumber: "overhear-demo:abcdef", Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+  it("refuses a row with the right tag that belongs to a different patient on Open Dental", async () => {
+    const { svc } = await pointedAt({ note: OURS, patNum: 78 });
     const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
     expect(result).toMatchObject({ ok: false, error: "not_ours" });
-    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+    expect(puts()).toHaveLength(0);
   });
 
-  it("cancels a tagged row for the right patient", async () => {
-    const { svc } = await pointedAtStranger("overhear-demo:abcdef");
-    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
-    expect(result.ok).toBe(true);
+  it("refuses a local row that stored no tag or PatNum", async () => {
+    const { svc } = await pointedAt({ note: OURS }, { tag: null, patNum: null });
+    expect((await svc.cancelAppointment("c1", { appointmentId: "60" })).result).toMatchObject({ error: "not_ours" });
+    expect(puts()).toHaveLength(0);
+  });
+
+  it("cancels a row with exactly the tag and PatNum we stored", async () => {
+    const { svc } = await pointedAt({ note: OURS });
+    expect((await svc.cancelAppointment("c1", { appointmentId: "60" })).result.ok).toBe(true);
+  });
+
+  it("checks the PatNum stored on the appointment, not the patient's current one", async () => {
+    const { svc, pat } = await pointedAt({ note: OURS });
+    await db().update(patients).set({ odPatNum: 999 }).where(eq(patients.id, pat.id));
+    expect((await svc.cancelAppointment("c1", { appointmentId: "60" })).result.ok).toBe(true);
+  });
+
+  it("stores the exact tag and the PatNum on the appointment it books", async () => {
+    const { svc, slots, pat } = await setup();
+    await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const [appt] = await db().select().from(appointments);
+    expect(appt.odTag).toBe(String(postsTo("/appointments")[0].body.Note));
+    expect(appt.odPatNum).toBe(500);
+  });
+
+  it("re-creates a patient whose record has our prefix but another tag", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, ChartNumber: "overhear-demo:ffffff" });
+    expect((await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id })).result.ok).toBe(true);
+    expect(postsTo("/patients")).toHaveLength(1);
+  });
+
+  it("allows one live booking per AptNum", async () => {
+    const { slots, pat } = await setup();
+    const row = { slotId: slots[0].id, patientId: pat.id, odAptNum: 61 };
+    await db().insert(appointments).values(row);
+    await expect(db().insert(appointments).values(row)).rejects.toThrow();
+    await db().update(appointments).set({ status: "cancelled" });
+    await db().insert(appointments).values(row);
   });
 });
 
@@ -565,6 +669,145 @@ describe("a missing key file", () => {
     } finally {
       if (home === undefined) delete process.env.OVERHEAR_HOME;
       else process.env.OVERHEAR_HOME = home;
+    }
+  });
+});
+
+describe("clash messages", () => {
+  it("says someone else took it when a stranger holds the time, and never that when the row is our own", async () => {
+    const { svc, slots, pat } = await setup({ callLimit: 10 });
+    fake.addStranger(appointmentRow(40, { Op: OP, Pattern: "//XXXXXXXX//", AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    const stranger = (await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id })).result;
+    expect(stranger.message).toMatch(/someone else/);
+
+    // Our own row: book the 13:00 slot, then try to book it again through a second local slot at the same time.
+    const first = (await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[1].id })).result;
+    expect(first.ok).toBe(true);
+    const [dup] = await db().insert(appointmentSlots).values({ providerId: slots[1].providerId, startsAt: slots[1].startsAt }).returning();
+    const own = (await svc.bookAppointment("c1", { patientId: pat.id, slotId: dup.id })).result;
+    expect(own).toMatchObject({ ok: false, error: "slot_taken" });
+    expect(own.message).not.toMatch(/someone else/);
+    expect(own.message).toMatch(/already booked/);
+  });
+});
+
+describe("latency", () => {
+  it("a call deadline that passes while the day is being read gives schedule_unavailable and frees the slot", async () => {
+    const stall: typeof fetch = (input, init) =>
+      String(input).includes("/appointments?")
+        ? new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason), { once: true }))
+        : fake.fetch(input, init);
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77, fetch: stall, deadlineMs: 40 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(postsTo("/appointments")).toHaveLength(0);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+
+  it("a call deadline that passes after the write left is an uncertain write: found by its tag, not sent twice", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77, deadlineMs: 60 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    fake.scriptWrite({ applyThen: "hang" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: true, appointmentId: "1000" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+  });
+});
+
+describe("the lookup after an uncertain write", () => {
+  it("does not adopt a row that has our tag but another PatNum", async () => {
+    const lost: typeof fetch = async (input, init) => {
+      if (init?.method === "POST" && String(input).endsWith("/appointments")) {
+        const body = JSON.parse(String(init.body)) as { Note: string };
+        fake.addStranger(appointmentRow(99, { Note: body.Note, PatNum: 999, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+        throw new TypeError("fetch failed");
+      }
+      return fake.fetch(input, init);
+    };
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77, fetch: lost });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+    expect(await db().select().from(appointments)).toHaveLength(0);
+  });
+});
+
+describe("Pacific offset", () => {
+  it("does not trust a day that holds a time with another offset", async () => {
+    const { svc, slots, pat, slotRow } = await setup();
+    fake.addStranger(appointmentRow(46, { Op: OP + 1, AptDateTime: "2026-12-14 20:30:00 +05:30" }));
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(postsTo("/appointments")).toHaveLength(0);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+});
+
+describe("appointment ids", () => {
+  it("accepts a safe integer as the appointmentId", async () => {
+    const { svc, slots, pat } = await setup();
+    await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: 1000 as unknown as string });
+    expect(result).toEqual({ ok: true, appointmentId: "1000" });
+  });
+
+  it("refuses an AptNum of 10 digits, a float and an unsafe integer", async () => {
+    const { svc } = await setup();
+    for (const bad of ["1234567890", 1.5, 2 ** 60, "0", "-3"]) {
+      const { result } = await svc.cancelAppointment("c1", { appointmentId: bad as unknown as string });
+      expect(result).toEqual({ ok: false, error: "invalid_id" });
+    }
+    expect((await svc.cancelAppointment("c1", { appointmentId: "123456789" })).result).toEqual({ ok: false });
+  });
+});
+
+describe("Open Dental keys from the environment", () => {
+  it("uses OD_DEVELOPER_KEY and OD_CUSTOMER_KEY when both are set", async () => {
+    expect(await resolveOdKeys({ OD_DEVELOPER_KEY: "dev1", OD_CUSTOMER_KEY: "cust1" })).toEqual({ developerKey: "dev1", customerKey: "cust1" });
+  });
+
+  it("is an error when only one is set, and does not fall back to the file", async () => {
+    await expect(resolveOdKeys({ OD_DEVELOPER_KEY: "dev1" })).rejects.toThrow();
+    await expect(resolveOdKeys({ OD_CUSTOMER_KEY: "cust1" })).rejects.toThrow();
+    await expect(resolveOdKeys({ OD_DEVELOPER_KEY: "has space", OD_CUSTOMER_KEY: "c" })).rejects.toThrow();
+  });
+
+  it("falls back to the keys file when neither is set, and says so as a boolean", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "od-keys-"));
+    try {
+      expect(await odKeysPresent({ OVERHEAR_HOME: home })).toBe(false);
+      expect(await odKeysPresent({ OD_DEVELOPER_KEY: "d", OD_CUSTOMER_KEY: "c" })).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("the health route reports the backend and whether keys are present, never the keys", async () => {
+    const saved = { ...process.env };
+    process.env.CLINIC_BACKEND = "opendental";
+    process.env.OD_DEVELOPER_KEY = "HEALTH-DEV-SECRET";
+    process.env.OD_CUSTOMER_KEY = "HEALTH-CUST-SECRET";
+    try {
+      const { GET } = await import("@/app/api/health/route");
+      const body = await (await GET()).text();
+      expect(JSON.parse(body)).toEqual({ status: "ok", clinicBackend: "opendental", openDentalKeysPresent: true });
+      expect(body).not.toContain("SECRET");
+    } finally {
+      process.env = saved;
+    }
+  });
+
+  it("the key variables are server-side: no NEXT_PUBLIC_ name, and no client component reads them", () => {
+    const root = path.join(__dirname, "..");
+    const files: string[] = [];
+    const walk = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : files.push(path.join(d, e.name))));
+    walk(root);
+    for (const f of files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))) {
+      const text = fs.readFileSync(f, "utf8");
+      expect(text).not.toMatch(/NEXT_PUBLIC_OD_/);
+      if (/^\s*["']use client["']/m.test(text)) expect(text).not.toMatch(/OD_(DEVELOPER|CUSTOMER)_KEY|od-keys/);
     }
   });
 });

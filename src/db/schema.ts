@@ -1,4 +1,5 @@
-import { pgTable, uuid, text, timestamp, jsonb, boolean, real, integer } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { pgTable, uuid, text, timestamp, jsonb, boolean, real, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
 
 export const providers = pgTable("providers", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -30,7 +31,21 @@ export const appointments = pgTable("appointments", {
   status: text("status", { enum: ["booked", "cancelled"] }).notNull().default("booked"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   odAptNum: integer("od_apt_num"), // the Open Dental AptNum we created; null for local bookings
-});
+  odPatNum: integer("od_pat_num"), // the PatNum that row was made for; a later change to the patient's PatNum does not move it
+  odTag: text("od_tag"), // the exact Note we wrote on that row, `overhear-demo:<6 hex>`
+}, (t) => [
+  // One live booking per Open Dental appointment number.
+  uniqueIndex("appointments_od_apt_num_booked").on(t.odAptNum).where(sql`${t.status} = 'booked' and ${t.odAptNum} is not null`),
+]);
+
+// One row per attempt to write to Open Dental, taken before the write is sent. The daily cap and the per-call limit
+// count these, so an attempt whose outcome is uncertain still counts.
+export const odWriteAttempts = pgTable("od_write_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  callId: text("call_id").notNull(),
+  kind: text("kind", { enum: ["patient", "book", "reschedule", "cancel"] }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("od_write_attempts_created_at").on(t.createdAt), index("od_write_attempts_call_id").on(t.callId)]);
 
 // Unused since the LLM grader was removed. Kept until a separate migration drops it.
 export const calls = pgTable("calls", {
