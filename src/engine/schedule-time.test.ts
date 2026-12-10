@@ -68,6 +68,8 @@ describe("parseOdTime", () => {
     ["second 60", "2026-12-19 10:20:60 -08:00"],
     ["offset hour 15", "2026-12-19 10:20:00 +15:00"],
     ["offset minute 60", "2026-12-19 10:20:00 +05:60"],
+    ["Open Dental empty year 0001", "0001-01-01 00:00:00 -08:00"],
+    ["a year before 1900", "1899-12-31 23:59:59 -08:00"],
   ])("rejects %s as out of range", (_name, s) => {
     expect(parseOdTime(s)).toEqual({ error: "out_of_range", input: s });
   });

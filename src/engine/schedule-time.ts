@@ -39,13 +39,14 @@ function naiveMs(w: WallTime): number {
   return Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi, w.s);
 }
 
-/** Strict parse of "yyyy-MM-dd HH:mm:ss +HH:mm". Anything else (Z, a T separator, no offset, 24:00, Feb 30) is an error. */
+/** Strict parse of "yyyy-MM-dd HH:mm:ss +HH:mm". Anything else (Z, a T separator, no offset, 24:00, Feb 30, a year before 1900) is an error. */
 export function parseOdTime(input: string): OdTime | OdTimeError {
   const m = typeof input === "string" ? OD_TIME.exec(input) : null;
   if (!m) return { error: "malformed", input: String(input) };
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
   const [oh, om] = [Number(m[8]), Number(m[9])];
-  if (mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo) || h > 23 || mi > 59 || s > 59 || oh > 14 || om > 59) {
+  // Date.UTC maps years 0 to 99 onto 1900 to 1999, and Open Dental writes 0001-01-01 for an empty time.
+  if (y < 1900 || mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo) || h > 23 || mi > 59 || s > 59 || oh > 14 || om > 59) {
     return { error: "out_of_range", input };
   }
   const offsetMinutes = (m[7] === "-" ? -1 : 1) * (oh * 60 + om);
