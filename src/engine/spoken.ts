@@ -111,7 +111,7 @@ const ymd = (c: Civil) => `${c.y}-${pad(c.m)}-${pad(c.d)}`;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 /** The wall-clock date and time of an instant in a zone, or null when the zone is not one Intl knows. */
-function wallClock(ms: number, tz: string): (Civil & { hh: number; mm: number }) | null {
+export function wallClock(ms: number, tz: string): (Civil & { hh: number; mm: number }) | null {
   try {
     let f = formatters.get(tz);
     if (!f) {
