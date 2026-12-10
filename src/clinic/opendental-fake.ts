@@ -53,7 +53,12 @@ export function createWritableFakeOpenDental(options: { now?: () => number; deve
     if (method === "POST" && path === "/patients") {
       if (typeof body.LName !== "string" || typeof body.FName !== "string" || typeof body.Birthdate !== "string") return json(400, "LName, FName and Birthdate are required.");
       const patNum = nextPatNum++;
-      const row = { PatNum: patNum, ...body };
+      // As the real test database does: a Note sent with a new patient is silently dropped. ChartNumber is kept, in
+      // full up to 20 characters.
+      const { Note: dropped, ...kept } = body;
+      void dropped;
+      if (typeof kept.ChartNumber === "string" && kept.ChartNumber.length > 20) return json(400, "ChartNumber is too long.");
+      const row = { PatNum: patNum, ...kept };
       patients.set(patNum, row);
       return json(201, row);
     }
@@ -64,6 +69,7 @@ export function createWritableFakeOpenDental(options: { now?: () => number; deve
       const aptNum = nextAptNum++;
       const row: Row = {
         AptNum: aptNum, PatNum: body.PatNum, AptStatus: "Scheduled", Op: body.Op ?? 0, ProvNum: body.ProvNum ?? 0,
+        Pattern: typeof body.Pattern === "string" ? body.Pattern : "/XX/", // the office's default is 20 minutes
         Note: body.Note ?? "", AptDateTime: withOffset(wall), DateTStamp: stamp(), SecDateTEntry: stamp(),
       };
       rowsByNumber.set(aptNum, row);
@@ -76,6 +82,8 @@ export function createWritableFakeOpenDental(options: { now?: () => number; deve
       const row = rowsByNumber.get(aptNum);
       if (!row) return json(404, "Appointment not found.");
       if (put[2]) {
+        if (body.sendToUnscheduledList === undefined) return json(400, "sendToUnscheduledList is required.");
+        if (body.breakType !== undefined) return json(400, "breakType is not accepted in this office.");
         if (row.AptStatus !== "Scheduled") return json(400, "Only a Scheduled appointment can be broken.");
         const next = { ...row, AptStatus: "Broken", DateTStamp: stamp() };
         rowsByNumber.set(aptNum, next);

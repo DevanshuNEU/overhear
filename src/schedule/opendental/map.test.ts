@@ -77,6 +77,7 @@ describe("mapAppointment", () => {
       note: "overhear-demo:2cea1e",
       op: 1,
       provNum: 1,
+      lengthMinutes: 40,
       serverTimeMs: null,
       readAtMs: READ_AT,
     });

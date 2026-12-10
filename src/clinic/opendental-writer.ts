@@ -7,10 +7,14 @@
 // touches no row that does not.
 //
 // Rules it keeps:
-// - Fixed base URL (the reader's), the reader's auth header shape, a 15 s timeout, no redirects.
+// - Fixed base URL (the reader's), the reader's auth header shape, a 15 s timeout, no redirects. Its own reads are
+//   spaced by its own gate (0 ms by default, backoff on 429), separate from the 5 s gate that monitoring readers keep.
 // - It never logs, and no result or error holds a key, a request body or a response body. Results carry fixed text.
-// - Booking claims the local slot first, then reads that day's rows for the operatory from Open Dental and refuses
-//   (`slot_taken`) if ANY active row overlaps, ours or a stranger's.
+// - Booking claims the local slot first, then reads that day once and refuses (`slot_taken`) if ANY active row on the
+//   operatory overlaps, ours or a stranger's. A stranger's length comes from its Pattern; a row with no readable length
+//   counts as a clash.
+// - Patients are tagged in ChartNumber (the test database drops a Note sent with a new patient). The tag is 20
+//   characters, the most ChartNumber holds.
 // - Open Dental's wall time is US Pacific. The demo clinic speaks US Eastern. Times are converted by instant, so each
 //   zone's own daylight saving rules apply (they switch at different instants, three hours apart).
 //
@@ -26,6 +30,7 @@
 // Residual risk: a write still in flight at the server could land after our lookup. Its tagged row then blocks that time
 // for the next booking (the overlap check sees it), and the slot is cleaned up by hand. That is accepted for a demo.
 import { and, count, eq, gte, isNotNull } from "drizzle-orm";
+import { demoOdMapping } from "@/demo/providers";
 import { appointmentSlots, appointments, patients, providers } from "@/db/schema";
 import { localDate, toLocalIso, zonedInstant } from "@/lib/clinic-time";
 import { OPEN_DENTAL_BASE, createOpenDentalReader, type Sleep } from "@/schedule/opendental/client";
@@ -37,8 +42,10 @@ export const DEMO_TAG_PREFIX = "overhear-demo:";
 /** Open Dental's wall clock (the test database runs on US Pacific). */
 export const OD_WALL_TZ = "America/Los_Angeles";
 export const DEFAULT_DAILY_CAP = 25;
-/** How long one demo appointment holds its operatory, and how long we assume a stranger's row does. */
+/** How long one demo appointment holds its operatory. */
 export const SLOT_MINUTES = 60;
+/** Pattern is one character per 5 minutes ("/" with the provider, "X" without). This is 60 minutes: "//XXXXXXXX//". */
+export const SLOT_PATTERN = `//${"X".repeat(SLOT_MINUTES / 5 - 4)}//`;
 
 const TIMEOUT_MS = 15_000;
 const APT_NUM = /^[1-9]\d{0,9}$/;
@@ -66,8 +73,10 @@ export type WriterOptions = {
   fetch?: typeof fetch;
   now?: () => Date;
   sleep?: Sleep;
-  /** Spacing between reads, passed to the reader (default 5000). */
+  /** Spacing between the writer's own reads (default 0: the test key showed no throttling). */
   minGapMs?: number;
+  /** First wait after a 429 on a read; it doubles, and Retry-After wins when longer (default 1000). */
+  backoffBaseMs?: number;
   timeoutMs?: number;
   dailyCap?: number;
 };
@@ -96,7 +105,8 @@ export function createOpenDentalWriter(options: WriterOptions) {
   // Held in this closure only, never a property of anything we return.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
   const reader = createOpenDentalReader({
-    keys: options.keys, fetch: doFetch, now: () => now().getTime(), sleep: options.sleep, minGapMs: options.minGapMs, timeoutMs,
+    keys: options.keys, fetch: doFetch, now: () => now().getTime(), sleep: options.sleep, minGapMs: options.minGapMs ?? 0, backoffBaseMs: options.backoffBaseMs ?? 1000,
+    gateName: "clinic-writer", timeoutMs,
   });
 
   /** One request, with the timeout. Never throws, and drops every error text (it could name the host or a header). */
@@ -129,6 +139,8 @@ export function createOpenDentalWriter(options: WriterOptions) {
 
   const newTag = () => `${DEMO_TAG_PREFIX}${[...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
   const isOurs = (note: unknown) => typeof note === "string" && note.startsWith(DEMO_TAG_PREFIX);
+  // Exactly what Open Dental says when a PatNum does not exist.
+  const PATIENT_MISSING = "Patient not found.";
 
   async function releaseSlot(slotId: string) {
     await db.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, slotId));
@@ -151,9 +163,9 @@ export function createOpenDentalWriter(options: WriterOptions) {
       if (okStatus(got)) {
         const row = parse(got.text);
         // A reset can hand the same PatNum to someone else's patient. Only a tagged record is ours to book against.
-        if (isRow(row) && row.PatNum === persona.odPatNum && isOurs(row.Note)) return { ok: true, patNum: persona.odPatNum };
+        if (isRow(row) && row.PatNum === persona.odPatNum && isOurs(row.ChartNumber)) return { ok: true, patNum: persona.odPatNum };
         if (!isRow(row)) return { ok: false };
-      } else if (!(got.status === 404 && /not found/i.test(String(parse(got.text) ?? "")))) {
+      } else if (!(got.status === 404 && parse(got.text) === PATIENT_MISSING)) {
         return { ok: false };
       }
       // Missing, or not ours any more: fall through and make a new one.
@@ -163,7 +175,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
     const fName = parts.length > 1 ? parts.slice(0, -1).join(" ") : "Demo";
     // Never retried: if this create is uncertain a stray tagged patient may exist. It is harmless and the next booking
     // makes a fresh one.
-    const made = await send("POST", "/patients", { LName: lName, FName: fName, Birthdate: persona.dob, Note: newTag() });
+    const made = await send("POST", "/patients", { LName: lName, FName: fName, Birthdate: persona.dob, ChartNumber: newTag() });
     if (!okStatus(made)) return { ok: false };
     const row = parse(made.text);
     if (!isRow(row) || !Number.isInteger(row.PatNum)) return { ok: false };
@@ -177,14 +189,16 @@ export function createOpenDentalWriter(options: WriterOptions) {
     const listing = await reader.listDay(wall.slice(0, 10));
     if (listing.outcome !== "listed") return "unavailable";
     const start = wallMinutes(wall)!;
+    const end = start + SLOT_MINUTES;
     for (const read of listing.reads) {
       // A row we cannot read could be sitting on the slot: we cannot say the slot is free.
       if (read.outcome !== "found") return "unavailable";
       if (read.recordId === ignore) continue;
       if (read.active === false || (read.op !== null && read.op !== op)) continue;
       const theirs = read.startLocal === null ? null : wallMinutes(read.startLocal);
-      // Active or unknown status, other-or-unknown start: be careful and call it taken.
-      if (theirs === null || (theirs > start - SLOT_MINUTES && theirs < start + SLOT_MINUTES)) return "taken";
+      // An unknown start or length cannot be shown clear of our slot, so it counts as a clash.
+      if (theirs === null || read.lengthMinutes === null) return "taken";
+      if (theirs < end && theirs + read.lengthMinutes > start) return "taken";
     }
     return "free";
   }
@@ -200,9 +214,12 @@ export function createOpenDentalWriter(options: WriterOptions) {
 
   async function slotWithProvider(slotId: string) {
     const [row] = await db.select({
-      startsAt: appointmentSlots.startsAt, odProvNum: providers.odProvNum, odOp: providers.odOp,
+      startsAt: appointmentSlots.startsAt, odProvNum: providers.odProvNum, odOp: providers.odOp, name: providers.name,
     }).from(appointmentSlots).innerJoin(providers, eq(appointmentSlots.providerId, providers.id)).where(eq(appointmentSlots.id, slotId));
-    return row as { startsAt: Date; odProvNum: number | null; odOp: number | null } | undefined;
+    if (!row) return undefined;
+    // A database seeded before the mapping existed has nulls for the demo doctors: fill them in by name.
+    const fallback = row.odProvNum === null || row.odOp === null ? demoOdMapping(row.name) : undefined;
+    return { startsAt: row.startsAt as Date, odProvNum: row.odProvNum ?? fallback?.odProvNum ?? null, odOp: row.odOp ?? fallback?.odOp ?? null };
   }
 
   async function adopt(slotId: string, patientId: string, aptNum: number) {
@@ -247,7 +264,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
         }
         const tag = newTag();
         const sent = await send("POST", "/appointments", {
-          PatNum: patient.patNum, AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Note: tag,
+          PatNum: patient.patNum, AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN, Note: tag,
         });
         let aptNum: number | null = null;
         if (okStatus(sent)) {
@@ -291,7 +308,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
           await markCancelled(local);
           return { ok: true, appointmentId: aptNum };
         }
-        const sent = await send("PUT", `/appointments/${aptNum}/Break`, { sendToUnscheduledList: false });
+        const sent = await send("PUT", `/appointments/${aptNum}/Break`, { sendToUnscheduledList: "false" });
         let done = okStatus(sent);
         if (!done && uncertain(sent)) {
           const after = await reader.readById(aptNum);
@@ -329,7 +346,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
         const free = await dayStatus(wall, slot.odOp, aptNum);
         if (free === "unavailable") return await giveBack(newSlotId, "schedule_unavailable");
         if (free === "taken") return await giveBack(newSlotId, "slot_taken", true);
-        const sent = await send("PUT", `/appointments/${aptNum}`, { AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum });
+        const sent = await send("PUT", `/appointments/${aptNum}`, { AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN });
         let done = okStatus(sent);
         if (!done && uncertain(sent)) {
           const after = await reader.readById(aptNum);

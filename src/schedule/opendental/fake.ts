@@ -41,6 +41,7 @@ export function appointmentRow(aptNum: number, over: Row = {}): Row {
     AptStatus: "Scheduled",
     Op: 1,
     Note: "overhear-demo:fake",
+    Pattern: "/XX/",
     ProvNum: 1,
     AptDateTime: "2026-12-19 10:20:00 -08:00",
     DateTStamp: "2026-12-09 21:41:45 -08:00",

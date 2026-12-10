@@ -102,8 +102,8 @@ const gates = new Map<string, RequestGate>();
  * One gate per customer key for the whole process, so two readers on one key share the same 5 s spacing instead of
  * doubling the load on that office. The first reader to use a key fixes the gap, clock and sleep for it.
  */
-function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep): RequestGate {
-  const id = `${keys.developerKey}/${keys.customerKey}`;
+function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep, name: string): RequestGate {
+  const id = `${name}:${keys.developerKey}/${keys.customerKey}`;
   let gate = gates.get(id);
   if (gate === undefined) {
     gate = new RequestGate(minGapMs, now, sleep);
@@ -134,6 +134,11 @@ export type OpenDentalReaderOptions = {
   now?: () => number;
   sleep?: Sleep;
   minGapMs?: number;
+  /**
+   * Which gate to share. Readers with the same name and key share one. The default is the one every monitoring reader
+   * uses. The clinic writer's own reads use another, so its spacing never changes how a monitoring reader is paced.
+   */
+  gateName?: string;
   timeoutMs?: number;
   maxAttempts?: number;
   backoffBaseMs?: number;
@@ -154,7 +159,7 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
   if (!isOpenDentalKeyShaped(options.keys?.developerKey) || !isOpenDentalKeyShaped(options.keys?.customerKey)) {
     throw new OpenDentalKeysError("keys_invalid", "The Open Dental keys are not usable: each must be 1 to 256 printable characters with no spaces or slashes.", "Read them with readOpenDentalKeys, or copy the developer key and the customer key again.");
   }
-  const gate = gateFor(options.keys, options.minGapMs ?? MIN_GAP_MS, now, sleep);
+  const gate = gateFor(options.keys, options.minGapMs ?? MIN_GAP_MS, now, sleep, options.gateName ?? "reader");
   // Held in this closure only. Not a property of the reader, so nothing that prints the reader can print the key.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
 

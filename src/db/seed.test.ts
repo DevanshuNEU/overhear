@@ -19,6 +19,17 @@ describe("seed", () => {
     expect((await ctx.db.select().from(patients)).length).toBeGreaterThan(0);
   });
 
+  it("maps every demo doctor onto an operatory and provider that exist in Open Dental's test database", async () => {
+    ctx = await createTestDb();
+    await seed(ctx.db);
+
+    const rows = await ctx.db.select().from(providers);
+    for (const p of rows) {
+      expect([1, 3]).toContain(p.odProvNum); // the two dentists, DOC1 and DOC2
+      expect(p.odOp).toBe(p.odProvNum === 1 ? 1 : 2); // Op 1 is DOC1's, Op 2 is DOC2's
+    }
+  });
+
   it("puts every slot inside Eastern business hours, DST-correct", async () => {
     ctx = await createTestDb();
     await seed(ctx.db);
