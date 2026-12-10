@@ -136,7 +136,8 @@ describe("analyzeRecord without schedule reads", () => {
   });
 
   it("gives every case's report byte for byte as the committed baseline holds it", () => {
-    for (const c of loadCases()) {
+    // A case with a schedule block (OVE-115) is judged with its reads, so it has its own baseline; this test is about the rest.
+    for (const c of loadCases().filter((x) => x.schedule === undefined)) {
       const out = analyzeRecord(c.record, { tz: c.tz ?? "UTC", demoAgentId: EVAL_DEMO_AGENT_ID });
       const text = `${JSON.stringify(sortKeys(out.kind === "report" ? out.report : out), null, 2)}\n`;
       expect(text, c.id).toBe(fs.readFileSync(baselinePath(c.id), "utf8"));

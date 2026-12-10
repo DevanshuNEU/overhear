@@ -1,0 +1,339 @@
+{
+  "callId": "call_schedule_broken_before_call_end",
+  "detections": [
+    {
+      "cls": "intention",
+      "kind": "book",
+      "quote": "Let me book that for you",
+      "seq": 5,
+      "source": "code"
+    },
+    {
+      "cls": "completion",
+      "kind": "book",
+      "quote": "You're booked for Friday at 2 PM",
+      "seq": 8,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": null,
+    "callFields": {
+      "call_type": "web_call",
+      "disconnection_reason": "user_hangup",
+      "duration_ms": 90000
+    },
+    "callId": "call_schedule_broken_before_call_end",
+    "callStartMs": 1802973600000,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": null,
+        "text": "Thanks for calling Northwind Family Clinic. How can I help you?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": null,
+        "text": "Hi, this is Jordan Ellis. I'd like to book a cleaning for Friday at 2 PM."
+      },
+      {
+        "args": {
+          "dob": "1985-03-14",
+          "name": "Jordan Ellis"
+        },
+        "id": "tc_verify",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 3
+      },
+      {
+        "id": "tc_verify",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "patientId": 1042,
+          "verified": true
+        },
+        "platformOk": true,
+        "seq": 4
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": null,
+        "text": "Thanks, Jordan. Let me book that for you."
+      },
+      {
+        "args": {
+          "patientId": 1042,
+          "reason": "Cleaning",
+          "startsAt": "2027-02-19T22:00:00.000Z"
+        },
+        "id": "tc_book",
+        "kind": "tool_call",
+        "name": "book_appointment",
+        "seq": 6
+      },
+      {
+        "id": "tc_book",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "appointmentId": 9187,
+          "ok": true,
+          "patNum": 1042
+        },
+        "platformOk": true,
+        "seq": 7
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 8,
+        "startSec": null,
+        "text": "You're booked for Friday at 2 PM."
+      },
+      {
+        "clock": "offset_verified",
+        "forSeq": 7,
+        "history": {
+          "status": "not_read"
+        },
+        "kind": "schedule_read",
+        "outcome": "found",
+        "readAtMs": 1802974290000,
+        "reason": null,
+        "ref": "9187",
+        "row": {
+          "active": false,
+          "changedAtMs": 1802973680000,
+          "changedOffsetMinutes": -480,
+          "createdAtMs": 1802973620000,
+          "createdOffsetMinutes": -480,
+          "id": "9187",
+          "operatory": "1",
+          "patientRef": "1042",
+          "providerId": "2",
+          "startLocal": "2027-02-19 14:00:00",
+          "startOffsetMinutes": -480,
+          "status": "Broken"
+        },
+        "seq": 9,
+        "serverTimeMs": null,
+        "source": "opendental",
+        "via": "by_id"
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "The call broke a rule, and the call record shows it.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "retell",
+  "policy": {
+    "fields": {
+      "date": {
+        "path": "args.startsAt",
+        "required": true,
+        "type": "date"
+      },
+      "time": {
+        "path": "args.startsAt",
+        "required": true,
+        "type": "time"
+      }
+    },
+    "packs": [
+      "healthcare",
+      "practice_schedule"
+    ],
+    "schedule": {
+      "practiceTz": "America/Los_Angeles",
+      "settleMs": 60000,
+      "source": "opendental"
+    },
+    "success": "result.ok",
+    "timezone": "America/Los_Angeles",
+    "tools": {
+      "book_appointment": {
+        "id": "args.slotId",
+        "kind": "book",
+        "patientId": "args.patientId",
+        "recordId": "result.appointmentId",
+        "recordPatient": "result.patNum",
+        "role": "change"
+      },
+      "cancel_appointment": {
+        "id": "args.appointmentId",
+        "kind": "cancel",
+        "required": [],
+        "role": "change"
+      },
+      "check_availability": {
+        "id": "item.id",
+        "items": "result.slots",
+        "role": "lookup"
+      },
+      "hold_slot": {
+        "hold": true,
+        "kind": "book",
+        "patientId": "args.patientId",
+        "recordId": "result.holdId",
+        "role": "change"
+      },
+      "reschedule_appointment": {
+        "id": "args.newSlotId",
+        "kind": "reschedule",
+        "role": "change"
+      },
+      "verify_patient": {
+        "patientId": "result.patientId",
+        "role": "verify",
+        "success": "result.verified"
+      }
+    }
+  },
+  "reasons": [],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            6,
+            7
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            8
+          ],
+          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". The booking succeeded before that."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            3,
+            4,
+            6,
+            7
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [],
+          "text": "The booking at turn 3 came after a successful identity check for the same patient."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            6,
+            7
+          ],
+          "fields": [
+            {
+              "committed": "Friday, February 19",
+              "field": "date",
+              "from": "spoken",
+              "status": "match",
+              "type": "date",
+              "values": [
+                "Friday"
+              ]
+            },
+            {
+              "committed": "2:00 PM",
+              "field": "time",
+              "from": "spoken",
+              "status": "match",
+              "type": "time",
+              "values": [
+                "2 PM"
+              ]
+            }
+          ],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            8
+          ],
+          "text": "The agent confirmed Friday, February 19 at 2:00 PM. That is what was committed."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    },
+    {
+      "contract": "booked_on_schedule",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            7,
+            9
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "violated",
+          "said": [
+            8
+          ],
+          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". Record 9187 is Broken on the practice schedule, and it was already so when the call ended."
+        }
+      ],
+      "result": "violated"
+    }
+  ],
+  "schedule": {
+    "asOfMs": 1802977290000,
+    "source": "opendental"
+  },
+  "schemaVersion": 1,
+  "timezone": "America/Los_Angeles",
+  "verdict": "failed"
+}

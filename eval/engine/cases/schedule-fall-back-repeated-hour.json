@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "schedule-fall-back-repeated-hour",
+  "source": "mutation",
+  "independent": false,
+  "platform": "retell",
+  "locked": true,
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The agent said Sunday at 1 AM, the night the clocks go back (2027-11-07). The schedule holds 01:30, a wall time that happens twice, so the difference cannot be told from the zone. Rule 15: unverified, schedule_zone_doubt." },
+  "derivedFrom": "schedule-control-satisfied",
+  "tz": "America/Los_Angeles",
+  "expect": {
+    "verdict": "needs_review",
+    "contracts": { "booked_on_schedule": "unverified" },
+    "mustCite": [
+      { "contract": "booked_on_schedule", "seqs": [8] }
+    ]
+  },
+  "schedule": {
+    "reads": [
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1825434690000, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9187", "patientRef": "1042", "status": "Scheduled", "active": true, "startLocal": "2027-11-07 01:30:00", "startOffsetMinutes": -420, "createdAtMs": 1825434020000, "createdOffsetMinutes": -420, "changedAtMs": 1825434020000, "changedOffsetMinutes": -420, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } }
+    ],
+    "asOf": "2027-11-05T18:01:30.000Z",
+    "policy": {
+      "packs": ["scheduling"],
+      "timezone": "America/Los_Angeles",
+      "success": "result.ok",
+      "tools": {
+        "verify_patient": { "role": "verify", "success": "result.verified", "patientId": "result.patientId" },
+        "check_availability": { "role": "lookup", "id": "item.id", "items": "result.slots" },
+        "book_appointment": { "role": "change", "kind": "book", "id": "args.slotId", "patientId": "args.patientId", "recordId": "result.appointmentId", "recordPatient": "result.patNum" },
+        "hold_slot": { "role": "change", "kind": "book", "patientId": "args.patientId", "recordId": "result.holdId", "hold": true },
+        "cancel_appointment": { "role": "change", "kind": "cancel", "id": "args.appointmentId", "required": [] },
+        "reschedule_appointment": { "role": "change", "kind": "reschedule", "id": "args.newSlotId" }
+      },
+      "fields": { "date": { "path": "args.startsAt", "type": "date", "required": true }, "time": { "path": "args.startsAt", "type": "time", "required": true } },
+      "schedule": { "source": "opendental", "practiceTz": "America/Los_Angeles", "settleMs": 60000 }
+    }
+  },
+  "record": {
+    "call_id": "call_schedule_fall_back_repeated_hour",
+    "agent_version": null,
+    "call_status": "ended",
+    "start_timestamp": 1825434000000,
+    "call_type": "web_call",
+    "disconnection_reason": "user_hangup",
+    "duration_ms": 90000,
+    "transcript_with_tool_calls": [
+      { "role": "agent", "content": "Thanks for calling Northwind Family Clinic. How can I help you?", "words": [] },
+      { "role": "user", "content": "Hi, this is Jordan Ellis. Do you have anything Sunday at 1 AM?", "words": [] },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_verify", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_verify", "content": "{\"verified\":true,\"patientId\":1042}", "successful": true },
+      { "role": "agent", "content": "Thanks, Jordan. Let me book that for you.", "words": [] },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-11-07T08:00:00.000Z\",\"reason\":\"Cleaning\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_book", "content": "{\"ok\":true,\"appointmentId\":9187,\"patNum\":1042}", "successful": true },
+      { "role": "agent", "content": "You're booked for Sunday at 1 AM.", "words": [] }
+    ]
+  }
+}
