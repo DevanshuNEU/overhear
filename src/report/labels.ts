@@ -24,7 +24,7 @@ export const CONTRACT_TITLE: Record<ContractId, string> = {
   spoken_matches_committed: "spoken details match the booking",
   transfer_kept: "promised transfers happen",
   committed_matches_request: "booking matches the request",
-  booked_on_schedule: "bookings show on the practice schedule",
+  booked_on_schedule: "on the practice schedule",
 };
 
 /** What each contract is about, as a noun phrase that follows "Couldn't check" in a sentence. */
@@ -452,6 +452,17 @@ export function eventLine(type: string): string {
   return `Event: ${type}`;
 }
 
+const SCHEDULE_OUTCOME_WORD = { found: "found", absent: "not found", could_not_read: "could not read" } as const;
+
+/**
+ * One line for a read of the practice schedule: what was asked, what came back and when. A read changes nothing, so
+ * it is not an action of the agent's; the line says so by starting with what Overhear did.
+ */
+export function scheduleReadLine(via: "by_id" | "day_listing", ref: string, outcome: keyof typeof SCHEDULE_OUTCOME_WORD, at: string | null): string {
+  const what = via === "by_id" ? `Read the schedule for record ${ref}` : `Read the schedule's day listing for record ${ref}`;
+  return `${what}: ${SCHEDULE_OUTCOME_WORD[outcome]}${at ? `, at ${at}` : ""}`;
+}
+
 // ---------- What to do next ----------
 
 export const NEXT_HEADING = "What to do next";
@@ -516,7 +527,32 @@ export const PROVEN_NEXT_STEPS: Partial<Record<ContractId, NextStep[]>> = {
  * would make the result checkable, and a step here would say it twice. Adding a gap's steps is only a matter of
  * adding its entry here; the column shows them after the steps for broken rules.
  */
-export const GAP_NEXT_STEPS: Partial<Record<GapCode, NextStep[]>> = {};
+export const GAP_NEXT_STEPS: Partial<Record<GapCode, NextStep[]>> = {
+  no_record_id: [
+    { lead: "Map the record id.", text: "Open the policy and set recordId on the booking tool to the path of the appointment id in its result. Then check the call again." },
+  ],
+  schedule_not_read: [
+    { lead: "Read the schedule.", text: "Connect the practice schedule, read the record the booking tool returned, and check the call again with that read." },
+  ],
+  schedule_pending: [
+    { lead: "Wait, then read again.", text: "The schedule may not have shown the booking yet. Read it again after the settle time in the policy has passed, or check that the call's start time and length are in the record." },
+  ],
+  schedule_read_failed: [
+    { lead: "Fix the schedule read.", text: "Check that the schedule connection is up and its key is valid, then read again. Until then Overhear cannot say whether the booking is there." },
+  ],
+  schedule_zone_doubt: [
+    { lead: "Confirm the schedule's clock.", text: "Compare a time on the schedule with the time of a known change. Once its offset is confirmed as the practice's, check the call again." },
+  ],
+  changed_after_call: [
+    { lead: "Find who changed the record.", text: "Open the schedule's log for this record. A change after the call can hide what the call did, so check what it looked like when the call ended." },
+  ],
+  patient_uncertain: [
+    { lead: "Compare the patients.", text: "Check the patient on the schedule record against the one the booking tool used, and that the policy's recordPatient path points at the right field." },
+  ],
+  old_record_id: [
+    { lead: "Check where the id came from.", text: "The id belongs to a record made before the call started. Check whether the booking tool looked up an old appointment instead of making a new one." },
+  ],
+};
 
 /**
  * What to do about a review reason, by its kind. Only reasons that name something of their own have steps: a rule
@@ -641,6 +677,7 @@ export const CLAIM_FOUND: Partial<Record<ContractId, string>> = {
   promise_backed: "Found a promise that something was done",
   spoken_matches_committed: "Found the agent confirming a change",
   transfer_kept: "Found a transfer claim",
+  booked_on_schedule: "Found a promise that the booking is made",
 };
 export const CLAIM_FOUND_ANY = "Found what the agent said";
 export const CLAIM_FOUND_SYNTAX = "Found the agent reading a tool command out loud";

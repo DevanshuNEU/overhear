@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 57, "fingerprint": "dfa29cd80f889c6b08f21dec99eb7ed4322a65514235e31a116c8f045b95db45" },
+  "inputs": { "cases": 57, "fingerprint": "9a64f8c16212db66420e58ea3aa4fbce6a379d92e6cc2c6adaedd79e801e1e75" },
   "metrics": {
     "independent": {
       "n": 0,
@@ -136,7 +136,7 @@
           "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
           "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
           "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
           "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
         }
       }

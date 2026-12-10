@@ -1,12 +1,17 @@
 // When the record proves that the system did not do something. One guard for every place that says so: the Did
 // lane, the steps and the lead. Where it does not hold, those places say what the engine found, never what the
 // record shows. Pure functions, so the rule is tested without a browser.
-import type { ContractId, Evidence, Finding, Policy } from "@/report/schema";
+import { SCHEDULE_GAPS, type ContractId, type Evidence, type Finding, type Policy } from "@/report/schema";
 import { noChangeBefore, noTransferAfter, toolsCalledLine } from "@/report/labels";
 import { formatClock } from "./format";
 
 type Item = Evidence["items"][number];
 type Turn = Extract<Item, { kind: "turn" }>;
+
+/** True for a gap of the practice-schedule check. It belongs to that check alone: it says nothing about any other rule's evidence. */
+export function isScheduleGap(code: string): boolean {
+  return (SCHEDULE_GAPS as readonly string[]).includes(code);
+}
 
 // Gaps that mean the transcript does not hold every tool the call used.
 const TOOL_LIST_GAPS = new Set<string>(["missing_tool_transcript", "unlinked_backend_action", "turn_index_out_of_range"]);
@@ -51,7 +56,7 @@ export function claimTurn(evidence: Evidence, finding: Finding): Turn | null {
  */
 export function absenceIsProven(evidence: Evidence, policy: Policy | undefined, contract: ContractId, finding: Finding): boolean {
   if (contract !== "transfer_kept" && contract !== "promise_backed") return false;
-  if (finding.result !== "violated" || evidence.ordering !== "sequence" || evidence.gaps.length > 0 || !toolListIsComplete(evidence)) return false;
+  if (finding.result !== "violated" || evidence.ordering !== "sequence" || evidence.gaps.some((g) => !isScheduleGap(g.code)) || !toolListIsComplete(evidence)) return false;
   const claim = claimTurn(evidence, finding);
   if (!claim) return false;
   if (contract === "transfer_kept") return noneOfKind(evidence.items, policy, (s) => s > claim.seq, (r) => r === "transfer", true);

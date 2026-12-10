@@ -27,6 +27,11 @@ export interface ContractContext {
   /** The calls to change tools, in the order they were made, with their results. */
   changes: ToolUse[];
   providerNames: string[];
+  /**
+   * Set only when the caller gave the engine schedule reads: the instant the call was judged at (the engine reads no
+   * clock). A read after it is ignored. booked_on_schedule runs only with it.
+   */
+  schedule?: { asOfMs: number };
 }
 
 /** One contract: the call in, its result and findings out. */

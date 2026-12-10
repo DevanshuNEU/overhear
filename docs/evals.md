@@ -27,6 +27,7 @@ A case is one raw call record plus what the engine should say about it. It is on
 | `tz` | Optional. The IANA time zone spoken times are read in when the agent's policy names none. Default `UTC`. |
 | `pin` | Optional. Only on a pinned call (see "Pinned calls"). |
 | `expect` | `verdict` (`failed`, `needs_review`, `passed` or `nothing_done`); optional `contracts`, the result a person checked for each contract; optional `experience`, the call experience checks a person kept, each `problem` or `clean`; optional `mustCite`, turns and tool items (by evidence `seq`) a contract's findings must cite. |
+| `schedule` | Optional. What the practice schedule showed, for a case that checks `booked_on_schedule`. `reads` are the report's `schedule_read` items without their `seq`; `asOf` is the ISO time the call is judged at (a read after it is ignored); `policy` is the policy that says where each tool's record id is and how to read the schedule (`policy.schedule`). With `schedule`, the engine runs the `practice_schedule` pack beside `healthcare`. Without it the case is read exactly as before. |
 | `record` | The raw record exactly as the platform's API returns it (Retell: `GET /v2/get-call`; LiveKit: the JSON of `SessionReport.to_dict()`), scrubbed. |
 
 The schema also refuses an expectation that contradicts itself: a violated contract with a verdict other than `failed`, an unverified contract with `passed`, or `mustCite` on a contract expected not to apply.
@@ -96,7 +97,7 @@ Per contract:
 - **Labeled n**: cases where a person labeled this contract.
 - **Agreement**: labeled cases where the engine's result equals the label.
 - **Precision and recall of violated**: as above, for `violated`, over labeled cases.
-- **False violated on normal calls**: of the calls labeled `passed` that the engine reported on, how many had this contract `violated`. It counts every normal call, labeled for the contract or not.
+- **False violated on normal calls**: of the calls labeled `passed` that the engine reported on, how many had this contract `violated`. It counts every normal call, labeled for the contract or not, except for a contract no case labels at all: that one has no data (n = 0), not a clean record.
 - **Unverified when it applied**: of the reports where the contract was `violated`, `passed` or `unverified`, how many were `unverified`.
 
 The JSON report also holds the confusion tables (expected by actual) and every case's result.

@@ -29,7 +29,7 @@ No cases yet.
 | spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 11) | 16% (6 of 38) |
 | transfer_kept | 54 | 100% (54 of 54) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 11) | 47% (8 of 17) |
 | committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 11) | no data (n = 0) |
-| booked_on_schedule | 0 | no data (n = 0) | no data (n = 0) | no data (n = 0) | 0% (0 of 11) | no data (n = 0) |
+| booked_on_schedule | 0 | no data (n = 0) | no data (n = 0) | no data (n = 0) | no data (n = 0) | no data (n = 0) |
 
 Verdicts, expected (rows) by what the engine said (columns):
 

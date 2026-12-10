@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
 import { unverifiedSample } from "@/report/demo-states";
-import { CONTRACT_IDS, GAP_CODES, type CallReport } from "@/report/schema";
+import { CONTRACT_IDS, GAP_CODES, SCHEDULE_GAPS, type CallReport } from "@/report/schema";
 import { GAP_NEXT_STEPS, NEXT_STEPS, PROVEN_NEXT_STEPS, REASON_NEXT_STEPS } from "@/report/labels";
 import { ABSENCE_VARIANTS, brokenPromise } from "@/report/samples/variants.fixture";
 import { nextStepsOf } from "./stepsOf";
@@ -135,9 +135,9 @@ describe("the step words", () => {
     for (const kind of Object.keys(REASON_NEXT_STEPS)) expect(["deferral", "tool_failed", "unanswered_request"]).toContain(kind);
   });
 
-  it("holds gap steps only for real gap codes, and none yet", () => {
+  it("holds gap steps only for real gap codes, and only for the practice-schedule gaps", () => {
     for (const code of Object.keys(GAP_NEXT_STEPS)) expect(GAP_CODES).toContain(code);
-    expect(Object.keys(GAP_NEXT_STEPS)).toEqual([]);
+    expect(Object.keys(GAP_NEXT_STEPS).sort()).toEqual([...SCHEDULE_GAPS].sort());
   });
 
   it("states checks, not the engine's reading as fact, and does not tell the reader to change what it cannot know about", () => {

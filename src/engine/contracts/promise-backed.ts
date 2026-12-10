@@ -33,24 +33,35 @@ type Backing = ToolUse[];
 const SEVERITY: Record<Finding["result"], number> = { violated: 2, unverified: 1, passed: 0 };
 
 export const promiseBacked: Contract = (ctx) => {
+  const findings = judgedClaims(ctx).flatMap(({ seq, claims }) => {
+    const judged = claims.flatMap((c) => judge(ctx, seq, c) ?? []);
+    if (judged.length === 0) return [];
+    return [judged.reduce((w, f) => (SEVERITY[f.result] > SEVERITY[w.result] ? f : w))];
+  });
+  return { contract: "promise_backed", result: worst(findings.map((f) => f.result)), findings };
+};
+
+/** The claims promise_backed judges, in turn order: at each turn the clearer (kinded) claims, or the first when none has a kind. */
+export function judgedClaims(ctx: ContractContext): { seq: number; claims: Detection[] }[] {
   const byTurn = new Map<number, Detection[]>();
   for (const d of ctx.detections) {
     if (d.cls === "completion") byTurn.set(d.seq, [...(byTurn.get(d.seq) ?? []), d]);
   }
-  const findings = [...byTurn]
+  return [...byTurn]
     .sort(([a], [b]) => a - b)
-    .flatMap(([seq, claims]) => {
+    .map(([seq, claims]) => {
       // "You're all set" beside "your appointment is confirmed" is the same promise, so the clearer claim speaks.
       const kinded = claims.filter((c) => c.kind !== undefined);
-      const judged = (kinded.length > 0 ? kinded : claims.slice(0, 1)).flatMap((c) => judge(ctx, seq, c) ?? []);
-      if (judged.length === 0) return [];
-      return [judged.reduce((w, f) => (SEVERITY[f.result] > SEVERITY[w.result] ? f : w))];
+      return { seq, claims: kinded.length > 0 ? kinded : claims.slice(0, 1) };
     });
-  return { contract: "promise_backed", result: worst(findings.map((f) => f.result)), findings };
-};
+}
 
-/** Judges one claim made at one agent turn; null when it is not a claim at all (a kindless one with nothing attempted). */
-function judge(ctx: ContractContext, seq: number, claim: Detection): Finding | null {
+/**
+ * The change or changes that stand behind one claim made at one agent turn, and whether the record's order is unknown.
+ * The one pairing rule: promise_backed judges the backing, booked_on_schedule asks whether a booking it found is on the
+ * schedule.
+ */
+export function pairClaim(ctx: ContractContext, seq: number, claim: Detection): { backing: Backing | undefined; unordered: boolean; notify: boolean } {
   const { ev } = ctx;
   // With ordering none the seqs say nothing about what came first, so no change is "before" or "after" anything.
   const unordered = ev.ordering === "none" && hasToolCalls(ev);
@@ -65,6 +76,14 @@ function judge(ctx: ContractContext, seq: number, claim: Detection): Finding | n
   const worked = before.filter((c) => c.ok === true && c.resultSeq !== null && (unordered || c.resultSeq < seq));
   const earlier = notify && worked.length > 0 ? worked : before;
   const backing = claim.kind ? backingFor(claim.kind, earlier) : latest(earlier);
+  return { backing, unordered, notify };
+}
+
+/** Judges one claim made at one agent turn; null when it is not a claim at all (a kindless one with nothing attempted). */
+function judge(ctx: ContractContext, seq: number, claim: Detection): Finding | null {
+  const { ev } = ctx;
+  const { backing, unordered, notify } = pairClaim(ctx, seq, claim);
+  const pool = notify ? toolCalls(ev, ctx.policy, "notify") : ctx.changes;
   if (!claim.kind && !backing) return null;
 
   const did = seqsOf(backing);

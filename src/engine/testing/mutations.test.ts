@@ -12,7 +12,7 @@ import { EvalCaseSchema, formatCase, checkCaseSet, type EvalCase } from "../eval
 import { engine } from "../eval/engine";
 import { engineMetrics } from "../eval/metrics";
 import { outcomeOf, runCase, runEngineEval } from "../eval/run";
-import { CONTRACTS_NOT_RUN_IN_M1, GAP_CODES_NOT_EMITTED, KNOWN_FAILURES, MUTATIONS, mutationCase, mutationCases } from "./mutations";
+import { CONTRACTS_NEEDING_SCHEDULE, CONTRACTS_NOT_RUN_IN_M1, GAP_CODES_NOT_EMITTED, KNOWN_FAILURES, MUTATIONS, mutationCase, mutationCases } from "./mutations";
 import { sampleCases } from "./sample-cases";
 
 const cases = mutationCases();
@@ -27,7 +27,7 @@ function reportOf(c: EvalCase): CallReport {
 }
 
 const reports = new Map(cases.map((c) => [c.id, reportOf(c)]));
-const RUNNING = CONTRACT_IDS.filter((c) => !CONTRACTS_NOT_RUN_IN_M1.includes(c));
+const RUNNING = CONTRACT_IDS.filter((c) => !CONTRACTS_NOT_RUN_IN_M1.includes(c) && !CONTRACTS_NEEDING_SCHEDULE.includes(c));
 
 describe("the mutations as cases", () => {
   it("have a unique id, a parent that is a sample, and a note", () => {
@@ -130,7 +130,13 @@ describe("coverage", () => {
   });
 
   it("every contract is either covered above or listed as not run in M1, and the list is true", () => {
-    for (const contract of CONTRACT_IDS) expect(RUNNING.includes(contract) || CONTRACTS_NOT_RUN_IN_M1.includes(contract)).toBe(true);
+    for (const contract of CONTRACT_IDS) {
+      expect(RUNNING.includes(contract) || CONTRACTS_NOT_RUN_IN_M1.includes(contract) || CONTRACTS_NEEDING_SCHEDULE.includes(contract)).toBe(true);
+    }
+    // Without schedule reads a contract that needs them has no result at all: the schema allows not_run for the request check alone.
+    for (const contract of CONTRACTS_NEEDING_SCHEDULE) {
+      for (const [id, report] of reports) expect(report.results.some((r) => r.contract === contract), `${id} ran ${contract}`).toBe(false);
+    }
     for (const contract of CONTRACTS_NOT_RUN_IN_M1) {
       for (const [id, report] of reports) {
         const result = report.results.find((r) => r.contract === contract)?.result;

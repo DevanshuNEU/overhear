@@ -5,7 +5,7 @@
 // plain data and read plain data back, so the entry point has one shape, Analyze, and is pure: the same record
 // and options give the same Outcome on any machine.
 import type { NoContentReason } from "@/report/labels";
-import type { CallReport, Policy } from "@/report/schema";
+import type { CallReport, Item, Policy } from "@/report/schema";
 
 /** A record the engine cannot read at all, with what the caller can do about it. */
 export class InputError extends Error {
@@ -18,6 +18,9 @@ export class InputError extends Error {
     super(message);
   }
 }
+
+/** One read of the practice schedule, as a caller hands it over: the report's schedule_read item without its seq. */
+export type ScheduleReadInput = Omit<Extract<Item, { kind: "schedule_read" }>, "seq">;
 
 /** What the caller decides, never the engine: the engine reads no clock and no machine settings. */
 export interface EngineOptions {
@@ -38,6 +41,13 @@ export interface EngineOptions {
    * reading, still with the policy's tools and fields.
    */
   policy?: Policy;
+  /**
+   * What the practice schedule showed, when the caller read it (OVE-114). Only with this does the engine run the
+   * practice_schedule pack: the reads join the evidence after the call's own items and booked_on_schedule judges them.
+   * asOfMs is the instant the caller judged the call at, as data: a read after it is ignored, and the engine never
+   * reads a clock. The policy must carry policy.schedule.
+   */
+  schedule?: { reads: ScheduleReadInput[]; asOfMs: number };
 }
 
 /**

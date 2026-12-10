@@ -23,6 +23,11 @@ export type ToEvidenceOptions = {
   history: ScheduleReadItem["history"];
   /** The id asked for. Needed only when the read carries none (a could_not_read with a null recordId). */
   ref?: string;
+  /**
+   * Whether the offset that came with the system's times is known to be the practice's. Default offset_unverified: the
+   * reader cannot tell. A caller that checked its practice (the demo, on Open Dental's test database) may pass offset_verified.
+   */
+  clock?: ScheduleReadItem["clock"];
 };
 
 /** Converts one read. Throws if the read has no record id and no ref was given: the item must say what was asked for. */
@@ -35,8 +40,8 @@ export function toScheduleEvidence(read: ScheduleRead, opts: ToEvidenceOptions):
     via: opts.via,
     ref,
     forSeq: opts.forSeq,
-    // The reader cannot tell whether the offset that came with a time is the practice's, so it is never verified here.
-    clock: "offset_unverified" as const,
+    // The reader cannot tell whether the offset that came with a time is the practice's, so it is unverified unless the caller says otherwise.
+    clock: opts.clock ?? ("offset_unverified" as const),
     readAtMs: read.readAtMs,
     history: opts.history,
   };

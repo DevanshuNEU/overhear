@@ -4,6 +4,7 @@ import { useId } from "react";
 import { ChevronRight } from "lucide-react";
 import type { ContractResult, Detection, Evidence, Policy } from "@/report/schema";
 import { CONTRACT_TITLE, SEE_GAPS, capitalize } from "@/report/labels";
+import { isScheduleGap } from "./absence";
 import { FindingBlock } from "./FindingBlock";
 import { HowChecked } from "./HowChecked";
 import { ResultBadge } from "./StatusBadge";
@@ -65,7 +66,7 @@ export function ContractSection({
         </h3>
         <ResultBadge result={contract.result} />
       </div>
-      {contract.result === "unverified" && evidence.gaps.length > 0 ? (
+      {contract.result === "unverified" && evidence.gaps.some((g) => contract.contract === "booked_on_schedule" || !isScheduleGap(g.code)) ? (
         <p className="-mt-2 mb-5 text-sm">
           <a href="#gaps" className="text-report-warning underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
             {SEE_GAPS}

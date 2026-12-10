@@ -60,4 +60,22 @@ describe("toRetell", () => {
     );
     expect(() => toRetell(tier2)).toThrow(/backend_action/);
   });
+
+  it("refuses a schedule read: the engine adds those, a Retell record never holds one", () => {
+    const read = {
+      kind: "schedule_read" as const,
+      source: "opendental" as const,
+      via: "by_id" as const,
+      ref: "5001",
+      forSeq: 1,
+      clock: "offset_unverified" as const,
+      readAtMs: 1,
+      outcome: "absent" as const,
+      reason: null,
+      serverTimeMs: null,
+      row: null,
+      history: { status: "not_read" as const },
+    };
+    expect(() => toRetell(ev([read]))).toThrow(/schedule_read/);
+  });
 });
