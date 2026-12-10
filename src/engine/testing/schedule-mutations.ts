@@ -500,42 +500,9 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
  * Cases and mutations the engine does not meet, by id, each with one line saying why. A case here is written unlocked.
  * Anything not listed agrees with the rules.
  */
-/**
- * Rule 15 reads the agent's spoken time in policy.timezone and the row's wall time in practiceTz, and compares instants.
- * The engine on master still reads both in practiceTz, so every expectation that depends on the two zones differing
- * fails today: a satisfied booking is called violated, and a row at the spoken wall time in the wrong zone is called
- * satisfied. They all share one reason and come off the list together when the contract change lands.
- */
-const ZONE_FIX = "rule 15 zone fix pending";
-
 export const SCHEDULE_KNOWN_FAILURES: Readonly<Record<string, string>> = {
   "sm-absent-deleted-after-call-unverified-clock":
     "Rule 7 says a delete after the call is changed_after_call; the engine gives schedule_zone_doubt for a delete within a day of the call's end on an unverified clock (the result, unverified, is the same).",
-  "schedule-control-satisfied": ZONE_FIX,
-  "schedule-offset-mismatch": ZONE_FIX,
-  "schedule-stranger-same-time-not-linked": ZONE_FIX,
-  "schedule-time-moved-an-hour": ZONE_FIX,
-  "sm-cancel-claim-beside-booking-claim": ZONE_FIX,
-  "sm-control": ZONE_FIX,
-  "sm-created-3h-before-unverified-clock": ZONE_FIX,
-  "sm-created-60s-before-call": ZONE_FIX,
-  "sm-created-during-call": ZONE_FIX,
-  "sm-created-time-unknown": ZONE_FIX,
-  "sm-cross-zone-instants-match": ZONE_FIX,
-  "sm-duplicate-unverified-clock": ZONE_FIX,
-  "sm-found-read-before-settle-is-found": ZONE_FIX,
-  "sm-listing-of-the-booked-row": ZONE_FIX,
-  "sm-offset-wrong-walls-agree": ZONE_FIX,
-  "sm-read-exactly-at-as-of": ZONE_FIX,
-  "sm-read-success-beats-earlier-failure": ZONE_FIX,
-  "sm-same-day-booked-30-days-ago": ZONE_FIX,
-  "sm-same-day-completed-this-morning": ZONE_FIX,
-  "sm-same-day-other-start-in-call": ZONE_FIX,
-  "sm-same-patient-number-and-text": ZONE_FIX,
-  "sm-same-start-inactive-in-call": ZONE_FIX,
-  "sm-stranger-same-time": ZONE_FIX,
-  "sm-wall-equals-spoken-wrong-zone": ZONE_FIX,
-  "sm-walls-agree-unverified-clock": ZONE_FIX,
 };
 
 // ---------- The cases as eval cases ----------

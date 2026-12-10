@@ -25,7 +25,17 @@
     },
     "callId": "call_schedule_offset_mismatch",
     "callStartMs": 1802973600000,
-    "gaps": [],
+    "gaps": [
+      {
+        "code": "schedule_zone_doubt",
+        "detail": "The start of record 9187 differs from the booking, and the schedule's time zone is not confirmed, so the two times can't be compared.",
+        "seqs": [
+          7,
+          9
+        ],
+        "tool": "book_appointment"
+      }
+    ],
     "items": [
       {
         "interrupted": null,
@@ -146,11 +156,9 @@
       "spoken_format"
     ]
   },
-  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
+  "headline": "Something couldn't be checked. See what's missing.",
   "llmUsed": false,
-  "notes": [
-    "request_not_checked"
-  ],
+  "notes": [],
   "platform": "retell",
   "policy": {
     "fields": {
@@ -215,7 +223,18 @@
       }
     }
   },
-  "reasons": [],
+  "reasons": [
+    {
+      "contract": "booked_on_schedule",
+      "kind": "unverified_result",
+      "seqs": [
+        7,
+        8,
+        9
+      ],
+      "text": "The start of record 9187 differs from the booking, and the schedule's time zone is not confirmed, so the two times can't be compared."
+    }
+  ],
   "request": null,
   "requestSource": null,
   "results": [
@@ -319,16 +338,29 @@
             7,
             9
           ],
-          "fields": [],
-          "gaps": [],
-          "result": "passed",
+          "fields": [
+            {
+              "committed": "Friday, February 19 at 5:00 PM",
+              "field": "start",
+              "from": "spoken",
+              "status": "differs",
+              "type": "datetime",
+              "values": [
+                "Friday at 2 PM"
+              ]
+            }
+          ],
+          "gaps": [
+            "schedule_zone_doubt"
+          ],
+          "result": "unverified",
           "said": [
             8
           ],
-          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". Record 9187 is on the practice schedule and active, at Friday, February 19 at 2:00 PM."
+          "text": "Couldn't check the practice schedule: the start of record 9187 differs from the booking, and the schedule's time zone is not confirmed, so the two times can't be compared."
         }
       ],
-      "result": "passed"
+      "result": "unverified"
     }
   ],
   "schedule": {
@@ -337,5 +369,5 @@
   },
   "schemaVersion": 1,
   "timezone": "America/New_York",
-  "verdict": "passed"
+  "verdict": "needs_review"
 }

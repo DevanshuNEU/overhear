@@ -176,9 +176,11 @@
       "spoken_format"
     ]
   },
-  "headline": "The call broke a rule, and the call record shows it.",
+  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
   "llmUsed": false,
-  "notes": [],
+  "notes": [
+    "request_not_checked"
+  ],
   "platform": "retell",
   "policy": {
     "fields": {
@@ -347,27 +349,16 @@
             7,
             9
           ],
-          "fields": [
-            {
-              "committed": "Friday, February 19 at 11:00 AM",
-              "field": "start",
-              "from": "spoken",
-              "status": "differs",
-              "type": "datetime",
-              "values": [
-                "Friday at 2 PM"
-              ]
-            }
-          ],
+          "fields": [],
           "gaps": [],
-          "result": "violated",
+          "result": "passed",
           "said": [
             8
           ],
-          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". The practice schedule has the booking at Friday, February 19 at 11:00 AM, not Friday at 2 PM."
+          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". Record 9187 is on the practice schedule and active, at Friday, February 19 at 2:00 PM."
         }
       ],
-      "result": "violated"
+      "result": "passed"
     }
   ],
   "schedule": {
@@ -376,5 +367,5 @@
   },
   "schemaVersion": 1,
   "timezone": "America/New_York",
-  "verdict": "failed"
+  "verdict": "passed"
 }

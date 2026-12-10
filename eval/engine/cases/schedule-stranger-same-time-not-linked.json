@@ -4,8 +4,8 @@
   "source": "mutation",
   "independent": false,
   "platform": "retell",
-  "locked": false,
-  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "A day listing holds another patient's active appointment at the same start, made in the call. It is not this patient's, so it is no duplicate and changes nothing. Rule 16: satisfied. Known failure: rule 15 zone fix pending" },
+  "locked": true,
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "A day listing holds another patient's active appointment at the same start, made in the call. It is not this patient's, so it is no duplicate and changes nothing. Rule 16: satisfied." },
   "derivedFrom": "schedule-control-satisfied",
   "tz": "America/New_York",
   "expect": {

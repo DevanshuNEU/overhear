@@ -4,8 +4,8 @@
   "source": "mutation",
   "independent": false,
   "platform": "retell",
-  "locked": false,
-  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "Open Dental wrote 14:00 with an offset of -300 (Eastern) for a practice in Los Angeles. Read in the practice zone that is three hours after the 2 PM Eastern that was said, and the offset is not the practice zone's, so the difference may be the zone. Rule 15: unverified, schedule_zone_doubt. Known failure: rule 15 zone fix pending" },
+  "locked": true,
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "Open Dental wrote 14:00 with an offset of -300 (Eastern) for a practice in Los Angeles. Read in the practice zone that is three hours after the 2 PM Eastern that was said, and the offset is not the practice zone's, so the difference may be the zone. Rule 15: unverified, schedule_zone_doubt." },
   "derivedFrom": "schedule-control-satisfied",
   "tz": "America/New_York",
   "expect": {

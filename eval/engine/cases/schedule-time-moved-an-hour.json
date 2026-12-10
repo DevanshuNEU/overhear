@@ -4,8 +4,8 @@
   "source": "mutation",
   "independent": false,
   "platform": "retell",
-  "locked": false,
-  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The agent said Friday at 2 PM Eastern, which is 11:00 Pacific. The schedule holds 14:00 Pacific, the same wall time but three hours later as an instant, with the practice zone's own offset (-480) on a verified clock. Rule 15: violated. Known failure: rule 15 zone fix pending" },
+  "locked": true,
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The agent said Friday at 2 PM Eastern, which is 11:00 Pacific. The schedule holds 14:00 Pacific, the same wall time but three hours later as an instant, with the practice zone's own offset (-480) on a verified clock. Rule 15: violated." },
   "derivedFrom": "schedule-control-satisfied",
   "tz": "America/New_York",
   "expect": {

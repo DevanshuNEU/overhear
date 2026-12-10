@@ -338,18 +338,7 @@
             7,
             9
           ],
-          "fields": [
-            {
-              "committed": "Sunday, November 7 at 1:30 AM",
-              "field": "start",
-              "from": "spoken",
-              "status": "differs",
-              "type": "datetime",
-              "values": [
-                "Sunday at 4 AM"
-              ]
-            }
-          ],
+          "fields": [],
           "gaps": [
             "schedule_zone_doubt"
           ],
