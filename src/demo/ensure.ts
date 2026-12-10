@@ -9,7 +9,7 @@
 // throttled so the dashboard's 5-second auto-refresh does not hammer the DB.
 import { and, eq, gte, inArray, lt, notExists } from "drizzle-orm";
 import type { DB } from "@/db/client";
-import { actionEvents, appointmentSlots, appointments, calls, patients, providers, qaScores } from "@/db/schema";
+import { actionEvents, appointmentSlots, appointments, calls, patients, providers, qaScores, scheduleReads } from "@/db/schema";
 import { DEMO_PERSONAS } from "./personas";
 import { inClinicHours, localDate, zonedInstant } from "@/lib/clinic-time";
 
@@ -45,6 +45,8 @@ const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
 /** Deletes request-log rows older than a day and empties the unused tables. Runs on every top-up and on its own timer (src/instrumentation.ts). */
 export async function purge(db: DB | any, nowDate: Date): Promise<void> {
   await db.delete(actionEvents).where(lt(actionEvents.ts, new Date(nowDate.getTime() - EVENT_TTL_MS)));
+  // The schedule reads of the demo's calls go with the request log, on the same clock.
+  await db.delete(scheduleReads).where(lt(scheduleReads.readAt, new Date(nowDate.getTime() - EVENT_TTL_MS)));
   await db.delete(calls);
   await db.delete(qaScores);
 }

@@ -9,11 +9,20 @@
 // answered as not found, so this route cannot be used to read any other call on the account. Once a call has ended and Retell
 // has its transcript, the engine's outcome is kept (50 calls, an hour) for the call list's row and the report page.
 //
+// On the Open Dental backend, a call whose policy carries a schedule is also read against the practice schedule once its bookings
+// have settled (src/demo-call/schedule.ts). Those reads are rows in schedule_reads, so they survive a restart. While one is still
+// to come the answer is ready with scheduleReads (the seconds until each is due) and is asked again on the next poll.
+//
 // The wait follows the local test call (src/pull/test-call.ts): processing until the transcript is there, an empty transcript
 // is read as it is after EMPTY_TRANSCRIPT_GRACE_MS, and a call that never fills in times out RESULT_TIMEOUT_MS after it ended.
+import { resolveOdKeys } from "@/clinic/od-keys";
+import { fromRetell } from "@/engine/adapters/retell";
 import { analyzeRetellCall } from "@/engine/analyze";
-import type { Outcome } from "@/engine/types";
-import { env } from "@/lib/env";
+import { policyFor } from "@/engine/policy";
+import type { EngineOptions, Outcome } from "@/engine/types";
+import { clinicBackendSettings, env } from "@/lib/env";
+import { createOpenDentalReader } from "@/schedule/opendental/client";
+import { hostedSchedule, type HostedSchedule, type HostedScheduleReader, type PendingRead } from "./schedule";
 import { rowFor, type PullRow } from "@/pull/pull";
 import { EMPTY_TRANSCRIPT_GRACE_MS, RESULT_TIMEOUT_MS } from "@/pull/test-call";
 import { getCall, RETELL_ID, toMeta } from "@/pull/retell-source";
@@ -34,10 +43,12 @@ export type DemoResult =
   | { status: "processing" }
   | { status: "did_not_connect" }
   | { status: "timeout" }
-  | { status: "ready"; row: PullRow };
+  // scheduleReads is there only while a read of the practice schedule is still to come: the seconds until each is due.
+  | { status: "ready"; row: PullRow; scheduleReads?: PendingRead[] };
 export type DemoAnswer = { ok: true; result: DemoResult } | { ok: false; code: DemoCallErrorCode };
 
-type Ready = { row: PullRow; report: CallReport | null; at: number };
+// pending: schedule reads still to come. While there are any, the answer is not final and is made again on the next poll.
+type Ready = { row: PullRow; report: CallReport | null; at: number; pending: PendingRead[] };
 type Last = { at: number; answer: DemoAnswer };
 type State = { ready: Map<string, Ready>; last: Map<string, Last>; endedAt: Map<string, number>; inflight: Map<string, Promise<DemoAnswer>> };
 
@@ -49,7 +60,16 @@ export function resetDemoCalls(): void {
   g.__overhearDemoCalls = undefined;
 }
 
-export type Deps = { now?: () => number; getCall?: (key: string, id: string) => Promise<unknown> };
+export type Deps = {
+  now?: () => number;
+  getCall?: (key: string, id: string) => Promise<unknown>;
+  /** The clinic backend; default from CLINIC_BACKEND. Only "opendental" reads the practice schedule. */
+  backend?: "local" | "opendental";
+  /** The database holding schedule_reads; default the app's own. */
+  db?: unknown;
+  /** The schedule reader; default Open Dental's, with the stored keys. */
+  scheduleReader?: () => Promise<HostedScheduleReader>;
+};
 
 /** Where Retell may put a call's transcript, in the engine adapter's reading order (src/engine/adapters/retell.ts). */
 const TRANSCRIPT_SOURCES = ["transcript_with_tool_calls", "scrubbed_transcript_with_tool_calls", "transcript_object"] as const;
@@ -79,12 +99,35 @@ export function cachedDemoReport(callId: string, now: number = Date.now()): Call
 /** True when the engine's outcome, as JSON, holds the key: the call's own words never should. */
 const holdsKey = (value: unknown, key: string): boolean => JSON.stringify(value).includes(key);
 
-function analyze(raw: unknown, agentId: string): Outcome {
+function analyze(raw: unknown, agentId: string, schedule?: EngineOptions["schedule"]): Outcome {
   try {
     // UTC, as on the sample list: the demo agent's own policy names the zone for spoken times.
-    return analyzeRetellCall(raw, { tz: "UTC", demoAgentId: agentId });
+    return analyzeRetellCall(raw, { tz: "UTC", demoAgentId: agentId, ...(schedule ? { schedule } : {}) });
   } catch {
     return { kind: "error", callId: null, message: "Could not check this call." };
+  }
+}
+
+const NO_SCHEDULE: HostedSchedule = { pending: [] };
+
+/**
+ * The practice schedule's part of a call that has ended: the stored reads (taking any that are due) and what is still
+ * waiting. Only on the Open Dental backend, and only when the call's own policy carries a schedule; anything else, and any
+ * failure, is none, so the call is checked as it always was. Never throws.
+ */
+async function scheduleFor(raw: unknown, agentId: string, deps: Deps, now: number): Promise<HostedSchedule> {
+  try {
+    if ((deps.backend ?? clinicBackendSettings().backend) !== "opendental") return NO_SCHEDULE;
+    const adapted = fromRetell(raw);
+    if (adapted.kind !== "evidence") return NO_SCHEDULE;
+    const { policy } = policyFor(adapted.evidence, { agentId: adapted.agentId, demoAgentId: agentId });
+    if (policy.schedule === undefined) return NO_SCHEDULE;
+    const db = deps.db ?? (await import("@/db/client")).db;
+    // The default gate: reads are spaced, since the test database is shared.
+    const reader = deps.scheduleReader ?? (async () => createOpenDentalReader({ keys: await resolveOdKeys() }));
+    return await hostedSchedule({ db, evidence: adapted.evidence, policy, now, reader });
+  } catch {
+    return NO_SCHEDULE;
   }
 }
 
@@ -97,7 +140,8 @@ export function demoCallResult(callId: string, deps: Deps = {}): Promise<DemoAns
   const s = state();
   const now = (deps.now ?? Date.now)();
   const ready = liveReady(callId, now);
-  if (ready) return Promise.resolve({ ok: true, result: { status: "ready", row: ready.row } });
+  // A call still waiting on a schedule read is asked again, so its countdown and its report move on.
+  if (ready && ready.pending.length === 0) return Promise.resolve({ ok: true, result: { status: "ready", row: ready.row } });
   const last = s.last.get(callId);
   if (last && now - last.at < MIN_ASK_MS) return Promise.resolve(last.answer);
   const running = s.inflight.get(callId);
@@ -155,7 +199,9 @@ async function ask(callId: string, deps: Deps, now: number): Promise<DemoAnswer>
     if (withTools || (turnsOnly && waited >= TOOL_TRANSCRIPT_GRACE_MS) || (!turnsOnly && sources.some(Array.isArray) && waited >= EMPTY_TRANSCRIPT_GRACE_MS)) {
       const meta = toMeta(raw);
       if (meta === null) return fail("unreadable");
-      let outcome = analyze(raw, agentId);
+      // The reads are made (or loaded) from the call's own end time, never from when this server first saw it, so a restart changes nothing.
+      const hosted = await scheduleFor(raw, agentId, deps, now);
+      let outcome = analyze(raw, agentId, hosted.schedule);
       if (holdsKey(outcome, key)) outcome = { kind: "error", callId, message: "Could not check this call." };
       let report: CallReport | null = null;
       if (outcome.kind === "report") {
@@ -164,9 +210,9 @@ async function ask(callId: string, deps: Deps, now: number): Promise<DemoAnswer>
         else outcome = { kind: "error", callId, message: "Could not check this call." };
       }
       const row = rowFor(meta, report ? { kind: "report", report } : outcome);
-      s.ready.set(callId, { row, report, at: now });
+      s.ready.set(callId, { row, report, at: now, pending: hosted.pending });
       trim(s.ready, MAX_READY);
-      return { ok: true, result: { status: "ready", row } };
+      return { ok: true, result: { status: "ready", row, ...(hosted.pending.length > 0 ? { scheduleReads: hosted.pending } : {}) } };
     }
     if (now - endedAt >= RESULT_TIMEOUT_MS) return { ok: true, result: { status: "timeout" } };
     return { ok: true, result: { status: "processing" } };

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, jsonb, boolean, real, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
+import type { ScheduleReadEvidence } from "@/schedule/to-evidence";
 
 export const providers = pgTable("providers", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -46,6 +47,20 @@ export const odWriteAttempts = pgTable("od_write_attempts", {
   kind: text("kind", { enum: ["patient", "book", "reschedule", "cancel"] }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("od_write_attempts_created_at").on(t.createdAt), index("od_write_attempts_call_id").on(t.callId)]);
+
+// What the practice schedule showed for a booking a demo call made, one row per read, so the report can be judged against
+// it after the call (OVE-117). `item` is the report's schedule_read item without its seq (src/schedule/to-evidence.ts):
+// it never holds the row's note. Deleted after a day with the request log (src/demo/ensure.ts).
+export const scheduleReads = pgTable("schedule_reads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  callId: text("call_id").notNull(),
+  // The seq of the tool result that carried the ref, when the read was made.
+  forSeq: integer("for_seq").notNull(),
+  // The id asked for (Open Dental's AptNum).
+  ref: text("ref").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  item: jsonb("item").notNull().$type<ScheduleReadEvidence>(),
+}, (t) => [index("schedule_reads_call_id").on(t.callId), index("schedule_reads_read_at").on(t.readAt)]);
 
 // Unused since the LLM grader was removed. Kept until a separate migration drops it.
 export const calls = pgTable("calls", {
