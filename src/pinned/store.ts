@@ -16,6 +16,7 @@ import type { ZodError } from "zod";
 import { EvalCaseSchema, formatCase, parseCase, type EvalCase } from "@/engine/eval/case";
 import { overhearHome } from "@/local-store/home";
 import { checkDirIdentity, checkPrivateDir, checkRealDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, writePrivateFile } from "@/local-store/private-dir";
+import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { pinIdFor } from "./pin-id";
 
 const FOLDER = "pinned";
@@ -62,17 +63,6 @@ export function pinnedDir(env: Record<string, string | undefined> = process.env)
   return path.join(overhearHome(env), FOLDER);
 }
 
-/** True when `dir` holds a `.git` (a folder in a checkout, a file in a worktree). Unsure counts as yes. */
-async function holdsGit(dir: string): Promise<boolean> {
-  try {
-    await fs.lstat(path.join(dir, ".git"));
-    return true;
-  } catch (err) {
-    if (isGone(err)) return false;
-    return true;
-  }
-}
-
 /** `target` with the symlinks in its existing part resolved, so a missing folder is judged by where it would really land. */
 async function resolvedWhereItWouldBe(target: string): Promise<string> {
   const missing: string[] = [];
@@ -89,18 +79,12 @@ async function resolvedWhereItWouldBe(target: string): Promise<string> {
   }
 }
 
-/** Throws when `start` or any folder above it holds a `.git`, up to the filesystem root. */
-async function refuseInRepo(start: string): Promise<void> {
-  let here = path.resolve(start);
-  for (;;) {
-    if (await holdsGit(here)) {
-      throw new PinStoreError("in_repo", `${here} holds a .git, so pinned calls are not kept under it. Set OVERHEAR_HOME to a folder outside any git repository.`);
-    }
-    const up = path.dirname(here);
-    if (up === here) return;
-    here = up;
-  }
-}
+/** Throws the store's "in_repo" error when `start` or any folder above it holds a `.git`. */
+const refuseInRepo = (start: string): Promise<void> =>
+  refuseInRepoShared(
+    start,
+    (here) => new PinStoreError("in_repo", `${here} holds a .git, so pinned calls are not kept under it. Set OVERHEAR_HOME to a folder outside any git repository.`),
+  );
 
 type Access = "write" | "read" | "delete";
 
