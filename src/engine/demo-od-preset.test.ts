@@ -15,7 +15,7 @@ const tool = (id: string, name: string, args: Record<string, unknown>, payload: 
   { kind: "tool_call", id, name, args },
   { kind: "tool_result", id, ok: null, platformOk: true, payload },
 ];
-// 2 p.m. Eastern on Monday 14 December 2026 is 11 a.m. Pacific.
+// 2 p.m. Eastern on Monday 14 December 2026 is 11 a.m. Pacific: the agent speaks Eastern, the Open Dental row is Pacific.
 const STARTS_AT = "2026-12-14T19:00:00.000Z";
 const booking = (callStartMs: number | null, said: string): Evidence =>
   ev(
@@ -25,12 +25,12 @@ const booking = (callStartMs: number | null, said: string): Evidence =>
       ...tool("tc_3", "book_appointment", { slotId: "s-1", patientId: "pt-1" }, { ok: true, appointmentId: "5001" }),
       { kind: "turn", role: "agent", text: said, startSec: 30, interrupted: null },
     ],
-    { callStartMs },
+    { callStartMs, callFields: { duration_ms: 60_000 } },
   );
 
 const AFTER = NORTHWIND_OD_FROM + 3_600_000;
 const BEFORE = NORTHWIND_OD_FROM - 3_600_000;
-const SAID = "You're booked for Monday, December 14 at 11 AM with Dr. Priya Nair.";
+const SAID = "You're booked for Monday, December 14 at 2 PM with Dr. Priya Nair.";
 
 describe("the demo clinic's Open Dental preset", () => {
   it("the date comes after every recorded case and after the Eastern switch", () => {
@@ -102,6 +102,9 @@ describe("the demo clinic's Open Dental preset", () => {
     const before = run(booking(BEFORE, SAID));
     expect(before.results.some((r) => r.contract === "booked_on_schedule")).toBe(false);
     const after = run(booking(AFTER, SAID), { reads: [found], asOfMs: AFTER + 3_600_000 });
-    expect(after.results.find((r) => r.contract === "booked_on_schedule")).toBeDefined();
+    expect(after.results.find((r) => r.contract === "booked_on_schedule")?.result).toBe("passed");
+    // The same row against a different Pacific time is a real difference, not a zone artefact.
+    const moved = { ...found, row: { ...found.row!, startLocal: "2026-12-14 14:00:00" } };
+    expect(run(booking(AFTER, SAID), { reads: [moved], asOfMs: AFTER + 3_600_000 }).results.find((r) => r.contract === "booked_on_schedule")?.result).toBe("violated");
   });
 });
