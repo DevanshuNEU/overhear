@@ -29,10 +29,8 @@ export const MIN_READ_GAP_MS = 30_000;
 /** Settled reads of one ref, failures included. A failure after the last one stands. */
 export const MAX_SETTLED_ATTEMPTS = 3;
 
-/** A reader the hosted demo can use: the by-id read, and optionally the history of one record. */
-export type HostedScheduleReader = ScheduleReader & {
-  readHistory?(ref: string, signal?: AbortSignal): Promise<ScheduleReadEvidence["history"]>;
-};
+/** A reader the hosted demo can use: the by-id read, and optionally the history of one record (the Open Dental reader has it). */
+export type HostedScheduleReader = ScheduleReader;
 
 /** A read still to come: which ref, and how many seconds until it may be made. */
 export type PendingRead = { ref: string; dueInSec: number };

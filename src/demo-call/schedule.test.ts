@@ -42,8 +42,8 @@ const tool = (id: string, name: string, args: Record<string, unknown>, payload: 
   { kind: "tool_call", id, name, args },
   { kind: "tool_result", id, ok: null, platformOk: true, payload },
 ];
-// 11 AM Pacific on the 14th is the slot's instant. The agent says it the way the schedule shows it.
-const record = (said = "You're booked for Monday, December 14 at 11 AM with Dr. Priya Nair.") => ({
+// The slot is 19:00Z: 2 PM Eastern, which the agent speaks, and 11:00 Pacific, which the schedule shows.
+const record = (said = "You're booked for Monday, December 14 at 2 PM with Dr. Priya Nair.") => ({
   ...(toRetell(
     ev(
       [
@@ -62,9 +62,9 @@ let clock = DUE + 1_000;
 let od: FakeOpenDental;
 let ctx: Awaited<ReturnType<typeof createTestDb>>;
 let readerCalls = 0;
-let withHistory = false;
+let noHistory = false;
 
-/** A reader on the in-memory Open Dental, on the test's clock. With withHistory it can also say what the record's history holds. */
+/** The real Open Dental reader on the in-memory Open Dental, on the test's clock. With noHistory it has no readHistory, as a reader of another system might not. */
 const reader = async (): Promise<HostedScheduleReader> => {
   readerCalls += 1;
   const real = createOpenDentalReader({
@@ -75,7 +75,10 @@ const reader = async (): Promise<HostedScheduleReader> => {
     minGapMs: 0,
     maxAttempts: 1,
   });
-  return withHistory ? { ...real, readHistory: async () => ({ status: "read", deletedAtMs: null, events: 0 }) } : real;
+  if (!noHistory) return real;
+  const { readHistory, ...without } = real;
+  void readHistory;
+  return without;
 };
 
 const poll = (extra: { scheduleReader?: () => Promise<HostedScheduleReader>; backend?: "local" | "opendental"; raw?: unknown } = {}) =>
@@ -103,7 +106,7 @@ afterAll(() => ctx.close());
 beforeEach(async () => {
   clock = DUE + 1_000;
   readerCalls = 0;
-  withHistory = false;
+  noHistory = false;
   od = createFakeOpenDental({ now: () => clock });
   resetDemoCalls();
   resetGatesForTests();
@@ -241,14 +244,39 @@ describe("how often one ref is read", () => {
 });
 
 describe("what the stored reads say about the call", () => {
-  it("absent, with a history of no events at all, is violated: told booked, never on the schedule", async () => {
-    withHistory = true;
+  it("absent, with a history read of no events at all, is violated: told booked, never on the schedule", async () => {
     await poll();
     expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "read", deletedAtMs: null, events: 0 } });
+    expect(od.requests.some((r) => r.url.includes("/histappointments?AptNum=5001"))).toBe(true);
     expect(verdict()).toBe("violated");
   });
 
-  it("absent with no history read stays unverified: the reader cannot say the booking was never made", async () => {
+  it("absent, then a Deleted row stamped after the call ended, is unverified changed_after_call", async () => {
+    // The by-id read answers 404; the history then shows the booking made and removed half an hour after the call.
+    const made = { HistApptAction: "Created", HistDateTStamp: "2026-12-14 07:00:30 -08:00" };
+    const gone = { HistApptAction: "Deleted", HistDateTStamp: "2026-12-14 07:30:00 -08:00" };
+    od.script({ status: 404, body: '"Appointment not found."' }, { status: 200, body: JSON.stringify([made, gone]) });
+    await poll();
+    expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "read", events: 2, deletedAtMs: Date.UTC(2026, 11, 14, 15, 30, 0) } });
+    expect(verdict()).toBe("unverified");
+    expect(cachedDemoReport(CALL, clock)?.results.find((r) => r.contract === "booked_on_schedule")?.findings[0].gaps).toEqual(["changed_after_call"]);
+  });
+
+  it("absent, with a history that could not be read, is unverified", async () => {
+    od.script({ status: 404, body: '"Appointment not found."' }, { status: 200, body: '{"not":"a list"}' });
+    await poll();
+    expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "could_not_read", reason: "unreadable_response" } });
+    expect(verdict()).toBe("unverified");
+  });
+
+  it("found: the history is not asked for", async () => {
+    found();
+    await poll();
+    expect(od.requests.some((r) => r.url.includes("/histappointments"))).toBe(false);
+  });
+
+  it("absent with a reader that has no readHistory stays unverified: it cannot say the booking was never made", async () => {
+    noHistory = true;
     await poll();
     expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "not_read" } });
     expect(verdict()).toBe("unverified");
