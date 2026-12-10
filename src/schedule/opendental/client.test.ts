@@ -1,0 +1,369 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { createOpenDentalReader, OPEN_DENTAL_BASE, RequestGate } from "./client";
+import { appointmentRow, createFakeOpenDental, fakeClock, PAGE_SIZE } from "./fake";
+
+const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
+const START = 1_800_000_000_000;
+
+function setup(over: { timeoutMs?: number; minGapMs?: number; maxAttempts?: number } = {}) {
+  const clock = fakeClock(START);
+  const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+  const reader = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, ...over });
+  return { clock, fake, reader };
+}
+
+describe("requests", () => {
+  it("fixes the base URL and sends the ODFHIR header", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    await reader.readById("85");
+    expect(OPEN_DENTAL_BASE).toBe("https://api.opendental.com/api/v1");
+    const req = fake.requests[0];
+    expect(req.url.startsWith(`${OPEN_DENTAL_BASE}/appointments/85?`)).toBe(true);
+    expect(req.authorization).toBe("ODFHIR DEVKEYabc123/CUSTKEYdef456");
+  });
+
+  it("always asks for the UTC offset on every time", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    await reader.readById("85");
+    await reader.listDay("2026-12-19");
+    for (const r of fake.requests) {
+      expect(new URL(r.url).searchParams.get("DateTimeFormatString")).toBe("yyyy-MM-dd HH:mm:ss zzz");
+    }
+  });
+
+  it("sends only GET", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    await reader.readById("85");
+    await reader.readById("86");
+    await reader.listDay("2026-12-19");
+    expect(fake.requests.length).toBeGreaterThan(2);
+    expect(new Set(fake.requests.map((r) => r.method))).toEqual(new Set(["GET"]));
+  });
+
+  it("gives a wrong key as unauthorized, not as missing", async () => {
+    const clock = fakeClock(START);
+    const fake = createFakeOpenDental({ now: clock.now, developerKey: "other", customerKey: "other" });
+    const reader = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "unauthorized" });
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("will not send a request for something that is not an appointment number", async () => {
+    const { fake, reader } = setup();
+    for (const ref of ["", "85/../x", "85?x=1", "-1", "abc", "85 "]) {
+      expect(await reader.readById(ref)).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
+    }
+    expect(await reader.listDay("12/19/2026")).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
+    expect(fake.requests).toHaveLength(0);
+  });
+});
+
+describe("reading by number", () => {
+  it("finds an appointment", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    const read = await reader.readById("85");
+    expect(read).toMatchObject({ outcome: "found", recordId: "85", status: "Scheduled", active: true, startLocal: "2026-12-19 10:20:00", startOffsetMinutes: -480 });
+    expect(read.readAtMs).toBe(START);
+  });
+
+  it("sees a status change on the next read", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    fake.setStatus(85, "Broken");
+    expect(await reader.readById("85")).toMatchObject({ outcome: "found", status: "Broken", active: false });
+  });
+
+  it("says absent on a 404 with the appointment message, without retrying", async () => {
+    const { fake, reader } = setup();
+    expect(await reader.readById("999")).toMatchObject({ outcome: "absent", recordId: "999" });
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("says absent once a row is removed", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    fake.remove(85);
+    expect(await reader.readById("85")).toMatchObject({ outcome: "absent" });
+  });
+
+  it("does not call an answer for another appointment found", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: JSON.stringify(appointmentRow(86)) });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+
+  it("cannot tell from a body that is not JSON", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: "<html>proxy</html>" });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+});
+
+describe("400 has two meanings, neither is missing", () => {
+  it("treats a 400 that names a parameter as our own bad request and does not retry it", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 400, body: '"dateStart format must be yyyy-MM-dd."' });
+    const read = await reader.readById("85");
+    expect(read).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
+    expect(fake.requests).toHaveLength(1);
+    if (read.outcome === "could_not_read") expect(read.error.fix).toMatch(/bug in Overhear/);
+  });
+
+  it("treats a 400 with no complaint as the office being off, and retries with backoff", async () => {
+    const { fake, reader, clock } = setup({ maxAttempts: 3 });
+    fake.setOfficeOffline(true);
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "office_unreachable" });
+    expect(fake.requests).toHaveLength(3);
+    // Backoff sleeps grow: the gaps between attempts are not all the same.
+    const gaps = fake.requests.slice(1).map((r, i) => r.atMs - fake.requests[i].atMs);
+    expect(gaps[1]).toBeGreaterThan(gaps[0]);
+    expect(clock.sleeps.length).toBeGreaterThan(0);
+  });
+
+  it("recovers when the office comes back between attempts", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    fake.script({ status: 400, body: '"The server is unavailable."' });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "found" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("never returns absent for a 400, even one that says not found", async () => {
+    const { fake, reader } = setup({ maxAttempts: 1 });
+    fake.script({ status: 400, body: '"Appointment not found."' });
+    const read = await reader.readById("85");
+    expect(read.outcome).toBe("could_not_read");
+  });
+});
+
+describe("could not read", () => {
+  it("retries a 429 and then succeeds", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    fake.script({ status: 429, body: '"Too many requests."' });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "found" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("honours Retry-After on a 429", async () => {
+    const { fake, reader, clock } = setup({ minGapMs: 0 });
+    fake.put(appointmentRow(85));
+    fake.script({ status: 429, body: '"slow"', headers: { "retry-after": "30" } });
+    await reader.readById("85");
+    expect(clock.sleeps.some((ms) => ms >= 30_000)).toBe(true);
+  });
+
+  it("gives up on a steady 429 as rate_limited", async () => {
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.script({ status: 429, body: "" }, { status: 429, body: "" });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "rate_limited" });
+  });
+
+  it("retries a 504 and reports timeout when it keeps happening", async () => {
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.script({ status: 504, body: "" }, { status: 504, body: "" });
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "timeout" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("retries a 503", async () => {
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.script({ status: 503, body: "" }, { status: 503, body: "" });
+    expect(await reader.readById("85")).toMatchObject({ reason: "server_error" });
+  });
+
+  it("retries a dropped connection, and never calls it absent", async () => {
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.script("network", "network");
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "network" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("times out a request that never answers", async () => {
+    const { fake, reader } = setup({ timeoutMs: 20, maxAttempts: 2 });
+    fake.script("hang", "hang");
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "timeout" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("times out a slow answer", async () => {
+    const { fake, reader } = setup({ timeoutMs: 20, maxAttempts: 1 });
+    fake.setDelay(200);
+    expect(await reader.readById("85")).toMatchObject({ outcome: "could_not_read", reason: "timeout" });
+  });
+
+  it("uses a 15 second timeout by default", async () => {
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    const clock = fakeClock(START);
+    const fake = createFakeOpenDental({ now: clock.now });
+    await createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep }).readById("1");
+    expect(spy).toHaveBeenCalledWith(15_000);
+    spy.mockRestore();
+  });
+
+  it("stops at once when the caller aborts", async () => {
+    const { fake, reader } = setup();
+    const controller = new AbortController();
+    fake.script("hang");
+    const pending = reader.readById("85", controller.signal);
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(1));
+    controller.abort();
+    expect(await pending).toMatchObject({ outcome: "could_not_read", reason: "aborted" });
+    expect(fake.requests).toHaveLength(1);
+  });
+});
+
+describe("secrets", () => {
+  it("never logs, and never puts a key in a result", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.put(appointmentRow(85, { Note: "keep me out of logs" }));
+    const results: unknown[] = [];
+    results.push(await reader.readById("85"));
+    fake.script({ status: 500, body: `{"echo":"${KEYS.developerKey}/${KEYS.customerKey}"}` }, { status: 500, body: `echo ${KEYS.developerKey}` });
+    results.push(await reader.readById("85"));
+    fake.script("network", "network");
+    results.push(await reader.readById("85"));
+    fake.script({ status: 400, body: `"dateStart format ${KEYS.customerKey}"` });
+    results.push(await reader.readById("85"));
+    results.push(await reader.listDay("2026-12-19"));
+    const failed = results.filter((r) => (r as { outcome: string }).outcome === "could_not_read");
+    expect(failed.length).toBeGreaterThanOrEqual(3);
+    const text = JSON.stringify(failed);
+    expect(text).not.toContain(KEYS.developerKey);
+    expect(text).not.toContain(KEYS.customerKey);
+    expect(text).not.toContain("echo");
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    spies.forEach((s) => s.mockRestore());
+  });
+
+  it("does not expose the keys on the reader", () => {
+    const { reader } = setup();
+    expect(JSON.stringify(reader)).not.toContain(KEYS.developerKey);
+    expect(Object.values(reader).some((v) => typeof v === "string" && v.includes(KEYS.customerKey))).toBe(false);
+  });
+});
+
+describe("request gate", () => {
+  it("spaces requests 5000 ms apart by default", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(85));
+    await Promise.all([reader.readById("85"), reader.readById("85"), reader.readById("85")]);
+    const times = fake.requests.map((r) => r.atMs);
+    expect(times).toEqual([START, START + 5000, START + 10_000]);
+  });
+
+  it("does not wait when enough time has passed", async () => {
+    const { fake, reader, clock } = setup();
+    fake.put(appointmentRow(85));
+    await reader.readById("85");
+    clock.advance(7000);
+    await reader.readById("85");
+    expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 7000]);
+  });
+
+  it("applies to retries too", async () => {
+    const { fake, reader } = setup({ maxAttempts: 2 });
+    fake.script({ status: 500, body: "" }, { status: 500, body: "" });
+    await reader.readById("85");
+    const [a, b] = fake.requests.map((r) => r.atMs);
+    expect(b - a).toBeGreaterThanOrEqual(5000);
+  });
+
+  it("takes the gap as an option", async () => {
+    const { fake, reader } = setup({ minGapMs: 1000 });
+    await Promise.all([reader.readById("1"), reader.readById("2")]);
+    expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 1000]);
+  });
+
+  it("lets one caller's abort leave the line moving", async () => {
+    const clock = fakeClock(START);
+    const gate = new RequestGate(5000, clock.now, clock.sleep);
+    await gate.run(async () => {});
+    const controller = new AbortController();
+    const waiting = gate.run(async () => "ran", controller.signal);
+    controller.abort();
+    await expect(waiting).rejects.toBeDefined();
+    await expect(gate.run(async () => "next")).resolves.toBe("next");
+  });
+});
+
+describe("listing a day", () => {
+  it("returns the day's appointments with dateStart and dateEnd", async () => {
+    const { fake, reader } = setup();
+    fake.put(appointmentRow(1));
+    fake.put(appointmentRow(2, { AptDateTime: "2026-12-20 09:00:00 -08:00" }));
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing.outcome).toBe("listed");
+    if (listing.outcome === "listed") expect(listing.reads.map((r) => (r.outcome === "found" ? r.recordId : null))).toEqual(["1"]);
+    const url = new URL(fake.requests[0].url);
+    expect(url.searchParams.get("dateStart")).toBe("2026-12-19");
+    expect(url.searchParams.get("dateEnd")).toBe("2026-12-19");
+  });
+
+  it("returns an empty day as listed with no reads", async () => {
+    const { reader } = setup();
+    expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "listed", reads: [] });
+  });
+
+  it("pages past 100 with Offset", async () => {
+    const { fake, reader } = setup();
+    for (let i = 1; i <= 230; i++) fake.put(appointmentRow(i));
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing.outcome).toBe("listed");
+    if (listing.outcome !== "listed") return;
+    expect(listing.reads).toHaveLength(230);
+    expect(new Set(listing.reads.map((r) => (r.outcome === "found" ? r.recordId : "x"))).size).toBe(230);
+    expect(fake.requests.map((r) => new URL(r.url).searchParams.get("Offset"))).toEqual(["0", "100", "200"]);
+    expect(PAGE_SIZE).toBe(100);
+  });
+
+  it("asks for one more page when a page is exactly full, then stops on the empty one", async () => {
+    const { fake, reader } = setup();
+    for (let i = 1; i <= 100; i++) fake.put(appointmentRow(i));
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing).toMatchObject({ outcome: "listed" });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("returns no partial day when a later page fails", async () => {
+    const { fake, reader } = setup({ maxAttempts: 1 });
+    // Page one is full, page two fails.
+    fake.script({ status: 200, body: JSON.stringify(Array.from({ length: 100 }, (_, i) => appointmentRow(i + 1))) }, { status: 504, body: "" });
+    const broken = await reader.listDay("2026-12-19");
+    expect(broken).toMatchObject({ outcome: "could_not_read", reason: "timeout" });
+    expect("reads" in broken).toBe(false);
+  });
+
+  it("reports an office-off 400 for the whole day", async () => {
+    const { fake, reader } = setup({ maxAttempts: 1 });
+    fake.setOfficeOffline(true);
+    expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "could_not_read", reason: "office_unreachable" });
+  });
+
+  it("stops a listing that never ends", async () => {
+    const { fake, reader } = setup({ minGapMs: 0 });
+    const full = JSON.stringify(Array.from({ length: 100 }, (_, i) => appointmentRow(i + 1)));
+    for (let i = 0; i < 80; i++) fake.script({ status: 200, body: full });
+    expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "could_not_read", reason: "too_many_pages" });
+  });
+
+  it("keeps an unreadable row visible instead of dropping it", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: JSON.stringify([appointmentRow(1), { AptNum: 2 }]) });
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing.outcome).toBe("listed");
+    if (listing.outcome === "listed") expect(listing.reads.map((r) => r.outcome)).toEqual(["found", "could_not_read"]);
+  });
+
+  it("cannot tell when the answer is not a list", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: '{"not":"a list"}' });
+    expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+});
