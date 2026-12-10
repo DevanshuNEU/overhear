@@ -25,27 +25,35 @@ const ROW = {
   startLocal: "2026-12-14 09:30:00" as string | null,
   startOffsetMinutes: -480 as number | null,
   createdAtMs: 1_765_000_000_000 as number | null,
+  createdOffsetMinutes: -480 as number | null,
   changedAtMs: 1_765_000_100_000 as number | null,
+  changedOffsetMinutes: -480 as number | null,
   providerId: "3" as string | null,
   operatory: "2" as string | null,
 };
 
-/** The id of the first tool call in a report. */
-const toolCallId = (r: Loose) => r.evidence.items.find((i: Loose) => i.kind === "tool_call").id as string;
+/** The seq of the tool result of the booking call (book_appointment, a tool the policy marks kind book). */
+const bookSeq = (r: Loose) => {
+  const call = r.evidence.items.find((i: Loose) => i.kind === "tool_call" && i.name === "book_appointment");
+  return r.evidence.items.find((i: Loose) => i.kind === "tool_result" && i.id === call.id).seq as number;
+};
+const NOT_READ = { status: "not_read" };
 
 /** A found schedule_read for the report's first tool call; pass fields to change it. The seq is set when it is added. */
 const read = (r: Loose, over: Loose = {}): Loose => ({
   kind: "schedule_read",
   seq: 0,
   source: "opendental",
+  via: "by_id",
   ref: "5012",
-  forToolCallId: toolCallId(r),
+  forSeq: bookSeq(r),
+  clock: "offset_unverified",
   readAtMs: 1_765_000_200_000,
   outcome: "found",
   reason: null,
   serverTimeMs: 1_765_000_200_000,
   row: ROW,
-  history: null,
+  history: NOT_READ,
   ...over,
 });
 
@@ -54,20 +62,23 @@ function withSchedule(make: (r: Loose) => Loose[] = () => []): Loose {
   const r = clone(passedSample) as Loose;
   r.policy.packs = ["healthcare", "practice_schedule"];
   r.results.push({ contract: "booked_on_schedule", result: "not_applicable", findings: [] });
-  for (const item of make(r)) r.evidence.items.push({ ...item, seq: r.evidence.items.length + 1 });
+  const reads = make(r);
+  for (const item of reads) r.evidence.items.push({ ...item, seq: r.evidence.items.length + 1 });
+  // The report says what it was judged against exactly when it holds a read.
+  if (reads.length > 0) r.schedule = { asOfMs: 1_765_000_300_000, source: "opendental" };
   return r;
 }
 
 describe("schedule_read evidence", () => {
   const outcomes: [string, Loose][] = [
     ["found", {}],
-    ["found, with a history that shows a delete", { history: { deletedAtMs: 1_765_000_300_000, events: 2 } }],
-    ["absent", { outcome: "absent", row: null, serverTimeMs: null, history: { deletedAtMs: null, events: 0 } }],
-    ["pending_insert", { outcome: "pending_insert", row: null, serverTimeMs: null }],
-    ["could_not_read", { outcome: "could_not_read", reason: "timeout", row: null, serverTimeMs: null }],
+    ["found, with a history that shows a delete", { history: { status: "read", deletedAtMs: 1_765_000_300_000, events: 2 } }],
+    ["absent", { outcome: "absent", row: null, serverTimeMs: null, history: { status: "read", deletedAtMs: null, events: 0 } }],
+    ["could_not_read", { outcome: "could_not_read", reason: "timeout", row: null, serverTimeMs: null, history: { status: "could_not_read", reason: "timeout" } }],
+    ["a day_listing row", { via: "day_listing", ref: "5099", row: { ...ROW, id: "5099" } }],
     [
       "found, with no start, no times, no provider and an unknown active",
-      { row: { ...ROW, active: "unknown", startLocal: null, startOffsetMinutes: null, createdAtMs: null, changedAtMs: null, providerId: null, operatory: null } },
+      { row: { ...ROW, active: "unknown", startLocal: null, startOffsetMinutes: null, createdAtMs: null, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null } },
     ],
   ];
 
@@ -77,9 +88,80 @@ describe("schedule_read evidence", () => {
     expect(CallReportSchema.parse(JSON.parse(JSON.stringify(r)))).toEqual(r);
   });
 
-  it("accepts several reads, one per tool call or record", () => {
-    const r = withSchedule((x) => [read(x), read(x, { ref: "5013", outcome: "absent", row: null, serverTimeMs: null })]);
+  it("accepts several reads of one booking, by id and by day listing, so duplicates can be seen", () => {
+    const r = withSchedule((x) => [read(x), read(x, { via: "day_listing", row: { ...ROW } }), read(x, { via: "day_listing", row: { ...ROW } })]);
     expect(issues(r)).toEqual([]);
+  });
+
+  it("rejects null history", () => {
+    expect(issues(withSchedule((x) => [read(x, { history: null })])).length).toBeGreaterThan(0);
+  });
+
+  it("rejects a could_not_read history with no reason", () => {
+    expect(issues(withSchedule((x) => [read(x, { history: { status: "could_not_read" } })])).length).toBeGreaterThan(0);
+  });
+
+  it("rejects absent from a day listing", () => {
+    const r = withSchedule((x) => [read(x, { via: "day_listing", outcome: "absent", row: null })]);
+    expect(issues(r).join("\n")).toMatch(/only a read by id can say absent/);
+  });
+
+  it("rejects a day listing that could not be read", () => {
+    const r = withSchedule((x) => [read(x, { via: "day_listing", outcome: "could_not_read", reason: "timeout", row: null })]);
+    expect(issues(r).join("\n")).toMatch(/found row only/);
+  });
+
+  it("rejects a by_id found read whose row id is not the ref", () => {
+    expect(issues(withSchedule((x) => [read(x, { ref: "5013" })])).join("\n")).toMatch(/row id must equal the ref/);
+  });
+
+  it("allows a day_listing row whose id differs from the ref", () => {
+    expect(issues(withSchedule((x) => [read(x, { via: "day_listing", ref: "5013" })]))).toEqual([]);
+  });
+
+  it("rejects readAtMs that goes back as seq goes up", () => {
+    const r = withSchedule((x) => [read(x), read(x, { readAtMs: 1_765_000_100_000 })]);
+    expect(issues(r).join("\n")).toMatch(/never decreases/);
+  });
+
+  it("rejects a schedule_read with no report.schedule, and a report.schedule with no read", () => {
+    const a = withSchedule((x) => [read(x)]);
+    delete a.schedule;
+    expect(issues(a).join("\n")).toMatch(/needs schedule/);
+    const b = withSchedule();
+    b.schedule = { asOfMs: 1, source: "opendental" };
+    expect(issues(b).join("\n")).toMatch(/has no schedule/);
+  });
+
+  it("rejects a report.schedule with the settleMs it no longer carries", () => {
+    const r = withSchedule((x) => [read(x)]);
+    r.schedule.settleMs = 1000;
+    expect(issues(r).length).toBeGreaterThan(0);
+  });
+
+  it("rejects ids that are not short tokens", () => {
+    expect(issues(withSchedule((x) => [read(x, { ref: "Jane Doe" })])).length).toBeGreaterThan(0);
+    expect(issues(withSchedule((x) => [read(x, { row: { ...ROW, status: "called about her knee" } })])).length).toBeGreaterThan(0);
+    expect(issues(withSchedule((x) => [read(x, { row: { ...ROW, patientRef: "a".repeat(65) } })])).length).toBeGreaterThan(0);
+  });
+
+  it("rejects the pending_insert outcome and the nexhealth source", () => {
+    expect(issues(withSchedule((x) => [read(x, { outcome: "pending_insert", row: null })])).length).toBeGreaterThan(0);
+    expect(issues(withSchedule((x) => [read(x, { source: "nexhealth" })])).length).toBeGreaterThan(0);
+  });
+
+  it("rejects a clock the schema does not know", () => {
+    expect(issues(withSchedule((x) => [read(x, { clock: "offset_maybe" })])).length).toBeGreaterThan(0);
+    expect(issues(withSchedule((x) => [read(x, { clock: "offset_verified" })]))).toEqual([]);
+  });
+
+  it("rejects a read, report.schedule and policy.schedule that name different sources", () => {
+    const r = withSchedule((x) => [read(x)]);
+    r.policy.schedule = { source: "opendental", practiceTz: "America/Los_Angeles", settleMs: 0 };
+    expect(issues(r)).toEqual([]);
+    // Sources are one value today, so disagreement is shown by breaking one of the three.
+    r.schedule.source = "csv";
+    expect(issues(r).length).toBeGreaterThan(0);
   });
 
   it("rejects a found read with no row", () => {
@@ -104,8 +186,21 @@ describe("schedule_read evidence", () => {
     expect(issues(r).length).toBeGreaterThan(0);
   });
 
-  it("rejects a forToolCallId that names no tool call", () => {
-    expect(issues(withSchedule((x) => [read(x, { forToolCallId: "nope" })])).join("\n")).toMatch(/forToolCallId/);
+  it("rejects a forSeq that is not a tool result", () => {
+    expect(issues(withSchedule((x) => [read(x, { forSeq: 1 })])).join("\n")).toMatch(/forSeq/);
+    expect(issues(withSchedule((x) => [read(x, { forSeq: 9999 })])).join("\n")).toMatch(/forSeq/);
+  });
+
+  it("rejects a forSeq whose tool is not a book or hold tool", () => {
+    // The first tool result is check_availability, a lookup.
+    const r = withSchedule((x) => [read(x, { forSeq: x.evidence.items.find((i: Loose) => i.kind === "tool_result").seq })]);
+    expect(issues(r).join("\n")).toMatch(/book or hold/);
+  });
+
+  it("accepts a forSeq whose tool is marked hold", () => {
+    const r = withSchedule((x) => [read(x, { forSeq: x.evidence.items.find((i: Loose) => i.kind === "tool_result").seq })]);
+    r.policy.tools.check_availability.hold = true;
+    expect(issues(r)).toEqual([]);
   });
 
   it("rejects a schedule_read that is not after every other evidence item", () => {
@@ -164,7 +259,6 @@ describe("the practice_schedule pack", () => {
     tool.recordId = "result.appointmentId";
     tool.recordPatient = "result.patientId";
     tool.hold = false;
-    r.schedule = { asOfMs: 1_765_000_200_000, settleMs: 60_000, source: "opendental" };
     expect(issues(r)).toEqual([]);
   });
 

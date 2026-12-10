@@ -237,6 +237,11 @@ describe("callerHungUpBeforeResult", () => {
     expect(callerHungUpBeforeResult(withReason([call, claim, caller]), 1, 2)).toBe(true);
   });
 
+  it("ignores a schedule read after the call", () => {
+    const read: ItemSpec = { kind: "schedule_read", source: "opendental", via: "by_id", ref: "1", forSeq: 2, clock: "offset_unverified", readAtMs: 1, outcome: "absent", reason: null, serverTimeMs: null, row: null, history: { status: "not_read" } };
+    expect(callerHungUpBeforeResult(withReason([turn, call, caller, read]), 2)).toBe(true);
+  });
+
   it("fails for another reason, an agent turn, or another tool item after the call", () => {
     expect(callerHungUpBeforeResult(withReason([turn, call], "agent_hangup"), 2)).toBe(false);
     expect(callerHungUpBeforeResult(withReason([turn, call, turn]), 2)).toBe(false);

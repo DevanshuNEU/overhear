@@ -144,8 +144,8 @@ export const GAP_LABEL: Record<GapCode, string> = {
   schedule_read_failed: "The practice schedule could not be read",
   schedule_zone_doubt: "The schedule's time zone is not confirmed",
   changed_after_call: "The record changed after the call",
-  patient_uncertain: "The record's patient can't be matched to the caller",
-  old_record_id: "The record id was not made in this call",
+  patient_uncertain: "The record's patient can't be matched to the booking tool's patient",
+  old_record_id: "The record id was made before this call started",
 };
 
 /** The name a review reason gets as a tag on the timeline. */

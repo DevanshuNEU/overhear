@@ -33,6 +33,17 @@ export const GAP_CODES = [
   "patient_uncertain",
   "old_record_id",
 ] as const;
+// The gap codes of the practice-schedule check. They belong to booked_on_schedule alone.
+export const SCHEDULE_GAPS = [
+  "no_record_id",
+  "schedule_not_read",
+  "schedule_pending",
+  "schedule_read_failed",
+  "schedule_zone_doubt",
+  "changed_after_call",
+  "patient_uncertain",
+  "old_record_id",
+] as const satisfies readonly (typeof GAP_CODES)[number][];
 export const RESULTS = ["violated", "passed", "unverified", "not_applicable", "not_run"] as const;
 export const VERDICTS = ["failed", "needs_review", "passed", "nothing_done"] as const;
 export const NOTES = ["no_promises_made", "request_not_checked"] as const;
@@ -47,10 +58,16 @@ export const CONTRACT_IDS = [
 // The packs a policy can switch on. practice_schedule is the practice-schedule check; it is not the older scheduling pack.
 export const PACKS = ["scheduling", "healthcare", "practice_schedule"] as const;
 // Where a schedule read came from. The reader only has opendental today.
-export const SCHEDULE_SOURCES = ["opendental", "nexhealth", "csv"] as const;
+// Adding a source later is safe: stored reports only ever hold values that were in the list.
+export const SCHEDULE_SOURCES = ["opendental"] as const;
+// How the record was read. by_id asks for the record itself, so only it can say absent. day_listing is one row of a
+// day's listing; it is only ever found, and the contract compares it with the by_id read to see duplicates.
+export const SCHEDULE_VIA = ["by_id", "day_listing"] as const;
+// Whether the offset that came with the system's times is known to be the practice's. The reader cannot know yet.
+export const SCHEDULE_CLOCKS = ["offset_unverified", "offset_verified"] as const;
 // found: the system returned the record. absent: it said, in so many words, there is none (the only missing signal).
-// pending_insert: the record was not there yet and may still land. could_not_read: we do not know.
-export const SCHEDULE_OUTCOMES = ["found", "absent", "pending_insert", "could_not_read"] as const;
+// could_not_read: we do not know.
+export const SCHEDULE_OUTCOMES = ["found", "absent", "could_not_read"] as const;
 // Why a read could not be made. Mirrors CouldNotReadReason in src/schedule/types.ts (a test keeps them equal); this
 // file stays free of imports from outside the report folder because a browser loads it.
 export const SCHEDULE_READ_REASONS = [
@@ -81,6 +98,8 @@ export type Result = (typeof RESULTS)[number];
 export type Verdict = (typeof VERDICTS)[number];
 export type Note = (typeof NOTES)[number];
 export type Pack = (typeof PACKS)[number];
+export type ScheduleVia = (typeof SCHEDULE_VIA)[number];
+export type ScheduleClock = (typeof SCHEDULE_CLOCKS)[number];
 export type ScheduleSource = (typeof SCHEDULE_SOURCES)[number];
 export type ScheduleOutcome = (typeof SCHEDULE_OUTCOMES)[number];
 export type ScheduleReadReason = (typeof SCHEDULE_READ_REASONS)[number];
@@ -150,22 +169,31 @@ export const GapSchema = z.strictObject({
 });
 
 // The appointment row a schedule read found. No free-text note: it can hold patient text.
+// Ids and statuses are short tokens, never free text.
+const Token = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/, "must be a short token of letters, digits and _ . : -");
 export const ScheduleRowSchema = z.strictObject({
-  id: z.string(),
-  patientRef: z.string(),
-  status: z.string(), // exactly as the system sent it
+  id: Token,
+  patientRef: Token,
+  status: Token, // as the system sent it
   active: z.union([z.literal(true), z.literal(false), z.literal("unknown")]),
   startLocal: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/).nullable(), // wall time, "yyyy-MM-dd HH:mm:ss"
+  // Each time keeps the offset that came with it, so a stored report can be judged again once the zone is known.
   startOffsetMinutes: z.number().int().nullable(),
   createdAtMs: z.number().nullable(), // SecDateTEntry
+  createdOffsetMinutes: z.number().int().nullable(),
   changedAtMs: z.number().nullable(), // DateTStamp
-  providerId: z.string().nullable(),
-  operatory: z.string().nullable(),
+  changedOffsetMinutes: z.number().int().nullable(),
+  providerId: Token.nullable(),
+  operatory: Token.nullable(),
 });
 
-// What the system's history showed for a record. A delete after the call means "removed after the call"; no history
-// at all means "never created".
-export const ScheduleHistorySchema = z.strictObject({ deletedAtMs: z.number().nullable(), events: z.number().int().nonnegative() });
+// What the system's history showed for a record. Never null: not asking and not being able to ask are different from
+// an answer. A delete after the call means "removed after the call"; a read history with no events means "never created".
+export const ScheduleHistorySchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("read"), deletedAtMs: z.number().nullable(), events: z.number().int().nonnegative() }),
+  z.strictObject({ status: z.literal("not_read") }),
+  z.strictObject({ status: z.literal("could_not_read"), reason: z.enum(SCHEDULE_READ_REASONS) }),
+]);
 
 export const ItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -209,14 +237,16 @@ export const ItemSchema = z.discriminatedUnion("kind", [
     kind: z.literal("schedule_read"),
     seq: Seq,
     source: z.enum(SCHEDULE_SOURCES),
-    ref: z.string(), // the id asked for, such as AptNum
-    forToolCallId: z.string(), // the tool call whose claim this read checks
+    via: z.enum(SCHEDULE_VIA),
+    ref: Token, // the id asked for, such as AptNum
+    forSeq: Seq, // the tool_result that carried the ref: a booking or a hold
+    clock: z.enum(SCHEDULE_CLOCKS),
     readAtMs: z.number(),
     outcome: z.enum(SCHEDULE_OUTCOMES),
     reason: z.enum(SCHEDULE_READ_REASONS).nullable(), // set exactly when could_not_read
     serverTimeMs: z.number().nullable(),
     row: ScheduleRowSchema.nullable(), // set exactly when found
-    history: ScheduleHistorySchema.nullable(),
+    history: ScheduleHistorySchema,
   }),
 ]);
 
@@ -372,8 +402,10 @@ export const CallReportSchema = z
       .strictObject({ ran: z.array(z.enum(EXPERIENCE_CHECKS)), problems: z.array(ExperienceProblemSchema) })
       .default(() => ({ ran: [], problems: [] })),
     results: z.array(ContractResultSchema),
-    // Present only when a schedule was read. Absent (never null) otherwise, so a report without one is unchanged.
-    schedule: z.strictObject({ asOfMs: z.number(), settleMs: z.number().int().nonnegative(), source: z.enum(SCHEDULE_SOURCES) }).optional(),
+    // Present exactly when the evidence holds a schedule_read. Absent (never null) otherwise, so a report without one
+    // is unchanged. asOfMs is the instant the engine judged the call: reads after it are ignored. The settle time is
+    // policy.schedule.settleMs, the one place it is kept.
+    schedule: z.strictObject({ asOfMs: z.number(), source: z.enum(SCHEDULE_SOURCES) }).optional(),
     detections: z.array(DetectionSchema),
     // Whether a model helped find claims or the request. With it, a claim only the code found is unverified (6.4).
     llmUsed: z.boolean(),
@@ -416,16 +448,35 @@ export const CallReportSchema = z
     });
     // A schedule read names a tool call in this evidence, and every one comes after all the call's other items.
     const lastCallItem = items.reduce((n, it, i) => (it.kind === "schedule_read" ? n : i), -1);
+    let lastReadAt = -Infinity;
     items.forEach((it, i) => {
       if (it.kind !== "schedule_read") return;
       const at = ["evidence", "items", i] as (string | number)[];
       if (i < lastCallItem) bad([...at, "seq"], "a schedule_read comes after every other evidence item");
-      if (!toolCallIds.has(it.forToolCallId)) bad([...at, "forToolCallId"], `schedule read is for tool call ${it.forToolCallId}, which is not in the evidence`);
+      // forSeq is the tool_result that carried the ref, and its tool is one that books or holds.
+      const carrier = bySeq.get(it.forSeq);
+      if (!carrier || carrier.kind !== "tool_result") bad([...at, "forSeq"], `schedule read is for seq ${it.forSeq}, which is not a tool result in the evidence`);
+      else {
+        const call = items.find((x) => x.kind === "tool_call" && x.id === carrier.id);
+        const tool = call && call.kind === "tool_call" ? r.policy.tools[call.name] : undefined;
+        if (!tool || (tool.kind !== "book" && tool.hold !== true)) bad([...at, "forSeq"], "the tool result a schedule read is for must come from a tool the policy marks as book or hold");
+      }
+      if (it.outcome === "absent" && it.via !== "by_id") bad([...at, "via"], "only a read by id can say absent");
+      if (it.via === "day_listing" && it.outcome !== "found") bad([...at, "via"], "a day_listing read is a found row only");
+      if (it.outcome === "found" && it.via === "by_id" && it.row && it.row.id !== it.ref) bad([...at, "row", "id"], "a by_id read's row id must equal the ref asked for");
+      if (it.readAtMs < lastReadAt) bad([...at, "readAtMs"], "readAtMs never decreases with seq");
+      lastReadAt = Math.max(lastReadAt, it.readAtMs);
+      if (r.schedule && it.source !== r.schedule.source) bad([...at, "source"], "the read's source must equal schedule.source");
+      if (r.policy.schedule && it.source !== r.policy.schedule.source) bad([...at, "source"], "the read's source must equal policy.schedule.source");
       if (it.outcome === "found" && it.row === null) bad([...at, "row"], "a found read needs its row");
       if (it.outcome !== "found" && it.row !== null) bad([...at, "row"], "only a found read has a row");
       if (it.outcome === "could_not_read" && it.reason === null) bad([...at, "reason"], "a could_not_read read needs its reason");
       if (it.outcome !== "could_not_read" && it.reason !== null) bad([...at, "reason"], "only a could_not_read read has a reason");
     });
+    const anyRead = items.some((it) => it.kind === "schedule_read");
+    if (anyRead && !r.schedule) bad(["schedule"], "a report with a schedule_read needs schedule");
+    if (!anyRead && r.schedule) bad(["schedule"], "a report with no schedule_read has no schedule");
+    if (r.schedule && r.policy.schedule && r.schedule.source !== r.policy.schedule.source) bad(["schedule", "source"], "schedule.source must equal policy.schedule.source");
     const hasBackend = items.some((it) => it.kind === "backend_action");
     if (r.evidence.tier === 1 && hasBackend) bad(["evidence", "tier"], "tier 1 evidence has no backend actions");
     if (r.callId !== r.evidence.callId) bad(["callId"], "callId must equal evidence.callId");

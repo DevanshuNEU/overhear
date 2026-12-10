@@ -15,9 +15,11 @@ const reasonsMatch: Same<CouldNotReadReason, ScheduleReadReason> = true;
 void reasonsMatch;
 
 export type ToEvidenceOptions = {
-  /** The tool call whose claim this read checks. */
-  forToolCallId: string;
-  /** What the system's history showed for the record, or null when it was not asked or showed nothing. */
+  /** The seq of the tool_result that carried the ref. */
+  forSeq: number;
+  /** How the read was made: the record by its id, or one row of a day's listing. */
+  via: ScheduleReadItem["via"];
+  /** What the system's history showed: read, not asked for, or could not be read. Never null. */
   history: ScheduleReadItem["history"];
   /** The id asked for. Needed only when the read carries none (a could_not_read with a null recordId). */
   ref?: string;
@@ -27,7 +29,17 @@ export type ToEvidenceOptions = {
 export function toScheduleEvidence(read: ScheduleRead, opts: ToEvidenceOptions): ScheduleReadEvidence {
   const ref = read.recordId ?? opts.ref;
   if (ref === undefined) throw new Error("toScheduleEvidence: the read has no record id, so pass ref");
-  const base = { kind: "schedule_read" as const, source: read.source, ref, forToolCallId: opts.forToolCallId, readAtMs: read.readAtMs, history: opts.history };
+  const base = {
+    kind: "schedule_read" as const,
+    source: read.source,
+    via: opts.via,
+    ref,
+    forSeq: opts.forSeq,
+    // The reader cannot tell whether the offset that came with a time is the practice's, so it is never verified here.
+    clock: "offset_unverified" as const,
+    readAtMs: read.readAtMs,
+    history: opts.history,
+  };
 
   switch (read.outcome) {
     case "found":
@@ -44,7 +56,9 @@ export function toScheduleEvidence(read: ScheduleRead, opts: ToEvidenceOptions):
           startLocal: read.startLocal,
           startOffsetMinutes: read.startOffsetMinutes,
           createdAtMs: read.createdAt,
+          createdOffsetMinutes: read.createdOffsetMinutes,
           changedAtMs: read.changedAt,
+          changedOffsetMinutes: read.changedOffsetMinutes,
           providerId: read.provNum === null ? null : String(read.provNum),
           operatory: read.op === null ? null : String(read.op),
         },

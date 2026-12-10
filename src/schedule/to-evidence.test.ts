@@ -15,13 +15,15 @@ const FOUND: FoundRead = {
   startLocal: "2026-12-14 09:30:00",
   startOffsetMinutes: -480,
   createdAt: 1_765_000_000_000,
+  createdOffsetMinutes: -480,
   changedAt: 1_765_000_100_000,
+  changedOffsetMinutes: -480,
   note: "called about her knee",
   op: 2,
   provNum: 3,
   serverTimeMs: 1_765_000_200_500,
 };
-const opts = { forToolCallId: "call_1", history: null };
+const opts = { forSeq: 5, via: "by_id" as const, history: { status: "not_read" as const } };
 
 describe("toScheduleEvidence", () => {
   it("converts a found read, with ids as strings and no note", () => {
@@ -30,7 +32,9 @@ describe("toScheduleEvidence", () => {
       kind: "schedule_read",
       source: "opendental",
       ref: "5012",
-      forToolCallId: "call_1",
+      via: "by_id",
+      forSeq: 5,
+      clock: "offset_unverified",
       readAtMs: 1_765_000_200_000,
       outcome: "found",
       reason: null,
@@ -43,23 +47,27 @@ describe("toScheduleEvidence", () => {
         startLocal: "2026-12-14 09:30:00",
         startOffsetMinutes: -480,
         createdAtMs: 1_765_000_000_000,
+        createdOffsetMinutes: -480,
         changedAtMs: 1_765_000_100_000,
+        changedOffsetMinutes: -480,
         providerId: "3",
         operatory: "2",
       },
-      history: null,
+      history: { status: "not_read" },
     });
     expect(JSON.stringify(item)).not.toMatch(/knee|note/);
   });
 
   it("converts an absent read and carries the history", () => {
     const read: ScheduleRead = { source: "opendental", readAtMs: 5, outcome: "absent", recordId: "9" };
-    const history = { deletedAtMs: 7, events: 3 };
-    expect(toScheduleEvidence(read, { forToolCallId: "call_1", history })).toEqual({
+    const history = { status: "read" as const, deletedAtMs: 7, events: 3 };
+    expect(toScheduleEvidence(read, { forSeq: 5, via: "by_id", history })).toEqual({
       kind: "schedule_read",
       source: "opendental",
       ref: "9",
-      forToolCallId: "call_1",
+      via: "by_id",
+      forSeq: 5,
+      clock: "offset_unverified",
       readAtMs: 5,
       outcome: "absent",
       reason: null,
@@ -105,8 +113,20 @@ describe("toScheduleEvidence", () => {
     expect(toScheduleEvidence({ ...FOUND, active: "unknown" }, opts).row?.active).toBe("unknown");
   });
 
+  it("keeps the offset of each time, and marks the clock unverified", () => {
+    const item = toScheduleEvidence({ ...FOUND, createdOffsetMinutes: -300, changedOffsetMinutes: 60 }, opts);
+    expect(item.row).toMatchObject({ startOffsetMinutes: -480, createdOffsetMinutes: -300, changedOffsetMinutes: 60 });
+    expect(item.clock).toBe("offset_unverified");
+  });
+
+  it("passes the via and the history through, including a history that could not be read", () => {
+    const history = { status: "could_not_read" as const, reason: "timeout" as const };
+    const item = toScheduleEvidence(FOUND, { forSeq: 9, via: "day_listing", history });
+    expect(item).toMatchObject({ via: "day_listing", forSeq: 9, history });
+  });
+
   it("keeps empty optional fields null", () => {
-    const item = toScheduleEvidence({ ...FOUND, op: null, provNum: null, createdAt: null, changedAt: null, serverTimeMs: null }, opts);
+    const item = toScheduleEvidence({ ...FOUND, op: null, provNum: null, createdAt: null, createdOffsetMinutes: null, changedAt: null, changedOffsetMinutes: null, serverTimeMs: null }, opts);
     expect(item.row).toMatchObject({ operatory: null, providerId: null, createdAtMs: null, changedAtMs: null });
     expect(item.serverTimeMs).toBeNull();
   });

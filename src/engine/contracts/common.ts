@@ -2,7 +2,7 @@
 // touch a finding's evidence, and the softening of a violated finding when the record has no tool calls to check.
 // Pure: a contract reads its context and returns a result. The one thing it may add is a gap to the evidence it was
 // handed (softenForMissingTools), which the pipeline owns.
-import { GAP_CODES, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result } from "@/report/schema";
+import { GAP_CODES, SCHEDULE_GAPS, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result } from "@/report/schema";
 import type { PolicySource } from "../policy";
 import type { ToolUse } from "../committed";
 import { GAP_DETAIL, GAP_TEXT, unverifiedText } from "../wording";
@@ -39,19 +39,9 @@ export function worst(results: Result[]): Result {
   return results.reduce<Result>((w, r) => (RANK[r] > RANK[w] ? r : w), "not_applicable");
 }
 
-// The gap codes of the practice-schedule check. They belong to booked_on_schedule alone: on any other contract they
-// say nothing about whether that contract held.
-const SCHEDULE_GAPS: readonly GapCode[] = [
-  "no_record_id",
-  "schedule_not_read",
-  "schedule_pending",
-  "schedule_read_failed",
-  "schedule_zone_doubt",
-  "changed_after_call",
-  "patient_uncertain",
-  "old_record_id",
-];
-const WITHOUT_SCHEDULE = GAP_CODES.filter((c) => !SCHEDULE_GAPS.includes(c));
+// The schedule gap codes (SCHEDULE_GAPS) belong to booked_on_schedule alone: on any other contract they say nothing
+// about whether that contract held.
+const WITHOUT_SCHEDULE = GAP_CODES.filter((c) => !(SCHEDULE_GAPS as readonly GapCode[]).includes(c));
 const WITHOUT_DETAILS = WITHOUT_SCHEDULE.filter((c) => c !== "unresolved_committed_detail");
 
 /**
@@ -65,7 +55,7 @@ export const RELEVANT_GAPS: Record<ContractId, readonly GapCode[]> = {
   transfer_kept: WITHOUT_DETAILS,
   spoken_matches_committed: WITHOUT_SCHEDULE,
   committed_matches_request: WITHOUT_SCHEDULE,
-  booked_on_schedule: GAP_CODES.filter((c) => c !== "unresolved_committed_detail" && c !== "llm_code_disagreement"),
+  booked_on_schedule: GAP_CODES,
 };
 
 /**
@@ -171,5 +161,5 @@ export function callerLeftAfter(ev: Evidence, seq: number): { left: "during" | "
  */
 export function callerHungUpBeforeResult(ev: Evidence, callSeq: number, through = callSeq): boolean {
   if (ev.callFields.disconnection_reason !== "user_hangup") return false;
-  return ev.items.every((it) => it.seq <= Math.max(callSeq, through) || (it.kind === "turn" && it.role === "caller") || it.kind === "event");
+  return ev.items.every((it) => it.seq <= Math.max(callSeq, through) || (it.kind === "turn" && it.role === "caller") || it.kind === "event" || it.kind === "schedule_read");
 }

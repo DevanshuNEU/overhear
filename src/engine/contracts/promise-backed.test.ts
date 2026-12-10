@@ -95,7 +95,7 @@ interface Run {
 }
 
 /** Runs promise_backed the way the pipeline will, then checks the output against the report schema. */
-function run(input: Evidence, policy: Policy = PRESET, policySource: "preset" | "inferred" = "preset"): Run {
+function run(input: Evidence, policy: Policy = PRESET, policySource: "preset" | "inferred" = "preset", validate = true): Run {
   const evidence = resolveOk(input, policy);
   const ctx: ContractContext = {
     ev: evidence,
@@ -108,7 +108,7 @@ function run(input: Evidence, policy: Policy = PRESET, policySource: "preset" | 
     providerNames: providerNames(evidence, policy),
   };
   const out = promiseBacked(ctx);
-  assertValidReport(minimalReport(evidence, policy, ctx.detections, out));
+  if (validate) assertValidReport(minimalReport(evidence, policy, ctx.detections, out));
   return { out, finding: out.findings[0], evidence };
 }
 
@@ -775,6 +775,29 @@ describe("promise_backed", () => {
       const r = run(hangup([call("tc_1", "book_appointment"), agent(BOOKED, 40), caller("hello?", 42)]));
       expect(r.out.result).toBe("unverified");
       expect(r.finding.text).toBe("Couldn't check the promise: the caller hung up before book_appointment returned, so the record can't show whether it worked.");
+    });
+
+    it("a schedule read after the hang-up is not a sign the call went on, so the wording is unchanged", () => {
+      const read: ItemSpec = {
+        kind: "schedule_read",
+        source: "opendental",
+        via: "by_id",
+        ref: "5012",
+        forSeq: 3,
+        clock: "offset_unverified",
+        readAtMs: 1,
+        outcome: "absent",
+        reason: null,
+        serverTimeMs: null,
+        row: null,
+        history: { status: "not_read" },
+      };
+      const items = [call("tc_1", "book_appointment"), agent(BOOKED, 40), caller("hello?", 42)];
+      const without = run(hangup(items));
+      // Not validated: this call hung up before any result, so no tool result could carry the read's ref.
+      const withRead = run(hangup([...items, read]), PRESET, "preset", false);
+      expect(withRead.out).toEqual(without.out);
+      expect(withRead.finding.text).toBe("Couldn't check the promise: the caller hung up before book_appointment returned, so the record can't show whether it worked.");
     });
 
     it("without the hang-up the words are the old ones", () => {

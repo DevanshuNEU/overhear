@@ -72,18 +72,18 @@ export const GAP_TEXT: Record<GapCode, GapText> = {
   },
   schedule_zone_doubt: {
     missing: "the schedule's time zone is not confirmed, so its times can't be compared with the call",
-    fix: "Set the practice time zone in the policy, and check it against the schedule's own clock.",
+    fix: "Check the schedule's own clock against the time of the call.",
   },
   changed_after_call: {
     missing: "the record changed on the schedule after the call",
     fix: "Check who changed it. A later edit can hide what the call did.",
   },
   patient_uncertain: {
-    missing: "the schedule's patient for this record can't be matched to the caller",
-    fix: "Map a recordPatient path for {tool} in the policy.",
+    missing: "the schedule's patient for this record can't be matched to the booking tool's patient",
+    fix: "Check the patient on the schedule record against the one the booking tool used.",
   },
   old_record_id: {
-    missing: "the {tool} result gave a record id that was not made in this call",
+    missing: "the {tool} result gave a record id that was made before this call started",
     fix: "Check whether the tool returned an id it looked up, not one it created.",
   },
 };
