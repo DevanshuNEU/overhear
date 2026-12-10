@@ -8,9 +8,9 @@
 //   with backoff, then reported as could_not_read. It is never reported as absent. Only a 404 saying
 //   "Appointment not found." is absent. Our own bad request (a 400 naming a parameter) is not retried.
 import type { ScheduleReader } from "../reader";
-import type { CouldNotReadReason, DayListing, ScheduleRead } from "../types";
+import type { CouldNotReadReason, DayListing, HistoryRead, ScheduleRead } from "../types";
 import { isOpenDentalKeyShaped, OpenDentalKeysError, type OpenDentalKeys } from "./keys";
-import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, OD_TIME_FORMAT, scheduleError } from "./map";
+import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, mapHistory, OD_TIME_FORMAT, scheduleError } from "./map";
 
 export const OPEN_DENTAL_BASE = "https://api.opendental.com/api/v1";
 
@@ -257,6 +257,16 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
       // An answer about a different appointment is not an answer to this one.
       if (read.outcome === "found" && read.recordId !== ref) return couldNotRead("unreadable_response", ref, readAtMs);
       return read.outcome === "could_not_read" && read.recordId === null ? { ...read, recordId: ref } : read;
+    },
+
+    async readHistory(ref, signal): Promise<HistoryRead> {
+      if (!APT_NUM.test(ref)) return { status: "could_not_read", reason: "od_bad_request" };
+      const answer = await get(`/histappointments?AptNum=${ref}&${fmt}`, signal);
+      // A 404 here is not a documented answer for a history: it says nothing about whether the appointment was ever made.
+      if (answer.ok === "absent") return { status: "could_not_read", reason: "unexpected_status" };
+      if (!answer.ok) return { status: "could_not_read", reason: answer.reason };
+      const json = parseJson(answer.text);
+      return json === undefined ? { status: "could_not_read", reason: "unreadable_response" } : mapHistory(json);
     },
 
     async listDay(date, signal): Promise<DayListing> {

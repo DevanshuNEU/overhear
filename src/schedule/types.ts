@@ -103,3 +103,10 @@ export type ScheduleRead = FoundRead | AbsentRead | CouldNotReadRead;
 export type DayListing =
   | { outcome: "listed"; reads: ScheduleRead[]; readAtMs: number }
   | { outcome: "could_not_read"; reason: CouldNotReadReason; error: ScheduleError; readAtMs: number };
+
+/**
+ * What a record's history showed. Same shape as the report's schedule_read history (a test keeps the reasons equal).
+ * read: how many history rows there are, and when the first "Deleted" row was stamped (null when none is). An empty
+ * history is read with 0 events. could_not_read: we do not know, which is never the same as "no events".
+ */
+export type HistoryRead = { status: "read"; events: number; deletedAtMs: number | null } | { status: "could_not_read"; reason: CouldNotReadReason };
