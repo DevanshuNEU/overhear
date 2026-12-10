@@ -27,9 +27,14 @@ vi.mock("@/engine/policy", async (original) => {
   };
 });
 
-import { cachedDemoReport, demoCallResult, resetDemoCalls } from "./store";
-import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, type HostedScheduleReader } from "./schedule";
+import { cachedDemoReport, demoCallResult, MIN_ASK_MS, resetDemoCalls } from "./store";
+import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, type HostedScheduleReader } from "./schedule";
 import { purge } from "@/demo/ensure";
+
+it("keeps its copy of the writer's wall-clock zone equal to the writer's", async () => {
+  const { OD_WALL_TZ: writers } = await import("@/clinic/opendental-writer");
+  expect(OD_WALL_TZ).toBe(writers);
+});
 
 // Monday 14 December 2026, 07:00 Pacific. The call lasts one minute and the policy settles for one minute.
 const START = Date.UTC(2026, 11, 14, 15, 0, 0);
@@ -173,10 +178,16 @@ describe("a read that fails", () => {
     expect((await stored())[0].item).toMatchObject({ outcome: "could_not_read", reason: "unauthorized" });
   });
 
-  it("a database that fails leaves the call checked without the schedule, never an error", async () => {
+  it("a database that fails leaves the call checked without the schedule, never an error, and the read still pending", async () => {
     const broken = { select: () => { throw new Error("db down"); } };
     const answer = await demoCallResult(CALL, { now: () => clock, getCall: async () => record(), db: broken, backend: "opendental", scheduleReader: reader });
-    expect(answer).toMatchObject({ ok: true, result: { status: "ready" } });
+    expect(answer).toMatchObject({ ok: true, result: { status: "ready", scheduleReads: [{ ref: REF }] } });
+    // Not kept as final: the next poll, with the database back, reads.
+    found();
+    after(MIN_ASK_MS);
+    expect(await poll()).toMatchObject({ ok: true, result: { status: "ready" } });
+    expect(await stored()).toHaveLength(1);
+    expect(verdict()).toBe("passed");
   });
 });
 
@@ -244,11 +255,50 @@ describe("how often one ref is read", () => {
 });
 
 describe("what the stored reads say about the call", () => {
-  it("absent, with a history read of no events at all, is violated: told booked, never on the schedule", async () => {
-    await poll();
+  it("absent, with a history read of no events at all, is violated only on a second sample 30 s later", async () => {
+    const first = await poll();
     expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "read", deletedAtMs: null, events: 0 } });
     expect(od.requests.some((r) => r.url.includes("/histappointments?AptNum=5001"))).toBe(true);
+    // One sample is not enough for a public Failed: the answer says a second read is coming, and the call is not Failed.
+    expect(first).toMatchObject({ ok: true, result: { scheduleReads: [{ ref: REF, dueInSec: MIN_READ_GAP_MS / 1000 }] } });
+    expect(verdict()).toBe("unverified");
+    after(MIN_READ_GAP_MS - 3_000);
+    await poll();
+    expect(await stored()).toHaveLength(1);
+    after(3_000);
+    const second = await poll();
+    expect(await stored()).toHaveLength(2);
     expect(verdict()).toBe("violated");
+    expect(second.ok && "scheduleReads" in second.result).toBe(false);
+  });
+
+  it("an absent read with no history in is read again, within the attempt cap", async () => {
+    od.script({ status: 404, body: '"Appointment not found."' }, { status: 200, body: '{"not":"a list"}' });
+    await poll();
+    expect((await stored())[0].item).toMatchObject({ outcome: "absent", history: { status: "could_not_read" } });
+    after(MIN_READ_GAP_MS);
+    await poll();
+    const rows = await stored();
+    expect(rows).toHaveLength(2);
+    expect(rows[1].item).toMatchObject({ outcome: "absent", history: { status: "read", events: 0 } });
+  });
+
+  it("is judged as of the newest read when the reader's clock runs ahead of the store's", async () => {
+    found();
+    const fast = async (): Promise<HostedScheduleReader> => {
+      readerCalls += 1;
+      return createOpenDentalReader({ keys: { developerKey: "dev", customerKey: "cust" }, fetch: od.fetch, now: () => clock + 1_000, sleep: async () => {}, minGapMs: 0, maxAttempts: 1 });
+    };
+    await poll({ scheduleReader: fast });
+    expect((await stored())[0].item.readAtMs).toBe(clock + 1_000);
+    // The read made a second "in the future" is not dropped: the answer is not schedule_not_read, and is final.
+    expect(verdict()).toBe("passed");
+  });
+
+  it("a found row whose offset is not the practice zone's reads as offset_unverified", async () => {
+    found({ AptDateTime: "2026-12-14 11:00:00 -07:00" });
+    await poll();
+    expect((await stored())[0].item).toMatchObject({ outcome: "found", clock: "offset_unverified" });
   });
 
   it("absent, then a Deleted row stamped after the call ended, is unverified changed_after_call", async () => {

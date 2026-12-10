@@ -436,6 +436,40 @@ describe("the demo call band", () => {
     expect(card.querySelector("ul")).toBeNull();
   });
 
+  it("keeps asking while a schedule read is still to come, says when, and shows the final row when it is in", async () => {
+    const passed = sampleRows().find((r) => r.verdict === "passed")!;
+    const wait = { status: "ready", row: { ...ROW, callId: "call_1" }, scheduleReads: [{ ref: "5001", dueInSec: 12 }] };
+    const server = fakeServer({ results: [{ status: 200, body: wait }, { status: 200, body: wait }, { status: 200, body: { status: "ready", row: { ...passed, callId: "call_1" } } }] });
+    render(<DemoCallBand />);
+    await connect();
+    press("Hang up");
+    await advance(3000);
+    const card = () => document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(card()).toHaveAttribute("data-state", "failed");
+    expect(card()).toHaveTextContent(WORDS.scheduleWait(12));
+    await advance(3000);
+    expect(server.asked()).toBeGreaterThanOrEqual(2);
+    await advance(3000);
+    expect(card()).toHaveAttribute("data-state", "passed");
+    expect(card()).not.toHaveTextContent("schedule is checked again");
+    const asked = server.asked();
+    await advance(30_000);
+    expect(server.asked()).toBe(asked);
+  });
+
+  it("stops asking after five minutes even if a schedule read is still to come", async () => {
+    const wait = { status: "ready", row: { ...ROW, callId: "call_1" }, scheduleReads: [{ ref: "5001", dueInSec: 30 }] };
+    const server = fakeServer({ results: [{ status: 200, body: wait }] });
+    render(<DemoCallBand />);
+    await connect();
+    press("Hang up");
+    await advance(5 * 60_000 + 10_000);
+    const asked = server.asked();
+    await advance(60_000);
+    expect(server.asked()).toBe(asked);
+    expect(document.querySelector('[data-call-id="call_1"]')).not.toHaveTextContent("schedule is checked again");
+  });
+
   it("Your call result: a call where no promise was made says so, and how to get one checked", async () => {
     const passed = sampleRows().find((r) => r.verdict === "passed" && r.notes?.includes("no_promises_made"));
     const row = passed ?? { ...sampleRows().find((r) => r.verdict === "passed")!, notes: ["no_promises_made"] };

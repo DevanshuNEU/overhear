@@ -10,23 +10,33 @@
 // Rules:
 // - A ref is read only when now is past the settle time, and never more than once per 30 s (MIN_READ_GAP_MS). The test
 //   database is shared and the page polls often.
-// - A ref needs a read when it has none taken at or after the settle time. A settled read that failed is tried again, up to
-//   MAX_SETTLED_ATTEMPTS settled reads in all, then the failure stands.
+// - A ref needs a read when it has none taken at or after the settle time. A settled read that failed, or found the record
+//   absent with no history, is tried again, up to MAX_SETTLED_ATTEMPTS settled reads in all, then it stands.
+// - A public Failed needs two samples: a read that says "never made" (absent, history read, no events) is held back from the
+//   engine until a second settled read, at least 30 s later, says the same.
 // - The read is by id. History is read too, but only when the record is absent (it is all the contract uses it for) and only
 //   when the reader can (readHistory); otherwise history is not_read.
-// - Nothing here throws. A read that fails is stored as a could_not_read item.
+// - The call is judged as of the later of now and the newest stored read, so a reader whose clock runs ahead is not dropped.
+// - Nothing here throws. A read that fails is stored as a could_not_read item, and a database that fails leaves a read pending.
 import { and, asc, eq } from "drizzle-orm";
 import { scheduleReads } from "@/db/schema";
 import { readsNeeded } from "@/engine/schedule-refs";
+import { isOdTimeError, offsetAgrees, parseOdTime } from "@/engine/schedule-time";
 import type { ScheduleReadInput } from "@/engine/types";
 import type { Evidence, Policy } from "@/report/schema";
 import type { ScheduleReader } from "@/schedule/reader";
 import { toScheduleEvidence, type ScheduleReadEvidence } from "@/schedule/to-evidence";
 import type { CouldNotReadReason, ScheduleRead } from "@/schedule/types";
 
+/**
+ * Open Dental's wall clock on the public test database: the zone the clinic writer writes in (OD_WALL_TZ there). Copied, not
+ * imported, because only the service may import the writer (src/clinic/boundaries.test.ts). A test keeps the two equal.
+ */
+export const OD_WALL_TZ = "America/Los_Angeles";
+
 /** The least time between two reads of one ref. */
 export const MIN_READ_GAP_MS = 30_000;
-/** Settled reads of one ref, failures included. A failure after the last one stands. */
+/** Settled reads of one ref, failures included. What the last one says stands. */
 export const MAX_SETTLED_ATTEMPTS = 3;
 
 /** A reader the hosted demo can use: the by-id read, and optionally the history of one record (the Open Dental reader has it). */
@@ -62,49 +72,80 @@ export function callEndMs(ev: Evidence): number | null {
   return ev.callStartMs !== null && typeof length === "number" && Number.isFinite(length) && length >= 0 ? ev.callStartMs + length : null;
 }
 
+/** An absent read whose history was read and shows no event at all: the one read that can stand as "never made". */
+const neverMade = (it: ScheduleReadEvidence): boolean => it.outcome === "absent" && it.history.status === "read" && it.history.events === 0 && it.history.deletedAtMs === null;
+/** A read that tells us little and is worth another go: it failed, or the record was absent and its history is not in. */
+const unsure = (it: ScheduleReadEvidence): boolean => it.outcome === "could_not_read" || (it.outcome === "absent" && it.history.status !== "read");
+
+/** Does an earlier settled read say "never made" too, a gap before the latest? */
+function corroborated(settled: Stored[]): boolean {
+  const latest = settled.at(-1);
+  return latest !== undefined && neverMade(latest.item) && settled.slice(0, -1).some((r) => neverMade(r.item) && latest.readAtMs - r.readAtMs >= MIN_READ_GAP_MS);
+}
+
+/**
+ * Whether a ref still wants a read, given its settled reads (taken at or after the settle time), oldest first.
+ * - none yet: yes.
+ * - the latest is unsure (failed, or absent with no history): yes, until MAX_SETTLED_ATTEMPTS settled reads.
+ * - the latest says "never made": a public Failed needs two samples, so yes until an earlier settled read says it too.
+ */
+function wantsMore(settled: Stored[]): boolean {
+  const latest = settled.at(-1);
+  if (latest === undefined) return true;
+  if (unsure(latest.item)) return settled.length < MAX_SETTLED_ATTEMPTS;
+  if (neverMade(latest.item)) return !corroborated(settled) && settled.length < MAX_SETTLED_ATTEMPTS;
+  return false;
+}
+
 /** Reads what is due, stores it, and answers what the engine needs and what is still waiting. Never throws. */
 export async function hostedSchedule(o: HostedScheduleOptions): Promise<HostedSchedule> {
   const config = o.policy.schedule;
   if (config === undefined) return { pending: [] };
+  let refs: string[] = [];
   try {
     const needed = readsNeeded(o.evidence, o.policy);
+    refs = needed.map((n) => n.ref);
     const end = callEndMs(o.evidence);
     // Without an end the booking's settle time is unknown. The engine says so itself (schedule_pending), and there is nothing to wait for.
     if (needed.length === 0 || end === null) return { schedule: { reads: [], asOfMs: o.now }, pending: [] };
     const dueAt = end + config.settleMs;
 
     const pending: PendingRead[] = [];
+    const reads: ScheduleReadInput[] = [];
     let reader: Promise<HostedScheduleReader> | undefined;
+    // As of now, or of the newest read when a reader's clock runs ahead of ours: a read after asOfMs is dropped by the engine.
+    let asOfMs = o.now;
     for (const { forSeq, ref } of needed) {
       let stored = await load(o.db, o.evidence.callId, ref);
-      const settled = stored.filter((r) => r.readAtMs >= dueAt);
-      const last = stored.at(-1);
-      const wants = settled.length === 0 || (settled.at(-1)!.item.outcome === "could_not_read" && settled.length < MAX_SETTLED_ATTEMPTS);
-      if (!wants) continue;
-      // Not settled yet, or read too recently: wait, and say how long.
-      const readableAt = Math.max(dueAt, last === undefined ? 0 : last.readAtMs + MIN_READ_GAP_MS);
-      if (o.now < readableAt) {
-        pending.push({ ref, dueInSec: sec(readableAt - o.now) });
-        continue;
+      let settled = stored.filter((r) => r.readAtMs >= dueAt);
+      if (wantsMore(settled)) {
+        const last = stored.at(-1);
+        // Not settled yet, or read too recently: wait, and say how long.
+        const readableAt = Math.max(dueAt, last === undefined ? 0 : last.readAtMs + MIN_READ_GAP_MS);
+        if (o.now < readableAt) {
+          pending.push({ ref, dueInSec: sec(readableAt - o.now) });
+        } else {
+          reader ??= o.reader();
+          const item = await readOnce(reader, ref, forSeq, o.now, config.practiceTz);
+          await o.db.insert(scheduleReads).values({ callId: o.evidence.callId, forSeq, ref, readAt: new Date(item.readAtMs), item });
+          stored = [...stored, { readAtMs: item.readAtMs, item }];
+          settled = stored.filter((r) => r.readAtMs >= dueAt);
+          // Another go after the gap while the answer is not conclusive and the attempts last.
+          if (wantsMore(settled)) pending.push({ ref, dueInSec: sec(MIN_READ_GAP_MS) });
+        }
       }
-      reader ??= o.reader();
-      const item = await readOnce(reader, ref, forSeq, o.now);
-      await o.db.insert(scheduleReads).values({ callId: o.evidence.callId, forSeq, ref, readAt: new Date(item.readAtMs), item });
-      stored = [...stored, { readAtMs: item.readAtMs, item }];
-      // A failed read has another go after the gap, until the attempts run out.
-      const after = stored.filter((r) => r.readAtMs >= dueAt);
-      if (item.outcome === "could_not_read" && after.length < MAX_SETTLED_ATTEMPTS) pending.push({ ref, dueInSec: sec(MIN_READ_GAP_MS) });
+      for (const r of stored) asOfMs = Math.max(asOfMs, r.readAtMs);
+      // One look at "never made" is not enough for a public Failed. Until a second agrees, its history is held back and the engine says it could not check.
+      const latest = stored.at(-1);
+      for (const r of stored) {
+        const held = r === latest && r.readAtMs >= dueAt && neverMade(r.item) && !corroborated(settled);
+        reads.push({ ...r.item, forSeq, ...(held ? { history: { status: "not_read" as const } } : {}) });
+      }
     }
-
-    // Every stored read of a ref this call still names, with the seq the evidence has for it now.
-    const reads: ScheduleReadInput[] = [];
-    for (const { forSeq, ref } of needed) {
-      for (const r of await load(o.db, o.evidence.callId, ref)) reads.push({ ...r.item, forSeq });
-    }
-    return { schedule: { reads, asOfMs: o.now }, pending };
+    return { schedule: { reads, asOfMs }, pending };
   } catch {
-    // The database failing is not the visitor's problem. The report is made without the schedule.
-    return { pending: [] };
+    // The database failing is not the visitor's problem, and it is not the end of the wait: say a read is still to come, so the answer is not kept as final.
+    return { pending: refs.map((ref) => ({ ref, dueInSec: sec(MIN_READ_GAP_MS) })) };
   }
 }
 
@@ -114,14 +155,15 @@ async function load(db: any, callId: string, ref: string): Promise<Stored[]> {
 }
 
 /**
- * One read of one ref. The clock is offset_verified on purpose. Open Dental formats a time with the offset of the machine
- * doing the formatting, so in general the offset says nothing about the practice. Here it does: on the public test
- * database the server, the office and every offset we have seen are all Pacific, and the policy's practiceTz is Pacific. A
- * different practice would need its own check before this could say so.
+ * One read of one ref. The clock is offset_verified only when it is known to be the practice's: the practice's zone is the
+ * one the clinic writer writes in (the public test database's wall clock, Pacific), and a found row's own offset agrees with
+ * that zone at its start. Open Dental formats a time with the offset of the machine doing the formatting, so in general the
+ * offset says nothing about the practice; here the test database's server, office and every offset seen are Pacific. Anything
+ * else is offset_unverified, and the engine then never calls a call Failed on a time alone.
  */
-async function readOnce(reader: Promise<HostedScheduleReader>, ref: string, forSeq: number, now: number): Promise<ScheduleReadEvidence> {
+async function readOnce(reader: Promise<HostedScheduleReader>, ref: string, forSeq: number, now: number, practiceTz: string): Promise<ScheduleReadEvidence> {
   const make = (read: ScheduleRead, history: ScheduleReadEvidence["history"]) =>
-    toScheduleEvidence(read, { forSeq, via: "by_id", history, ref, clock: "offset_verified" });
+    toScheduleEvidence(read, { forSeq, via: "by_id", history, ref, clock: clockFor(read, practiceTz) });
   let r: HostedScheduleReader;
   try {
     r = await reader;
@@ -144,6 +186,17 @@ async function readOnce(reader: Promise<HostedScheduleReader>, ref: string, forS
     }
   }
   return make(read, history);
+}
+
+/** offset_verified for the writer's own wall-clock zone, and for a found row only when its offset is that zone's offset at its start. */
+function clockFor(read: ScheduleRead, practiceTz: string): ScheduleReadEvidence["clock"] {
+  if (practiceTz !== OD_WALL_TZ) return "offset_unverified";
+  if (read.outcome !== "found") return "offset_verified";
+  if (read.startLocal === null || read.startOffsetMinutes === null) return "offset_unverified";
+  const abs = Math.abs(read.startOffsetMinutes);
+  const text = `${read.startLocal} ${read.startOffsetMinutes < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+  const od = parseOdTime(text);
+  return !isOdTimeError(od) && offsetAgrees(practiceTz, od).agrees ? "offset_verified" : "offset_unverified";
 }
 
 function couldNot(ref: string, readAtMs: number, reason: CouldNotReadReason): ScheduleRead {

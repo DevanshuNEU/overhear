@@ -43,6 +43,7 @@ export const DEMO_CALL_WORDS = {
   yourCall: "Your call",
   callAgain: "Call again",
   openYourReport: "Open your report",
+  scheduleWait: (seconds: number) => `The clinic’s schedule is checked again in ${seconds} ${seconds === 1 ? "second" : "seconds"}. This card updates.`,
   noPromiseNudge: "Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.",
 
   didNotConnect: "The call did not connect, so there is nothing to check.",
