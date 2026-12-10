@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixtureJson, fixtureText, FIXTURE_STATUS, scheduledRow } from "./fixtures/load";
 import { activeFor, classifyResponse, mapAppointment, mapAbsent, parseOdTime } from "./map";
@@ -195,5 +197,83 @@ describe("classifyResponse", () => {
     [302, "unexpected_status", false],
   ])("status %i is %s, retry %s", (status, reason, retry) => {
     expect(classifyResponse(status, "")).toEqual({ kind: "fail", reason, retry });
+  });
+});
+
+describe("every fixture file", () => {
+  const dir = path.join(__dirname, "fixtures");
+  const onDisk = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+
+  it("is listed in FIXTURE_STATUS, and every listed name is a file", () => {
+    expect(Object.keys(FIXTURE_STATUS).sort()).toEqual(onDisk);
+  });
+
+  it.each(Object.keys(FIXTURE_STATUS) as (keyof typeof FIXTURE_STATUS)[])("%s is valid JSON the mapper and the classifier can read", (name) => {
+    const json = fixtureJson(name);
+    const status = FIXTURE_STATUS[name];
+    const verdict = classifyResponse(status, fixtureText(name));
+    if (status >= 200 && status < 300) {
+      expect(verdict).toEqual({ kind: "ok" });
+      const rows = Array.isArray(json) ? json : [json];
+      for (const row of rows) {
+        // History rows have no serverDateTime and carry history-only fields; both still map.
+        expect(mapAppointment(row, READ_AT).outcome).toBe(name === "appointment-no-offset" ? "could_not_read" : "found");
+      }
+    } else {
+      expect(verdict.kind === "absent" || verdict.kind === "fail").toBe(true);
+      expect(typeof json).toBe("string");
+    }
+  });
+
+  it("holds no free text but our tag: every Note starts with the tag and no other text field is filled", () => {
+    const FREE = ["ProcDescript", "colorOverride", "unschedStatus"];
+    for (const name of ["appointment-85", "history-85", "day-2026-12-19", "derived-moved-85"] as const) {
+      const json = fixtureJson(name);
+      for (const row of (Array.isArray(json) ? json : [json]) as Record<string, unknown>[]) {
+        expect(String(row.Note)).toMatch(/^overhear-demo:[A-Za-z0-9_-]*$/);
+        for (const key of FREE) expect(row[key] ?? "").toBe("");
+      }
+    }
+  });
+});
+
+describe("recorded fixtures of appointment 85", () => {
+  it("maps the recorded Broken row to the same read as the first capture, apart from the server clock", () => {
+    const recorded = mapAppointment(fixtureJson("appointment-85"), READ_AT);
+    const first = mapAppointment(fixtureJson("appointment-broken"), READ_AT);
+    expect(recorded).toMatchObject({ outcome: "found", recordId: "85", status: "Broken", active: false, startLocal: "2026-12-19 11:20:00" });
+    expect({ ...recorded, serverTimeMs: null }).toEqual({ ...first, serverTimeMs: null });
+  });
+
+  it("maps the recorded day listing to the one appointment", () => {
+    const rows = fixtureJson("day-2026-12-19") as unknown[];
+    expect(rows.map((r) => mapAppointment(r, READ_AT)).map((r) => r.outcome === "found" && r.recordId)).toEqual(["85"]);
+  });
+
+  it("history shows Created, then a move, then Broken", () => {
+    const rows = fixtureJson("history-85") as Record<string, unknown>[];
+    expect(rows.map((r) => [r.HistApptAction, r.AptStatus, String(r.AptDateTime).slice(11, 16)])).toEqual([
+      ["Created", "Scheduled", "10:20"],
+      ["Changed", "Scheduled", "11:20"],
+      ["Changed", "Broken", "11:20"],
+    ]);
+  });
+
+  it("the derived updated-time state is the history row after the move: Scheduled at 11:20", () => {
+    expect(mapAppointment(fixtureJson("derived-moved-85"), READ_AT)).toMatchObject({
+      outcome: "found",
+      recordId: "85",
+      status: "Scheduled",
+      active: true,
+      startLocal: "2026-12-19 11:20:00",
+      startOffsetMinutes: -480,
+      serverTimeMs: null,
+    });
+  });
+});
+
+describe("synthetic-500", () => {
+  it("is a 500 that is a could-not-read, retried, and never absent", () => {
+    expect(classifyResponse(FIXTURE_STATUS["synthetic-500"], fixtureText("synthetic-500"))).toEqual({ kind: "fail", reason: "server_error", retry: true });
   });
 });

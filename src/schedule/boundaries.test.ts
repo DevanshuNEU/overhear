@@ -20,7 +20,7 @@ function walk(dir: string): string[] {
 }
 
 const isCode = (f: string) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f);
-const files = [...walk(__dirname).filter(isCode), path.join(SCRIPTS, "od-probe.ts")]
+const files = [...walk(__dirname).filter(isCode), path.join(SCRIPTS, "od-probe.ts"), path.join(SCRIPTS, "od-record-fixtures.ts")]
   .filter((f) => fs.existsSync(f))
   .map((f) => ({ file: path.relative(path.join(SRC, ".."), f), abs: f, text: fs.readFileSync(f, "utf8") }));
 
@@ -34,7 +34,7 @@ const BANNED_NETWORK = [/^node:(http|https|http2|net|tls|dgram|dns|child_process
 describe("src/schedule boundaries", () => {
   it("has source files to check", () => {
     expect(files.map((f) => f.file)).toEqual(
-      expect.arrayContaining(["src/schedule/types.ts", "src/schedule/reader.ts", "src/schedule/opendental/client.ts", "src/schedule/opendental/map.ts", "src/schedule/opendental/keys.ts", "src/schedule/opendental/fake.ts", "scripts/od-probe.ts"]),
+      expect.arrayContaining(["src/schedule/types.ts", "src/schedule/reader.ts", "src/schedule/opendental/client.ts", "src/schedule/opendental/map.ts", "src/schedule/opendental/keys.ts", "src/schedule/opendental/fake.ts", "src/schedule/opendental/record.ts", "scripts/od-probe.ts", "scripts/od-record-fixtures.ts"]),
     );
   });
 
