@@ -1,0 +1,277 @@
+// A read-only client for Open Dental's API. It is the only code that talks to Open Dental.
+// - GET only. There is no code path that sends anything else.
+// - The base URL is fixed. It is not an option, so a stray setting can never send the key to another host.
+// - The key goes only in the `Authorization: ODFHIR <developerKey>/<customerKey>` header. It is never logged, never in a
+//   URL and never in an error: results carry fixed text from map.ts, never a response body or a fetch error message.
+// - One request at a time, at least `minGapMs` apart (default 5000), so a customer's server is never hammered.
+// - A read that could not be made (400 with no complaint about our request, 429, 504, 5xx, network, timeout) is retried
+//   with backoff, then reported as could_not_read. It is never reported as absent. Only a 404 saying
+//   "Appointment not found." is absent. Our own bad request (a 400 naming a parameter) is not retried.
+import type { ScheduleReader } from "../reader";
+import type { CouldNotReadReason, DayListing, ScheduleRead } from "../types";
+import { isOpenDentalKeyShaped, OpenDentalKeysError, type OpenDentalKeys } from "./keys";
+import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, OD_TIME_FORMAT, scheduleError } from "./map";
+
+export const OPEN_DENTAL_BASE = "https://api.opendental.com/api/v1";
+
+const TIMEOUT_MS = 15_000;
+const MIN_GAP_MS = 5000;
+const MAX_ATTEMPTS = 3;
+const BACKOFF_BASE_MS = 5000;
+const BACKOFF_CAP_MS = 60_000;
+// Open Dental pages GET /appointments with `Offset`. Its API page (https://www.opendental.com/site/apiappointments.html)
+// shows Offset only in example URLs (Offset=200, Offset=400) and does not state a page size or a maximum. 100 is what
+// we saw and what we were told, so it is a ceiling here, not something we rely on to find the last page: a page longer
+// than this makes the listing unreadable, and the list ends only at an empty page.
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+
+export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
+
+const realSleep: Sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+/** Lets one request through at a time, each starting at least `minGapMs` after the one before. */
+export class RequestGate {
+  private nextAt: number | null = null;
+  private line: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly minGapMs: number,
+    private readonly now: () => number,
+    private readonly sleep: Sleep,
+  ) {}
+
+  /**
+   * Runs `task` when it is this caller's turn and holds the line until it finishes, so only one request is ever in
+   * flight. Rejects without running `task` if `signal` aborts first; the line then moves on.
+   */
+  async run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const before = this.line;
+    let release!: () => void;
+    this.line = new Promise<void>((r) => (release = r));
+    // Wait for our turn, but stop waiting the moment the caller aborts. The slot is still released in order, once the
+    // callers ahead of us are done, so the line keeps moving.
+    if (signal === undefined) {
+      await before;
+    } else {
+      let onAbort!: () => void;
+      const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason ?? new Error("aborted"));
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      });
+      try {
+        await Promise.race([before, aborted]);
+      } catch (err) {
+        void before.then(release);
+        throw err;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
+    try {
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+      if (this.nextAt !== null) {
+        const wait = this.nextAt - this.now();
+        if (wait > 0) await this.sleep(wait, signal);
+      }
+      if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+      this.nextAt = this.now() + this.minGapMs;
+      return await task();
+    } finally {
+      release();
+    }
+  }
+}
+
+const gates = new Map<string, RequestGate>();
+
+/**
+ * One gate per customer key for the whole process, so two readers on one key share the same 5 s spacing instead of
+ * doubling the load on that office. The first reader to use a key fixes the gap, clock and sleep for it.
+ */
+function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep): RequestGate {
+  const id = `${keys.developerKey}/${keys.customerKey}`;
+  let gate = gates.get(id);
+  if (gate === undefined) {
+    gate = new RequestGate(minGapMs, now, sleep);
+    gates.set(id, gate);
+  }
+  return gate;
+}
+
+/** Forgets every shared gate. For tests, which use fake clocks that must not leak between them. */
+export function resetGatesForTests(): void {
+  gates.clear();
+}
+
+export type OpenDentalReaderOptions = {
+  keys: OpenDentalKeys;
+  /** The network. Tests pass a fake; the base URL stays fixed either way. */
+  fetch?: typeof fetch;
+  now?: () => number;
+  sleep?: Sleep;
+  minGapMs?: number;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  backoffBaseMs?: number;
+};
+
+type Answer = { ok: true; status: number; text: string } | { ok: false; reason: CouldNotReadReason } | { ok: "absent" };
+
+type Sent = { kind: "answer"; status: number; text: string; retryAfterMs: number | null } | { kind: "dropped"; timedOut: boolean };
+
+export function createOpenDentalReader(options: OpenDentalReaderOptions): ScheduleReader {
+  const doFetch = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? realSleep;
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? MAX_ATTEMPTS);
+  const backoffBase = options.backoffBaseMs ?? BACKOFF_BASE_MS;
+  // A bad key is a setup mistake, so it is a thrown config error (the one place this module throws), never a read.
+  if (!isOpenDentalKeyShaped(options.keys?.developerKey) || !isOpenDentalKeyShaped(options.keys?.customerKey)) {
+    throw new OpenDentalKeysError("keys_invalid", "The Open Dental keys are not usable: each must be 1 to 256 printable characters with no spaces or slashes.", "Read them with readOpenDentalKeys, or copy the developer key and the customer key again.");
+  }
+  const gate = gateFor(options.keys, options.minGapMs ?? MIN_GAP_MS, now, sleep);
+  // Held in this closure only. Not a property of the reader, so nothing that prints the reader can print the key.
+  const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
+
+  /** One GET, with the timeout. Never throws. */
+  async function send(pathAndQuery: string, callerSignal?: AbortSignal): Promise<Sent> {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
+    try {
+      const res = await doFetch(`${OPEN_DENTAL_BASE}${pathAndQuery}`, {
+        method: "GET",
+        headers: { Authorization: authorization, Accept: "application/json" },
+        redirect: "manual",
+        signal,
+      });
+      const retryAfterMs = parseRetryAfter(res.headers.get("retry-after"));
+      return { kind: "answer", status: res.status, text: await res.text(), retryAfterMs };
+    } catch {
+      // The error text is dropped on purpose: it could name the host or a header.
+      return { kind: "dropped", timedOut: timeout.aborted };
+    }
+  }
+
+  /** One GET with the gate, the timeout and the retries. Returns what the answer means, never throws. */
+  async function get(pathAndQuery: string, callerSignal?: AbortSignal): Promise<Answer> {
+    let last: CouldNotReadReason = "network";
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let sent: Sent;
+      try {
+        sent = await gate.run(() => send(pathAndQuery, callerSignal), callerSignal);
+      } catch {
+        return { ok: false, reason: "aborted" };
+      }
+      if (sent.kind === "dropped") {
+        if (callerSignal?.aborted) return { ok: false, reason: "aborted" };
+        last = sent.timedOut ? "timeout" : "network";
+        if (attempt < maxAttempts) await backoff(attempt, null, callerSignal);
+        continue;
+      }
+      const { status, text, retryAfterMs } = sent;
+      const verdict = classifyResponse(status, text);
+      if (verdict.kind === "ok") return { ok: true, status, text };
+      if (verdict.kind === "absent") return { ok: "absent" };
+      last = verdict.reason;
+      if (!verdict.retry) return { ok: false, reason: verdict.reason };
+      if (attempt < maxAttempts) await backoff(attempt, retryAfterMs, callerSignal);
+    }
+    return { ok: false, reason: last };
+  }
+
+  async function backoff(attempt: number, retryAfterMs: number | null, signal?: AbortSignal): Promise<void> {
+    const own = Math.min(backoffBase * 2 ** (attempt - 1), BACKOFF_CAP_MS);
+    const wait = Math.max(own, Math.min(retryAfterMs ?? 0, BACKOFF_CAP_MS));
+    try {
+      await sleep(wait, signal);
+    } catch {
+      // Aborted while waiting: the next gate.wait sees the abort and the read ends as aborted.
+    }
+  }
+
+  const fmt = `DateTimeFormatString=${encodeURIComponent(OD_TIME_FORMAT)}`;
+
+  return {
+    source: "opendental",
+
+    async readById(ref, signal) {
+      // No leading zeros: "085" is not the appointment "85" in any form Open Dental promises to read the same way.
+      if (!/^[1-9]\d{0,9}$/.test(ref)) return couldNotRead("od_bad_request", null, now());
+      const answer = await get(`/appointments/${ref}?${fmt}`, signal);
+      const readAtMs = now();
+      if (answer.ok === "absent") return mapAbsent(ref, readAtMs);
+      if (!answer.ok) return couldNotRead(answer.reason, ref, readAtMs);
+      const json = parseJson(answer.text);
+      const read = mapAppointment(json, readAtMs);
+      // An answer about a different appointment is not an answer to this one.
+      if (read.outcome === "found" && read.recordId !== ref) return couldNotRead("unreadable_response", ref, readAtMs);
+      return read.outcome === "could_not_read" && read.recordId === null ? { ...read, recordId: ref } : read;
+    },
+
+    async listDay(date, signal): Promise<DayListing> {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return failed("od_bad_request", now());
+      const rows: unknown[] = [];
+      let offset = 0;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const answer = await get(`/appointments?dateStart=${date}&dateEnd=${date}&Offset=${offset}&${fmt}`, signal);
+        if (answer.ok === "absent") return failed("unreadable_response", now());
+        if (!answer.ok) return failed(answer.reason, now());
+        const json = parseJson(answer.text);
+        // A page longer than PAGE_SIZE breaks our idea of how paging works, so the day cannot be trusted.
+        if (!Array.isArray(json) || json.length > PAGE_SIZE) return failed("unreadable_response", now());
+        // The list ends at an empty page, not at a short one: Open Dental's docs do not state the page size (see
+        // PAGE_SIZE), so a short page is not proof that nothing follows. Offset moves by the rows received.
+        if (json.length === 0) {
+          const readAtMs = now();
+          return { outcome: "listed", reads: dedupe(rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
+        }
+        for (const row of json) rows.push(row);
+        offset += json.length;
+      }
+      return failed("too_many_pages", now());
+    },
+  } satisfies ScheduleReader;
+}
+
+/** One read per appointment number: paging while rows change can return the same row twice. The first one wins. */
+function dedupe(reads: ScheduleRead[]): ScheduleRead[] {
+  const seen = new Set<string>();
+  return reads.filter((r) => {
+    if (r.recordId === null) return true;
+    if (seen.has(r.recordId)) return false;
+    seen.add(r.recordId);
+    return true;
+  });
+}
+
+function failed(reason: CouldNotReadReason, readAtMs: number): DayListing {
+  return { outcome: "could_not_read", reason, error: scheduleError(reason), readAtMs };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Retry-After in whole seconds, as milliseconds. Anything else is ignored. */
+function parseRetryAfter(value: string | null): number | null {
+  return value !== null && /^\d{1,5}$/.test(value.trim()) ? Number(value) * 1000 : null;
+}
