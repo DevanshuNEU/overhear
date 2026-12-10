@@ -1,0 +1,480 @@
+// @vitest-environment node
+// The Open Dental writer and the clinic service routed to it, on an in-memory fake. Nothing here touches the network.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@/db/testing";
+import { appointmentSlots, appointments, patients, providers } from "@/db/schema";
+import { zonedInstant } from "@/lib/clinic-time";
+import { clinicBackendSettings } from "@/lib/env";
+import { resetGatesForTests } from "@/schedule/opendental/client";
+import { appointmentRow } from "@/schedule/opendental/fake";
+import { createWritableFakeOpenDental, type WritableFakeOpenDental } from "./opendental-fake";
+import { createOpenDentalWriter, toOdWall } from "./opendental-writer";
+import { makeClinicService } from "./service";
+
+const KEYS = { developerKey: "DEVKEY-secret-123", customerKey: "CUSTKEY-secret-456" };
+const TAG = /^overhear-demo:[0-9a-f]{6}$/;
+const OP = 3;
+const PROV = 7;
+
+let ctx: Awaited<ReturnType<typeof createTestDb>> | undefined;
+let fake: WritableFakeOpenDental;
+
+beforeEach(() => {
+  resetGatesForTests();
+  fake = createWritableFakeOpenDental({ developerKey: KEYS.developerKey, customerKey: KEYS.customerKey });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  const open = ctx;
+  ctx = undefined;
+  return open?.close();
+});
+
+/** The database of the current test. */
+const db = () => ctx!.db;
+
+// 10:00 Eastern on 2026-12-14 is 07:00 Pacific.
+const at = (hour: number, day = 14) => zonedInstant(2026, 12, day, hour);
+
+async function setup(opts: { dailyCap?: number; timeoutMs?: number; odPatNum?: number | null; fetch?: typeof fetch } = {}) {
+  ctx = await createTestDb();
+  const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family", odProvNum: PROV, odOp: OP }).returning();
+  const slots = await db().insert(appointmentSlots).values([10, 13, 15].map((h) => ({ providerId: prov.id, startsAt: at(h) }))).returning();
+  const [pat] = await db().insert(patients).values({ name: "Jordan Ellis", dob: "1985-03-14", odPatNum: opts.odPatNum ?? null }).returning();
+  const writer = createOpenDentalWriter({
+    db: db(), keys: KEYS, fetch: opts.fetch ?? fake.fetch, sleep: async () => {}, minGapMs: 0,
+    dailyCap: opts.dailyCap, timeoutMs: opts.timeoutMs,
+  });
+  const svc = makeClinicService(db(), undefined, { backend: "opendental", writer });
+  await svc.verifyPatient("c1", { name: "Jordan Ellis", dob: "1985-03-14" });
+  const slotRow = async (id: string) => (await db().select().from(appointmentSlots).where(eq(appointmentSlots.id, id)))[0];
+  return { prov, slots, pat, writer, svc, slotRow };
+}
+
+const postsTo = (path: string) => fake.writes.filter((w) => w.method === "POST" && w.path === path);
+
+describe("Open Dental writer: booking", () => {
+  it("books, returns the AptNum as the appointmentId, and writes a tagged row in Pacific wall time", async () => {
+    const { svc, slots, pat, slotRow } = await setup();
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result.ok).toBe(true);
+    expect(result.appointmentId).toBe("1000");
+    expect(result.patNum).toBe(500);
+    const [post] = postsTo("/appointments");
+    expect(post.body).toMatchObject({ PatNum: 500, AptDateTime: "2026-12-14 07:00:00", Op: OP, ProvNum: PROV });
+    expect(String(post.body.Note)).toMatch(TAG);
+    expect(post.authorization).toBe(`ODFHIR ${KEYS.developerKey}/${KEYS.customerKey}`);
+    expect(String(postsTo("/patients")[0].body.Note)).toMatch(TAG);
+    expect((await slotRow(slots[0].id)).status).toBe("booked");
+    const [appt] = await db().select().from(appointments);
+    expect(appt.odAptNum).toBe(1000);
+    const [p] = await db().select().from(patients);
+    expect(p.odPatNum).toBe(500);
+  });
+
+  it("refuses with slot_taken when a stranger's active row overlaps, and writes nothing", async () => {
+    const { svc, slots, pat } = await setup();
+    fake.addStranger(appointmentRow(40, { Op: OP, Note: "someone else", AptDateTime: "2026-12-14 07:30:00 -08:00" }));
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: false, error: "slot_taken" });
+    expect(result.message).toMatch(/another time/);
+    expect(postsTo("/appointments")).toHaveLength(0);
+  });
+
+  it("does not count a broken row or a row on another operatory as a clash", async () => {
+    const { svc, slots, pat } = await setup();
+    fake.addStranger(appointmentRow(41, { Op: OP, AptStatus: "Broken", AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    fake.addStranger(appointmentRow(42, { Op: OP + 1, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result.ok).toBe(true);
+  });
+
+  it("refuses a second booking on the same slot, from our own earlier row", async () => {
+    const { svc, slots, pat } = await setup();
+    await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result.ok).toBe(false);
+    expect(postsTo("/appointments")).toHaveLength(1);
+  });
+
+  it("re-creates a patient that the shared database no longer has (404) and stores the new PatNum", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 999 });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result.ok).toBe(true);
+    expect(fake.reads).toContain("/patients/999");
+    expect(postsTo("/patients")).toHaveLength(1);
+    expect(String(postsTo("/patients")[0].body.Note)).toMatch(TAG);
+    const [p] = await db().select().from(patients);
+    expect(p.odPatNum).toBe(500);
+  });
+
+  it("re-creates the patient when the stored PatNum now belongs to someone else's untagged record", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, LName: "Stranger", FName: "Pat", Note: "" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result.ok).toBe(true);
+    expect(postsTo("/appointments")[0].body.PatNum).toBe(500);
+  });
+
+  it("reuses a stored PatNum that is ours, with no patient write", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, LName: "Ellis", FName: "Jordan", Note: "overhear-demo:abcdef" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result.ok).toBe(true);
+    expect(postsTo("/patients")).toHaveLength(0);
+  });
+
+  it("refuses a provider with no Open Dental mapping and frees the slot", async () => {
+    const { svc, slots, pat, slotRow } = await setup();
+    await db().update(providers).set({ odOp: null });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+    expect(fake.writes).toHaveLength(0);
+  });
+});
+
+describe("Eastern to Pacific", () => {
+  it("converts by instant, so each zone's own daylight saving applies", () => {
+    // Winter: 3 hours apart.
+    expect(toOdWall(new Date("2026-12-14T15:00:00Z"))).toBe("2026-12-14 07:00:00"); // 10:00 EST
+    // Summer: still 3 hours apart.
+    expect(toOdWall(new Date("2027-07-01T13:00:00Z"))).toBe("2027-07-01 06:00:00"); // 09:00 EDT
+    // 2027-03-14: Eastern springs forward at 07:00Z, Pacific at 10:00Z. 09:00 EDT is 06:00 PDT after both.
+    expect(toOdWall(new Date("2027-03-14T13:00:00Z"))).toBe("2027-03-14 06:00:00");
+    // Between the two changes Eastern is on EDT and Pacific still on PST: 4 hours apart. 03:00 EDT is 23:00 PST.
+    expect(toOdWall(new Date("2027-03-14T07:00:00Z"))).toBe("2027-03-13 23:00:00");
+    // Day before: both on standard time.
+    expect(toOdWall(new Date("2027-03-13T14:00:00Z"))).toBe("2027-03-13 06:00:00"); // 09:00 EST
+    // 2027-11-07: Eastern falls back at 06:00Z, Pacific at 09:00Z. 09:00 EST is 06:00 PST after both.
+    expect(toOdWall(new Date("2027-11-07T14:00:00Z"))).toBe("2027-11-07 06:00:00");
+    // Between the two changes Eastern is on EST and Pacific still on PDT: 2 hours apart. 03:00 EST is 01:00 PDT.
+    expect(toOdWall(new Date("2027-11-07T08:00:00Z"))).toBe("2027-11-07 01:00:00");
+    // Day before: both on daylight time.
+    expect(toOdWall(new Date("2027-11-06T13:00:00Z"))).toBe("2027-11-06 06:00:00"); // 09:00 EDT
+  });
+
+  it("sends the converted time for a slot on 2027-03-14", async () => {
+    const { svc, prov, pat } = await setup();
+    const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: zonedInstant(2027, 3, 14, 9) }).returning();
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slot.id });
+    expect(result.ok).toBe(true);
+    expect(postsTo("/appointments")[0].body.AptDateTime).toBe("2027-03-14 06:00:00");
+  });
+
+  it("sends the converted time for a slot on 2027-11-07", async () => {
+    const { svc, prov, pat } = await setup();
+    const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: zonedInstant(2027, 11, 7, 9) }).returning();
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slot.id });
+    expect(result.ok).toBe(true);
+    expect(postsTo("/appointments")[0].body.AptDateTime).toBe("2027-11-07 06:00:00");
+  });
+});
+
+describe("an uncertain write is never retried", () => {
+  it("a drop after the row landed: finds our tag by listing the day and does not write twice", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite({ applyThen: "drop" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: true, appointmentId: "1000" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+    expect((await db().select().from(appointments))[0].odAptNum).toBe(1000);
+  });
+
+  it("a real timeout after the row landed: same, no second write", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77, timeoutMs: 40 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite({ applyThen: "hang" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: true, appointmentId: "1000" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+  });
+
+  it("a 5xx after the row landed is also found by its tag", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite({ applyThen: 503 });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: true, appointmentId: "1000" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+  });
+
+  it("a drop before the row landed: no row on the day, so the slot is released and nothing is sent again", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite("network");
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+    expect(fake.appointment(1000)).toBeUndefined();
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+
+  it("when the lookup itself fails the slot stays claimed, because a row may exist", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite({ applyThen: "drop", after: () => fake.scriptRead("network", "network", "network") });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(postsTo("/appointments")).toHaveLength(1);
+    expect((await slotRow(slots[0].id)).status).toBe("booked");
+    expect(await db().select().from(appointments)).toHaveLength(0);
+  });
+});
+
+describe("a refused write gives schedule_unavailable and releases the slot", () => {
+  it.each([[429], [400], [503], [401]])("status %i", async (status) => {
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptWrite({ status });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(result.message).toMatch(/nothing was changed/);
+    expect(postsTo("/appointments")).toHaveLength(1);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+    expect(await db().select().from(appointments)).toHaveLength(0);
+  });
+
+  it("a day that cannot be read blocks the booking", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    fake.scriptRead({ status: 429, body: "slow down" }, { status: 429, body: "slow down" }, { status: 429, body: "slow down" });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(postsTo("/appointments")).toHaveLength(0);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+});
+
+describe("daily cap", () => {
+  it("stops at the cap with an error the agent can say, and writes nothing more", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ dailyCap: 1 });
+    expect((await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id })).result.ok).toBe(true);
+    const before = fake.writes.length;
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[1].id });
+
+    expect(result).toMatchObject({ ok: false, error: "daily_cap_reached" });
+    expect(result.message).toMatch(/limit of bookings for today/);
+    expect(fake.writes).toHaveLength(before);
+    expect((await slotRow(slots[1].id)).status).toBe("open");
+  });
+
+  it("reads the cap and the backend from the env, defaulting to 25 and local", () => {
+    expect(clinicBackendSettings({})).toEqual({ backend: "local", dailyCap: 25 });
+    expect(clinicBackendSettings({ CLINIC_BACKEND: "opendental", OD_DEMO_DAILY_CAP: "3" })).toEqual({ backend: "opendental", dailyCap: 3 });
+    expect(clinicBackendSettings({ CLINIC_BACKEND: "", OD_DEMO_DAILY_CAP: "" })).toEqual({ backend: "local", dailyCap: 25 });
+    expect(() => clinicBackendSettings({ CLINIC_BACKEND: "opendentall" })).toThrow();
+  });
+});
+
+describe("cancel and reschedule", () => {
+  async function booked() {
+    const s = await setup();
+    const { result } = await s.svc.bookAppointment("c1", { patientId: s.pat.id, slotId: s.slots[0].id });
+    return { ...s, aptNum: result.appointmentId! };
+  }
+
+  it("cancel is a PUT Break on a row we made, and frees the local slot", async () => {
+    const { svc, aptNum, slots, slotRow } = await booked();
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: aptNum });
+
+    expect(result).toEqual({ ok: true, appointmentId: aptNum });
+    expect(fake.writes.filter((w) => w.method === "PUT").map((w) => w.path)).toEqual(["/appointments/1000/Break"]);
+    expect(fake.appointment(1000)?.AptStatus).toBe("Broken");
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+    expect((await db().select().from(appointments))[0].status).toBe("cancelled");
+  });
+
+  it("cancel after a lost answer reads the row back and does not send the Break twice", async () => {
+    const { svc, aptNum } = await booked();
+    fake.scriptWrite({ applyThen: "drop" });
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: aptNum });
+    expect(result.ok).toBe(true);
+    expect(fake.writes.filter((w) => w.path.endsWith("/Break"))).toHaveLength(1);
+  });
+
+  it("cancel refused by Open Dental leaves the local booking alone", async () => {
+    const { svc, aptNum, slots, slotRow } = await booked();
+    fake.scriptWrite({ status: 429 });
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: aptNum });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect((await slotRow(slots[0].id)).status).toBe("booked");
+  });
+
+  it("reschedule is a PUT of the same AptNum with the new Pacific time", async () => {
+    const { svc, aptNum, slots, slotRow } = await booked();
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id });
+
+    expect(result).toEqual({ ok: true, appointmentId: aptNum });
+    const put = fake.writes.filter((w) => w.method === "PUT");
+    expect(put.map((w) => w.path)).toEqual(["/appointments/1000"]);
+    expect(put[0].body).toMatchObject({ AptDateTime: "2026-12-14 10:00:00", Op: OP, ProvNum: PROV });
+    expect(String(fake.appointment(1000)?.AptDateTime)).toMatch(/^2026-12-14 10:00:00 /);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+    expect((await slotRow(slots[1].id)).status).toBe("booked");
+    expect((await db().select().from(appointments))[0].slotId).toBe(slots[1].id);
+  });
+
+  it("reschedule into a time a stranger holds gives slot_taken and sends no PUT", async () => {
+    const { svc, aptNum, slots } = await booked();
+    fake.addStranger(appointmentRow(50, { Op: OP, AptDateTime: "2026-12-14 10:00:00 -08:00" }));
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id });
+    expect(result).toMatchObject({ ok: false, error: "slot_taken" });
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+  });
+
+  it("reschedule after a lost answer reads the row back and sends one PUT", async () => {
+    const { svc, aptNum, slots } = await booked();
+    fake.scriptWrite({ applyThen: "drop" });
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id });
+    expect(result.ok).toBe(true);
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(1);
+  });
+
+  it("refuses an appointmentId that is not an AptNum", async () => {
+    const { svc } = await booked();
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "not-a-number" });
+    expect(result).toEqual({ ok: false, error: "invalid_id" });
+  });
+
+  it("refuses to change another patient's booking", async () => {
+    const { svc, aptNum } = await booked();
+    const [other] = await db().insert(patients).values({ name: "Morgan Reyes", dob: "1990-07-22" }).returning();
+    expect(other.id).toBeTruthy();
+    await svc.verifyPatient("c2", { name: "Morgan Reyes", dob: "1990-07-22" });
+    const { result } = await svc.cancelAppointment("c2", { appointmentId: aptNum });
+    expect(result).toEqual({ ok: false, error: "not_owner" });
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+  });
+});
+
+describe("only rows we created", () => {
+  async function pointedAtStranger(note: string) {
+    const s = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, Note: "overhear-demo:abcdef" });
+    // Local data that points at someone else's Open Dental row, as a reset could leave it.
+    fake.addStranger(appointmentRow(60, { PatNum: 77, Note: note, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    await db().update(appointmentSlots).set({ status: "booked" }).where(eq(appointmentSlots.id, s.slots[0].id));
+    await db().insert(appointments).values({ slotId: s.slots[0].id, patientId: s.pat.id, odAptNum: 60 });
+    return s;
+  }
+
+  it("refuses to cancel an untagged row, with no PUT", async () => {
+    const { svc } = await pointedAtStranger("front desk entry");
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
+    expect(result).toMatchObject({ ok: false, error: "not_ours" });
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+    expect(fake.appointment(60)?.AptStatus).toBe("Scheduled");
+  });
+
+  it("refuses to reschedule an untagged row, with no PUT, and releases the new slot", async () => {
+    const { svc, slots, slotRow } = await pointedAtStranger("front desk entry");
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: "60", newSlotId: slots[1].id });
+    expect(result).toMatchObject({ ok: false, error: "not_ours" });
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+    expect((await slotRow(slots[1].id)).status).toBe("open");
+  });
+
+  it("refuses a tagged row that belongs to a different patient on Open Dental", async () => {
+    const { svc } = await pointedAtStranger("overhear-demo:abcdef");
+    fake.addStranger(appointmentRow(60, { PatNum: 78, Note: "overhear-demo:abcdef", Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
+    expect(result).toMatchObject({ ok: false, error: "not_ours" });
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+  });
+
+  it("cancels a tagged row for the right patient", async () => {
+    const { svc } = await pointedAtStranger("overhear-demo:abcdef");
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("the local backend is unchanged", () => {
+  it("with backend local the service books in Postgres only and never calls Open Dental", async () => {
+    ctx = await createTestDb();
+    const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family" }).returning();
+    const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: at(10) }).returning();
+    const [pat] = await db().insert(patients).values({ name: "Jordan Ellis", dob: "1985-03-14" }).returning();
+    const trap = vi.fn(fake.fetch);
+    const writer = createOpenDentalWriter({ db: db(), keys: KEYS, fetch: trap, sleep: async () => {}, minGapMs: 0 });
+    const svc = makeClinicService(db(), undefined, { backend: "local", writer });
+    await svc.verifyPatient("c1", { name: "Jordan Ellis", dob: "1985-03-14" });
+
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slot.id });
+    expect(result.ok).toBe(true);
+    expect(result.appointmentId).toMatch(/^[0-9a-f-]{36}$/);
+    const { result: cancelled } = await svc.cancelAppointment("c1", { appointmentId: result.appointmentId! });
+    expect(cancelled).toEqual({ ok: true });
+    expect(trap).not.toHaveBeenCalled();
+    expect((await db().select().from(appointments))[0].odAptNum).toBeNull();
+  });
+
+  it("defaults to local when CLINIC_BACKEND is unset", () => {
+    expect(clinicBackendSettings({}).backend).toBe("local");
+  });
+});
+
+describe("the key stays out of everything", () => {
+  it("is in no result, no log line and no error, even when fetch throws an error that quotes it", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    const leaky: typeof fetch = async (_url, init) => {
+      throw new Error(`connect failed with ${JSON.stringify(init?.headers)} ${String(init?.body)}`);
+    };
+    const { svc, slots, pat } = await setup({ fetch: leaky });
+    const book = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const cancel = await svc.cancelAppointment("c1", { appointmentId: "1000" });
+
+    expect(book.result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    const everything = JSON.stringify([book, cancel, spies.map((s) => s.mock.calls), await db().select().from(patients)]);
+    expect(everything).not.toContain(KEYS.developerKey);
+    expect(everything).not.toContain(KEYS.customerKey);
+    expect(spies.every((s) => s.mock.calls.length === 0)).toBe(true);
+  });
+
+  it("also holds when Open Dental answers with a body that echoes the header", async () => {
+    const echo: typeof fetch = async (_url, init) => new Response(JSON.stringify(init?.headers), { status: 500 });
+    const { svc, slots, pat } = await setup({ fetch: echo });
+    const book = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(JSON.stringify(book)).not.toContain(KEYS.developerKey);
+  });
+
+  it("refuses unusable keys at construction without printing them", () => {
+    expect(() => createOpenDentalWriter({ db: {}, keys: { developerKey: "bad key", customerKey: "x" } })).toThrow(/not usable/);
+    try {
+      createOpenDentalWriter({ db: {}, keys: { developerKey: "bad key", customerKey: "x" } });
+    } catch (e) {
+      expect(String((e as Error).message)).not.toContain("bad key");
+    }
+  });
+});
+
+describe("a missing key file", () => {
+  it("is schedule_unavailable to the caller", async () => {
+    ctx = await createTestDb();
+    const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family", odProvNum: PROV, odOp: OP }).returning();
+    const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: at(10) }).returning();
+    const [pat] = await db().insert(patients).values({ name: "Jordan Ellis", dob: "1985-03-14" }).returning();
+    const home = process.env.OVERHEAR_HOME;
+    process.env.OVERHEAR_HOME = "/nonexistent-overhear-home-for-test";
+    try {
+      const svc = makeClinicService(db(), undefined, { backend: "opendental" });
+      await svc.verifyPatient("c1", { name: "Jordan Ellis", dob: "1985-03-14" });
+      const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slot.id });
+      expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    } finally {
+      if (home === undefined) delete process.env.OVERHEAR_HOME;
+      else process.env.OVERHEAR_HOME = home;
+    }
+  });
+});

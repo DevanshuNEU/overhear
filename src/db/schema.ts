@@ -1,9 +1,12 @@
-import { pgTable, uuid, text, timestamp, jsonb, boolean, real } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, jsonb, boolean, real, integer } from "drizzle-orm/pg-core";
 
 export const providers = pgTable("providers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   specialty: text("specialty").notNull(),
+  // Open Dental's ProvNum and operatory for this doctor. Null until mapped; the Open Dental writer refuses a null.
+  odProvNum: integer("od_prov_num"),
+  odOp: integer("od_op"),
 });
 
 export const appointmentSlots = pgTable("appointment_slots", {
@@ -17,6 +20,7 @@ export const patients = pgTable("patients", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   dob: text("dob").notNull(), // YYYY-MM-DD, synthetic
+  odPatNum: integer("od_pat_num"), // the matching Open Dental PatNum we created; null until first booking
 });
 
 export const appointments = pgTable("appointments", {
@@ -25,6 +29,7 @@ export const appointments = pgTable("appointments", {
   patientId: uuid("patient_id").notNull().references(() => patients.id),
   status: text("status", { enum: ["booked", "cancelled"] }).notNull().default("booked"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  odAptNum: integer("od_apt_num"), // the Open Dental AptNum we created; null for local bookings
 });
 
 // Unused since the LLM grader was removed. Kept until a separate migration drops it.
