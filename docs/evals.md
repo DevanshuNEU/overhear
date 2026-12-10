@@ -8,6 +8,8 @@ npm run eval:engine
 
 That runs every case in `eval/engine/cases/` and writes `eval/engine-report.json` (everything) and `eval/engine-report.md` (a short table). Commit both. A test fails when they are stale.
 
+`npm run eval:baseline` compares the full report the engine gives for each case with `eval/engine/baseline/<case>.json` and exits 1 on any difference; add `-- --write` to change the baseline on purpose (`src/engine/eval/baseline.test.ts` fails on any drift).
+
 ## What a case is
 
 A case is one raw call record plus what the engine should say about it. It is one JSON file, `eval/engine/cases/<id>.json`, and the schema is `EvalCaseSchema` in `src/engine/eval/case.ts`. A case that breaks the schema fails loudly when it is read, with the file name and every problem.
