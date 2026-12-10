@@ -41,10 +41,33 @@ const NORTHWIND: Policy = PolicySchema.parse(northwind);
  */
 export const NORTHWIND_EASTERN_FROM = Date.parse("2026-11-23T01:00:00Z");
 
-/** The Northwind preset for a call that started at callStartMs: Eastern from the switch on, UTC before it or with no start time. */
+/**
+ * The instant the demo clinic's bookings began to land on Open Dental's schedule and the engine began to read it back
+ * (OVE-116). Calls the demo agent started on or after it get book_appointment's record id and the schedule policy, which
+ * also switches the practice_schedule pack on. Earlier calls keep the older preset, so every recorded case, the engine
+ * report and the baseline read as they always did. A day ahead of the work, past every recorded case.
+ */
+export const NORTHWIND_OD_FROM = Date.parse("2026-12-11T00:00:00Z");
+
+/**
+ * The Northwind preset for a call that started at callStartMs: Eastern from the switch on, UTC before it or with no start
+ * time. From NORTHWIND_OD_FROM on it also reads the practice schedule.
+ *
+ * recordPatient is left unset on purpose. The writer's book result is { ok, appointmentId } and carries no patient
+ * number, and the patient id the agent holds is our own uuid, not the PatNum the schedule row names. A path to either
+ * would compare two different ids and always differ, so the patient is not checked yet.
+ *
+ * startFields are the policy's date and time fields. The book tool's arguments carry no start, so the committed start is
+ * the slot the agent was shown (item.startsAt), read in the practice's zone and held against the schedule row.
+ */
 function northwindFor(callStartMs: number | null): Policy {
   const policy = structuredClone(NORTHWIND);
   if (callStartMs !== null && callStartMs >= NORTHWIND_EASTERN_FROM) policy.timezone = "America/New_York";
+  if (callStartMs !== null && callStartMs >= NORTHWIND_OD_FROM) {
+    policy.packs = ["practice_schedule"];
+    policy.tools.book_appointment.recordId = "result.appointmentId";
+    policy.schedule = { source: "opendental", practiceTz: "America/Los_Angeles", settleMs: 60_000, startFields: ["date", "time"] };
+  }
   return policy;
 }
 
