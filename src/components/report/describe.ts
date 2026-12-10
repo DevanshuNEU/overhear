@@ -1,6 +1,7 @@
 // What the system did, said in one line per action, and the raw record behind it.
 import type { Evidence, Item } from "@/report/schema";
-import { backendActionLine, eventLine, toolNoResultLine, toolResultLine } from "@/report/labels";
+import { backendActionLine, eventLine, scheduleReadLine, toolNoResultLine, toolResultLine } from "@/report/labels";
+import { formatStarted } from "./format";
 
 export type DidEntry = {
   /** The seqs this line stands for: a tool call and its result are one line. */
@@ -74,6 +75,10 @@ export function describeActions(evidence: Evidence, seqs: number[]): DidEntry[] 
       } else if (item.kind === "tool_result") entries.push({ at: item.seq, entry: describeRepeatResult(evidence, item) });
     } else if (item.kind === "backend_action") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: backendActionLine(item.tool, item.ok), raw: { args: item.args, result: item.result, ts: item.ts }, backend: true } });
+    } else if (item.kind === "schedule_read") {
+      // Times on the schedule are shown in UTC: the report's own zone is not part of the evidence, and a read is a fact of Overhear, not of the call.
+      const line = scheduleReadLine(item.via, item.ref, item.outcome, formatStarted(item.readAtMs, "UTC"));
+      entries.push({ at: item.seq, entry: { seqs: [item.seq], line, raw: item, backend: false } });
     } else if (item.kind === "event") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: eventLine(item.type), raw: item.data, backend: false } });
     }

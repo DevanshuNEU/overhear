@@ -6,7 +6,7 @@
 // The schema is strict on purpose: a typo in a key, an unknown contract or a verdict that contradicts its own
 // contract results fails loudly when the case is read, never quietly as a wrong measurement.
 import { z } from "zod";
-import { CONTRACT_IDS, EXPERIENCE_CHECKS, RESULTS, VERDICTS } from "@/report/schema";
+import { CONTRACT_IDS, EXPERIENCE_CHECKS, PolicySchema, RESULTS, ScheduleReadItemSchema, VERDICTS } from "@/report/schema";
 import { compactJson } from "./json";
 
 export const CASE_SCHEMA_VERSION = 1;
@@ -108,6 +108,12 @@ const ExpectSchema = z
     });
   });
 
+const ScheduleBlock = z.strictObject({
+  reads: z.array(ScheduleReadItemSchema.omit({ seq: true })),
+  asOf: z.iso.datetime({ offset: true }),
+  policy: PolicySchema.optional(),
+});
+
 export const EvalCaseSchema = z
   .strictObject({
     schemaVersion: z.literal(CASE_SCHEMA_VERSION),
@@ -132,6 +138,10 @@ export const EvalCaseSchema = z
     // Present only on a call a person pinned as a regression test (see docs/evals.md).
     pin: PinSchema.optional(),
     expect: ExpectSchema,
+    // What the practice schedule showed, for a case that checks booked_on_schedule (OVE-114). reads are the report's
+    // schedule_read items without their seq; asOf is the instant the call is judged at, as an ISO string. policy says
+    // how to read the schedule (recordId paths, policy.schedule): the engine refuses reads without it.
+    schedule: ScheduleBlock.optional(),
     // The raw platform record, scrubbed, exactly as the platform's API returns it (Retell: GET /v2/get-call; LiveKit: SessionReport.to_dict()).
     record: z.record(z.string(), z.unknown()),
   })
@@ -189,7 +199,7 @@ export function parseCase(raw: unknown, where = "case"): EvalCase {
 }
 
 /** The order a case file's top-level keys are written in: who and what first, the long record last. */
-const KEY_ORDER: readonly string[] = ["schemaVersion", "id", "source", "independent", "platform", "locked", "label", "pin", "derivedFrom", "tz", "expect"];
+const KEY_ORDER: readonly string[] = ["schemaVersion", "id", "source", "independent", "platform", "locked", "label", "pin", "derivedFrom", "tz", "expect", "schedule"];
 const order = (key: string): number => (key === "record" ? KEY_ORDER.length + 1 : KEY_ORDER.includes(key) ? KEY_ORDER.indexOf(key) : KEY_ORDER.length);
 
 /**

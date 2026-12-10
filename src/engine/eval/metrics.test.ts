@@ -154,6 +154,14 @@ describe("groupMetrics: per contract", () => {
     expect(t.unverifiedRate).toMatchObject({ k: 1, n: 4 });
   });
 
+  it("a contract no case labels has no false-violated rate either: not '0 of 11'", () => {
+    const m = groupMetrics(results).contracts.booked_on_schedule;
+    expect(m.n).toBe(0);
+    expect(m.falseViolatedRate).toMatchObject({ k: 0, n: 0, value: null, ci: null });
+    // A contract that is labeled still counts every normal call.
+    expect(t.falseViolatedRate.n).toBe(3);
+  });
+
   it("shows a contract nobody labeled as no data, not as 0% or 100%", () => {
     const v = groupMetrics(results).contracts.verified_before_change;
     expect(v.n).toBe(0);

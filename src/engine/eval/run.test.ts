@@ -39,6 +39,35 @@ describe("runCase", () => {
     expect(DEFAULT_TZ).toBe("UTC");
   });
 
+  it("hands the engine a case's schedule reads, its policy and asOf as milliseconds", () => {
+    const seen: EngineOptions[] = [];
+    const spy: Analyze = (_raw, opts) => {
+      seen.push(opts);
+      return { kind: "error", callId: null, message: "x" };
+    };
+    const read = {
+      kind: "schedule_read" as const,
+      source: "opendental" as const,
+      via: "by_id" as const,
+      ref: "5001",
+      forSeq: 3,
+      clock: "offset_verified" as const,
+      readAtMs: 1,
+      outcome: "absent" as const,
+      reason: null,
+      serverTimeMs: null,
+      row: null,
+      history: { status: "not_read" as const },
+    };
+    const policy = { packs: ["healthcare" as const], tools: {}, fields: {}, schedule: { source: "opendental" as const, practiceTz: "UTC", settleMs: 1000 } };
+    runCase(makeCase({ expect: { verdict: "failed" }, schedule: { reads: [read], asOf: "2026-12-10T16:00:00Z", policy } }), spy);
+    expect(seen[0].schedule).toEqual({ reads: [read], asOfMs: Date.UTC(2026, 11, 10, 16, 0, 0) });
+    expect(seen[0].policy).toEqual(policy);
+    // A case with no schedule hands over neither key.
+    runCase(makeCase({ expect: { verdict: "failed" } }), spy);
+    expect(Object.keys(seen[1]).sort()).toEqual(["demoAgentId", "tz"]);
+  });
+
   it("passes a case whose verdict, labeled contracts and citations all match", () => {
     const r = runCase(
       makeCase({

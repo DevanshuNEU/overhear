@@ -82,7 +82,12 @@ export function outcomeOf(c: EvalCase, analyze: Analyze): Outcome {
   const callId = typeof c.record.call_id === "string" ? c.record.call_id : null;
   let out: Outcome;
   try {
-    out = analyze(c.record, { tz: c.tz ?? DEFAULT_TZ, demoAgentId: EVAL_DEMO_AGENT_ID });
+    out = analyze(c.record, {
+      tz: c.tz ?? DEFAULT_TZ,
+      demoAgentId: EVAL_DEMO_AGENT_ID,
+      ...(c.schedule?.policy ? { policy: c.schedule.policy } : {}),
+      ...(c.schedule ? { schedule: { reads: c.schedule.reads, asOfMs: Date.parse(c.schedule.asOf) } } : {}),
+    });
   } catch (err) {
     return { kind: "error", callId, message: `the engine threw: ${err instanceof Error ? err.message : String(err)}` };
   }

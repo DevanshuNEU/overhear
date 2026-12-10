@@ -31,7 +31,12 @@ function run(read: (raw: unknown) => Adapted, raw: unknown, opts: EngineOptions)
     const adapted = read(raw);
     if (adapted.kind === "no_content") return adapted;
     const { policy, source, byShape } = chosenPolicy(adapted, opts);
-    const report = checkCall(adapted.evidence, policy, { tz: opts.tz, policySource: source, ...(byShape ? { policyByShape: true } : {}) });
+    const report = checkCall(adapted.evidence, policy, {
+      tz: opts.tz,
+      policySource: source,
+      ...(byShape ? { policyByShape: true } : {}),
+      ...(opts.schedule ? { schedule: opts.schedule } : {}),
+    });
     const valid = CallReportSchema.safeParse(report);
     if (!valid.success) {
       const first = valid.error.issues[0];

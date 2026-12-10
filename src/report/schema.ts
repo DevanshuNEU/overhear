@@ -114,6 +114,7 @@ export const claimClass: Readonly<Partial<Record<ContractId, readonly SpeechClas
   promise_backed: ["completion"],
   spoken_matches_committed: ["completion"],
   transfer_kept: ["transfer"],
+  booked_on_schedule: ["completion"],
 };
 
 // Gaps about the evidence itself. One that touches a finding's seqs makes the finding unverified. The other two
@@ -195,6 +196,24 @@ export const ScheduleHistorySchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("could_not_read"), reason: z.enum(SCHEDULE_READ_REASONS) }),
 ]);
 
+// What the practice schedule showed for a record a tool call claimed. It is not a backend_action: that kind means
+// the system did something, and a read changes nothing. It comes after every call item.
+export const ScheduleReadItemSchema = z.strictObject({
+  kind: z.literal("schedule_read"),
+  seq: Seq,
+  source: z.enum(SCHEDULE_SOURCES),
+  via: z.enum(SCHEDULE_VIA),
+  ref: Token, // the id asked for, such as AptNum
+  forSeq: Seq, // the tool_result that carried the ref: a booking or a hold
+  clock: z.enum(SCHEDULE_CLOCKS),
+  readAtMs: z.number(),
+  outcome: z.enum(SCHEDULE_OUTCOMES),
+  reason: z.enum(SCHEDULE_READ_REASONS).nullable(), // set exactly when could_not_read
+  serverTimeMs: z.number().nullable(),
+  row: ScheduleRowSchema.nullable(), // set exactly when found
+  history: ScheduleHistorySchema,
+});
+
 export const ItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("turn"),
@@ -231,23 +250,7 @@ export const ItemSchema = z.discriminatedUnion("kind", [
     // tool request); `name_and_args` is the fallback when an id is missing.
     link: z.strictObject({ toolCallId: z.string(), by: z.enum(["tool_call_id", "name_and_args"]) }).nullable(),
   }),
-  // What the practice schedule showed for a record a tool call claimed. It is not a backend_action: that kind means
-  // the system did something, and a read changes nothing. It comes after every call item.
-  z.strictObject({
-    kind: z.literal("schedule_read"),
-    seq: Seq,
-    source: z.enum(SCHEDULE_SOURCES),
-    via: z.enum(SCHEDULE_VIA),
-    ref: Token, // the id asked for, such as AptNum
-    forSeq: Seq, // the tool_result that carried the ref: a booking or a hold
-    clock: z.enum(SCHEDULE_CLOCKS),
-    readAtMs: z.number(),
-    outcome: z.enum(SCHEDULE_OUTCOMES),
-    reason: z.enum(SCHEDULE_READ_REASONS).nullable(), // set exactly when could_not_read
-    serverTimeMs: z.number().nullable(),
-    row: ScheduleRowSchema.nullable(), // set exactly when found
-    history: ScheduleHistorySchema,
-  }),
+  ScheduleReadItemSchema,
 ]);
 
 export const CallFieldsSchema = z.strictObject({
@@ -314,8 +317,12 @@ export const PolicySchema = z.strictObject({
     .strictObject({
       source: z.enum(SCHEDULE_SOURCES),
       practiceTz: TimeZone,
-      settleMs: z.number().int().nonnegative(),
+      // At least a second: a booking has to be given time to reach the schedule.
+      settleMs: z.number().int().min(1000),
       activeStatuses: z.array(z.string()).optional(),
+      // The policy fields (of type date, time or datetime) that hold the booking's start. Only these are compared with
+      // the schedule's start. Unset: the booking tool's own values are not compared.
+      startFields: z.array(z.string()).optional(),
     })
     .optional(),
 });

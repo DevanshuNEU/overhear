@@ -249,6 +249,57 @@ describe("formatCase for a pin", () => {
   });
 });
 
+describe("a case with schedule reads (OVE-114)", () => {
+  const read = {
+    kind: "schedule_read",
+    source: "opendental",
+    via: "by_id",
+    ref: "5001",
+    forSeq: 3,
+    clock: "offset_verified",
+    readAtMs: 1_765_000_200_000,
+    outcome: "absent",
+    reason: null,
+    serverTimeMs: null,
+    row: null,
+    history: { status: "read", deletedAtMs: null, events: 0 },
+  };
+  const schedule = { reads: [read], asOf: "2026-12-10T16:00:00Z" };
+  const withSchedule = (s: unknown = schedule) => valid({ schedule: s, tz: "America/New_York" });
+
+  it("reads reads and an asOf as an ISO string", () => {
+    const c = parseCase(withSchedule());
+    expect(c.schedule?.reads).toHaveLength(1);
+    expect(c.schedule?.asOf).toBe("2026-12-10T16:00:00Z");
+  });
+
+  it("is optional: a case without it has no schedule key", () => {
+    expect(parseCase(valid())).not.toHaveProperty("schedule");
+  });
+
+  it("refuses a read that carries a seq, a bad asOf, an unknown key and a read that is not a read", () => {
+    expect(problems(withSchedule({ ...schedule, reads: [{ ...read, seq: 6 }] }))).toMatch(/schedule\.reads\.0/);
+    expect(problems(withSchedule({ ...schedule, asOf: "yesterday" }))).toMatch(/schedule\.asOf/);
+    expect(problems(withSchedule({ ...schedule, extra: 1 }))).toMatch(/schedule/);
+    expect(problems(withSchedule({ ...schedule, reads: [{ ...read, outcome: "gone" }] }))).toMatch(/outcome/);
+  });
+
+  it("takes an optional policy, which must be a valid policy", () => {
+    expect(problems(withSchedule({ ...schedule, policy: { packs: ["healthcare"], tools: {}, fields: {} } }))).toBe("");
+    expect(problems(withSchedule({ ...schedule, policy: { packs: ["nope"], tools: {}, fields: {} } }))).toMatch(/schedule\.policy/);
+  });
+
+  it("is written after the expectation and before the record, whatever order the object has", () => {
+    const c = parseCase(withSchedule());
+    const text = formatCase(c);
+    const at = (key: string): number => text.indexOf(`"${key}"`);
+    expect(at("expect")).toBeLessThan(at("schedule"));
+    expect(at("schedule")).toBeLessThan(at("record"));
+    expect(formatCase(Object.fromEntries(Object.entries(c).reverse()) as EvalCase)).toBe(text);
+    expect(formatCase(parseCase(JSON.parse(text)))).toBe(text);
+  });
+});
+
 describe("checkCaseSet", () => {
   const a = parseCase(valid({ id: "a" }));
   const b = parseCase(valid({ id: "b", source: "mutation", derivedFrom: "a" }));

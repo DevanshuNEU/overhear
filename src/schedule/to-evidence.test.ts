@@ -120,6 +120,14 @@ describe("toScheduleEvidence", () => {
     expect(item.clock).toBe("offset_unverified");
   });
 
+  it("takes the clock from the caller: a caller that checked its practice's offsets may say offset_verified", () => {
+    expect(toScheduleEvidence(FOUND, { ...opts, clock: "offset_verified" }).clock).toBe("offset_verified");
+    expect(toScheduleEvidence(FOUND, { ...opts, clock: "offset_unverified" }).clock).toBe("offset_unverified");
+    expect(toScheduleEvidence(FOUND, opts).clock).toBe("offset_unverified");
+    const absentRead: ScheduleRead = { source: "opendental", readAtMs: 5, outcome: "absent", recordId: "9" };
+    expect(toScheduleEvidence(absentRead, { ...opts, clock: "offset_verified" }).clock).toBe("offset_verified");
+  });
+
   it("passes the via and the history through, including a history that could not be read", () => {
     const history = { status: "could_not_read" as const, reason: "timeout" as const };
     const item = toScheduleEvidence(FOUND, { forSeq: 9, via: "day_listing", history });

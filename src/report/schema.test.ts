@@ -228,11 +228,12 @@ describe("the contract the dashboard can rely on", () => {
 });
 
 describe("claimClass", () => {
-  it("is exported and maps promise_backed and spoken_matches_committed to completion and transfer_kept to transfer", () => {
+  it("is exported and maps promise_backed, spoken_matches_committed and booked_on_schedule to completion and transfer_kept to transfer", () => {
     expect(claimClass).toEqual({
       promise_backed: ["completion"],
       spoken_matches_committed: ["completion"],
       transfer_kept: ["transfer"],
+      booked_on_schedule: ["completion"],
     });
   });
 });

@@ -248,14 +248,17 @@ export interface TextSlots {
   tool?: string;
   field?: string;
   kind?: DetectionKind;
+  /** The schedule record id, for the practice-schedule sentences. */
+  ref?: string;
 }
 
-/** A string with its slots filled. A slot with no value reads "tool", "detail" or "change". */
+/** A string with its slots filled. A slot with no value reads "tool", "detail", "change" or "record". */
 export function fillText(text: string, slots: TextSlots = {}): string {
   return text
     .replaceAll("{tool}", slots.tool ?? "tool")
     .replaceAll("{field}", slots.field ?? "detail")
-    .replaceAll("{kind}", kindWord(slots.kind));
+    .replaceAll("{kind}", kindWord(slots.kind))
+    .replaceAll("{ref}", slots.ref ?? "record");
 }
 
 /** The words for one gap, slots filled from the gap itself and then from what the caller knows (a default tool). */

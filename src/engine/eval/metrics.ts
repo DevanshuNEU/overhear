@@ -129,7 +129,9 @@ function contractMetrics(results: readonly CaseResult[], contract: ContractId): 
     agreement: rateOf(checks, () => true, (k) => k.agree),
     violatedPrecision: rateOf(checks, (k) => k.actual === "violated", (k) => k.expected === "violated"),
     violatedRecall: rateOf(checks, (k) => k.expected === "violated", (k) => k.actual === "violated"),
-    falseViolatedRate: rateOf(results, labeledNormal, (r) => got(r) === "violated"),
+    // A contract no case labels has no data. Counting the normal calls anyway printed "0 of 11 false violated" for a
+    // contract that never ran, which reads as a clean record it has not earned.
+    falseViolatedRate: rateOf(checks.length === 0 ? [] : results, labeledNormal, (r) => got(r) === "violated"),
     unverifiedRate: rateOf(results, (r) => APPLIED.includes(got(r) as Result), (r) => got(r) === "unverified"),
   };
 }

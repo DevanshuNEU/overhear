@@ -42,6 +42,8 @@ function toUtterance(item: Item): unknown {
       return { role: item.type, ...item.data };
     case "backend_action":
       throw new Error("toRetell: a Retell record holds no backend_action items; those are Tier 2 evidence");
+    case "schedule_read":
+      throw new Error("toRetell: a Retell record holds no schedule_read items; the engine adds those from the practice schedule");
   }
 }
 

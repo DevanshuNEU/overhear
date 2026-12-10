@@ -23,6 +23,12 @@ describe("absenceIsProven", () => {
     expect(proven(brokenPromise, "promise_backed")).toEqual([false]);
   });
 
+  it("a schedule gap leaves an absence proven, and a gap in the record's own evidence does not", () => {
+    const withGap = (code: "schedule_not_read" | "ambiguous_link"): CallReport => ({ ...failedSample, evidence: { ...failedSample.evidence, gaps: [{ code, detail: "x", seqs: [] }] } });
+    expect(proven(withGap("schedule_not_read"), "transfer_kept")).toEqual([true, true]);
+    expect(proven(withGap("ambiguous_link"), "transfer_kept")).toEqual([false, false]);
+  });
+
   it("holds only for a broken finding, and only for the rules that rest on an absence", () => {
     const transfer = findingsOf(failedSample, "transfer_kept")[0];
     expect(absenceIsProven(failedSample.evidence, failedSample.policy, "transfer_kept", { ...transfer, result: "unverified" })).toBe(false);
