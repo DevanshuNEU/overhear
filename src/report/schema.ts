@@ -317,8 +317,12 @@ export const PolicySchema = z.strictObject({
     .strictObject({
       source: z.enum(SCHEDULE_SOURCES),
       practiceTz: TimeZone,
-      settleMs: z.number().int().nonnegative(),
+      // At least a second: a booking has to be given time to reach the schedule.
+      settleMs: z.number().int().min(1000),
       activeStatuses: z.array(z.string()).optional(),
+      // The policy fields (of type date, time or datetime) that hold the booking's start. Only these are compared with
+      // the schedule's start. Unset: the booking tool's own values are not compared.
+      startFields: z.array(z.string()).optional(),
     })
     .optional(),
 });

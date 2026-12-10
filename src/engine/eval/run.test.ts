@@ -59,7 +59,7 @@ describe("runCase", () => {
       row: null,
       history: { status: "not_read" as const },
     };
-    const policy = { packs: ["healthcare" as const], tools: {}, fields: {}, schedule: { source: "opendental" as const, practiceTz: "UTC", settleMs: 0 } };
+    const policy = { packs: ["healthcare" as const], tools: {}, fields: {}, schedule: { source: "opendental" as const, practiceTz: "UTC", settleMs: 1000 } };
     runCase(makeCase({ expect: { verdict: "failed" }, schedule: { reads: [read], asOf: "2026-12-10T16:00:00Z", policy } }), spy);
     expect(seen[0].schedule).toEqual({ reads: [read], asOfMs: Date.UTC(2026, 11, 10, 16, 0, 0) });
     expect(seen[0].policy).toEqual(policy);

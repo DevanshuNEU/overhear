@@ -157,7 +157,7 @@ describe("schedule_read evidence", () => {
 
   it("rejects a read, report.schedule and policy.schedule that name different sources", () => {
     const r = withSchedule((x) => [read(x)]);
-    r.policy.schedule = { source: "opendental", practiceTz: "America/Los_Angeles", settleMs: 0 };
+    r.policy.schedule = { source: "opendental", practiceTz: "America/Los_Angeles", settleMs: 1000 };
     expect(issues(r)).toEqual([]);
     // Sources are one value today, so disagreement is shown by breaking one of the three.
     r.schedule.source = "csv";
@@ -264,7 +264,7 @@ describe("the practice_schedule pack", () => {
 
   it("rejects a practice time zone that is not an IANA zone", () => {
     const r = withSchedule();
-    r.policy.schedule = { source: "opendental", practiceTz: "+05:00", settleMs: 0 };
+    r.policy.schedule = { source: "opendental", practiceTz: "+05:00", settleMs: 1000 };
     expect(issues(r).join("\n")).toMatch(/practiceTz/);
   });
 

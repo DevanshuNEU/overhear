@@ -73,7 +73,15 @@ export const SCHEDULE_CAUSE = {
     missing: `record ${ref} is ${status} on the schedule, and the schedule's time zone is not confirmed, so we can't tell whether it changed before the call ended`,
     fix: "Check the schedule's own clock against the time of the call.",
   }),
-  start_missing: (ref: string): GapText => ({
+  changed_in_call: (ref: string): GapText => ({
+    missing: `the call changed the booking after this claim (a reschedule, an update or a cancellation), so record ${ref} may differ from what the agent said for a good reason`,
+    fix: "Check the later claim in the call against the schedule.",
+  }),
+  unknown_status: (ref: string, status: string): GapText => ({
+    missing: `record ${ref} has the status "${status}", a status Overhear does not know, so we can't tell whether it holds a slot`,
+    fix: "Add the status to the policy's activeStatuses, or check the appointment on the schedule.",
+  }),
+  start_missing:(ref: string): GapText => ({
     missing: `record ${ref} has no start time on the schedule, so it can't be compared with the booking`,
     fix: "Check the appointment on the schedule.",
   }),

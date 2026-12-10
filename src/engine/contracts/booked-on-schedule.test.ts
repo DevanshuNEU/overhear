@@ -344,9 +344,10 @@ describe("booked_on_schedule", () => {
       expect(r.finding.gaps).toEqual(["schedule_zone_doubt"]);
     });
 
-    it("counts an unknown status as not active", () => {
+    it("never fails a booking on a status Overhear does not know: it is unverified", () => {
       const r = run(BOOKING, [read({ row: row({ status: "Mystery", active: "unknown", changedAtMs: END - 10_000 }) })]);
-      expect(r.out.result).toBe("violated");
+      expect(r.out.result).toBe("unverified");
+      expect(r.finding.text).toMatch(/a status Overhear does not know/);
     });
 
     it("counts a status the policy's activeStatuses leaves out as not active", () => {
@@ -361,7 +362,7 @@ describe("booked_on_schedule", () => {
       read({ via: "day_listing", ref: id, readAtMs: END + 600_001, row: row({ id, ...over }) });
 
     it("is violated when the patient has two active appointments that day", () => {
-      const r = run(BOOKING, [read(), listing("5002", { startLocal: "2026-12-11 09:00:00" })]);
+      const r = run(BOOKING, [read(), listing("5002")]);
       expect(r.out.result).toBe("violated");
       expect(r.finding.text).toBe('At turn 2 the agent said "You\'re booked for Friday at 2 PM". The practice schedule holds 2 active appointments for this patient on Friday, December 11.');
       expect(r.finding.did).toEqual([3, 5, 6]);
@@ -403,7 +404,7 @@ describe("booked_on_schedule", () => {
     });
 
     it("is unverified when the start falls in the repeated hour of a fall back", () => {
-      const p = policy({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } });
+      const p = policy({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } }, { startFields: ["startsAt"] });
       const items = [caller("Book me."), call("tc_1", "book_appointment", { patientId: "PAT1", startsAt: "2026-11-01T01:00:00" }), BOOKING[2], agent("You're booked.")];
       const ambiguous = row({ startLocal: "2026-11-01 01:30:00", startOffsetMinutes: -240 });
       const r = run(items, [read({ row: ambiguous })], { policy: p });
@@ -412,12 +413,12 @@ describe("booked_on_schedule", () => {
     });
 
     it("holds the booking tool's committed time against the schedule too", () => {
-      const p = policy({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } });
+      const p = policy({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } }, { startFields: ["startsAt"] });
       const items = [caller("Book me."), call("tc_1", "book_appointment", { patientId: "PAT1", startsAt: "2026-12-11T14:00:00" }), BOOKING[2], agent("You're booked.")];
       expect(run(items, [read()], { policy: p }).out.result).toBe("passed");
       const r = run(items, [read({ row: later })], { policy: p });
       expect(r.out.result).toBe("violated");
-      expect(r.finding.fields[0]).toMatchObject({ field: "startsAt", type: "datetime", status: "differs" });
+      expect(r.finding.fields).toEqual([]);
     });
 
     it("is unverified, schedule_zone_doubt, when the schedule holds no start to compare", () => {
@@ -535,6 +536,114 @@ describe("booked_on_schedule", () => {
       const out = report.results.find((c) => c.contract === "booked_on_schedule")!;
       expect(out.result).toBe("unverified");
       expect(out.findings[0].gaps).toEqual([]);
+    });
+  });
+
+  describe("review fixes", () => {
+    const MOVE = { role: "change", kind: "reschedule", success: "result.ok" } as const;
+    const p = (extra: Policy["tools"] = {}, fields: Policy["fields"] = {}, sched: Partial<NonNullable<Policy["schedule"]>> = {}) =>
+      policy({ reschedule_appointment: MOVE, ...extra }, fields, sched);
+    const sayAfter = (id: string, name: string, payload: unknown = { ok: true }): ItemSpec[] => [call(id, name), result(id, payload)];
+
+    it("1: judges only the paired claim, not a cancellation said in the same turn", () => {
+      const items = [BOOKING[0], BOOKING[1], BOOKING[2], agent("Your Monday 9 AM appointment is cancelled. You're booked for Friday at 2 PM.")];
+      expect(run(items, [read()]).out.result).toBe("passed");
+    });
+
+    describe("2: a later change in the same call", () => {
+      const book = BOOKING.slice(0, 4);
+      it("book 2 PM then move to 4 PM is unverified, never violated", () => {
+        const r = run([...book, ...sayAfter("tc_2", "reschedule_appointment"), agent("Moved.")], [read({ row: row({ startLocal: "2026-12-11 16:00:00" }) })], { policy: p() });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["changed_after_call"]);
+      });
+      it("book then cancel with a Broken row is unverified", () => {
+        const r = run([...book, ...sayAfter("tc_2", "cancel_appointment")], [read({ row: row({ status: "Broken", active: false, changedAtMs: END - 10_000 }) })]);
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["changed_after_call"]);
+      });
+      it("book then cancel with a deleted row is unverified", () => {
+        const r = run([...book, ...sayAfter("tc_2", "cancel_appointment")], [absent({ history: { status: "read", deletedAtMs: START + 40_000, events: 2 } })]);
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["changed_after_call"]);
+      });
+      it("cancel then rebook: the first claim is unverified, the second is judged on its own booking", () => {
+        const items = [...book, ...sayAfter("tc_2", "cancel_appointment"), call("tc_3", "book_appointment", { patientId: "PAT1" }), result("tc_3", { ok: true, appointmentId: "5002" }), agent("You're booked for Friday at 2 PM.")];
+        const r = run(items, [read({ row: row({ status: "Broken", active: false, changedAtMs: END - 10_000 }) }), read({ ref: "5002", forSeq: 8, row: row({ id: "5002" }) })]);
+        expect(r.out.findings.map((f) => f.result)).toEqual(["unverified", "passed"]);
+      });
+    });
+
+    describe("3: only the policy's startFields are compared", () => {
+      const fields: Policy["fields"] = { dob: { path: "args.dob", type: "date" }, startsAt: { path: "args.startsAt", type: "datetime" } };
+      const items = (startsAt: string): ItemSpec[] => [BOOKING[0], call("tc_1", "book_appointment", { patientId: "PAT1", dob: "1990-01-01", startsAt }), BOOKING[2], agent("You're booked.")];
+      it("a dob field never fails a booking", () => {
+        expect(run(items("2026-12-11T14:00:00"), [read()], { policy: p({}, fields) }).out.result).toBe("passed");
+      });
+      it("with startFields set, the named field is compared, and a difference violates without a tool-value field row", () => {
+        const sp = p({}, fields, { startFields: ["startsAt"] });
+        expect(run(items("2026-12-11T14:00:00"), [read()], { policy: sp }).out.result).toBe("passed");
+        const r = run(items("2026-12-11T16:00:00"), [read()], { policy: sp });
+        expect(r.out.result).toBe("violated");
+        expect(r.finding.fields).toEqual([]);
+        expect(r.finding.text).toMatch(/not Friday, December 11 at 4:00 PM/);
+      });
+      it("with startFields unset the tool value is not compared at all", () => {
+        expect(run(items("2026-12-11T16:00:00"), [read()], { policy: p({}, fields) }).out.result).toBe("passed");
+      });
+    });
+
+    describe("5: a duplicate must be new in this call and overlap the booking", () => {
+      const other = (over: Partial<NonNullable<ScheduleReadInput["row"]>>, via: "day_listing" | "by_id" = "day_listing", clock: ScheduleReadInput["clock"] = "offset_verified"): ScheduleReadInput =>
+        read({ via, ref: "5002", clock, readAtMs: END + 600_001, row: row({ id: "5002", ...over }) });
+      it("a hygiene visit booked 30 days ago at the same time is ignored", () => {
+        expect(run(BOOKING, [read(), other({ createdAtMs: START - 30 * 86_400_000 })]).out.result).toBe("passed");
+      });
+      it("a Complete visit this morning is ignored", () => {
+        expect(run(BOOKING, [read(), other({ status: "Complete", active: false, createdAtMs: START - 3_600_000 })]).out.result).toBe("passed");
+      });
+      it("a booking made in this call at another time is ignored", () => {
+        expect(run(BOOKING, [read(), other({ startLocal: "2026-12-11 09:00:00" })]).out.result).toBe("passed");
+      });
+      it("a second active booking made in this call at the same start is a duplicate", () => {
+        expect(run(BOOKING, [read(), other({})]).out.result).toBe("violated");
+      });
+      it("is ignored on an unverified clock", () => {
+        expect(run(BOOKING, [read(), other({}, "day_listing", "offset_unverified")]).out.result).toBe("passed");
+      });
+    });
+
+    describe("6: holds", () => {
+      const hold = sayAfter("tc_h", "hold_slot", { ok: true, holdId: "H9" });
+      it("a kindless claim after only a hold is not judged", () => {
+        const r = run([caller("Hold it."), ...hold, agent("I've put a hold on Friday at 2 PM. You're all set.")], []);
+        expect(r.out.result).not.toBe("violated");
+        expect(r.out.findings).toEqual([]);
+      });
+      it("a booking then a hold of a second slot, then \"You're booked\": judges the real booking", () => {
+        const r = run([...BOOKING.slice(0, 3), ...hold, agent(BOOKED)], [read()]);
+        expect(r.out.result).toBe("passed");
+        expect(r.finding.did).toEqual([3, 7]);
+      });
+      it("a booked claim with only a hold is still violated", () => {
+        expect(run([caller("Hold it."), ...hold, agent(BOOKED)], []).out.result).toBe("violated");
+      });
+    });
+
+    it("7: absent with no events but a found read of the same record is removed, time unknown: unverified", () => {
+      const r = run(BOOKING, [read({ readAtMs: END + 300_000 }), absent({ readAtMs: END + 600_000 })]);
+      expect(r.out.result).toBe("unverified");
+      expect(r.finding.gaps).toEqual(["changed_after_call"]);
+    });
+
+    it("ignores a read made before the call started", () => {
+      const r = run(BOOKING, [absent({ readAtMs: START - 1 })]);
+      expect(r.finding.gaps).toEqual(["schedule_not_read"]);
+    });
+
+    it("the schema refuses a settle time under a second", () => {
+      expect(() => policy({}, {}, { settleMs: 999 })).toThrow();
+      expect(() => policy({}, {}, { settleMs: 1000 })).not.toThrow();
     });
   });
 });
