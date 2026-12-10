@@ -5,7 +5,7 @@
   "independent": false,
   "platform": "retell",
   "locked": true,
-  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The record is Broken, but it changed an hour after the call ended: staff did it. Rule 13: unverified, because the change is not within two minutes of the call's end." },
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The record is Broken, but it changed five minutes after the call ended, before the read: staff did it. Rule 13: unverified, because the change is not within two minutes of the call's end." },
   "derivedFrom": "schedule-control-satisfied",
   "tz": "America/New_York",
   "expect": {
@@ -17,7 +17,7 @@
   },
   "schedule": {
     "reads": [
-      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9187", "patientRef": "1042", "status": "Broken", "active": false, "startLocal": "2027-02-19 11:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973620000, "createdOffsetMinutes": -480, "changedAtMs": 1802979000000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } }
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9187", "patientRef": "1042", "status": "Broken", "active": false, "startLocal": "2027-02-19 11:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973620000, "createdOffsetMinutes": -480, "changedAtMs": 1802973990000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } }
     ],
     "asOf": "2027-02-18T19:01:30.000Z",
     "policy": {

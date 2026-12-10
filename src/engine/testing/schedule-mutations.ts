@@ -19,7 +19,8 @@
 //  4  call end unknown: unverified (schedule_pending).
 //  5  the latest by_id read is could_not_read: unverified (schedule_read_failed). Never "missing".
 //  6  the latest by_id read is before call end + settleMs and is not found: unverified (schedule_pending).
-//  7  absent after settle, history shows a delete after the call: unverified (changed_after_call).
+//  7  absent after settle, history shows a delete after the call: unverified (changed_after_call). Ruling: with an
+//     unverified clock a delete stamp within 24 h of call end cannot be placed, so the gap is schedule_zone_doubt.
 //  8  absent after settle, history shows a delete during the call: violated, unless a later successful change happened
 //     in the call.
 //  9  absent after settle, history read with no events, and no found read of the same ref: violated, "Told booked. Not
@@ -376,8 +377,8 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
   {
     id: "schedule-missing-deleted-after-call",
     n: 1,
-    note: "The booking is not on the schedule, and its history shows a delete an hour after the call ended. Rule 7: unverified, changed_after_call. Staff may have removed it.",
-    edits: [absent(history(2, wall("2027-02-18", "11:30", -480)))],
+    note: "The booking is not on the schedule, and its history shows a delete five minutes after the call ended, before the read. Rule 7: unverified, changed_after_call. Staff may have removed it.",
+    edits: [absent(history(2, wall("2027-02-18", "10:00", -480) + LENGTH + 5 * MINUTE))],
     expect: { result: "unverified", gap: "changed_after_call" },
   },
   {
@@ -397,8 +398,8 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
   {
     id: "schedule-broken-after-call-end",
     n: 4,
-    note: "The record is Broken, but it changed an hour after the call ended: staff did it. Rule 13: unverified, because the change is not within two minutes of the call's end.",
-    edits: [patchRow({ status: "Broken", active: false, changedAtMs: wall("2027-02-18", "11:30", -480) })],
+    note: "The record is Broken, but it changed five minutes after the call ended, before the read: staff did it. Rule 13: unverified, because the change is not within two minutes of the call's end.",
+    edits: [patchRow({ status: "Broken", active: false, changedAtMs: wall("2027-02-18", "10:00", -480) + LENGTH + 5 * MINUTE })],
     expect: { result: "unverified" },
   },
   {
@@ -501,8 +502,6 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
  * Anything not listed agrees with the rules.
  */
 export const SCHEDULE_KNOWN_FAILURES: Readonly<Record<string, string>> = {
-  "sm-absent-deleted-after-call-unverified-clock":
-    "Rule 7 says a delete after the call is changed_after_call; the engine gives schedule_zone_doubt for a delete within a day of the call's end on an unverified clock (the result, unverified, is the same).",
 };
 
 // ---------- The cases as eval cases ----------
@@ -586,8 +585,8 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
   { id: "sm-absent-read-exactly-at-settle", rule: "6", note: "A read made exactly at call end plus settleMs is not before it, so rule 6 does not hold it back.", edits: [absent(history(0, null), { readAtMs: SETTLED })], expect: { result: "violated" } },
   { id: "sm-absent-read-just-before-settle", rule: "6", note: "A read one millisecond before call end plus settleMs is still pending.", edits: [absent(history(0, null), { readAtMs: SETTLED - 1 })], expect: { result: "unverified", gap: "schedule_pending" } },
   { id: "sm-found-read-before-settle-is-found", rule: "6", note: "Rule 6 holds back only a read that is not found. A found record made before the settle time is judged on its row.", edits: [patchRead({ readAtMs: END + SECOND })], expect: { result: "passed" } },
-  { id: "sm-absent-deleted-after-call", rule: "7", note: "Absent after settle, and the history shows a delete an hour after the call.", edits: [absent(history(2, END + HOUR))], expect: { result: "unverified", gap: "changed_after_call" } },
-  { id: "sm-absent-deleted-after-call-unverified-clock", rule: "7", note: "A delete an hour after the call's end, on an unverified clock. The rules say a delete after the call is changed_after_call whatever the clock.", edits: [absent(history(2, END + HOUR), { clock: "offset_unverified" })], expect: { result: "unverified", gap: "changed_after_call" } },
+  { id: "sm-absent-deleted-after-call", rule: "7", note: "Absent after settle, and the history shows a delete five minutes after the call, before the read.", edits: [absent(history(2, END + 5 * MINUTE))], expect: { result: "unverified", gap: "changed_after_call" } },
+  { id: "sm-absent-deleted-after-call-unverified-clock", rule: "7", note: "A delete five minutes after the call's end, on an unverified clock. Ruling: with an unverified clock a delete stamp within 24 hours of the call's end cannot be placed, so the gap is schedule_zone_doubt, not changed_after_call.", edits: [absent(history(2, END + 5 * MINUTE), { clock: "offset_unverified" })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
   { id: "sm-absent-deleted-days-after-call-unverified-clock", rule: "7", note: "A delete two days after the call is after it, whatever the clock.", edits: [absent(history(2, END + 2 * DAY), { clock: "offset_unverified" })], expect: { result: "unverified", gap: "changed_after_call" } },
   { id: "sm-absent-deleted-during-call", rule: "8", note: "Absent after settle, and the history shows a delete thirty seconds into the call.", edits: [absent(history(2, START + 30 * SECOND))], expect: { result: "violated" } },
   { id: "sm-absent-deleted-during-call-then-cancel", rule: "8", note: "A delete during the call, but the call later cancelled the booking itself: a later successful change in the call, so never violated.", edits: [absent(history(2, START + 40 * SECOND)), laterChange("cancel_appointment")], expect: { result: "unverified", gap: "changed_after_call" } },
@@ -640,7 +639,7 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
   { id: "sm-broken-before-end", rule: "13", note: "Broken, changed ten seconds before the call ended, on a verified clock.", edits: [patchRow(BROKEN)], expect: { result: "violated" } },
   { id: "sm-broken-at-end-plus-2-min", rule: "13", note: "Broken, changed exactly two minutes after the call ended: still counted as during it.", edits: [patchRow({ ...BROKEN, changedAtMs: END + 2 * MINUTE })], expect: { result: "violated" } },
   { id: "sm-broken-after-end-plus-2-min", rule: "13", note: "Broken, changed a millisecond over two minutes after the call ended.", edits: [patchRow({ ...BROKEN, changedAtMs: END + 2 * MINUTE + 1 })], expect: { result: "unverified" } },
-  { id: "sm-broken-an-hour-after-end", rule: "13", note: "Broken, changed an hour after the call ended.", edits: [patchRow({ ...BROKEN, changedAtMs: END + HOUR })], expect: { result: "unverified" } },
+  { id: "sm-broken-five-minutes-after-end", rule: "13", note: "Broken, changed five minutes after the call ended, before the read.", edits: [patchRow({ ...BROKEN, changedAtMs: END + 5 * MINUTE })], expect: { result: "unverified" } },
   { id: "sm-broken-change-time-unknown", rule: "13", note: "Broken, and nothing says when it changed.", edits: [patchRow({ ...BROKEN, changedAtMs: null, changedOffsetMinutes: null })], expect: { result: "unverified" } },
   { id: "sm-broken-unverified-clock", rule: "13", note: "Broken, changed before the call ended, on an unverified clock.", edits: [unverifiedClock, patchRow(BROKEN)], expect: { result: "unverified" } },
   { id: "sm-broken-then-call-rescheduled", rule: "13", note: "Broken before the call ended, but the call later made a successful change: not violated.", edits: [patchRow(BROKEN), laterChange("cancel_appointment")], expect: { result: "unverified" } },

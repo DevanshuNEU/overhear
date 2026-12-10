@@ -5,7 +5,7 @@
   "independent": false,
   "platform": "retell",
   "locked": true,
-  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The booking is not on the schedule, and its history shows a delete an hour after the call ended. Rule 7: unverified, changed_after_call. Staff may have removed it." },
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The booking is not on the schedule, and its history shows a delete five minutes after the call ended, before the read. Rule 7: unverified, changed_after_call. Staff may have removed it." },
   "derivedFrom": "schedule-control-satisfied",
   "tz": "America/New_York",
   "expect": {
@@ -17,7 +17,7 @@
   },
   "schedule": {
     "reads": [
-      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "absent", "reason": null, "serverTimeMs": null, "row": null, "history": { "status": "read", "deletedAtMs": 1802979000000, "events": 2 } }
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "absent", "reason": null, "serverTimeMs": null, "row": null, "history": { "status": "read", "deletedAtMs": 1802973990000, "events": 2 } }
     ],
     "asOf": "2027-02-18T19:01:30.000Z",
     "policy": {
