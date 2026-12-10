@@ -428,6 +428,79 @@ describe("booked_on_schedule", () => {
     });
   });
 
+  // The agent speaks the clinic's zone (policy.timezone). The schedule's start is a wall time in schedule.practiceTz. The two are
+  // compared as instants, to the minute.
+  describe("rule 15: the spoken zone and the practice's zone differ", () => {
+    const zoned = (startFields?: string[], fields: Policy["fields"] = {}): Policy =>
+      PolicySchema.parse({ ...policy({}, fields, { practiceTz: "America/Los_Angeles", ...(startFields ? { startFields } : {}) }), timezone: "America/New_York" });
+    // Friday 11 December: 2 PM in New York is 11:00 in Los Angeles.
+    const pacific = (startLocal: string) => read({ row: row({ startLocal, startOffsetMinutes: -480 }) });
+
+    it("Eastern 2 PM against a Pacific 11:00 row is satisfied", () => {
+      const r = run(BOOKING, [pacific("2026-12-11 11:00:00")], { policy: zoned() });
+      expect(r.out.result).toBe("passed");
+      expect(r.finding.text).toMatch(/2:00 PM/);
+    });
+
+    it("Eastern 2 PM against a Pacific 14:00 row is violated, and the sentence says the time the caller would hear", () => {
+      const r = run(BOOKING, [pacific("2026-12-11 14:00:00")], { policy: zoned() });
+      expect(r.out.result).toBe("violated");
+      expect(r.finding.fields[0]).toMatchObject({ field: "start", status: "differs", committed: "Friday, December 11 at 5:00 PM" });
+    });
+
+    it("a zone-less booking value is read in policy.timezone, so Eastern 14:00 is the Pacific 11:00 row", () => {
+      const fields: Policy["fields"] = { startsAt: { path: "args.startsAt", type: "datetime" } };
+      const items = (startsAt: string): ItemSpec[] => [BOOKING[0], call("tc_1", "book_appointment", { patientId: "PAT1", startsAt }), BOOKING[2], agent("You're booked.")];
+      const p = zoned(["startsAt"], fields);
+      expect(run(items("2026-12-11T14:00:00"), [pacific("2026-12-11 11:00:00")], { policy: p }).out.result).toBe("passed");
+      expect(run(items("2026-12-11T14:00:00"), [pacific("2026-12-11 14:00:00")], { policy: p }).out.result).toBe("violated");
+    });
+
+    it("a booking value with a Z stays an instant, whatever zone the words are in", () => {
+      const fields: Policy["fields"] = { startsAt: { path: "args.startsAt", type: "datetime" } };
+      const items = (startsAt: string): ItemSpec[] => [BOOKING[0], call("tc_1", "book_appointment", { patientId: "PAT1", startsAt }), BOOKING[2], agent("You're booked.")];
+      const p = zoned(["startsAt"], fields);
+      expect(run(items("2026-12-11T19:00:00Z"), [pacific("2026-12-11 11:00:00")], { policy: p }).out.result).toBe("passed");
+      expect(run(items("2026-12-11T14:00:00Z"), [pacific("2026-12-11 11:00:00")], { policy: p }).out.result).toBe("violated");
+    });
+
+    it("an instant in separate date and time fields is compared in the spoken zone, as the demo's slot is", () => {
+      const fields: Policy["fields"] = { date: { path: "args.startsAt", type: "date" }, time: { path: "args.startsAt", type: "time" } };
+      const items = (startsAt: string): ItemSpec[] => [BOOKING[0], call("tc_1", "book_appointment", { patientId: "PAT1", startsAt }), BOOKING[2], agent("You're booked.")];
+      const p = zoned(["date", "time"], fields);
+      expect(run(items("2026-12-11T19:00:00.000Z"), [pacific("2026-12-11 11:00:00")], { policy: p }).out.result).toBe("passed");
+      expect(run(items("2026-12-11T20:00:00.000Z"), [pacific("2026-12-11 11:00:00")], { policy: p }).out.result).toBe("violated");
+    });
+
+    describe("the fall back, 1 November 2026", () => {
+      // New York repeats 1:00 to 2:00 that morning (EDT, then EST). Los Angeles is still on daylight time until 2:00 there.
+      const callStartMs = Date.UTC(2026, 9, 28, 15, 0, 0);
+      const made = { createdAtMs: callStartMs + 30_000, changedAtMs: callStartMs + 30_000 };
+      const said = (text: string): ItemSpec[] => [BOOKING[0], BOOKING[1], BOOKING[2], agent(text)];
+      const onRow = (startLocal: string) => read({ row: row({ startLocal, startOffsetMinutes: -420, ...made }) });
+
+      it("is unverified when the agent's time is in the repeated hour on its side", () => {
+        // 1:30 AM EDT is 22:30 the night before in Los Angeles: the row names one of the two 1:30 AMs.
+        const r = run(said("You're booked for Sunday, November 1 at 1:30 AM."), [onRow("2026-10-31 22:30:00")], { policy: zoned(), callStartMs });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_zone_doubt"]);
+      });
+
+      it("is satisfied for an hour that is not repeated, the same morning", () => {
+        // 2:30 AM EST is 00:30 in Los Angeles.
+        const r = run(said("You're booked for Sunday, November 1 at 2:30 AM."), [onRow("2026-11-01 00:30:00")], { policy: zoned(), callStartMs });
+        expect(r.out.result).toBe("passed");
+      });
+
+      it("is unverified when the row's own wall time is the repeated hour in the practice's zone", () => {
+        // 1:30 in Los Angeles that morning happens twice (PDT, then PST): the row's offset does not say which in the wall text alone.
+        const r = run(said("You're booked for Sunday, November 1 at 4:30 AM."), [onRow("2026-11-01 01:30:00")], { policy: zoned(), callStartMs });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_zone_doubt"]);
+      });
+    });
+  });
+
   describe("rule 16: satisfied", () => {
     it("passes when the record is there, active, for the right patient, at the right time", () => {
       const r = run(BOOKING, [read()]);

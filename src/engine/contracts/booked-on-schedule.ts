@@ -18,7 +18,10 @@
 //     plus two minutes; otherwise unverified.
 //  14 found, active, with another active appointment for the patient that day: violated, a duplicate.
 //  15 found, active, at a different start than the booking or the agent's words: violated only when the clock is
-//     verified and the zone agrees; otherwise unverified on time alone, schedule_zone_doubt.
+//     verified and the zone agrees; otherwise unverified on time alone, schedule_zone_doubt. The row's start is read in
+//     schedule.practiceTz, the agent's words and the tool's wall values in policy.timezone (else practiceTz), a tool value
+//     with a Z or offset stays an instant, and all are compared as instants to the minute. A wall time in the repeated or
+//     missing hour of a zone change, on either side, is unverified, schedule_zone_doubt.
 //  16 otherwise: passed.
 //
 // Absence (rule 9) needs no time zone and no reading of speech, so it is the most trustworthy finding. Time is data:
@@ -30,7 +33,7 @@ import { toolPolicy } from "../policy";
 import { isBookOrHold, recordRef } from "../schedule-refs";
 import { SCHEDULE_CAUSE, scheduleAbsentText, scheduleDeletedText, scheduleDuplicateText, scheduleGapDetail, scheduleHoldText, scheduleInactiveText, schedulePassedText, scheduleTimeText } from "../schedule-wording";
 import { isOdTimeError, offsetAgrees, parseOdTime, wallToInstants } from "../schedule-time";
-import { fieldCheck, formatValue, spokenValues, toLocal, type MatchContext } from "../spoken";
+import { fieldCheck, formatValue, parseSpokenDateTimes, spokenValues, toLocal, wallClock, type MatchContext } from "../spoken";
 import { REASONS, describeGap, formatTime, unverifiedText, type GapText } from "../wording";
 import { gapsTouching, worst, type Contract, type ContractContext } from "./common";
 import { judgedClaims, pairClaim } from "./promise-backed";
@@ -240,6 +243,8 @@ function judge(input: Input): Finding {
   // 15. The start the schedule holds against the booking's and the agent's own words.
   const compared = compareStart(ctx, input, row);
   if (compared.compared && row.startLocal === null) return unverified("schedule_zone_doubt", SCHEDULE_CAUSE.start_missing(ref), withRead);
+  // A wall time that names no single instant, on either side, cannot be compared: neither passed nor violated.
+  if (compared.doubt) return unverified("schedule_zone_doubt", SCHEDULE_CAUSE.time_zone_doubt(ref), withRead);
   if (compared.differs.length > 0) {
     const rows = compared.differs.flatMap((d) => (d.check ? [d.check] : []));
     if (zoneIsTrusted(row, latest.clock, config.practiceTz)) {
@@ -251,7 +256,10 @@ function judge(input: Input): Finding {
   }
 
   // 16. On the schedule, active, for the right patient, at the right time.
-  const shown = row.startLocal ? formatValue("datetime", `${row.startLocal.slice(0, 10)}T${row.startLocal.slice(11, 16)}`, config.practiceTz, true) : null;
+  // Shown in the zone the agent spoke in, so the sentence reads as the caller heard it.
+  const at = rowStart(row, config.practiceTz).ms;
+  const spokenAt = at === null ? null : wallText(at, spokenZone(ctx, config));
+  const shown = spokenAt !== null ? formatValue("datetime", spokenAt, spokenZone(ctx, config), true) : row.startLocal ? formatValue("datetime", `${row.startLocal.slice(0, 10)}T${row.startLocal.slice(11, 16)}`, config.practiceTz, true) : null;
   return passed(schedulePassedText(time, quote, ref, shown), withRead);
 }
 
@@ -271,45 +279,112 @@ interface StartDifference {
   check?: FieldCheck;
 }
 
+/** A value that names an instant: a date and time with a Z or an offset. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+/** The wall time a schedule row holds: "yyyy-MM-dd HH:mm:ss", in the practice's zone. */
+const ROW_WALL = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** The zone the agent's words, and the booking tool's wall values, are read in: the policy's, else the practice's. */
+const spokenZone = (ctx: ContractContext, config: Input["config"]): string => ctx.policy.timezone ?? config.practiceTz;
+
+/**
+ * The instant a row's start names, read in the practice's zone. Null when the row has no readable start, or when the wall
+ * time is the repeated hour of a fall back or the missing hour of a spring forward (ambiguous: true then).
+ */
+function rowStart(row: Row, practiceTz: string): { ms: number | null; ambiguous: boolean } {
+  const m = row.startLocal === null ? null : ROW_WALL.exec(row.startLocal);
+  if (!m) return { ms: null, ambiguous: false };
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
+  const instants = wallToInstants(practiceTz, { y, m: mo, d, h, mi, s });
+  return { ms: instants.length === 1 ? instants[0] : null, ambiguous: instants.length !== 1 };
+}
+
+/** An instant as "yyyy-MM-ddTHH:mm" on the wall in a zone, or null for a zone Intl does not know. */
+function wallText(ms: number, tz: string): string | null {
+  const w = wallClock(ms, tz);
+  return w ? `${w.y}-${pad2(w.m)}-${pad2(w.d)}T${pad2(w.hh)}:${pad2(w.mm)}` : null;
+}
+
 /**
  * The words of the paired claim, and the booking tool's values for the policy's startFields, held against the
- * schedule's start as wall time in the practice's zone. Only the paired claim's own sentence is read: another sentence in
- * the same turn may be about another appointment. Only startFields are compared (a date of birth is a date field too);
- * with none set the tool's values are not compared. compared is true when anything was there to compare, even with no
- * start on the schedule.
+ * schedule's start as instants. The row's start is a wall time in the practice's zone (practiceTz); the agent's words and
+ * the tool's wall values (a date or time with no zone) are read in the policy's zone (policy.timezone, else practiceTz);
+ * a tool value that carries a Z or an offset is an instant and stays one. Each is compared in the policy's zone, to the minute.
+ * Only the paired claim's own sentence is read: another sentence in the same turn may be about another appointment. Only
+ * startFields are compared (a date of birth is a date field too); with none set the tool's values are not compared.
+ *
+ * compared is true when anything was there to compare, even with no start on the schedule. doubt is true when a wall time
+ * on either side names no single instant (the repeated hour of a fall back, the missing hour of a spring forward), so the
+ * comparison cannot be trusted either way.
  */
-function compareStart(ctx: ContractContext, input: Input, row: Row): { differs: StartDifference[]; compared: boolean } {
+function compareStart(ctx: ContractContext, input: Input, row: Row): { differs: StartDifference[]; compared: boolean; doubt: boolean } {
   const { ev } = ctx;
-  const tz = input.config.practiceTz;
-  const date = row.startLocal?.slice(0, 10);
-  const hm = row.startLocal?.slice(11, 16);
+  const practiceTz = input.config.practiceTz;
+  const tz = spokenZone(ctx, input.config);
+  const start = rowStart(row, practiceTz);
+  const onSchedule = start.ms === null ? null : wallText(start.ms, tz);
   const differs: StartDifference[] = [];
   let compared = false;
+  let doubt = false;
 
   const details = committedDetails(ev, ctx.policy, input.use);
   for (const field of input.config.startFields ?? []) {
     const value = details.fields[field];
     const type = details.types[field];
     if (type === undefined || !isWhen(type) || typeof value !== "string") continue;
-    const local = toLocal(value, tz, true);
-    const wantDate = type === "time" ? undefined : local.date;
-    const wantTime = type === "date" ? undefined : local.time;
+    const v = value.trim();
+    let instant: number | null = null;
+    let wantDate: string | undefined;
+    let wantTime: string | undefined;
+    if (ISO_INSTANT.test(v)) {
+      instant = Date.parse(v.replace(" ", "T"));
+      const at = Number.isFinite(instant) ? wallText(instant, tz) : null;
+      if (at === null) continue;
+      wantDate = type === "time" ? undefined : at.slice(0, 10);
+      wantTime = type === "date" ? undefined : at.slice(11, 16);
+    } else {
+      const local = toLocal(v, tz, true);
+      wantDate = type === "time" ? undefined : local.date;
+      wantTime = type === "date" ? undefined : local.time;
+      if (wantDate !== undefined && wantTime !== undefined) {
+        const [y, mo, d] = wantDate.split("-").map(Number);
+        const [h, mi] = wantTime.split(":").map(Number);
+        const instants = wallToInstants(tz, { y, m: mo, d, h, mi, s: 0 });
+        if (instants.length === 1) instant = instants[0];
+        else doubt = true;
+      }
+    }
     if (wantDate === undefined && wantTime === undefined) continue;
     compared = true;
-    if (date === undefined || hm === undefined) continue;
-    if ((wantDate !== undefined && wantDate !== date) || (wantTime !== undefined && wantTime !== hm)) {
-      const onSchedule = type === "date" ? date : type === "time" ? hm : `${date}T${hm}`;
-      differs.push({ expected: formatValue(type, value, tz, true), onSchedule: formatValue(type, onSchedule, tz, true) });
+    if (onSchedule === null) continue;
+    // A whole start is the same instant to the minute; a date or a time alone is compared as the wall shows it.
+    const differing =
+      type === "datetime" && instant !== null && start.ms !== null
+        ? Math.floor(instant / 60_000) !== Math.floor(start.ms / 60_000)
+        : (wantDate !== undefined && wantDate !== onSchedule.slice(0, 10)) || (wantTime !== undefined && wantTime !== onSchedule.slice(11, 16));
+    if (differing) {
+      const shown = type === "date" ? onSchedule.slice(0, 10) : type === "time" ? onSchedule.slice(11, 16) : onSchedule;
+      differs.push({ expected: formatValue(type, value, tz, true), onSchedule: formatValue(type, shown, tz, true) });
     }
   }
 
   const match: MatchContext = { callStartMs: ev.callStartMs, tz, policyTz: true, otherNames: [] };
   if (spokenValues("datetime", input.quote, match).length > 0) compared = true;
-  if (date !== undefined && hm !== undefined) {
-    const check = fieldCheck("start", "datetime", input.quote, `${date}T${hm}:00`, match);
+  // A time the agent said that falls in the repeated or missing hour of the spoken zone is not one instant.
+  for (const said of parseSpokenDateTimes(input.quote, ev.callStartMs, tz)) {
+    if (said.date === undefined || said.time === undefined || !said.ampm) continue;
+    const [y, mo, d] = said.date.split("-").map(Number);
+    const [h, mi] = said.time.split(":").map(Number);
+    if (wallToInstants(tz, { y, m: mo, d, h, mi, s: 0 }).length !== 1) doubt = true;
+  }
+  // The row's own wall time can be ambiguous in the practice's zone. That only matters when something was to be compared.
+  if (start.ambiguous && compared) doubt = true;
+  if (onSchedule !== null) {
+    const check = fieldCheck("start", "datetime", input.quote, `${onSchedule}:00`, match);
     if (check.status === "differs") differs.push({ expected: check.values.join(" or "), onSchedule: check.committed ?? "", check });
   }
-  return { differs, compared };
+  return { differs, compared, doubt };
 }
 
 /** "+HH:MM" for an offset in minutes. */

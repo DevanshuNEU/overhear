@@ -1,6 +1,6 @@
 // Pure rules for turning an Open Dental answer into a ScheduleRead. No network, no clock, no files.
 // Every rule fails toward "can't tell": a time, status or number we do not recognise never becomes a guess.
-import type { Active, CouldNotReadReason, CouldNotReadRead, FoundRead, AbsentRead, ScheduleError, ScheduleRead } from "../types";
+import type { Active, HistoryRead, CouldNotReadReason, CouldNotReadRead, FoundRead, AbsentRead, ScheduleError, ScheduleRead } from "../types";
 
 /** The format string we always send, so every time carries its UTC offset. */
 export const OD_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss zzz";
@@ -164,4 +164,19 @@ export function classifyResponse(status: number, body: string): Classified {
   if (status >= 500) return { kind: "fail", reason: "server_error", retry: true };
   if (status === 401 || status === 403) return { kind: "fail", reason: "unauthorized", retry: false };
   return { kind: "fail", reason: "unexpected_status", retry: false };
+}
+
+/**
+ * An appointment's history rows (GET /histappointments) as a HistoryRead. Every row counts as an event. Open Dental's
+ * HistApptAction is one of Created, Changed, Missed, Cancelled or Deleted, and only Deleted is a removal: the stamp of the
+ * first such row is deletedAtMs. A body that is not a list of objects, or a Deleted row with no readable stamp, is
+ * unreadable: we know something is wrong, never that nothing happened.
+ */
+export function mapHistory(json: unknown): HistoryRead {
+  if (!Array.isArray(json) || !json.every((r) => typeof r === "object" && r !== null && !Array.isArray(r))) return { status: "could_not_read", reason: "unreadable_response" };
+  const removed = (json as Record<string, unknown>[]).find((r) => r.HistApptAction === "Deleted");
+  if (removed === undefined) return { status: "read", events: json.length, deletedAtMs: null };
+  const at = typeof removed.HistDateTStamp === "string" ? parseOdTime(removed.HistDateTStamp) : null;
+  if (at === null || !isReal(at)) return { status: "could_not_read", reason: "unreadable_response" };
+  return { status: "read", events: json.length, deletedAtMs: at.epochMs };
 }
