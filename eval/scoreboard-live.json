@@ -1,0 +1,8 @@
+{
+  "realCallsIntoOpenDental": { "value": null, "readOn": null, "reason": "not measured yet" },
+  "demoBookingsFound": { "value": null, "readOn": null, "reason": "not measured yet" },
+  "demoBookingsNotFound": { "value": null, "readOn": null, "reason": "not measured yet" },
+  "demoBookingsPending": { "value": null, "readOn": null, "reason": "not measured yet" },
+  "reviewedFailedAndWrong": { "value": null, "readOn": null, "reason": "not measured yet" },
+  "coverageOnOurOwnAccount": { "value": null, "readOn": null, "reason": "not measured yet" }
+}

@@ -1,0 +1,28 @@
+# Scoreboard
+
+Written by `npm run scoreboard`. A test fails when this file differs from a fresh run.
+
+## Offline numbers
+
+Counted from this repo, so they are always current.
+
+| Number | Value |
+| --- | --- |
+| Eval cases | 57 |
+| Cases with a schedule | 0 |
+| Cases from real calls | 3 |
+| Baseline files | 57 |
+| Test files under src/schedule | 4 |
+
+## Live numbers
+
+These need keys and the network, so the script never fetches them. A person reads them and records each in `eval/scoreboard-live.json` with the date. A value is as old as its date.
+
+| Number | Value | Read on |
+| --- | --- | --- |
+| Real calls into Open Dental | not measured yet | not read yet |
+| Demo bookings read: found | not measured yet | not read yet |
+| Demo bookings read: not found | not measured yet | not read yet |
+| Demo bookings read: pending | not measured yet | not read yet |
+| Reviewed Failed that were wrong | not measured yet | not read yet |
+| Coverage on our own account | not measured yet | not read yet |

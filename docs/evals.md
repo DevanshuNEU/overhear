@@ -109,6 +109,7 @@ Data we built (our demo calls, mutations, scripted test calls) tells us whether 
 
 - **The lock** (`src/engine/eval/locks.test.ts`): a locked case whose verdict changes fails CI.
 - **Freshness** (`src/engine/eval/report-freshness.test.ts`): the report must cover the current cases and engine sources (a fingerprint of their content) and equal a fresh run. CI also runs `npm run eval:engine` and fails if the committed report differs.
+- **Scoreboard** (`src/engine/eval/scoreboard-freshness.test.ts`): `npm run scoreboard` counts the offline numbers (cases, schedule cases, baseline files and so on) into `eval/scoreboard.md`, and the test fails when that file is stale. Live numbers are never fetched; they come from `eval/scoreboard-live.json`, each with the date it was read. The day-by-day log is `docs/build-log.md`.
 
 ## The engine the harness runs
 
