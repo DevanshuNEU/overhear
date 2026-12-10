@@ -1,0 +1,79 @@
+// The shape of one local check: one booking the agent promised, followed until it is settled. This is the file kept in
+// `<overhearHome>/checks/<callId>-<forSeq>.json` (store.ts) and the value lifecycle.ts moves from state to state.
+// It holds ids and times only. It never holds transcript text or a patient name: a read is stored as its report item,
+// and that item leaves out the row's note.
+import { z } from "zod";
+import { ScheduleReadItemSchema } from "@/report/schema";
+
+export const CHECK_STATES = [
+  "awaiting_settle", // no read yet: waiting for the call's end plus the settle time
+  "on_schedule", // the booking is on the schedule, holding a slot
+  "ghost", // told booked, and the schedule never had it (absent, no history, twice)
+  "pending", // absent once with no history: waiting for the second sample
+  "read_failed", // a read could not be made: retrying with backoff. Never means absent
+  "changed_after_call", // the record changed or was removed after the call, or no longer holds a slot: a person must look
+  "gone_after_call", // it was on the schedule at first, and the morning read found it gone
+  "closed_fixed", // a ghost or gone booking is now on the schedule again
+] as const;
+export type CheckState = (typeof CHECK_STATES)[number];
+
+/** Which read this is: the first after settling, the second sample of an absence, the morning read, or a recheck. */
+export const READ_KINDS = ["first", "confirm", "morning", "recheck"] as const;
+export type ReadKind = (typeof READ_KINDS)[number];
+
+/** A read as the report stores it, without seq (the engine gives that when a report is made). */
+export const ReadEvidenceSchema = ScheduleReadItemSchema.omit({ seq: true });
+export type ReadEvidence = z.infer<typeof ReadEvidenceSchema>;
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+/** A call id that is safe as part of a file name. */
+export const CALL_ID = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/;
+
+const StateSchema = z.enum(CHECK_STATES);
+
+export const CheckFileSchema = z.strictObject({
+  version: z.literal(1),
+  callId: z.string().regex(CALL_ID).refine((s) => !s.includes(".."), "no .."),
+  forSeq: z.number().int().positive(),
+  /** The record id asked for, such as an AptNum. */
+  ref: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/),
+  practiceTz: z.string().min(1).max(64),
+  callEndMs: z.number(),
+  settleMs: z.number().int().min(0),
+  /** The practice-local day of the promised start, "yyyy-MM-dd", or null when it was not known. */
+  visitDate: z.string().regex(YMD).nullable(),
+  createdAtMs: z.number(),
+  state: StateSchema,
+  /** Every read, oldest first, as its report item. Capped: see MAX_READS in lifecycle.ts. */
+  reads: z.array(ReadEvidenceSchema).max(250),
+  lastReadAtMs: z.number().nullable(),
+  /** The readAtMs of each settled absent read whose history showed no events. Two, 30 s apart, make a ghost. */
+  absentSamples: z.array(z.number()).max(10),
+  /** When the morning read is due (06:00 practice time on visitDate), or null when there is none or it is done. */
+  morningAtMs: z.number().nullable(),
+  /** A ghost or gone booking is rechecked until this instant. */
+  recheckUntilMs: z.number().nullable(),
+  /** Set while reads are failing: how many in a row, when to try again, which read is retried, and the state to resume. */
+  retry: z
+    .strictObject({
+      attempts: z.number().int().positive(),
+      nextAtMs: z.number(),
+      kind: z.enum(READ_KINDS),
+      resume: StateSchema,
+    })
+    .nullable(),
+  /** How many reads failed in all. */
+  failures: z.number().int().nonnegative(),
+  /** The appointment's start, wall time "yyyy-MM-dd HH:mm:ss", as last seen. Null until a read finds it. */
+  startLocal: z.string().nullable(),
+  /** Each time a later read found the appointment at another start. The state does not change for it. */
+  moves: z.array(z.strictObject({ atMs: z.number(), from: z.string().nullable(), to: z.string().nullable() })).max(50),
+  /** Every change of state. */
+  history: z
+    .array(z.strictObject({ atMs: z.number(), from: StateSchema.nullable(), to: StateSchema, why: z.string().max(80) }))
+    .max(200),
+});
+export type CheckFile = z.infer<typeof CheckFileSchema>;
+
+/** The next read a check needs: when, and which. */
+export type Due = { atMs: number; kind: ReadKind };
