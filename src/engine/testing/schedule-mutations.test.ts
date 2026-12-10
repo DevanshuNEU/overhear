@@ -13,7 +13,6 @@ import { runCase } from "../eval/run";
 import { analyzeRecord } from "../analyze";
 import { sampleCases } from "./sample-cases";
 import {
-  CONTROL_ID,
   SCHEDULE_CASES,
   SCHEDULE_KNOWN_FAILURES,
   SCHEDULE_MUTATIONS,
@@ -118,10 +117,6 @@ describe("the mutations", () => {
   it("list only ids that exist as known failures", () => {
     const ids = new Set([...SCHEDULE_CASES.map((c) => c.id), ...SCHEDULE_MUTATIONS.map((m) => m.id)]);
     for (const id of failing) expect(ids.has(id), `${id} is in SCHEDULE_KNOWN_FAILURES but is not a case or a mutation`).toBe(true);
-  });
-
-  it("start from a control the engine calls satisfied", () => {
-    expect(disagreements(reportOf(build([]), CONTROL_ID), { result: "passed" })).toEqual([]);
   });
 
   it.each(SCHEDULE_MUTATIONS.filter((m) => !failing.has(m.id)).map((m) => [m.id, m] as const))("%s gets the result the rules give", (id, m) => {

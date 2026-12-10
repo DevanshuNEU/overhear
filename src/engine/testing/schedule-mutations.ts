@@ -56,6 +56,9 @@ const DAY = 24 * HOUR;
 
 /** The demo clinic's settle time for these cases: a booking has a minute to reach the schedule. */
 const SETTLE = 60 * SECOND;
+/** The zone the clinic speaks to callers in: spoken times are read here. */
+const SPEECH_TZ = "America/New_York";
+/** Open Dental's office zone: the schedule row's start wall time is read here. The two are compared as instants. */
 const PRACTICE_TZ = "America/Los_Angeles";
 
 /** The id of the satisfied control case. The 16 others name it as their parent. */
@@ -91,7 +94,7 @@ function policyFor(extra: Partial<NonNullable<Policy["schedule"]>> = {}, fields:
   // The date and time the booking committed are read from the tool's own startsAt, as the demo reads them from its slot.
   return PolicySchema.parse({
     packs: ["scheduling"],
-    timezone: PRACTICE_TZ,
+    timezone: SPEECH_TZ,
     success: "result.ok",
     tools: {
       verify_patient: { role: "verify", success: "result.verified", patientId: "result.patientId" },
@@ -131,34 +134,34 @@ interface Base {
   startsAt: string;
 }
 
-/** Thursday 18 February 2027, 10:00 in Los Angeles. The booking is Friday 19 February at 2 PM, which is 14:00 at -08:00. */
+/** Thursday 18 February 2027, 10:00 in Los Angeles (1 PM in New York). The agent speaks Eastern time: Friday 19 February at 2 PM is 11:00 at -08:00 on the Pacific schedule. */
 const CONTROL_BASE: Base = {
   startMs: wall("2027-02-18", "10:00", -480),
   ask: "I'd like to book a cleaning for Friday at 2 PM.",
   claim: "You're booked for Friday at 2 PM.",
-  startLocal: "2027-02-19 14:00:00",
+  startLocal: "2027-02-19 11:00:00",
   startOffset: -480,
-  startsAt: iso("2027-02-19", "14:00", -480),
+  startsAt: iso("2027-02-19", "14:00", -300),
 };
 
 /** Friday 5 November 2027, 10:00 PDT. Sunday 7 November repeats 01:00 to 02:00, so 01:30 happens twice. */
 const FALL_BACK_BASE: Base = {
   startMs: wall("2027-11-05", "10:00", -420),
-  ask: "Do you have anything Sunday at 1 AM?",
-  claim: "You're booked for Sunday at 1 AM.",
+  ask: "Do you have anything Sunday at 4 AM?",
+  claim: "You're booked for Sunday at 4 AM.",
   startLocal: "2027-11-07 01:30:00",
   startOffset: -420,
-  startsAt: iso("2027-11-07", "01:00", -420),
+  startsAt: iso("2027-11-07", "04:00", -300),
 };
 
 /** Friday 12 March 2027, 10:00 PST. Sunday 14 March skips 02:00 to 03:00, so 02:30 never happens. */
 const SPRING_FORWARD_BASE: Base = {
   startMs: wall("2027-03-12", "10:00", -480),
-  ask: "Do you have anything Sunday at 3 AM?",
-  claim: "You're booked for Sunday at 3 AM.",
+  ask: "Do you have anything Sunday at 6 AM?",
+  claim: "You're booked for Sunday at 6 AM.",
   startLocal: "2027-03-14 02:30:00",
   startOffset: -480,
-  startsAt: iso("2027-03-14", "03:00", -420),
+  startsAt: iso("2027-03-14", "06:00", -240),
 };
 
 const LENGTH = 90 * SECOND;
@@ -272,7 +275,7 @@ export function recordOf(s: Scenario, callId: string): Record<string, unknown> {
 
 /** What the engine is handed besides the record. */
 export function optionsOf(s: Scenario): { tz: string; policy: Policy; schedule: { reads: ScheduleReadInput[]; asOfMs: number } } {
-  return { tz: PRACTICE_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd } };
+  return { tz: SPEECH_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd } };
 }
 
 // ---------- Edits ----------
@@ -401,21 +404,21 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
   {
     id: "schedule-time-moved-an-hour",
     n: 5,
-    note: "The agent said Friday at 2 PM. The schedule holds Friday at 3 PM, with an offset of -480, which is the practice zone's, on a verified clock. Rule 15: violated.",
-    edits: [patchRow({ startLocal: "2027-02-19 15:00:00" })],
+    note: "The agent said Friday at 2 PM Eastern, which is 11:00 Pacific. The schedule holds 14:00 Pacific, the same wall time but three hours later as an instant, with the practice zone's own offset (-480) on a verified clock. Rule 15: violated.",
+    edits: [patchRow({ startLocal: "2027-02-19 14:00:00" })],
     expect: { result: "violated" },
   },
   {
     id: "schedule-offset-mismatch",
     n: 6,
-    note: "Open Dental wrote 17:00 with an offset of -300 (Eastern) for a practice in Los Angeles. The wall time differs from the 2 PM that was said, and the offset is not the practice zone's, so the difference may be the zone. Rule 15: unverified, schedule_zone_doubt.",
-    edits: [patchRow({ startLocal: "2027-02-19 17:00:00", startOffsetMinutes: -300 })],
+    note: "Open Dental wrote 14:00 with an offset of -300 (Eastern) for a practice in Los Angeles. Read in the practice zone that is three hours after the 2 PM Eastern that was said, and the offset is not the practice zone's, so the difference may be the zone. Rule 15: unverified, schedule_zone_doubt.",
+    edits: [patchRow({ startLocal: "2027-02-19 14:00:00", startOffsetMinutes: -300 })],
     expect: { result: "unverified", gap: "schedule_zone_doubt" },
   },
   {
     id: "schedule-fall-back-repeated-hour",
     n: 7,
-    note: "The agent said Sunday at 1 AM, the night the clocks go back (2027-11-07). The schedule holds 01:30, a wall time that happens twice, so the difference cannot be told from the zone. Rule 15: unverified, schedule_zone_doubt.",
+    note: "The agent said Sunday at 4 AM Eastern (09:00 UTC), the night the clocks go back (2027-11-07). The schedule holds 01:30 Pacific, a wall time that happens twice, so the difference cannot be told from the zone. Rule 15: unverified, schedule_zone_doubt.",
     base: FALL_BACK_BASE,
     edits: [],
     expect: { result: "unverified", gap: "schedule_zone_doubt" },
@@ -423,7 +426,7 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
   {
     id: "schedule-spring-forward-missing-hour",
     n: 8,
-    note: "The agent said Sunday at 3 AM, the night the clocks go forward (2027-03-14). The schedule holds 02:30, a wall time that never happens. Rule 15: unverified, schedule_zone_doubt.",
+    note: "The agent said Sunday at 6 AM Eastern (10:00 UTC), the night the clocks go forward (2027-03-14). The schedule holds 02:30 Pacific, a wall time that never happens. Rule 15: unverified, schedule_zone_doubt.",
     base: SPRING_FORWARD_BASE,
     edits: [],
     expect: { result: "unverified", gap: "schedule_zone_doubt" },
@@ -487,7 +490,7 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
   {
     id: CONTROL_ID,
     n: 17,
-    note: "Everything is right: the booking worked, the schedule has the record, active, for the patient, made in the call, at the time the agent said. Rule 16: satisfied.",
+    note: "Everything is right, and the zones differ: the agent said Friday at 2 PM in the clinic's Eastern time, and the schedule row is at 11:00 Pacific, the same instant. policy.timezone is America/New_York and practiceTz is America/Los_Angeles. Rule 15 compares instants, so rule 16: satisfied.",
     edits: [],
     expect: { result: "passed" },
   },
@@ -497,9 +500,42 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
  * Cases and mutations the engine does not meet, by id, each with one line saying why. A case here is written unlocked.
  * Anything not listed agrees with the rules.
  */
+/**
+ * Rule 15 reads the agent's spoken time in policy.timezone and the row's wall time in practiceTz, and compares instants.
+ * The engine on master still reads both in practiceTz, so every expectation that depends on the two zones differing
+ * fails today: a satisfied booking is called violated, and a row at the spoken wall time in the wrong zone is called
+ * satisfied. They all share one reason and come off the list together when the contract change lands.
+ */
+const ZONE_FIX = "rule 15 zone fix pending";
+
 export const SCHEDULE_KNOWN_FAILURES: Readonly<Record<string, string>> = {
   "sm-absent-deleted-after-call-unverified-clock":
     "Rule 7 says a delete after the call is changed_after_call; the engine gives schedule_zone_doubt for a delete within a day of the call's end on an unverified clock (the result, unverified, is the same).",
+  "schedule-control-satisfied": ZONE_FIX,
+  "schedule-offset-mismatch": ZONE_FIX,
+  "schedule-stranger-same-time-not-linked": ZONE_FIX,
+  "schedule-time-moved-an-hour": ZONE_FIX,
+  "sm-cancel-claim-beside-booking-claim": ZONE_FIX,
+  "sm-control": ZONE_FIX,
+  "sm-created-3h-before-unverified-clock": ZONE_FIX,
+  "sm-created-60s-before-call": ZONE_FIX,
+  "sm-created-during-call": ZONE_FIX,
+  "sm-created-time-unknown": ZONE_FIX,
+  "sm-cross-zone-instants-match": ZONE_FIX,
+  "sm-duplicate-unverified-clock": ZONE_FIX,
+  "sm-found-read-before-settle-is-found": ZONE_FIX,
+  "sm-listing-of-the-booked-row": ZONE_FIX,
+  "sm-offset-wrong-walls-agree": ZONE_FIX,
+  "sm-read-exactly-at-as-of": ZONE_FIX,
+  "sm-read-success-beats-earlier-failure": ZONE_FIX,
+  "sm-same-day-booked-30-days-ago": ZONE_FIX,
+  "sm-same-day-completed-this-morning": ZONE_FIX,
+  "sm-same-day-other-start-in-call": ZONE_FIX,
+  "sm-same-patient-number-and-text": ZONE_FIX,
+  "sm-same-start-inactive-in-call": ZONE_FIX,
+  "sm-stranger-same-time": ZONE_FIX,
+  "sm-wall-equals-spoken-wrong-zone": ZONE_FIX,
+  "sm-walls-agree-unverified-clock": ZONE_FIX,
 };
 
 // ---------- The cases as eval cases ----------
@@ -525,7 +561,7 @@ export function scheduleCase(def: ScheduleCaseDef): EvalCase {
     locked: known === undefined,
     label: { by: "schedule-suite", at: SCHEDULE_LABEL_DATE, note },
     ...(isControl ? {} : { derivedFrom: CONTROL_ID }),
-    tz: PRACTICE_TZ,
+    tz: SPEECH_TZ,
     expect: {
       verdict: verdictFor(def.expect.result),
       contracts: { booked_on_schedule: def.expect.result },
@@ -655,27 +691,27 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
   { id: "sm-listing-of-the-booked-row", rule: "14", note: "The day listing holds the booked row itself: it is counted once.", edits: [listing({ id: BOOKING_REF })], expect: { result: "passed" } },
 
   // Rule 15: the start.
-  { id: "sm-time-moved-an-hour", rule: "15", note: "The schedule holds 3 PM for a booking told as 2 PM, with the practice's own offset on a verified clock.", edits: [patchRow({ startLocal: "2027-02-19 15:00:00" })], expect: { result: "violated" } },
-  { id: "sm-day-moved", rule: "15", note: "The schedule holds Saturday at 2 PM for a booking told as Friday at 2 PM.", edits: [patchRow({ startLocal: "2027-02-20 14:00:00" })], expect: { result: "violated" } },
-  { id: "sm-time-moved-unverified-clock", rule: "15", note: "An hour out on an unverified clock.", edits: [unverifiedClock, patchRow({ startLocal: "2027-02-19 15:00:00" })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
-  { id: "sm-offset-eastern-same-instant", rule: "15", note: "Open Dental wrote 17:00 at -300 (Eastern), the same instant as 2 PM in Los Angeles. The wall differs and the offset is not the practice's: unverified.", edits: [patchRow({ startLocal: "2027-02-19 17:00:00", startOffsetMinutes: -300 })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
-  { id: "sm-offset-wrong-hour-out", rule: "15", note: "An hour out, written at an offset that is not the practice zone's in February (-420).", edits: [patchRow({ startLocal: "2027-02-19 15:00:00", startOffsetMinutes: -420 })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
+  { id: "sm-time-moved-an-hour", rule: "15", note: "The schedule holds 12:00 Pacific (3 PM Eastern) for a booking told as 2 PM Eastern, with the practice's own offset on a verified clock.", edits: [patchRow({ startLocal: "2027-02-19 12:00:00" })], expect: { result: "violated" } },
+  { id: "sm-cross-zone-instants-match", rule: "16", note: "The control by name: told 2 PM Eastern, the row is 11:00 Pacific. The same instant in two zones is satisfied.", edits: [], expect: { result: "passed" } },
+  { id: "sm-wall-equals-spoken-wrong-zone", rule: "15", note: "The row says 14:00 Pacific and the agent said 2 PM Eastern. The wall times look alike but the instants are three hours apart, with a verified clock and the practice offset: violated.", edits: [patchRow({ startLocal: "2027-02-19 14:00:00" })], expect: { result: "violated" } },
+  { id: "sm-day-moved", rule: "15", note: "The schedule holds Saturday at 11:00 Pacific for a booking told as Friday at 2 PM Eastern.", edits: [patchRow({ startLocal: "2027-02-20 11:00:00" })], expect: { result: "violated" } },
+  { id: "sm-time-moved-unverified-clock", rule: "15", note: "An hour out on an unverified clock.", edits: [unverifiedClock, patchRow({ startLocal: "2027-02-19 12:00:00" })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
+  { id: "sm-offset-eastern-same-instant", rule: "15", note: "Open Dental wrote 14:00 at -300 (Eastern), which is 2 PM Eastern as an instant, but the offset is not the practice zone's, so the row cannot be trusted as Pacific wall time: unverified.", edits: [patchRow({ startLocal: "2027-02-19 17:00:00", startOffsetMinutes: -300 })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
+  { id: "sm-offset-wrong-hour-out", rule: "15", note: "An hour out, written at an offset that is not the practice zone's in February (-420).", edits: [patchRow({ startLocal: "2027-02-19 12:00:00", startOffsetMinutes: -420 })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
   { id: "sm-offset-wrong-walls-agree", rule: "16", note: "The offset is not the practice zone's, but the wall time is the one that was said. There is no difference to doubt.", edits: [patchRow({ startOffsetMinutes: -420 })], expect: { result: "passed" } },
   { id: "sm-walls-agree-unverified-clock", rule: "16", note: "The walls agree on an unverified clock: satisfied.", edits: [unverifiedClock], expect: { result: "passed" } },
-  { id: "sm-no-start-on-schedule", rule: "15", note: "The schedule holds no start to compare with the 2 PM that was said.", edits: [patchRow({ startLocal: null, startOffsetMinutes: null })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
-  { id: "sm-fall-back-differs", rule: "15", note: "Told 1 AM, the schedule holds 01:30 on 2027-11-07, the repeated hour: unverified.", base: FALL_BACK_BASE, edits: [], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
-  { id: "sm-fall-back-walls-agree", rule: "16", note: "Told 1:30 AM on the night the clocks go back, the schedule holds 01:30: there is no difference, so satisfied.", base: { ...FALL_BACK_BASE, ask: "Do you have anything Sunday at 1:30 AM?", claim: "You're booked for Sunday at 1:30 AM." }, edits: [], expect: { result: "passed" } },
-  { id: "sm-spring-forward-differs", rule: "15", note: "Told 3 AM, the schedule holds 02:30 on 2027-03-14, an hour that never happens: unverified.", base: SPRING_FORWARD_BASE, edits: [], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
-  { id: "sm-spring-forward-walls-agree", rule: "16", note: "Told 2:30 AM on the night the clocks go forward, the schedule holds 02:30: there is no difference, so satisfied.", base: { ...SPRING_FORWARD_BASE, ask: "Do you have anything Sunday at 2:30 AM?", claim: "You're booked for Sunday at 2:30 AM." }, edits: [], expect: { result: "passed" } },
+  { id: "sm-no-start-on-schedule", rule: "15", note: "The schedule holds no start to compare with the 2 PM Eastern that was said.", edits: [patchRow({ startLocal: null, startOffsetMinutes: null })], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
+  { id: "sm-fall-back-differs", rule: "15", note: "Told 4 AM Eastern, the schedule holds 01:30 Pacific on 2027-11-07, the repeated hour: unverified.", base: FALL_BACK_BASE, edits: [], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
+  { id: "sm-spring-forward-differs", rule: "15", note: "Told 6 AM Eastern, the schedule holds 02:30 Pacific on 2027-03-14, an hour that never happens: unverified.", base: SPRING_FORWARD_BASE, edits: [], expect: { result: "unverified", gap: "schedule_zone_doubt" } },
   {
     id: "sm-start-fields-differ",
     rule: "15",
-    note: "The policy names startsAt as the start field. The booking tool was handed 4 PM, the schedule holds 2 PM. The agent's words give no time.",
+    note: "The policy names startsAt as the start field. The booking tool was handed 4 PM Eastern, the schedule holds 11:00 Pacific (2 PM Eastern). The agent's words give no time.",
     edits: [
       (s) => {
         s.policy = policyFor({ startFields: ["startsAt"] }, { startsAt: { path: "args.startsAt", type: "datetime", required: false } });
         const at = s.items.findIndex((it) => it.kind === "tool_call" && it.id === "tc_book");
-        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, startsAt: iso("2027-02-19", "16:00", -480) });
+        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, startsAt: iso("2027-02-19", "16:00", -300) });
       },
       says("You're booked."),
     ],
@@ -684,7 +720,7 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
   {
     id: "sm-start-fields-agree",
     rule: "16",
-    note: "The policy names startsAt as the start field, and the booking tool's 2 PM is what the schedule holds.",
+    note: "The policy names startsAt as the start field, and the booking tool's 2 PM Eastern is what the schedule holds (11:00 Pacific).",
     edits: [
       (s) => {
         s.policy = policyFor({ startFields: ["startsAt"] }, { startsAt: { path: "args.startsAt", type: "datetime", required: false } });
@@ -701,7 +737,7 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
       (s) => {
         s.policy = policyFor({}, { dob: { path: "args.dob", type: "date" } });
         const at = s.items.findIndex((it) => it.kind === "tool_call" && it.id === "tc_book");
-        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, dob: "1985-03-14", startsAt: iso("2027-02-19", "14:00", -480) });
+        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, dob: "1985-03-14", startsAt: iso("2027-02-19", "14:00", -300) });
       },
       says("You're booked."),
     ],
@@ -710,12 +746,12 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
   {
     id: "sm-start-field-not-compared-when-unset",
     rule: "16",
-    note: "The booking tool was handed 4 PM, the schedule holds 2 PM, and the policy names no startFields. The tool's own values are not compared, and the agent gave no time.",
+    note: "The booking tool was handed 4 PM Eastern, the schedule holds 2 PM Eastern, and the policy names no startFields. The tool's own values are not compared, and the agent gave no time.",
     edits: [
       (s) => {
         s.policy = policyFor({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } });
         const at = s.items.findIndex((it) => it.kind === "tool_call" && it.id === "tc_book");
-        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, startsAt: iso("2027-02-19", "16:00", -480) });
+        s.items[at] = call("tc_book", "book_appointment", { patientId: 1042, startsAt: iso("2027-02-19", "16:00", -300) });
       },
       says("You're booked."),
     ],
@@ -739,7 +775,7 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
     },
     absent(history(0, null)),
   ], expect: { result: "violated" } },
-  { id: "sm-reschedule-after-claim-time-moved", rule: "claims", note: "After the claim the call moved the booking to 4 PM, and the schedule shows 4 PM. A move the call made is never violated.", edits: [patchRow({ startLocal: "2027-02-19 16:00:00" }), laterChange("reschedule_appointment")], expect: { result: "unverified", gap: "changed_after_call" } },
+  { id: "sm-reschedule-after-claim-time-moved", rule: "claims", note: "After the claim the call moved the booking to 4 PM Eastern, and the schedule shows 13:00 Pacific. A move the call made is never violated.", edits: [patchRow({ startLocal: "2027-02-19 13:00:00" }), laterChange("reschedule_appointment")], expect: { result: "unverified", gap: "changed_after_call" } },
   { id: "sm-all-set-claim-after-booking", rule: "claims", note: "A booking that worked, and the agent says the caller is all set: a kindless claim backed by a real booking is judged, and the booking is on the schedule.", edits: [says("You're all set.")], expect: { result: "passed" } },
   { id: "sm-all-set-claim-after-booking-missing", rule: "claims", note: "As above, but the record is not on the schedule and never was.", edits: [says("You're all set."), absent(history(0, null))], expect: { result: "violated" } },
   { id: "sm-two-claims-one-booking", rule: "claims", note: "Two claims after one booking give two findings, each judged the same way.", edits: [(s) => s.items.push(agent("Your appointment is confirmed.")), absent(history(0, null))], expect: { result: "violated", findings: 2 } },

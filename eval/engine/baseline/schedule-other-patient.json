@@ -86,7 +86,7 @@
         "args": {
           "patientId": 1042,
           "reason": "Cleaning",
-          "startsAt": "2027-02-19T22:00:00.000Z"
+          "startsAt": "2027-02-19T19:00:00.000Z"
         },
         "id": "tc_book",
         "kind": "tool_call",
@@ -134,7 +134,7 @@
           "operatory": "1",
           "patientRef": "2210",
           "providerId": "2",
-          "startLocal": "2027-02-19 14:00:00",
+          "startLocal": "2027-02-19 11:00:00",
           "startOffsetMinutes": -480,
           "status": "Scheduled"
         },
@@ -183,7 +183,7 @@
       "source": "opendental"
     },
     "success": "result.ok",
-    "timezone": "America/Los_Angeles",
+    "timezone": "America/New_York",
     "tools": {
       "book_appointment": {
         "id": "args.slotId",
@@ -357,6 +357,6 @@
     "source": "opendental"
   },
   "schemaVersion": 1,
-  "timezone": "America/Los_Angeles",
+  "timezone": "America/New_York",
   "verdict": "needs_review"
 }

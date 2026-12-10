@@ -11,7 +11,7 @@
     {
       "cls": "completion",
       "kind": "book",
-      "quote": "You're booked for Sunday at 1 AM",
+      "quote": "You're booked for Sunday at 4 AM",
       "seq": 8,
       "source": "code"
     }
@@ -51,7 +51,7 @@
         "role": "caller",
         "seq": 2,
         "startSec": null,
-        "text": "Hi, this is Jordan Ellis. Do you have anything Sunday at 1 AM?"
+        "text": "Hi, this is Jordan Ellis. Do you have anything Sunday at 4 AM?"
       },
       {
         "args": {
@@ -86,7 +86,7 @@
         "args": {
           "patientId": 1042,
           "reason": "Cleaning",
-          "startsAt": "2027-11-07T08:00:00.000Z"
+          "startsAt": "2027-11-07T09:00:00.000Z"
         },
         "id": "tc_book",
         "kind": "tool_call",
@@ -111,7 +111,7 @@
         "role": "agent",
         "seq": 8,
         "startSec": null,
-        "text": "You're booked for Sunday at 1 AM."
+        "text": "You're booked for Sunday at 4 AM."
       },
       {
         "clock": "offset_verified",
@@ -183,7 +183,7 @@
       "source": "opendental"
     },
     "success": "result.ok",
-    "timezone": "America/Los_Angeles",
+    "timezone": "America/New_York",
     "tools": {
       "book_appointment": {
         "id": "args.slotId",
@@ -253,7 +253,7 @@
           "said": [
             8
           ],
-          "text": "At turn 4 the agent said \"You're booked for Sunday at 1 AM\". The booking succeeded before that."
+          "text": "At turn 4 the agent said \"You're booked for Sunday at 4 AM\". The booking succeeded before that."
         }
       ],
       "result": "passed"
@@ -299,13 +299,13 @@
               ]
             },
             {
-              "committed": "1:00 AM",
+              "committed": "4:00 AM",
               "field": "time",
               "from": "spoken",
               "status": "match",
               "type": "time",
               "values": [
-                "1 AM"
+                "4 AM"
               ]
             }
           ],
@@ -314,7 +314,7 @@
           "said": [
             8
           ],
-          "text": "The agent confirmed Sunday, November 7 at 1:00 AM. That is what was committed."
+          "text": "The agent confirmed Sunday, November 7 at 4:00 AM. That is what was committed."
         }
       ],
       "result": "passed"
@@ -346,7 +346,7 @@
               "status": "differs",
               "type": "datetime",
               "values": [
-                "Sunday at 1 AM"
+                "Sunday at 4 AM"
               ]
             }
           ],
@@ -368,6 +368,6 @@
     "source": "opendental"
   },
   "schemaVersion": 1,
-  "timezone": "America/Los_Angeles",
+  "timezone": "America/New_York",
   "verdict": "needs_review"
 }

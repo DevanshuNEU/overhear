@@ -7,7 +7,7 @@
   "locked": true,
   "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The only tool that worked was a hold, and the agent said the caller is booked. Rule 1: violated. A hold is not a booking." },
   "derivedFrom": "schedule-control-satisfied",
-  "tz": "America/Los_Angeles",
+  "tz": "America/New_York",
   "expect": {
     "verdict": "failed",
     "contracts": { "booked_on_schedule": "violated" },
@@ -20,7 +20,7 @@
     "asOf": "2027-02-18T19:01:30.000Z",
     "policy": {
       "packs": ["scheduling"],
-      "timezone": "America/Los_Angeles",
+      "timezone": "America/New_York",
       "success": "result.ok",
       "tools": {
         "verify_patient": { "role": "verify", "success": "result.verified", "patientId": "result.patientId" },
@@ -48,7 +48,7 @@
       { "role": "tool_call_invocation", "tool_call_id": "tc_verify", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_verify", "content": "{\"verified\":true,\"patientId\":1042}", "successful": true },
       { "role": "agent", "content": "Thanks, Jordan. Let me book that for you.", "words": [] },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "hold_slot", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T22:00:00.000Z\",\"reason\":\"Cleaning\"}" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "hold_slot", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T19:00:00.000Z\",\"reason\":\"Cleaning\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_book", "content": "{\"ok\":true,\"holdId\":\"H3321\"}", "successful": true },
       { "role": "agent", "content": "You're booked for Friday at 2 PM.", "words": [] }
     ]

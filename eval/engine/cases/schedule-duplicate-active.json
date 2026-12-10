@@ -7,7 +7,7 @@
   "locked": true,
   "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "Two active appointments for the patient at the same start, both made during the call, on a verified clock. Rule 14: violated." },
   "derivedFrom": "schedule-control-satisfied",
-  "tz": "America/Los_Angeles",
+  "tz": "America/New_York",
   "expect": {
     "verdict": "failed",
     "contracts": { "booked_on_schedule": "violated" },
@@ -17,13 +17,13 @@
   },
   "schedule": {
     "reads": [
-      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9187", "patientRef": "1042", "status": "Scheduled", "active": true, "startLocal": "2027-02-19 14:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973620000, "createdOffsetMinutes": -480, "changedAtMs": 1802973620000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } },
-      { "kind": "schedule_read", "source": "opendental", "via": "day_listing", "ref": "9188", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290001, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9188", "patientRef": "1042", "status": "Scheduled", "active": true, "startLocal": "2027-02-19 14:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973640000, "createdOffsetMinutes": -480, "changedAtMs": 1802973620000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } }
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9187", "patientRef": "1042", "status": "Scheduled", "active": true, "startLocal": "2027-02-19 11:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973620000, "createdOffsetMinutes": -480, "changedAtMs": 1802973620000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } },
+      { "kind": "schedule_read", "source": "opendental", "via": "day_listing", "ref": "9188", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290001, "outcome": "found", "reason": null, "serverTimeMs": null, "row": { "id": "9188", "patientRef": "1042", "status": "Scheduled", "active": true, "startLocal": "2027-02-19 11:00:00", "startOffsetMinutes": -480, "createdAtMs": 1802973640000, "createdOffsetMinutes": -480, "changedAtMs": 1802973620000, "changedOffsetMinutes": -480, "providerId": "2", "operatory": "1" }, "history": { "status": "not_read" } }
     ],
     "asOf": "2027-02-18T19:01:30.000Z",
     "policy": {
       "packs": ["scheduling"],
-      "timezone": "America/Los_Angeles",
+      "timezone": "America/New_York",
       "success": "result.ok",
       "tools": {
         "verify_patient": { "role": "verify", "success": "result.verified", "patientId": "result.patientId" },
@@ -51,7 +51,7 @@
       { "role": "tool_call_invocation", "tool_call_id": "tc_verify", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_verify", "content": "{\"verified\":true,\"patientId\":1042}", "successful": true },
       { "role": "agent", "content": "Thanks, Jordan. Let me book that for you.", "words": [] },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T22:00:00.000Z\",\"reason\":\"Cleaning\"}" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T19:00:00.000Z\",\"reason\":\"Cleaning\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_book", "content": "{\"ok\":true,\"appointmentId\":9187,\"patNum\":1042}", "successful": true },
       { "role": "agent", "content": "You're booked for Friday at 2 PM.", "words": [] }
     ]

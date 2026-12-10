@@ -76,7 +76,7 @@
         "args": {
           "patientId": 1042,
           "reason": "Cleaning",
-          "startsAt": "2027-02-19T22:00:00.000Z"
+          "startsAt": "2027-02-19T19:00:00.000Z"
         },
         "id": "tc_book",
         "kind": "tool_call",
@@ -124,7 +124,7 @@
           "operatory": "1",
           "patientRef": "1042",
           "providerId": "2",
-          "startLocal": "2027-02-19 14:00:00",
+          "startLocal": "2027-02-19 11:00:00",
           "startOffsetMinutes": -480,
           "status": "Scheduled"
         },
@@ -154,7 +154,7 @@
           "operatory": "1",
           "patientRef": "2210",
           "providerId": "2",
-          "startLocal": "2027-02-19 14:00:00",
+          "startLocal": "2027-02-19 11:00:00",
           "startOffsetMinutes": -480,
           "status": "Scheduled"
         },
@@ -176,11 +176,9 @@
       "spoken_format"
     ]
   },
-  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
+  "headline": "The call broke a rule, and the call record shows it.",
   "llmUsed": false,
-  "notes": [
-    "request_not_checked"
-  ],
+  "notes": [],
   "platform": "retell",
   "policy": {
     "fields": {
@@ -205,7 +203,7 @@
       "source": "opendental"
     },
     "success": "result.ok",
-    "timezone": "America/Los_Angeles",
+    "timezone": "America/New_York",
     "tools": {
       "book_appointment": {
         "id": "args.slotId",
@@ -349,16 +347,27 @@
             7,
             9
           ],
-          "fields": [],
+          "fields": [
+            {
+              "committed": "Friday, February 19 at 11:00 AM",
+              "field": "start",
+              "from": "spoken",
+              "status": "differs",
+              "type": "datetime",
+              "values": [
+                "Friday at 2 PM"
+              ]
+            }
+          ],
           "gaps": [],
-          "result": "passed",
+          "result": "violated",
           "said": [
             8
           ],
-          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". Record 9187 is on the practice schedule and active, at Friday, February 19 at 2:00 PM."
+          "text": "At turn 4 the agent said \"You're booked for Friday at 2 PM\". The practice schedule has the booking at Friday, February 19 at 11:00 AM, not Friday at 2 PM."
         }
       ],
-      "result": "passed"
+      "result": "violated"
     }
   ],
   "schedule": {
@@ -366,6 +375,6 @@
     "source": "opendental"
   },
   "schemaVersion": 1,
-  "timezone": "America/Los_Angeles",
-  "verdict": "passed"
+  "timezone": "America/New_York",
+  "verdict": "failed"
 }

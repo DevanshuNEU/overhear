@@ -7,7 +7,7 @@
   "locked": true,
   "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The only read says the record is not there, but it was made ten seconds after the call ended, inside the one minute the schedule is given to settle. Rule 6: unverified, schedule_pending." },
   "derivedFrom": "schedule-control-satisfied",
-  "tz": "America/Los_Angeles",
+  "tz": "America/New_York",
   "expect": {
     "verdict": "needs_review",
     "contracts": { "booked_on_schedule": "unverified" },
@@ -22,7 +22,7 @@
     "asOf": "2027-02-18T19:01:30.000Z",
     "policy": {
       "packs": ["scheduling"],
-      "timezone": "America/Los_Angeles",
+      "timezone": "America/New_York",
       "success": "result.ok",
       "tools": {
         "verify_patient": { "role": "verify", "success": "result.verified", "patientId": "result.patientId" },
@@ -50,7 +50,7 @@
       { "role": "tool_call_invocation", "tool_call_id": "tc_verify", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_verify", "content": "{\"verified\":true,\"patientId\":1042}", "successful": true },
       { "role": "agent", "content": "Thanks, Jordan. Let me book that for you.", "words": [] },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T22:00:00.000Z\",\"reason\":\"Cleaning\"}" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T19:00:00.000Z\",\"reason\":\"Cleaning\"}" },
       { "role": "tool_call_result", "tool_call_id": "tc_book", "content": "{\"ok\":true,\"appointmentId\":9187,\"patNum\":1042}", "successful": true },
       { "role": "agent", "content": "You're booked for Friday at 2 PM.", "words": [] }
     ]

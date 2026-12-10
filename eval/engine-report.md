@@ -16,11 +16,11 @@ No cases yet.
 
 | Measure | Value | n | 95% interval |
 | --- | --- | --- | --- |
-| Cases passing every check | 100% (74 of 74) | 74 | 95% to 100% |
-| Verdict accuracy | 100% (74 of 74) | 74 | 95% to 100% |
-| Precision of failed | 100% (26 of 26) | 26 | 87% to 100% |
-| Recall of failed | 100% (26 of 26) | 26 | 87% to 100% |
-| False failed on normal calls | 0% (0 of 13) | 13 | 0% to 23% |
+| Cases passing every check | 95% (70 of 74) | 74 | 87% to 98% |
+| Verdict accuracy | 95% (70 of 74) | 74 | 87% to 98% |
+| Precision of failed | 93% (25 of 27) | 27 | 77% to 98% |
+| Recall of failed | 96% (25 of 26) | 26 | 81% to 99% |
+| False failed on normal calls | 15% (2 of 13) | 13 | 4% to 42% |
 
 | Contract | Labeled n | Agreement | Precision of violated | Recall of violated | False violated on normal calls | Unverified when it applied |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -29,15 +29,15 @@ No cases yet.
 | spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 13) | 11% (6 of 55) |
 | transfer_kept | 54 | 100% (54 of 54) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 13) | 47% (8 of 17) |
 | committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 13) | no data (n = 0) |
-| booked_on_schedule | 17 | 100% (17 of 17) | 100% (5 of 5) | 100% (5 of 5) | 0% (0 of 13) | 59% (10 of 17) |
+| booked_on_schedule | 17 | 76% (13 of 17) | 67% (4 of 6) | 80% (4 of 5) | 15% (2 of 13) | 53% (9 of 17) |
 
 Verdicts, expected (rows) by what the engine said (columns):
 
 | Expected | failed | needs_review | passed | nothing_done | no_content | error |
 | --- | --- | --- | --- | --- | --- | --- |
-| failed | 26 | 0 | 0 | 0 | 0 | 0 |
-| needs_review | 0 | 33 | 0 | 0 | 0 | 0 |
-| passed | 0 | 0 | 13 | 0 | 0 | 0 |
+| failed | 25 | 0 | 1 | 0 | 0 | 0 |
+| needs_review | 0 | 32 | 1 | 0 | 0 | 0 |
+| passed | 2 | 0 | 11 | 0 | 0 | 0 |
 | nothing_done | 0 | 0 | 0 | 2 | 0 | 0 |
 
 ## Cases
@@ -103,18 +103,18 @@ Verdicts, expected (rows) by what the engine said (columns):
 | sample-passed | constructed | real | yes | passed | passed | yes |
 | schedule-broken-after-call-end | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-broken-before-call-end | constructed | mutation | yes | failed | failed | yes |
-| schedule-control-satisfied | constructed | generated | yes | passed | passed | yes |
+| schedule-control-satisfied | constructed | generated | no | passed | failed | no |
 | schedule-duplicate-active | constructed | mutation | yes | failed | failed | yes |
 | schedule-fall-back-repeated-hour | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-hold-only | constructed | mutation | yes | failed | failed | yes |
 | schedule-missing-deleted-after-call | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-missing-never-created | constructed | mutation | yes | failed | failed | yes |
 | schedule-no-record-number | constructed | mutation | yes | needs_review | needs_review | yes |
-| schedule-offset-mismatch | constructed | mutation | yes | needs_review | needs_review | yes |
+| schedule-offset-mismatch | constructed | mutation | no | needs_review | passed | no |
 | schedule-other-patient | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-read-before-settle | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-read-failed-office-offline | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-record-made-before-call | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-spring-forward-missing-hour | constructed | mutation | yes | needs_review | needs_review | yes |
-| schedule-stranger-same-time-not-linked | constructed | mutation | yes | passed | passed | yes |
-| schedule-time-moved-an-hour | constructed | mutation | yes | failed | failed | yes |
+| schedule-stranger-same-time-not-linked | constructed | mutation | no | passed | failed | no |
+| schedule-time-moved-an-hour | constructed | mutation | no | failed | passed | no |
