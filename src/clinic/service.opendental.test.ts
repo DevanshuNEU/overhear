@@ -512,10 +512,10 @@ describe("cancel and reschedule", () => {
 describe("only rows we created", () => {
   const OURS = "overhear-demo:abcdef";
   // Local data that points at an Open Dental row with a given tag and patient, as a reset that reused an AptNum could leave it.
-  async function pointedAt(row: { note: string; patNum?: number }, stored: { tag: string | null; patNum: number | null } = { tag: OURS, patNum: 77 }) {
+  async function pointedAt(row: { note: string; patNum?: number; status?: string }, stored: { tag: string | null; patNum: number | null } = { tag: OURS, patNum: 77 }) {
     const s = await setup({ odPatNum: 77 });
     fake.addPatient({ PatNum: 77, ChartNumber: patientTag(s.pat.id) });
-    fake.addStranger(appointmentRow(60, { PatNum: row.patNum ?? 77, Note: row.note, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    fake.addStranger(appointmentRow(60, { PatNum: row.patNum ?? 77, AptStatus: row.status ?? "Scheduled", Note: row.note, Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
     await db().update(appointmentSlots).set({ status: "booked" }).where(eq(appointmentSlots.id, s.slots[0].id));
     await db().insert(appointments).values({ slotId: s.slots[0].id, patientId: s.pat.id, odAptNum: 60, odTag: stored.tag, odPatNum: stored.patNum });
     return s;
@@ -659,17 +659,215 @@ describe("a missing key file", () => {
     const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family", odProvNum: PROV, odOp: OP }).returning();
     const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: at(10) }).returning();
     const [pat] = await db().insert(patients).values({ name: "Jordan Ellis", dob: "1985-03-14" }).returning();
-    const home = process.env.OVERHEAR_HOME;
+    // A developer machine may have real keys in the env. This test is about having none, so unset them and put them back.
+    const saved = { home: process.env.OVERHEAR_HOME, dev: process.env.OD_DEVELOPER_KEY, cust: process.env.OD_CUSTOMER_KEY };
     process.env.OVERHEAR_HOME = "/nonexistent-overhear-home-for-test";
+    delete process.env.OD_DEVELOPER_KEY;
+    delete process.env.OD_CUSTOMER_KEY;
     try {
       const svc = makeClinicService(db(), undefined, { backend: "opendental" });
       await svc.verifyPatient("c1", { name: "Jordan Ellis", dob: "1985-03-14" });
       const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slot.id });
       expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
     } finally {
-      if (home === undefined) delete process.env.OVERHEAR_HOME;
-      else process.env.OVERHEAR_HOME = home;
+      for (const [name, value] of [["OVERHEAR_HOME", saved.home], ["OD_DEVELOPER_KEY", saved.dev], ["OD_CUSTOMER_KEY", saved.cust]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
+  });
+});
+
+describe("no test reaches the network", () => {
+  it("the global fetch throws, so nothing here can call Open Dental by accident", () => {
+    expect(() => fetch("https://api.opendental.com/api/v1/appointments")).toThrow(/Unexpected network call/);
+  });
+
+  it("a writer made with no fetch of its own cannot reach Open Dental either", async () => {
+    ctx = await createTestDb();
+    const [prov] = await db().insert(providers).values({ name: "Dr. Lee", specialty: "Family", odProvNum: PROV, odOp: OP }).returning();
+    const [slot] = await db().insert(appointmentSlots).values({ providerId: prov.id, startsAt: at(10) }).returning();
+    const [pat] = await db().insert(patients).values({ name: "Jordan Ellis", dob: "1985-03-14" }).returning();
+    const writer = createOpenDentalWriter({ db: db(), keys: KEYS, sleep: async () => {}, minGapMs: 0 });
+    const result = await writer.bookAppointment("c1", pat.id, slot.id);
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+  });
+});
+
+describe("what the agent is told", () => {
+  async function bookedWithPatient() {
+    const s = await setup({ callLimit: 10 });
+    const { result } = await s.svc.bookAppointment("c1", { patientId: s.pat.id, slotId: s.slots[0].id });
+    return { ...s, aptNum: result.appointmentId! };
+  }
+  const unconfirmedMessage = /could not confirm the change/;
+
+  it("a refused write says nothing was changed", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    fake.scriptWrite({ status: 429 });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result.message).toMatch(/nothing was changed/);
+    expect(result.message).not.toMatch(unconfirmedMessage);
+  });
+
+  it("a booking whose outcome cannot be read back says it could not be confirmed, not that nothing changed", async () => {
+    const { svc, slots, pat } = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(pat.id) });
+    fake.scriptWrite({ applyThen: "drop", after: () => fake.scriptRead("network") });
+    const { result } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    expect(result).toMatchObject({ ok: false, error: "schedule_unavailable" });
+    expect(result.message).toMatch(unconfirmedMessage);
+    expect(result.message).not.toMatch(/nothing was changed/);
+  });
+
+  it("a cancel whose outcome cannot be read back says it could not be confirmed", async () => {
+    const { svc, aptNum } = await bookedWithPatient();
+    fake.scriptWrite({ applyThen: "drop", after: () => fake.scriptRead("network") });
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: aptNum });
+    expect(result.message).toMatch(unconfirmedMessage);
+    expect(result.message).not.toMatch(/nothing was changed/);
+  });
+
+  it("a reschedule whose outcome cannot be read back says it could not be confirmed, and keeps the new slot", async () => {
+    const { svc, aptNum, slots, slotRow } = await bookedWithPatient();
+    fake.scriptWrite({ applyThen: "drop", after: () => fake.scriptRead("network") });
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id });
+    expect(result.message).toMatch(unconfirmedMessage);
+    expect((await slotRow(slots[1].id)).status).toBe("booked");
+  });
+
+  it("a cancel that was read back as not done says nothing was changed", async () => {
+    const { svc, aptNum } = await bookedWithPatient();
+    fake.scriptWrite("network");
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: aptNum });
+    expect(result.message).toMatch(/nothing was changed/);
+  });
+});
+
+describe("only a Scheduled appointment is written", () => {
+  const puts = () => fake.writes.filter((w) => w.method === "PUT");
+  async function ours(status: string) {
+    const s = await setup({ odPatNum: 77 });
+    fake.addPatient({ PatNum: 77, ChartNumber: patientTag(s.pat.id) });
+    fake.addStranger(appointmentRow(60, { PatNum: 77, AptStatus: status, Note: "overhear-demo:abcdef", Op: OP, AptDateTime: "2026-12-14 07:00:00 -08:00" }));
+    await db().update(appointmentSlots).set({ status: "booked" }).where(eq(appointmentSlots.id, s.slots[0].id));
+    await db().insert(appointments).values({ slotId: s.slots[0].id, patientId: s.pat.id, odAptNum: 60, odTag: "overhear-demo:abcdef", odPatNum: 77 });
+    return s;
+  }
+
+  it.each(["Complete", "ASAP", "UnschedList", "Planned"])("cancel refuses a %s row with no PUT", async (status) => {
+    const { svc } = await ours(status);
+    const { result } = await svc.cancelAppointment("c1", { appointmentId: "60" });
+    expect(result).toMatchObject({ ok: false, error: "not_changeable" });
+    expect(puts()).toHaveLength(0);
+  });
+
+  it.each(["Complete", "ASAP"])("reschedule refuses a %s row with no PUT and frees the new slot", async (status) => {
+    const { svc, slots, slotRow } = await ours(status);
+    const { result } = await svc.rescheduleAppointment("c1", { appointmentId: "60", newSlotId: slots[1].id });
+    expect(result).toMatchObject({ ok: false, error: "not_changeable" });
+    expect(puts()).toHaveLength(0);
+    expect((await slotRow(slots[1].id)).status).toBe("open");
+  });
+
+  it("a Broken row is still treated as already cancelled", async () => {
+    const { svc, slotRow, slots } = await ours("Broken");
+    expect((await svc.cancelAppointment("c1", { appointmentId: "60" })).result.ok).toBe(true);
+    expect(puts()).toHaveLength(0);
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+});
+
+describe("one change at a time per AptNum", () => {
+  it("two reschedules of one appointment leave Open Dental and the local rows in agreement", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ callLimit: 10 });
+    const { result: booked } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const aptNum = booked.appointmentId!;
+    const [a, b] = await Promise.all([
+      svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id }),
+      svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[2].id }),
+    ]);
+
+    expect([a.result.ok, b.result.ok].filter(Boolean)).toHaveLength(1);
+    const winner = a.result.ok ? slots[1] : slots[2];
+    const loser = a.result.ok ? slots[2] : slots[1];
+    const walls = { [slots[1].id]: "2026-12-14 10:00:00", [slots[2].id]: "2026-12-14 12:00:00" };
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(1);
+    expect(String(fake.appointment(1000)?.AptDateTime)).toMatch(new RegExp(`^${walls[winner.id]} `));
+    const [appt] = await db().select().from(appointments);
+    expect(appt.slotId).toBe(winner.id);
+    expect((await slotRow(winner.id)).status).toBe("booked");
+    expect((await slotRow(loser.id)).status).toBe("open");
+    expect((await slotRow(slots[0].id)).status).toBe("open");
+  });
+
+  it("a cancel and a reschedule of one appointment do not both land", async () => {
+    const { svc, slots, pat, slotRow } = await setup({ callLimit: 10 });
+    const { result: booked } = await svc.bookAppointment("c1", { patientId: pat.id, slotId: slots[0].id });
+    const aptNum = booked.appointmentId!;
+    const [c, r] = await Promise.all([
+      svc.cancelAppointment("c1", { appointmentId: aptNum }),
+      svc.rescheduleAppointment("c1", { appointmentId: aptNum, newSlotId: slots[1].id }),
+    ]);
+    const [appt] = await db().select().from(appointments);
+    const status = String(fake.appointment(1000)?.AptStatus);
+    if (c.result.ok) {
+      expect(appt.status).toBe("cancelled");
+      expect(status).toBe("Broken");
+      expect(r.result.ok).toBe(false);
+      expect((await slotRow(slots[1].id)).status).toBe("open");
+    } else {
+      expect(r.result.ok).toBe(true);
+      expect(appt.status).toBe("booked");
+      expect(status).toBe("Scheduled");
+    }
+  });
+});
+
+describe("a read-back after an uncertain PUT must match the whole row", () => {
+  // The write is "lost" but something else changed the row. Each case makes a different part of the row differ.
+  async function lost(change: Record<string, unknown>, act: "reschedule" | "cancel") {
+    const s = await setup({ callLimit: 10 });
+    const { result } = await s.svc.bookAppointment("c1", { patientId: s.pat.id, slotId: s.slots[0].id });
+    const row = fake.appointment(Number(result.appointmentId))!;
+    const wallNew = "2026-12-14 10:00:00 -08:00";
+    fake.scriptWrite({ applyThen: "drop", after: () => fake.addStranger({ ...row, ...(act === "reschedule" ? { AptDateTime: wallNew } : { AptStatus: "Broken" }), ...change }) });
+    const out = act === "reschedule"
+      ? await s.svc.rescheduleAppointment("c1", { appointmentId: result.appointmentId!, newSlotId: s.slots[1].id })
+      : await s.svc.cancelAppointment("c1", { appointmentId: result.appointmentId! });
+    return { ...s, out: out.result };
+  }
+
+  it("reschedule: the right time but another operatory is not done", async () => {
+    const { out, slotRow, slots } = await lost({ Op: OP + 1 }, "reschedule");
+    expect(out.ok).toBe(false);
+    expect((await slotRow(slots[1].id)).status).toBe("open");
+  });
+
+  it("reschedule: the right time but another provider is not done", async () => {
+    expect((await lost({ ProvNum: PROV + 1 }, "reschedule")).out.ok).toBe(false);
+  });
+
+  it("reschedule: the right time but another tag is not done", async () => {
+    expect((await lost({ Note: "overhear-demo:ffffff" }, "reschedule")).out.ok).toBe(false);
+  });
+
+  it("reschedule: the right time but another patient is not done", async () => {
+    expect((await lost({ PatNum: 999 }, "reschedule")).out.ok).toBe(false);
+  });
+
+  it("reschedule: everything matching is done", async () => {
+    expect((await lost({}, "reschedule")).out.ok).toBe(true);
+  });
+
+  it("cancel: Broken under another tag or patient is not done", async () => {
+    expect((await lost({ Note: "overhear-demo:ffffff" }, "cancel")).out.ok).toBe(false);
+    expect((await lost({ PatNum: 999 }, "cancel")).out.ok).toBe(false);
+  });
+
+  it("cancel: Broken with everything matching is done", async () => {
+    expect((await lost({}, "cancel")).out.ok).toBe(true);
   });
 });
 

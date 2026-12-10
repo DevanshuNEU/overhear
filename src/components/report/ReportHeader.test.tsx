@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ReportHeader } from "./ReportHeader";
 import { KeepProvider } from "./KeepAsTest";
@@ -71,6 +71,8 @@ describe("the provenance beside the verdict", () => {
   });
 
   it("keeps Keep as a test at the end of the same row in local mode", () => {
+    // The Keep button asks /api/pins whether the call is kept already. No test reaches the network, so it never answers.
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(
       <KeepProvider report={failedSample}>
         <ReportHeader report={failedSample} keep provenance="A real call to our demo clinic agent" />
@@ -78,6 +80,7 @@ describe("the provenance beside the verdict", () => {
     );
     expect(screen.getByRole("button", { name: /Keep as a test/ })).toBeInTheDocument();
     expect(screen.getByText("A real call to our demo clinic agent")).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
 

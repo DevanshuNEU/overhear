@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+// A blank value (an operator blanked the var instead of deleting it) means "use the default". A non-blank invalid value
+// is still rejected, so a typo never falls back to a real write.
+const blankIsUnset = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   RETELL_API_KEY: z.string().min(1),
@@ -11,12 +15,12 @@ const schema = z.object({
   DASHBOARD_PASSWORD: z.string().optional(),
   // Where the demo clinic's bookings land. `local` is the Postgres this app owns; `opendental` also writes real rows
   // into Open Dental's shared test database through src/clinic/opendental-writer.ts.
-  CLINIC_BACKEND: z.enum(["opendental", "local"]).default("local"),
-  // Most demo bookings written to Open Dental per clinic day. Counted from our own database.
+  CLINIC_BACKEND: z.preprocess(blankIsUnset, z.enum(["opendental", "local"]).default("local")),
   // Open Dental keys for a hosted deploy. Server-side only. Both or neither; the keys file is the fallback.
   OD_DEVELOPER_KEY: z.string().optional(),
   OD_CUSTOMER_KEY: z.string().optional(),
-  OD_DEMO_DAILY_CAP: z.coerce.number().int().min(0).default(25),
+  // Most demo write attempts to Open Dental per clinic day. Counted from our own database.
+  OD_DEMO_DAILY_CAP: z.preprocess(blankIsUnset, z.coerce.number().int().min(0).default(25)),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -38,9 +42,6 @@ const backendSchema = z.object({ CLINIC_BACKEND: schema.shape.CLINIC_BACKEND, OD
  * scripts that have no database URL or Retell key. A bad value throws, so a typo never falls back to a real write.
  */
 export function clinicBackendSettings(raw: NodeJS.ProcessEnv | Record<string, unknown> = process.env): { backend: "opendental" | "local"; dailyCap: number } {
-  const parsed = backendSchema.parse({
-    CLINIC_BACKEND: raw.CLINIC_BACKEND === "" ? undefined : raw.CLINIC_BACKEND,
-    OD_DEMO_DAILY_CAP: raw.OD_DEMO_DAILY_CAP === "" ? undefined : raw.OD_DEMO_DAILY_CAP,
-  });
+  const parsed = backendSchema.parse({ CLINIC_BACKEND: raw.CLINIC_BACKEND, OD_DEMO_DAILY_CAP: raw.OD_DEMO_DAILY_CAP });
   return { backend: parsed.CLINIC_BACKEND, dailyCap: parsed.OD_DEMO_DAILY_CAP };
 }

@@ -16,7 +16,7 @@ type Out<R> = { result: R };
 // Why a change was refused. Returned to the agent so it can tell the caller,
 // and logged so the QA pipeline sees the attempt.
 // The last five come from the Open Dental writer; `message` is then something the agent can say to the caller.
-type Refusal = "not_verified" | "not_owner" | "invalid_id" | "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours";
+type Refusal = "not_verified" | "not_owner" | "invalid_id" | "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours" | "not_changeable";
 type Change = { ok: boolean; error?: Refusal; appointmentId?: string; message?: string };
 
 // With CLINIC_BACKEND=opendental the appointmentId the agent holds is Open Dental's AptNum, not a uuid.

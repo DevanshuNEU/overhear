@@ -63,20 +63,27 @@ const WALL = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
 const PACIFIC_OFFSETS = [-480, -420];
 /** Arbitrary constant: every attempt takes this lock, so the count and the insert cannot interleave. */
 const LOCK_KEY = 116_001;
+/** First half of the two-int advisory lock key that serializes one AptNum (the second half is the AptNum). */
+const APT_LOCK_CLASS = 116_002;
 
-export type WriterError = "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours";
+export type WriterError = "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours" | "not_changeable";
 export type WriterResult = { ok: true; appointmentId: string } | { ok: false; error?: WriterError; message?: string };
 export type CancelResult = { ok: true; appointmentId: string } | { ok: false; error?: WriterError | "not_owner"; message?: string };
 
 const SAY: Record<WriterError, string> = {
   slot_taken: "That time was just taken by someone else. Offer the caller another time.",
+  // The change was refused or never sent: we know nothing happened.
   schedule_unavailable: "The clinic schedule is not reachable right now, so nothing was changed. Tell the caller and offer to try again.",
   daily_cap_reached: "The demo has reached its limit of bookings for today. Tell the caller it cannot book more today and to try again tomorrow.",
   call_limit_reached: "This call has made as many changes as the demo allows. Tell the caller to call back for anything more.",
   not_found: "That appointment is no longer on the schedule.",
   not_ours: "That appointment was not made by this demo, so it cannot be changed here.",
+  not_changeable: "That appointment can no longer be changed here. Tell the caller to contact the clinic.",
 };
+// The change was sent and we cannot tell whether it landed. Never say "nothing was changed" for this.
+const UNCONFIRMED = "The clinic could not confirm the change. Tell the caller it may or may not have gone through, and not to count on it until the clinic confirms.";
 const OWN_ROW_TAKEN = "That time is already booked on this clinic's schedule. Offer the caller another time.";
+const unconfirmed = () => refuse("schedule_unavailable", UNCONFIRMED);
 const refuse = (error: WriterError, message: string = SAY[error]): { ok: false; error: WriterError; message: string } => ({ ok: false, error, message });
 
 export type WriterOptions = {
@@ -274,21 +281,38 @@ export function createOpenDentalWriter(options: WriterOptions) {
     return { startsAt: row.startsAt as Date, odProvNum: (row.odProvNum ?? fallback?.odProvNum ?? null) as number | null, odOp: (row.odOp ?? fallback?.odOp ?? null) as number | null };
   }
 
-  /** Our local row for an Open Dental AptNum that is still booked. */
-  async function ownRow(aptNum: string): Promise<Local | undefined> {
-    const [row] = await db.select({
+  /** Our local row for an Open Dental AptNum that is still booked. `x` is the database or an open transaction. */
+  async function ownRow(aptNum: string, x: any = db): Promise<Local | undefined> {
+    const [row] = await x.select({
       id: appointments.id, slotId: appointments.slotId, patientId: appointments.patientId, status: appointments.status,
       odPatNum: appointments.odPatNum, odTag: appointments.odTag,
     }).from(appointments).where(and(eq(appointments.odAptNum, Number(aptNum)), eq(appointments.status, "booked")));
     return row as Local | undefined;
   }
 
-  async function markCancelled(local: { id: string; slotId: string }) {
-    await db.transaction(async (tx: any) => {
-      await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, local.id));
-      await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
+  /** The two local updates for a cancel. Call inside a transaction. */
+  async function commitCancel(tx: any, local: { id: string; slotId: string }) {
+    await tx.update(appointments).set({ status: "cancelled" }).where(eq(appointments.id, local.id));
+    await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
+  }
+
+  /**
+   * Runs `fn` in one transaction that holds a Postgres advisory lock on this AptNum, so two changes to one appointment
+   * cannot interleave their Open Dental write and their local commit. The lock is released when the transaction ends. The
+   * call deadline bounds how long it is held. `fn` must use `tx` for every local read and write, and must recheck the
+   * local row first, because the row may have changed while this call waited.
+   */
+  async function withAptLock<T>(aptNum: string, fn: (tx: any) => Promise<T>): Promise<T> {
+    return db.transaction(async (tx: any) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${APT_LOCK_CLASS}, ${Number(aptNum)})`);
+      return fn(tx);
     });
   }
+
+  /** The read-back after a write that may or may not have landed must show the whole row is as we meant it. */
+  const isOurRowAt = (r: FoundRead, local: Local, want: { wall?: string; op?: number; provNum?: number }) =>
+    local.odTag !== null && local.odPatNum !== null && r.note === local.odTag && r.patientRef === String(local.odPatNum) && pacific(r) &&
+    (want.wall === undefined || r.startLocal === want.wall) && (want.op === undefined || r.op === want.op) && (want.provNum === undefined || r.provNum === want.provNum);
 
   /**
    * The rule that keeps us off other people's rows: before any PUT, read the row and require the EXACT tag we stored for
@@ -301,8 +325,9 @@ export function createOpenDentalWriter(options: WriterOptions) {
     if (local.odTag === null || local.odPatNum === null || read.note !== local.odTag || read.patientRef !== String(local.odPatNum)) {
       return { kind: "failed", result: refuse("not_ours") };
     }
-    if (read.active === false) return { kind: "broken" };
-    if (read.active !== true) return { kind: "failed", result: refuse("schedule_unavailable") };
+    if (read.status === "Broken") return { kind: "broken" };
+    // Complete and ASAP count as active but are not ours to change: only a Scheduled appointment is written.
+    if (read.status !== "Scheduled") return { kind: "failed", result: refuse("not_changeable") };
     return { kind: "ok" };
   }
 
@@ -355,7 +380,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
           if (found === "none") return await giveBack(slotId, "schedule_unavailable");
           if (found === "unknown") {
             keepClaim = true;
-            return refuse("schedule_unavailable");
+            return unconfirmed();
           }
           aptNum = Number(found.recordId);
         }
@@ -365,13 +390,15 @@ export function createOpenDentalWriter(options: WriterOptions) {
         return { ok: true, appointmentId: String(aptNum) };
       } catch {
         if (!keepClaim) await releaseSlot(slotId).catch(() => undefined);
-        return refuse("schedule_unavailable");
+        // keepClaim means the write is out and we could not finish: say so.
+        return keepClaim ? unconfirmed() : refuse("schedule_unavailable");
       }
     },
 
     async cancelAppointment(callId: string, aptNum: string, verifiedPatientId: string): Promise<CancelResult> {
       if (!APT_NUM.test(aptNum)) return { ok: false };
       const run = newRun(callId);
+      let putSent = false;
       try {
         const local = await ownRow(aptNum);
         if (!local) return { ok: false };
@@ -379,22 +406,30 @@ export function createOpenDentalWriter(options: WriterOptions) {
         const checked = await checkOurRow(run, aptNum, local);
         if (checked.kind === "failed") return checked.result;
         if (checked.kind === "broken") {
-          await markCancelled(local);
+          await db.transaction((tx: any) => commitCancel(tx, local));
           return { ok: true, appointmentId: aptNum };
         }
         const attempt = await reserve(callId, "cancel");
         if (attempt !== "ok") return refuse(attempt);
-        const sent = await send("PUT", `/appointments/${aptNum}/Break`, run.signal, { sendToUnscheduledList: "false" });
-        let done = okStatus(sent);
-        if (!done && uncertain(sent)) {
-          const after = await reader.readById(aptNum, recovery());
-          done = after.outcome === "found" && after.status === "Broken";
-        }
-        if (!done) return refuse("schedule_unavailable");
-        await markCancelled(local);
-        return { ok: true, appointmentId: aptNum };
+        return await withAptLock(aptNum, async (tx): Promise<CancelResult> => {
+          // Another change may have finished while this one waited for the lock.
+          const again = await ownRow(aptNum, tx);
+          if (!again || again.slotId !== local.slotId || again.odTag !== local.odTag) return { ok: false };
+          putSent = true;
+          const sent = await send("PUT", `/appointments/${aptNum}/Break`, run.signal, { sendToUnscheduledList: "false" });
+          let done = okStatus(sent);
+          let sure = true; // do we know the outcome?
+          if (!done && uncertain(sent)) {
+            const after = await reader.readById(aptNum, recovery());
+            if (after.outcome === "found") done = isOurRowAt(after, local, {}) && after.status === "Broken";
+            else sure = false;
+          }
+          if (!done) return sure ? refuse("schedule_unavailable") : unconfirmed();
+          await commitCancel(tx, local);
+          return { ok: true, appointmentId: aptNum };
+        });
       } catch {
-        return refuse("schedule_unavailable");
+        return putSent ? unconfirmed() : refuse("schedule_unavailable");
       }
     },
 
@@ -428,27 +463,41 @@ export function createOpenDentalWriter(options: WriterOptions) {
         }
         const attempt = await reserve(callId, "reschedule");
         if (attempt !== "ok") return await giveBack(newSlotId, attempt);
-        const sent = await send("PUT", `/appointments/${aptNum}`, run.signal, { AptDateTime: wall, Op: slot.odOp, ProvNum: slot.odProvNum, Pattern: SLOT_PATTERN });
-        let done = okStatus(sent);
-        if (!done && uncertain(sent)) {
-          const after = await reader.readById(aptNum, recovery());
-          if (after.outcome === "found") done = after.startLocal === wall && after.active === true && pacific(after);
-          else if (after.outcome === "could_not_read") keepClaim = true;
-        }
-        if (!done) {
-          if (keepClaim) return refuse("schedule_unavailable");
-          return await giveBack(newSlotId, "schedule_unavailable");
-        }
-        // The move happened on Open Dental, so both local changes land together or not at all.
-        keepClaim = true;
-        await db.transaction(async (tx: any) => {
+        const { odOp, odProvNum } = slot;
+        return await withAptLock(aptNum, async (tx): Promise<CancelResult> => {
+          // Another change may have finished while this one waited for the lock. Then this one stops, untouched.
+          const again = await ownRow(aptNum, tx);
+          if (!again || again.slotId !== local.slotId || again.odTag !== local.odTag) {
+            await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, newSlotId));
+            claimedNew = false;
+            return refuse("schedule_unavailable");
+          }
+          const sent = await send("PUT", `/appointments/${aptNum}`, run.signal, { AptDateTime: wall, Op: odOp, ProvNum: odProvNum, Pattern: SLOT_PATTERN });
+          let done = okStatus(sent);
+          let sure = true; // do we know the outcome?
+          if (!done && uncertain(sent)) {
+            const after = await reader.readById(aptNum, recovery());
+            if (after.outcome === "found") done = after.active === true && isOurRowAt(after, local, { wall, op: odOp, provNum: odProvNum });
+            else sure = false;
+          }
+          if (!done) {
+            if (!sure) {
+              keepClaim = true;
+              return unconfirmed();
+            }
+            await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, newSlotId));
+            claimedNew = false;
+            return refuse("schedule_unavailable");
+          }
+          // The move happened on Open Dental, so both local changes land with it, or the whole transaction fails.
+          keepClaim = true;
           await tx.update(appointmentSlots).set({ status: "open" }).where(eq(appointmentSlots.id, local.slotId));
           await tx.update(appointments).set({ slotId: newSlotId }).where(eq(appointments.id, local.id));
+          return { ok: true, appointmentId: aptNum };
         });
-        return { ok: true, appointmentId: aptNum };
       } catch {
         if (claimedNew && !keepClaim) await releaseSlot(newSlotId).catch(() => undefined);
-        return refuse("schedule_unavailable");
+        return keepClaim ? unconfirmed() : refuse("schedule_unavailable");
       }
     },
   };
