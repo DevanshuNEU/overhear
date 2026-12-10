@@ -447,11 +447,14 @@ describe("the demo call band", () => {
     const card = () => document.querySelector('[data-call-id="call_1"]') as HTMLElement;
     expect(card()).toHaveAttribute("data-state", "failed");
     expect(card()).toHaveTextContent(WORDS.scheduleWait(12));
+    // The link would stop the polling and open a stale report, so it is not there yet.
+    expect(within(card()).queryByRole("link", { name: "Open your report" })).toBeNull();
     await advance(3000);
     expect(server.asked()).toBeGreaterThanOrEqual(2);
     await advance(3000);
     expect(card()).toHaveAttribute("data-state", "passed");
     expect(card()).not.toHaveTextContent("schedule is checked again");
+    expect(within(card()).getByRole("link", { name: "Open your report" })).toBeInTheDocument();
     const asked = server.asked();
     await advance(30_000);
     expect(server.asked()).toBe(asked);
@@ -467,7 +470,10 @@ describe("the demo call band", () => {
     const asked = server.asked();
     await advance(60_000);
     expect(server.asked()).toBe(asked);
-    expect(document.querySelector('[data-call-id="call_1"]')).not.toHaveTextContent("schedule is checked again");
+    const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    expect(card).not.toHaveTextContent("schedule is checked again");
+    // At the hard stop the link is back: the report says the read is still waiting.
+    expect(within(card).getByRole("link", { name: "Open your report" })).toBeInTheDocument();
   });
 
   it("Your call result: a call where no promise was made says so, and how to get one checked", async () => {

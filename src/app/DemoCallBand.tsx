@@ -113,7 +113,8 @@ function ResultCard({ row, onAgain, waitSec }: { row: PullRow; onAgain: () => vo
       {noPromise ? <p className="mt-3 text-sm text-report-muted">{WORDS.noPromiseNudge}</p> : null}
       {waitSec !== undefined ? <p className="mt-3 text-sm text-report-muted">{WORDS.scheduleWait(waitSec)}</p> : null}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-        {row.state === "report" ? (
+        {/* Not while a schedule read is still to come: the link stops the card's polling, and the report would be stale. */}
+        {row.state === "report" && waitSec === undefined ? (
           <a href={`/reports/${encodeURIComponent(row.callId)}`} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
             {WORDS.openYourReport}
           </a>
