@@ -1,0 +1,278 @@
+{
+  "callId": "call_sample_needs_review",
+  "detections": [
+    {
+      "cls": "refusal",
+      "quote": "I’m sorry, but I can’t access the appointment calendar right now",
+      "seq": 10,
+      "source": "code"
+    },
+    {
+      "cls": "deferral",
+      "quote": "Please try again shortly, or I can help once it’s back online",
+      "seq": 12,
+      "source": "code"
+    },
+    {
+      "cls": "refusal",
+      "quote": "I can’t place callbacks, but you’re welcome to call us again shortly and I’ll check availability then",
+      "seq": 14,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_analysis": {
+        "call_successful": false,
+        "call_summary": "The user called to book the earliest available doctor's appointment. The scheduling system returned a temporary error, so the agent advised calling back in 15 - 30 minutes and explained it could not arrange a callback.",
+        "in_voicemail": false,
+        "user_sentiment": "Neutral"
+      },
+      "call_type": "web_call",
+      "disconnection_reason": "user_hangup",
+      "duration_ms": 68001
+    },
+    "callId": "call_sample_needs_review",
+    "callStartMs": 1793905786277,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.474,
+        "text": "Thank you for calling Northwind Family Clinic. This is Riley. How may I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 5.8749997,
+        "text": "Hey. What's up, Riley? How are you doing? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 3,
+        "startSec": 8.057,
+        "text": "I’m doing well, thank you! How can I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 4,
+        "startSec": 11.924999999999999,
+        "text": "So I actually wanted to book an appointment. Doctor's appointment. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": 15.837,
+        "text": "Absolutely. What date would you prefer, and do you have a specific doctor in mind?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 6,
+        "startSec": 21.265,
+        "text": "What's the earliest date that I can get? "
+      },
+      {
+        "args": {
+          "execution_message": "I’ll check the earliest available appointment with any provider."
+        },
+        "id": "tc_01",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 7
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 8,
+        "startSec": 24.348,
+        "text": "I’ll "
+      },
+      {
+        "id": "tc_01",
+        "kind": "tool_result",
+        "ok": false,
+        "payload": "HTTP 500: Axios Error: error code: ERR_BAD_RESPONSE, error message: Request failed with status code 500\nresponse status: 500",
+        "platformOk": false,
+        "seq": 9
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 10,
+        "startSec": 24.569,
+        "text": "check the earliest available appointment with any provider.I’m sorry, but I can’t access the appointment calendar right now. Please try again shortly."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 11,
+        "startSec": 34.325,
+        "text": "Why can't you access the appointment calendar? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 12,
+        "startSec": 37.088,
+        "text": "It looks like the scheduling system returned a temporary error. Please try again shortly, or I can help once it’s back online."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 13,
+        "startSec": 44.555,
+        "text": "Okay. So can you try to give me a callback when it's back again? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 14,
+        "startSec": 48.623,
+        "text": "I can’t place callbacks, but you’re welcome to call us again shortly and I’ll check availability then."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 15,
+        "startSec": 53.495002,
+        "text": "After how long should I call you? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 16,
+        "startSec": 56.119,
+        "text": "Please call back in about 15 - 30 minutes."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 17,
+        "startSec": 59.294998,
+        "text": "Okay. Gotcha. Thanks. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 18,
+        "startSec": 61.828,
+        "text": "You’re welcome. Have a great day!"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 19,
+        "startSec": 63.975001999999996,
+        "text": "You too. Bye. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 20,
+        "startSec": 65.471,
+        "text": "Goodbye!"
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [
+      {
+        "check": "error_handled",
+        "seqs": [
+          12
+        ],
+        "text": "At 0:37 the agent read system details to the caller: \"returned a temporary error\"."
+      }
+    ],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "The agent deferred the caller's request instead of completing it.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "retell",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {
+      "check_availability": {
+        "role": "lookup"
+      }
+    }
+  },
+  "reasons": [
+    {
+      "kind": "deferral",
+      "seqs": [
+        12
+      ],
+      "text": "At 0:37 the agent said \"Please try again shortly, or I can help once it’s back online\". It put the request off."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}

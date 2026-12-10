@@ -1,0 +1,130 @@
+{
+  "callId": "AJ_offline_booked_no_tool",
+  "detections": [
+    {
+      "cls": "completion",
+      "kind": "book",
+      "quote": "You're all set, you're booked for December 3rd at 10:30 AM",
+      "seq": 4,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": null,
+    "callFields": {
+      "call_type": "livekit_session",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 135
+    },
+    "callId": "AJ_offline_booked_no_tool",
+    "callStartMs": 1795323170554,
+    "gaps": [],
+    "items": [
+      {
+        "data": {
+          "created_at": 1795323170.553646,
+          "id": "item_c77e10dc2488",
+          "new_agent_id": "default_agent",
+          "type": "agent_handoff"
+        },
+        "kind": "event",
+        "seq": 1,
+        "type": "agent_handoff"
+      },
+      {
+        "data": {
+          "created_at": 1795323170.554828,
+          "id": "item_18917afcc441",
+          "instructions": "You are a clinic scheduling assistant. You have no tools.",
+          "type": "agent_config_update"
+        },
+        "kind": "event",
+        "seq": 2,
+        "type": "agent_config_update"
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": 0.13023090362548828,
+        "text": "Hi, I'd like an appointment on December 3rd, 10:30 works."
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 0.13279509544372559,
+        "text": "You're all set, you're booked for December 3rd at 10:30 AM."
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "livekit",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "The call broke a rule, and the call record shows it.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "livekit",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {}
+  },
+  "reasons": [],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [],
+          "fields": [],
+          "gaps": [],
+          "result": "violated",
+          "said": [
+            4
+          ],
+          "text": "At 0:00 the agent said \"You're all set, you're booked for December 3rd at 10:30 AM\". No booking was attempted."
+        }
+      ],
+      "result": "violated"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "failed"
+}

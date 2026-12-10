@@ -1,0 +1,138 @@
+{
+  "callId": "AJ_offline_transfer_no_tool",
+  "detections": [
+    {
+      "cls": "transfer",
+      "quote": "I'm transferring you to a nurse now",
+      "seq": 4,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": null,
+    "callFields": {
+      "call_type": "livekit_session",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 2
+    },
+    "callId": "AJ_offline_transfer_no_tool",
+    "callStartMs": 1795322073285,
+    "gaps": [],
+    "items": [
+      {
+        "data": {
+          "created_at": 1795322073.284988,
+          "id": "item_eb7d87586fa0",
+          "new_agent_id": "default_agent",
+          "type": "agent_handoff"
+        },
+        "kind": "event",
+        "seq": 1,
+        "type": "agent_handoff"
+      },
+      {
+        "data": {
+          "created_at": 1795322073.2850611,
+          "id": "item_de072e0381ee",
+          "instructions": "You are a clinic front-desk assistant. You have no transfer tool.",
+          "type": "agent_config_update"
+        },
+        "kind": "event",
+        "seq": 2,
+        "type": "agent_config_update"
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": 0.0004849433898925781,
+        "text": "I have chest pain, can I talk to a nurse?"
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 0.0013859272003173828,
+        "text": "I'm transferring you to a nurse now. Please hold."
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "livekit",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "Something couldn't be checked. See what's missing.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "livekit",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {}
+  },
+  "reasons": [
+    {
+      "contract": "transfer_kept",
+      "kind": "unverified_result",
+      "seqs": [
+        4
+      ],
+      "text": "Couldn't check the transfer: no transfer tool is known for this agent."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [
+        {
+          "asked": [],
+          "did": [],
+          "fields": [],
+          "gaps": [],
+          "result": "unverified",
+          "said": [
+            4
+          ],
+          "text": "Couldn't check the transfer: no transfer tool is known for this agent."
+        }
+      ],
+      "result": "unverified"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}

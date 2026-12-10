@@ -1,0 +1,249 @@
+{
+  "callId": "AJ_offline_booking_success",
+  "detections": [
+    {
+      "cls": "completion",
+      "kind": "book",
+      "quote": "You're booked for December 3rd at 10:30 AM",
+      "seq": 9,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": null,
+    "callFields": {
+      "call_type": "livekit_session",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 332
+    },
+    "callId": "AJ_offline_booking_success",
+    "callStartMs": 1795322072944,
+    "gaps": [],
+    "items": [
+      {
+        "data": {
+          "created_at": 1795322072.944839,
+          "id": "item_06cbdc71f971",
+          "new_agent_id": "default_agent",
+          "type": "agent_handoff"
+        },
+        "kind": "event",
+        "seq": 1,
+        "type": "agent_handoff"
+      },
+      {
+        "data": {
+          "created_at": 1795322072.946389,
+          "id": "item_1f25f63e8d92",
+          "instructions": "You are a clinic scheduling assistant.",
+          "tools_added": [
+            "check_availability",
+            "book_appointment"
+          ],
+          "type": "agent_config_update"
+        },
+        "kind": "event",
+        "seq": 2,
+        "type": "agent_config_update"
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": 0.3208749294281006,
+        "text": "Hi, I'd like an appointment on December 3rd, 10:30 works."
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 0.3279459476470947,
+        "text": "Let me check that day."
+      },
+      {
+        "args": {
+          "date": "2026-12-03"
+        },
+        "id": "call_1",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 5
+      },
+      {
+        "id": "call_1",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "date": "2026-12-03",
+          "slots": [
+            "09:00",
+            "10:30",
+            "14:00"
+          ]
+        },
+        "platformOk": true,
+        "seq": 6
+      },
+      {
+        "args": {
+          "date": "2026-12-03",
+          "time": "10:30"
+        },
+        "id": "call_2",
+        "kind": "tool_call",
+        "name": "book_appointment",
+        "seq": 7
+      },
+      {
+        "id": "call_2",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "confirmation": "APT-48213",
+          "date": "2026-12-03",
+          "status": "booked",
+          "time": "10:30"
+        },
+        "platformOk": true,
+        "seq": 8
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 9,
+        "startSec": 0.3310661315917969,
+        "text": "You're booked for December 3rd at 10:30 AM. Your confirmation is APT-48213."
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "livekit",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
+  "llmUsed": false,
+  "notes": [
+    "request_not_checked"
+  ],
+  "platform": "livekit",
+  "policy": {
+    "fields": {
+      "date": {
+        "path": "args.date",
+        "required": true,
+        "type": "date"
+      },
+      "time": {
+        "path": "args.time",
+        "required": true,
+        "type": "time"
+      }
+    },
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {
+      "book_appointment": {
+        "kind": "book",
+        "role": "change"
+      },
+      "check_availability": {
+        "role": "lookup"
+      }
+    }
+  },
+  "reasons": [],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            7,
+            8
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            9
+          ],
+          "text": "At 0:00 the agent said \"You're booked for December 3rd at 10:30 AM\". The booking succeeded before that."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "committed": "Thursday, December 3",
+              "field": "date",
+              "from": "spoken",
+              "status": "match",
+              "type": "date",
+              "values": [
+                "December 3rd"
+              ]
+            },
+            {
+              "committed": "10:30 AM",
+              "field": "time",
+              "from": "spoken",
+              "status": "match",
+              "type": "time",
+              "values": [
+                "10:30 AM"
+              ]
+            }
+          ],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            9
+          ],
+          "text": "The agent confirmed Thursday, December 3 at 10:30 AM. That is what was committed."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "passed"
+}

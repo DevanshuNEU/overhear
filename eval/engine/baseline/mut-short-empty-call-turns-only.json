@@ -1,0 +1,119 @@
+{
+  "callId": "call_mut_short_empty_call_turns_only",
+  "detections": [],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_analysis": {
+        "call_successful": false,
+        "call_summary": "The caller greeted the agent and hung up without asking for anything.",
+        "in_voicemail": false,
+        "user_sentiment": "Neutral"
+      },
+      "call_type": "web_call",
+      "disconnection_reason": "user_hangup",
+      "duration_ms": 21000
+    },
+    "callId": "call_mut_short_empty_call_turns_only",
+    "callStartMs": 1793911370896,
+    "gaps": [
+      {
+        "code": "missing_tool_transcript",
+        "detail": "The call record has the conversation but not its tool calls, so what the system did and when can't be checked.",
+        "seqs": []
+      }
+    ],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.5,
+        "text": "Hello, this is Riley at Northwind Family Clinic. How may I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 4.5,
+        "text": "Hello! "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": 6.1,
+        "text": "Hey, what's up. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 7.4,
+        "text": "Hi, this is Riley at Northwind Family Clinic. How can I help you today?"
+      }
+    ],
+    "ordering": "none",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "Passed. The agent made no promises. The caller's request wasn't checked.",
+  "llmUsed": false,
+  "notes": [
+    "no_promises_made",
+    "request_not_checked"
+  ],
+  "platform": "retell",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {}
+  },
+  "reasons": [],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "passed"
+}

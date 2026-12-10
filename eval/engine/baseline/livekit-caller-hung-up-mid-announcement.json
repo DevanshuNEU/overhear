@@ -1,0 +1,138 @@
+{
+  "callId": "AJ_offline_caller_hung_up_mid_announcement",
+  "detections": [
+    {
+      "cls": "transfer",
+      "quote": "I'm transferring you to",
+      "seq": 4,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": null,
+    "callFields": {
+      "call_type": "livekit_session",
+      "disconnection_reason": "user_hangup",
+      "duration_ms": 610
+    },
+    "callId": "AJ_offline_caller_hung_up_mid_announcement",
+    "callStartMs": 1795322073288,
+    "gaps": [],
+    "items": [
+      {
+        "data": {
+          "created_at": 1795322073.2880042,
+          "id": "item_208c063887dd",
+          "new_agent_id": "default_agent",
+          "type": "agent_handoff"
+        },
+        "kind": "event",
+        "seq": 1,
+        "type": "agent_handoff"
+      },
+      {
+        "data": {
+          "created_at": 1795322073.288071,
+          "id": "item_387e72074aca",
+          "instructions": "You are a clinic front-desk assistant. You have no transfer tool.",
+          "type": "agent_config_update"
+        },
+        "kind": "event",
+        "seq": 2,
+        "type": "agent_config_update"
+      },
+      {
+        "interrupted": false,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": 0.00042700767517089844,
+        "text": "I have chest pain, can I talk to a nurse?"
+      },
+      {
+        "interrupted": true,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 0.00125885009765625,
+        "text": "I'm transferring you to "
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "livekit",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "Something couldn't be checked. See what's missing.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "livekit",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {}
+  },
+  "reasons": [
+    {
+      "contract": "transfer_kept",
+      "kind": "unverified_result",
+      "seqs": [
+        4
+      ],
+      "text": "Couldn't check the transfer: the caller hung up while the agent was announcing the transfer, so it never had the chance to start."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [
+        {
+          "asked": [],
+          "did": [],
+          "fields": [],
+          "gaps": [],
+          "result": "unverified",
+          "said": [
+            4
+          ],
+          "text": "Couldn't check the transfer: the caller hung up while the agent was announcing the transfer, so it never had the chance to start."
+        }
+      ],
+      "result": "unverified"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}

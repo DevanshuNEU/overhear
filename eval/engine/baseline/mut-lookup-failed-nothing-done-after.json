@@ -1,0 +1,214 @@
+{
+  "callId": "call_mut_lookup_failed_nothing_done_after",
+  "detections": [],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_analysis": {
+        "call_successful": true,
+        "call_summary": "Jordan Ellis scheduled an appointment with Dr. Priya Nair for Friday, November 6, 2026, at 2:00 p.m., after 10:00 a.m. was unavailable. The agent also advised bringing photo ID, an insurance card, and a current medications list.",
+        "in_voicemail": false,
+        "user_sentiment": "Positive"
+      },
+      "call_type": "web_call",
+      "disconnection_reason": "user_hangup",
+      "duration_ms": 62000
+    },
+    "callId": "call_mut_lookup_failed_nothing_done_after",
+    "callStartMs": 1793911370896,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.5,
+        "text": "Hello, this is Riley at Northwind Family Clinic. How may I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 4.478,
+        "text": "Hey, Riley. What's up? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 3,
+        "startSec": null,
+        "text": "(unintelligible audio)"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 4,
+        "startSec": 6.104,
+        "text": "Hi "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": 7.418,
+        "text": "This is Riley at Northwind Family Clinic. How can I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 6,
+        "startSec": 11.278,
+        "text": "So I wanted to book an appointment. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 7,
+        "startSec": 13.918,
+        "text": "Absolutely. What day would you prefer, and do you have a provider in mind?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 8,
+        "startSec": 18.748,
+        "text": "What's your data I can get with you? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 9,
+        "startSec": 21.704,
+        "text": "I can help schedule an appointment at Northwind Family Clinic. What date would you prefer, and do you have a provider in mind?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 10,
+        "startSec": 28.358,
+        "text": "I don't have any provider in mind. Can you let me know? Like, what's the earliest date that I can get? The appointment for? "
+      },
+      {
+        "args": {
+          "execution_message": "I’ll check the earliest available appointments with any provider."
+        },
+        "id": "tc_01",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 11
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 12,
+        "startSec": 40.517,
+        "text": "I’ll "
+      },
+      {
+        "id": "tc_01",
+        "kind": "tool_result",
+        "ok": false,
+        "payload": {
+          "error": "404 Not Found"
+        },
+        "platformOk": false,
+        "seq": 13
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 14,
+        "startSec": null,
+        "text": "Sorry, the calendar isn’t responding. Please try calling back shortly."
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [
+      {
+        "check": "error_handled",
+        "seqs": [
+          14
+        ],
+        "text": "A tool failed at 0:40, and the agent offered no way forward: no callback, no person to talk to, no time to try again."
+      }
+    ],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "A tool failed, and the caller's request wasn't done.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "retell",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {
+      "check_availability": {
+        "role": "lookup"
+      }
+    }
+  },
+  "reasons": [
+    {
+      "kind": "tool_failed",
+      "seqs": [
+        11,
+        13
+      ],
+      "text": "A tool failed at 0:40 and the caller's request wasn't done (check_availability)."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}
