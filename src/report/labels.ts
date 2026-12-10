@@ -24,6 +24,7 @@ export const CONTRACT_TITLE: Record<ContractId, string> = {
   spoken_matches_committed: "spoken details match the booking",
   transfer_kept: "promised transfers happen",
   committed_matches_request: "booking matches the request",
+  booked_on_schedule: "bookings show on the practice schedule",
 };
 
 /** What each contract is about, as a noun phrase that follows "Couldn't check" in a sentence. */
@@ -33,6 +34,7 @@ export const CONTRACT_NOUN: Record<ContractId, string> = {
   spoken_matches_committed: "the spoken details",
   transfer_kept: "the transfer",
   committed_matches_request: "the caller's request",
+  booked_on_schedule: "the practice schedule",
 };
 
 /** The call experience checks, named the way CONTRACT_TITLE names a contract: lowercase, to sit in a sentence. */
@@ -136,6 +138,14 @@ export const GAP_LABEL: Record<GapCode, string> = {
   evidence_conflict: "The records disagree",
   unresolved_committed_detail: "A committed detail couldn't be resolved",
   llm_code_disagreement: "The model and the rules disagree on a claim",
+  no_record_id: "The tool result has no record id",
+  schedule_not_read: "The practice schedule was not read",
+  schedule_pending: "The practice schedule had not shown the record yet",
+  schedule_read_failed: "The practice schedule could not be read",
+  schedule_zone_doubt: "The schedule's time zone is not confirmed",
+  changed_after_call: "The record changed after the call",
+  patient_uncertain: "The record's patient can't be matched to the booking tool's patient",
+  old_record_id: "The record id was made before this call started",
 };
 
 /** The name a review reason gets as a tag on the timeline. */
@@ -486,6 +496,10 @@ export const NEXT_STEPS: Record<ContractId, NextStep[]> = {
     { lead: "Compare with the request.", text: "In the table, the row marked Differs is the one to chase: what the caller asked for next to what was committed." },
     { lead: "Check the engine's reading.", text: "Check the transcript for what the caller actually asked. If they changed their mind, check the agent took the last request and not the first." },
   ],
+  booked_on_schedule: [
+    { lead: "Look at the schedule.", text: "Open the practice schedule and find the record the tool returned. Check it is there, for the right patient, at the right time." },
+    { lead: "Check the booking tool.", text: "Check that the tool writes to the practice schedule and returns the id of the record it made." },
+  ],
 };
 
 /**
@@ -619,6 +633,7 @@ export const RULE_SENTENCE: Record<ContractId, string> = {
   spoken_matches_committed: "When the agent confirms a change out loud, the details it says have to match what the system saved.",
   transfer_kept: "When the agent tells the caller it is transferring them, a transfer has to be attempted in the call, and it has to work.",
   committed_matches_request: "What the system saved has to match what the caller asked for, when the call gives a request to compare it with.",
+  booked_on_schedule: "When a booking tool says it booked, the practice schedule has to show that appointment once it has settled.",
 };
 
 /** The step that finds the words a rule rests on. */

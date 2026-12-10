@@ -20,6 +20,7 @@ const SCHEDULING: readonly ContractId[] = ["promise_backed", "spoken_matches_com
 export const PACKS: Record<Pack, readonly ContractId[]> = {
   scheduling: SCHEDULING,
   healthcare: [...SCHEDULING, "verified_before_change"],
+  practice_schedule: [...SCHEDULING, "booked_on_schedule"],
 };
 
 /** The contracts a set of packs runs, once each, in spec order. */

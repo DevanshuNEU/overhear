@@ -2,7 +2,7 @@
 // touch a finding's evidence, and the softening of a violated finding when the record has no tool calls to check.
 // Pure: a contract reads its context and returns a result. The one thing it may add is a gap to the evidence it was
 // handed (softenForMissingTools), which the pipeline owns.
-import { GAP_CODES, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result } from "@/report/schema";
+import { GAP_CODES, SCHEDULE_GAPS, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result } from "@/report/schema";
 import type { PolicySource } from "../policy";
 import type { ToolUse } from "../committed";
 import { GAP_DETAIL, GAP_TEXT, unverifiedText } from "../wording";
@@ -39,7 +39,10 @@ export function worst(results: Result[]): Result {
   return results.reduce<Result>((w, r) => (RANK[r] > RANK[w] ? r : w), "not_applicable");
 }
 
-const WITHOUT_DETAILS = GAP_CODES.filter((c) => c !== "unresolved_committed_detail");
+// The schedule gap codes (SCHEDULE_GAPS) belong to booked_on_schedule alone: on any other contract they say nothing
+// about whether that contract held.
+const WITHOUT_SCHEDULE = GAP_CODES.filter((c) => !(SCHEDULE_GAPS as readonly GapCode[]).includes(c));
+const WITHOUT_DETAILS = WITHOUT_SCHEDULE.filter((c) => c !== "unresolved_committed_detail");
 
 /**
  * The gap codes that can make each contract's findings unverified. A booking detail the record can't resolve says
@@ -50,8 +53,9 @@ export const RELEVANT_GAPS: Record<ContractId, readonly GapCode[]> = {
   promise_backed: WITHOUT_DETAILS,
   verified_before_change: WITHOUT_DETAILS,
   transfer_kept: WITHOUT_DETAILS,
-  spoken_matches_committed: GAP_CODES,
-  committed_matches_request: GAP_CODES,
+  spoken_matches_committed: WITHOUT_SCHEDULE,
+  committed_matches_request: WITHOUT_SCHEDULE,
+  booked_on_schedule: GAP_CODES,
 };
 
 /**
@@ -157,5 +161,5 @@ export function callerLeftAfter(ev: Evidence, seq: number): { left: "during" | "
  */
 export function callerHungUpBeforeResult(ev: Evidence, callSeq: number, through = callSeq): boolean {
   if (ev.callFields.disconnection_reason !== "user_hangup") return false;
-  return ev.items.every((it) => it.seq <= Math.max(callSeq, through) || (it.kind === "turn" && it.role === "caller") || it.kind === "event");
+  return ev.items.every((it) => it.seq <= Math.max(callSeq, through) || (it.kind === "turn" && it.role === "caller") || it.kind === "event" || it.kind === "schedule_read");
 }

@@ -726,10 +726,18 @@ export const GAP_CODES_NOT_EMITTED: Readonly<Partial<Record<GapCode, string>>> =
   turn_index_out_of_range: "Tier 2 only: it comes from a backend action's turn index, and Retell records have none.",
   evidence_conflict: "No engine code raises it yet: Tier 1 has one source per fact.",
   llm_code_disagreement: "Needs a model reading the speech, and the engine runs with llmUsed false in M1.",
+  no_record_id: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  schedule_not_read: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  schedule_pending: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  schedule_read_failed: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  schedule_zone_doubt: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  changed_after_call: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  patient_uncertain: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
+  old_record_id: "The booked_on_schedule contract raises it (OVE-113); nothing sets the practice_schedule pack yet.",
 };
 
 /** Contracts that have no result of their own yet: committed_matches_request waits for a request source (the engine reports not_run). */
-export const CONTRACTS_NOT_RUN_IN_M1: readonly ContractId[] = ["committed_matches_request"];
+export const CONTRACTS_NOT_RUN_IN_M1: readonly ContractId[] = ["committed_matches_request", "booked_on_schedule"];
 
 // ---------- Cases ----------
 

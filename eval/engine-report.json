@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 57, "fingerprint": "bca0c0716d2331796f82c2a8e74edfeef0d874e435cd0a4f8473582028ea29aa" },
+  "inputs": { "cases": 57, "fingerprint": "dfa29cd80f889c6b08f21dec99eb7ed4322a65514235e31a116c8f045b95db45" },
   "metrics": {
     "independent": {
       "n": 0,
@@ -53,6 +53,15 @@
           "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
         },
         "committed_matches_request": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "booked_on_schedule": {
           "n": 0,
           "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
           "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
@@ -116,6 +125,15 @@
           "n": 51,
           "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 51, "missing": 0, "no_report": 0 } },
           "agreement": { "k": 51, "n": 51, "value": 1, "ci": [0.93, 1] },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "booked_on_schedule": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
           "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
           "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
           "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },

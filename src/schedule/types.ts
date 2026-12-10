@@ -61,8 +61,12 @@ export type FoundRead = Base & {
   startOffsetMinutes: number | null;
   /** When the appointment was entered (SecDateTEntry), epoch ms. Null when empty. Same warning as startLocal. */
   createdAt: number | null;
+  /** The offset that came with createdAt, in minutes. Null when createdAt is null. */
+  createdOffsetMinutes: number | null;
   /** When it last changed (DateTStamp), epoch ms. Null when empty. Same warning as startLocal. */
   changedAt: number | null;
+  /** The offset that came with changedAt, in minutes. Null when changedAt is null. */
+  changedOffsetMinutes: number | null;
   note: string;
   /** Operatory number (Op). */
   op: number | null;

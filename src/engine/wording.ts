@@ -54,6 +54,38 @@ export const GAP_TEXT: Record<GapCode, GapText> = {
     missing: "the model and the code read this turn differently",
     fix: "Read the turn and decide.",
   },
+  no_record_id: {
+    missing: "the {tool} result has no record id to look up on the schedule",
+    fix: "Map a recordId path for {tool} in the policy.",
+  },
+  schedule_not_read: {
+    missing: "the practice schedule was not read for this call",
+    fix: "Connect the practice schedule and check the call again.",
+  },
+  schedule_pending: {
+    missing: "the practice schedule had not shown the record yet when it was read",
+    fix: "Check the call again after the schedule has had time to settle.",
+  },
+  schedule_read_failed: {
+    missing: "the practice schedule could not be read",
+    fix: "Check the schedule connection and check the call again.",
+  },
+  schedule_zone_doubt: {
+    missing: "the schedule's time zone is not confirmed, so its times can't be compared with the call",
+    fix: "Check the schedule's own clock against the time of the call.",
+  },
+  changed_after_call: {
+    missing: "the record changed on the schedule after the call",
+    fix: "Check who changed it. A later edit can hide what the call did.",
+  },
+  patient_uncertain: {
+    missing: "the schedule's patient for this record can't be matched to the booking tool's patient",
+    fix: "Check the patient on the schedule record against the one the booking tool used.",
+  },
+  old_record_id: {
+    missing: "the {tool} result gave a record id that was made before this call started",
+    fix: "Check whether the tool returned an id it looked up, not one it created.",
+  },
 };
 
 /** The unverified cases that are not gaps. order_unknown is this engine's own: the gap table has no row for it. */

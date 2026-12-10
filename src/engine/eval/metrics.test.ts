@@ -169,6 +169,7 @@ describe("groupMetrics: per contract", () => {
       "spoken_matches_committed",
       "transfer_kept",
       "committed_matches_request",
+      "booked_on_schedule",
     ]);
   });
 });
