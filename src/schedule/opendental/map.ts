@@ -75,6 +75,11 @@ export function mapAbsent(recordId: string, readAtMs: number): AbsentRead {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const wholeNumber = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
 
+/** Pattern is one character per 5 minutes: "/" is time with the provider, "X" is not. Anything else is unknown. */
+export function lengthOf(pattern: unknown): number | null {
+  return typeof pattern === "string" && /^[/X]{1,288}$/.test(pattern) ? pattern.length * 5 : null;
+}
+
 /**
  * One appointment row (a single read, a list item or a history snapshot) as a ScheduleRead. Needs AptNum, PatNum, a
  * string AptStatus and the offset-carrying AptDateTime, SecDateTEntry and DateTStamp. A row missing any of them is
@@ -109,6 +114,7 @@ export function mapAppointment(raw: unknown, readAtMs: number): ScheduleRead {
     note: typeof raw.Note === "string" ? raw.Note : "",
     op: wholeNumber(raw.Op),
     provNum: wholeNumber(raw.ProvNum),
+    lengthMinutes: lengthOf(raw.Pattern),
     serverTimeMs: server === null || !isReal(server) ? null : server.epochMs,
     readAtMs,
   };

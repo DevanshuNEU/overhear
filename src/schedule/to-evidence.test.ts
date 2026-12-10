@@ -21,6 +21,7 @@ const FOUND: FoundRead = {
   note: "called about her knee",
   op: 2,
   provNum: 3,
+  lengthMinutes: null,
   serverTimeMs: 1_765_000_200_500,
 };
 const opts = { forSeq: 5, via: "by_id" as const, history: { status: "not_read" as const } };

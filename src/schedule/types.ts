@@ -72,6 +72,11 @@ export type FoundRead = Base & {
   op: number | null;
   /** Provider number (ProvNum). */
   provNum: number | null;
+  /**
+   * How long the appointment is, in minutes: the length of its Pattern times 5 (each character is one 5 minute block).
+   * Null when Pattern is missing, empty or holds anything but "/" and "X". Null means unknown, never zero.
+   */
+  lengthMinutes: number | null;
   /** The server's own clock when it answered (serverDateTime), epoch ms. Null when the row did not carry it. */
   serverTimeMs: number | null;
 };

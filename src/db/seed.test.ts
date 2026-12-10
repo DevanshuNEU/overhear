@@ -19,6 +19,16 @@ describe("seed", () => {
     expect((await ctx.db.select().from(patients)).length).toBeGreaterThan(0);
   });
 
+  it("maps every demo doctor onto an operatory and provider that exist in Open Dental's test database", async () => {
+    ctx = await createTestDb();
+    await seed(ctx.db);
+
+    const rows = await ctx.db.select().from(providers);
+    const byName = Object.fromEntries(rows.map((p) => [p.name, [p.odProvNum, p.odOp]]));
+    // Op 1 is DOC1's, Op 2 is DOC2's, Op 3 is "Doctor Overflow". No two demo doctors share an operatory.
+    expect(byName).toEqual({ "Dr. Amara Osei": [1, 1], "Dr. Priya Nair": [3, 2], "Dr. Miguel Torres": [1, 3] });
+  });
+
   it("puts every slot inside Eastern business hours, DST-correct", async () => {
     ctx = await createTestDb();
     await seed(ctx.db);

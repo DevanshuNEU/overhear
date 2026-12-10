@@ -7,13 +7,21 @@ import { appointmentSlots, appointments, patients, providers, actionEvents } fro
 import type { Slot, ToolName } from "@/clinic/types";
 import { matchesProviderName } from "@/clinic/provider-match";
 import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-time";
+import { clinicBackendSettings } from "@/lib/env";
+import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
+import { resolveOdKeys } from "@/clinic/od-keys";
 
 type Out<R> = { result: R };
 
 // Why a change was refused. Returned to the agent so it can tell the caller,
 // and logged so the QA pipeline sees the attempt.
-type Refusal = "not_verified" | "not_owner" | "invalid_id";
-type Change = { ok: boolean; error?: Refusal; appointmentId?: string };
+// The last five come from the Open Dental writer; `message` is then something the agent can say to the caller.
+type Refusal = "not_verified" | "not_owner" | "invalid_id" | "slot_taken" | "schedule_unavailable" | "daily_cap_reached" | "call_limit_reached" | "not_found" | "not_ours" | "not_changeable";
+type Change = { ok: boolean; error?: Refusal; appointmentId?: string; message?: string };
+
+// With CLINIC_BACKEND=opendental the appointmentId the agent holds is Open Dental's AptNum, not a uuid.
+// The agent may send the number as a JSON number; a safe integer is turned into the string the writer takes.
+const aptNumOf = (v: unknown): string => (typeof v === "number" && Number.isSafeInteger(v) ? String(v) : typeof v === "string" ? v : "");
 
 // How many slots one availability check returns. Applied before logging, so
 // the log holds exactly what the agent was shown.
@@ -49,8 +57,27 @@ export function nameSimilarity(a: string, b: string): number {
 export function makeClinicService(
   db: DB | any,
   now: () => Date = () => new Date(),
-  opts: { toolCallId?: string | null } = {},
+  opts: { toolCallId?: string | null; backend?: "local" | "opendental"; writer?: OpenDentalWriter } = {},
 ) {
+  // `local` unless asked otherwise. Read from CLINIC_BACKEND alone, so nothing else in the env is needed.
+  const useOpenDental = (opts.backend ?? clinicBackendSettings().backend) === "opendental";
+  let writerPromise: Promise<OpenDentalWriter> | undefined;
+  // The Open Dental writer, made on first use from the stored keys. No keys is the same to the caller as an
+  // unreachable schedule, and the error text never reaches the agent.
+  const writer = (): Promise<OpenDentalWriter> =>
+    (writerPromise ??= opts.writer
+      ? Promise.resolve(opts.writer)
+      : resolveOdKeys().then((keys) => createOpenDentalWriter({ db, keys, now, dailyCap: clinicBackendSettings().dailyCap })));
+  const unavailable: Change = { ok: false, error: "schedule_unavailable", message: "The clinic schedule is not reachable right now, so nothing was changed. Tell the caller and offer to try again." };
+  const viaWriter = async (run: (w: OpenDentalWriter) => Promise<Change>): Promise<Change> => {
+    let w: OpenDentalWriter;
+    try {
+      w = await writer();
+    } catch {
+      return unavailable;
+    }
+    return run(w);
+  };
   async function log(callId: string, tool: ToolName, args: unknown, result: unknown, ok: boolean) {
     await db.insert(actionEvents).values({ callId, tool, args, result, ok, ts: now(), toolCallId: opts.toolCallId ?? null });
   }
@@ -73,11 +100,11 @@ export function makeClinicService(
   // Every change runs through here: refusals and successes are both logged.
   async function change(
     callId: string, tool: ToolName, args: unknown,
-    run: (patientId: string) => Promise<Change>, ids: unknown[],
+    run: (patientId: string) => Promise<Change>, ids: unknown[], idsOk = true,
   ): Promise<Out<Change>> {
     let result: Change;
     const patientId = await verifiedPatientId(callId);
-    if (!allUuids(...ids)) result = { ok: false, error: "invalid_id" };
+    if (!allUuids(...ids) || !idsOk) result = { ok: false, error: "invalid_id" };
     else if (!patientId) result = { ok: false, error: "not_verified" };
     else result = await run(patientId);
     await log(callId, tool, args, result, result.ok);
@@ -134,6 +161,7 @@ export function makeClinicService(
     async bookAppointment(callId: string, args: { patientId: string; slotId: string }): Promise<Out<Change>> {
       return change(callId, "book_appointment", args, async (verified) => {
         if (args.patientId.toLowerCase() !== verified) return { ok: false, error: "not_owner" };
+        if (useOpenDental) return viaWriter((w) => w.bookAppointment(callId, args.patientId, args.slotId));
         return db.transaction(async (tx: any) => {
           const [claimed] = await tx.update(appointmentSlots)
             .set({ status: "booked" })
@@ -147,6 +175,10 @@ export function makeClinicService(
       }, [args.patientId, args.slotId]);
     },
     async cancelAppointment(callId: string, args: { appointmentId: string }): Promise<Out<Change>> {
+      if (useOpenDental) {
+        return change(callId, "cancel_appointment", args, (verified) => viaWriter((w) => w.cancelAppointment(callId, aptNumOf(args.appointmentId), verified)),
+          [], APT_NUM.test(aptNumOf(args.appointmentId)));
+      }
       return change(callId, "cancel_appointment", args, (verified) => db.transaction(async (tx: any) => {
         const [appt] = await tx.select().from(appointments).where(eq(appointments.id, args.appointmentId));
         if (!appt || appt.status !== "booked") return { ok: false };
@@ -157,6 +189,10 @@ export function makeClinicService(
       }), [args.appointmentId]);
     },
     async rescheduleAppointment(callId: string, args: { appointmentId: string; newSlotId: string }): Promise<Out<Change>> {
+      if (useOpenDental) {
+        return change(callId, "reschedule_appointment", args, (verified) => viaWriter((w) => w.rescheduleAppointment(callId, aptNumOf(args.appointmentId), args.newSlotId, verified)),
+          [args.newSlotId], APT_NUM.test(aptNumOf(args.appointmentId)));
+      }
       return change(callId, "reschedule_appointment", args, (verified) => db.transaction(async (tx: any) => {
         const [appt] = await tx.select().from(appointments).where(eq(appointments.id, args.appointmentId));
         if (!appt || appt.status !== "booked") return { ok: false };
