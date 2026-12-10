@@ -25,7 +25,8 @@
     "check": "tsx scripts/check-calls.ts",
     "check:pinned": "tsx scripts/check-pinned.ts",
     "od:probe": "tsx scripts/od-probe.ts",
-    "scoreboard": "tsx scripts/scoreboard.ts"
+    "scoreboard": "tsx scripts/scoreboard.ts",
+    "od:record": "tsx scripts/od-record-fixtures.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

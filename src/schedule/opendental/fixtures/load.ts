@@ -3,7 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** Each fixture: the HTTP status Open Dental answered with, and the body text exactly as received. */
+/**
+ * Each fixture: the HTTP status Open Dental answered with, and the body text exactly as received.
+ * - appointment-85, history-85, day-2026-12-19: recorded by `npm run od:record` from our own rows, scrubbed.
+ * - derived-moved-85: DERIVED from the history row after the move (not a response we received): the appointment as it
+ *   stood at 11:20 and still Scheduled. It has no serverDateTime. The recorder writes it.
+ * - synthetic-500: SYNTHETIC. We have not seen Open Dental fail with a 500. The body is in the shape it uses for other
+ *   errors, a JSON string.
+ */
 export const FIXTURE_STATUS = {
   "appointment-broken": 200,
   "appointment-no-offset": 200,
@@ -11,6 +18,11 @@ export const FIXTURE_STATUS = {
   "range-broken": 200,
   "missing-404": 404,
   "bad-format-400": 400,
+  "appointment-85": 200,
+  "history-85": 200,
+  "day-2026-12-19": 200,
+  "derived-moved-85": 200,
+  "synthetic-500": 500,
 } as const;
 
 export type FixtureName = keyof typeof FIXTURE_STATUS;

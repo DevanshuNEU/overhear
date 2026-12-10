@@ -12,7 +12,7 @@ Counted from this repo, so they are always current.
 | Cases with a schedule | 0 |
 | Cases from real calls | 3 |
 | Baseline files | 57 |
-| Test files under src/schedule | 4 |
+| Test files under src/schedule | 5 |
 
 ## Live numbers
 

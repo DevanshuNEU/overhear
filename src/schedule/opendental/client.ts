@@ -117,6 +117,16 @@ export function resetGatesForTests(): void {
   gates.clear();
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const APT_NUM = /^[1-9]\d{0,9}$/;
+
+/** What the fixture recorder may ask for: raw rows, before any mapping. Still GET only, through the same gate and retries. */
+export type RawRequest = { kind: "appointment" | "history"; aptNum: string } | { kind: "range"; start: string; end: string };
+export type RawRead = { outcome: "ok"; json: unknown } | { outcome: "absent" } | { outcome: "could_not_read"; reason: CouldNotReadReason };
+
+/** The reader plus the raw reads the fixture recorder needs. */
+export type OpenDentalReader = ScheduleReader & { readRaw(request: RawRequest, signal?: AbortSignal): Promise<RawRead> };
+
 export type OpenDentalReaderOptions = {
   keys: OpenDentalKeys;
   /** The network. Tests pass a fake; the base URL stays fixed either way. */
@@ -133,7 +143,7 @@ type Answer = { ok: true; status: number; text: string } | { ok: false; reason: 
 
 type Sent = { kind: "answer"; status: number; text: string; retryAfterMs: number | null } | { kind: "dropped"; timedOut: boolean };
 
-export function createOpenDentalReader(options: OpenDentalReaderOptions): ScheduleReader {
+export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDentalReader {
   const doFetch = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? realSleep;
@@ -206,6 +216,26 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): Schedu
 
   const fmt = `DateTimeFormatString=${encodeURIComponent(OD_TIME_FORMAT)}`;
 
+  /** Every row of GET /appointments between two days, paged. Never throws. */
+  async function pageRows(start: string, end: string, signal?: AbortSignal): Promise<{ ok: true; rows: unknown[] } | { ok: false; reason: CouldNotReadReason }> {
+    const rows: unknown[] = [];
+    let offset = 0;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const answer = await get(`/appointments?dateStart=${start}&dateEnd=${end}&Offset=${offset}&${fmt}`, signal);
+      if (answer.ok === "absent") return { ok: false, reason: "unreadable_response" };
+      if (!answer.ok) return { ok: false, reason: answer.reason };
+      const json = parseJson(answer.text);
+      // A page longer than PAGE_SIZE breaks our idea of how paging works, so the listing cannot be trusted.
+      if (!Array.isArray(json) || json.length > PAGE_SIZE) return { ok: false, reason: "unreadable_response" };
+      // The list ends at an empty page, not at a short one: Open Dental's docs do not state the page size (see
+      // PAGE_SIZE), so a short page is not proof that nothing follows. Offset moves by the rows received.
+      if (json.length === 0) return { ok: true, rows };
+      for (const row of json) rows.push(row);
+      offset += json.length;
+    }
+    return { ok: false, reason: "too_many_pages" };
+  }
+
   return {
     source: "opendental",
 
@@ -224,28 +254,28 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): Schedu
     },
 
     async listDay(date, signal): Promise<DayListing> {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return failed("od_bad_request", now());
-      const rows: unknown[] = [];
-      let offset = 0;
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const answer = await get(`/appointments?dateStart=${date}&dateEnd=${date}&Offset=${offset}&${fmt}`, signal);
-        if (answer.ok === "absent") return failed("unreadable_response", now());
-        if (!answer.ok) return failed(answer.reason, now());
-        const json = parseJson(answer.text);
-        // A page longer than PAGE_SIZE breaks our idea of how paging works, so the day cannot be trusted.
-        if (!Array.isArray(json) || json.length > PAGE_SIZE) return failed("unreadable_response", now());
-        // The list ends at an empty page, not at a short one: Open Dental's docs do not state the page size (see
-        // PAGE_SIZE), so a short page is not proof that nothing follows. Offset moves by the rows received.
-        if (json.length === 0) {
-          const readAtMs = now();
-          return { outcome: "listed", reads: dedupe(rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
-        }
-        for (const row of json) rows.push(row);
-        offset += json.length;
-      }
-      return failed("too_many_pages", now());
+      if (!DATE.test(date)) return failed("od_bad_request", now());
+      const paged = await pageRows(date, date, signal);
+      if (!paged.ok) return failed(paged.reason, now());
+      const readAtMs = now();
+      return { outcome: "listed", reads: dedupe(paged.rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
     },
-  } satisfies ScheduleReader;
+
+    async readRaw(request, signal): Promise<RawRead> {
+      if (request.kind === "range") {
+        if (!DATE.test(request.start) || !DATE.test(request.end)) return { outcome: "could_not_read", reason: "od_bad_request" };
+        const paged = await pageRows(request.start, request.end, signal);
+        return paged.ok ? { outcome: "ok", json: paged.rows } : { outcome: "could_not_read", reason: paged.reason };
+      }
+      if (!APT_NUM.test(request.aptNum)) return { outcome: "could_not_read", reason: "od_bad_request" };
+      const path = request.kind === "appointment" ? `/appointments/${request.aptNum}?${fmt}` : `/histappointments?AptNum=${request.aptNum}&${fmt}`;
+      const answer = await get(path, signal);
+      if (answer.ok === "absent") return { outcome: "absent" };
+      if (!answer.ok) return { outcome: "could_not_read", reason: answer.reason };
+      const json = parseJson(answer.text);
+      return json === undefined ? { outcome: "could_not_read", reason: "unreadable_response" } : { outcome: "ok", json };
+    },
+  } satisfies OpenDentalReader;
 }
 
 /** One read per appointment number: paging while rows change can return the same row twice. The first one wins. */
