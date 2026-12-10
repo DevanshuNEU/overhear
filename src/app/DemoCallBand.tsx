@@ -24,6 +24,15 @@ import { bornInWords, busyMinutes, DEMO_CALL_WORDS as WORDS, formatElapsed } fro
 /** Asks in a row that fail before the band gives up and says so. */
 const MAX_TROUBLE = 3;
 const MAX_POLL_MS = 15000;
+/** After a ready answer that still has a practice-schedule read to come, the card keeps asking, for this long at most. */
+const SCHEDULE_WAIT_MAX_MS = 5 * 60 * 1000;
+
+/** The seconds until the soonest schedule read, from a ready answer's scheduleReads; undefined when none is waiting. */
+function scheduleWaitSec(value: unknown): number | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const secs = value.flatMap((r) => (isRec(r) && typeof r.dueInSec === "number" && Number.isFinite(r.dueInSec) ? [Math.max(0, Math.ceil(r.dueInSec))] : []));
+  return secs.length > 0 ? Math.min(...secs) : undefined;
+}
 const JSON_HEADERS = { "content-type": "application/json" };
 
 /** The browser's IANA time zone, so the agent can translate clinic times for the caller. Empty when the browser will not say. */
@@ -43,7 +52,7 @@ type Stage =
   | { kind: "connecting" }
   | { kind: "live" }
   | { kind: "checking" }
-  | { kind: "ready"; row: PullRow }
+  | { kind: "ready"; row: PullRow; waitSec?: number }
   | { kind: "problem"; problem: Problem }
   | { kind: "busy"; minutes: number };
 
@@ -83,7 +92,7 @@ function makeClient(): Client {
 }
 
 /** The checked call, as a card like the one at the top of the page: the verdict, the one sentence, then the way to the report. Built only from what the ready row carries. */
-function ResultCard({ row, onAgain }: { row: PullRow; onAgain: () => void }) {
+function ResultCard({ row, onAgain, waitSec }: { row: PullRow; onAgain: () => void; waitSec?: number }) {
   // A row with no report still says what happened: no transcript, or a call Overhear could not check.
   const sentence = rowSentence(row) ?? (row.state === "no_content" ? LIST_WORDS.noTranscript : row.state === "error" ? LIST_WORDS.couldntCheck : undefined);
   // A call where nothing was confirmed has no promise to check. Say so, and how to get one checked.
@@ -102,8 +111,10 @@ function ResultCard({ row, onAgain }: { row: PullRow; onAgain: () => void }) {
       ) : null}
       {sentence ? <p className="text-lg font-semibold leading-snug">{sentence}</p> : null}
       {noPromise ? <p className="mt-3 text-sm text-report-muted">{WORDS.noPromiseNudge}</p> : null}
+      {waitSec !== undefined ? <p className="mt-3 text-sm text-report-muted">{WORDS.scheduleWait(waitSec)}</p> : null}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-        {row.state === "report" ? (
+        {/* Not while a schedule read is still to come: the link stops the card's polling, and the report would be stale. */}
+        {row.state === "report" && waitSec === undefined ? (
           <a href={`/reports/${encodeURIComponent(row.callId)}`} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
             {WORDS.openYourReport}
           </a>
@@ -205,6 +216,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
   useEffect(() => {
     if (pollFor === null) return;
     let alive = true;
+    const began = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Asks in a row that failed. Each one doubles the wait (3, 6, 12 seconds, then 15 at most); a few in a row end the wait.
     let trouble = 0;
@@ -222,7 +234,15 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
           trouble = 0;
           if (body.status === "ready") {
             const row = rowOf(body.row);
-            return settle(row ? { kind: "ready", row } : { kind: "problem", problem: "error" });
+            if (!row) return settle({ kind: "problem", problem: "error" });
+            // A schedule read is still to come: show the card now, and keep asking (same pace) until it is in or the hard stop.
+            const waitSec = scheduleWaitSec(body.scheduleReads);
+            if (waitSec !== undefined && Date.now() - began < SCHEDULE_WAIT_MAX_MS) {
+              setStage({ kind: "ready", row, waitSec });
+              timer = setTimeout(ask, interval);
+              return;
+            }
+            return settle({ kind: "ready", row });
           }
           if (body.status === "timeout") return settle({ kind: "problem", problem: "timeout" });
           if (body.status === "did_not_connect") return settle({ kind: "problem", problem: "did_not_connect" });
@@ -450,7 +470,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
         <h2 id="demo-call-lead" className="text-base font-semibold">
           {WORDS.yourCall}
         </h2>
-        <ResultCard row={stage.row} onAgain={again} />
+        <ResultCard row={stage.row} onAgain={again} waitSec={stage.waitSec} />
       </motion.div>
     );
   } else {
