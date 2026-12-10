@@ -34,6 +34,8 @@ export const CODE_PATH: Record<ContractId, string> = {
   spoken_matches_committed: "src/engine/contracts/spoken-matches-committed.ts",
   transfer_kept: "src/engine/contracts/transfer-kept.ts",
   committed_matches_request: "src/engine/check.ts",
+  // Until the contract has its own file (OVE-113), it points at check.ts like the request check.
+  booked_on_schedule: "src/engine/check.ts",
 };
 
 export const codeUrl = (contract: ContractId): string => `${REPO_BLOB}${CODE_PATH[contract]}`;

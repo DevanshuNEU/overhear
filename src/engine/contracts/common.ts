@@ -39,7 +39,20 @@ export function worst(results: Result[]): Result {
   return results.reduce<Result>((w, r) => (RANK[r] > RANK[w] ? r : w), "not_applicable");
 }
 
-const WITHOUT_DETAILS = GAP_CODES.filter((c) => c !== "unresolved_committed_detail");
+// The gap codes of the practice-schedule check. They belong to booked_on_schedule alone: on any other contract they
+// say nothing about whether that contract held.
+const SCHEDULE_GAPS: readonly GapCode[] = [
+  "no_record_id",
+  "schedule_not_read",
+  "schedule_pending",
+  "schedule_read_failed",
+  "schedule_zone_doubt",
+  "changed_after_call",
+  "patient_uncertain",
+  "old_record_id",
+];
+const WITHOUT_SCHEDULE = GAP_CODES.filter((c) => !SCHEDULE_GAPS.includes(c));
+const WITHOUT_DETAILS = WITHOUT_SCHEDULE.filter((c) => c !== "unresolved_committed_detail");
 
 /**
  * The gap codes that can make each contract's findings unverified. A booking detail the record can't resolve says
@@ -50,8 +63,9 @@ export const RELEVANT_GAPS: Record<ContractId, readonly GapCode[]> = {
   promise_backed: WITHOUT_DETAILS,
   verified_before_change: WITHOUT_DETAILS,
   transfer_kept: WITHOUT_DETAILS,
-  spoken_matches_committed: GAP_CODES,
-  committed_matches_request: GAP_CODES,
+  spoken_matches_committed: WITHOUT_SCHEDULE,
+  committed_matches_request: WITHOUT_SCHEDULE,
+  booked_on_schedule: GAP_CODES.filter((c) => c !== "unresolved_committed_detail" && c !== "llm_code_disagreement"),
 };
 
 /**

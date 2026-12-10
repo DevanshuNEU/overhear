@@ -48,12 +48,23 @@ describe("gapsTouching", () => {
   });
 
   it("RELEVANT_GAPS: every code but unresolved_committed_detail, except for the two that compare details", () => {
-    const but = GAP_CODES.filter((c) => c !== "unresolved_committed_detail");
+    const schedule = ["no_record_id", "schedule_not_read", "schedule_pending", "schedule_read_failed", "schedule_zone_doubt", "changed_after_call", "patient_uncertain", "old_record_id"];
+    const old = GAP_CODES.filter((c) => !schedule.includes(c));
+    const but = old.filter((c) => c !== "unresolved_committed_detail");
     expect([...RELEVANT_GAPS.promise_backed]).toEqual(but);
     expect([...RELEVANT_GAPS.verified_before_change]).toEqual(but);
     expect([...RELEVANT_GAPS.transfer_kept]).toEqual(but);
-    expect([...RELEVANT_GAPS.spoken_matches_committed]).toEqual([...GAP_CODES]);
-    expect([...RELEVANT_GAPS.committed_matches_request]).toEqual([...GAP_CODES]);
+    expect([...RELEVANT_GAPS.spoken_matches_committed]).toEqual(old);
+    expect([...RELEVANT_GAPS.committed_matches_request]).toEqual(old);
+  });
+
+  it("RELEVANT_GAPS: the schedule gap codes count for booked_on_schedule and for no other contract", () => {
+    const schedule = ["no_record_id", "schedule_not_read", "schedule_pending", "schedule_read_failed", "schedule_zone_doubt", "changed_after_call", "patient_uncertain", "old_record_id"];
+    for (const [contract, codes] of Object.entries(RELEVANT_GAPS)) {
+      const has = schedule.every((c) => (codes as readonly string[]).includes(c));
+      const none = schedule.every((c) => !(codes as readonly string[]).includes(c));
+      expect(contract === "booked_on_schedule" ? has : none, contract).toBe(true);
+    }
   });
 });
 

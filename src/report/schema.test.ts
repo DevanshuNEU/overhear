@@ -94,7 +94,7 @@ describe("vocabulary", () => {
     expect(RESULT_LABEL.unverified).toBe("Couldn't check");
     expect(RESULT_LABEL.not_applicable).toBe("Doesn't apply");
     expect(RESULT_LABEL.not_run).toBe("Not checked");
-    expect(GAP_CODES).toHaveLength(8);
+    expect(GAP_CODES).toHaveLength(16);
   });
 
   it("writes the headline from the verdict, notes and reasons, word for word", () => {

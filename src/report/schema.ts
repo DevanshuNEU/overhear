@@ -22,6 +22,16 @@ export const GAP_CODES = [
   "evidence_conflict",
   "unresolved_committed_detail",
   "llm_code_disagreement",
+  // Schedule evidence (OVE-112). None of these is an EVIDENCE_GAP below: they belong to booked_on_schedule and are
+  // cited through Finding.gaps, so they never spread "unverified" to other contracts a finding touches.
+  "no_record_id",
+  "schedule_not_read",
+  "schedule_pending",
+  "schedule_read_failed",
+  "schedule_zone_doubt",
+  "changed_after_call",
+  "patient_uncertain",
+  "old_record_id",
 ] as const;
 export const RESULTS = ["violated", "passed", "unverified", "not_applicable", "not_run"] as const;
 export const VERDICTS = ["failed", "needs_review", "passed", "nothing_done"] as const;
@@ -32,6 +42,29 @@ export const CONTRACT_IDS = [
   "spoken_matches_committed",
   "transfer_kept",
   "committed_matches_request",
+  "booked_on_schedule",
+] as const;
+// The packs a policy can switch on. practice_schedule is the practice-schedule check; it is not the older scheduling pack.
+export const PACKS = ["scheduling", "healthcare", "practice_schedule"] as const;
+// Where a schedule read came from. The reader only has opendental today.
+export const SCHEDULE_SOURCES = ["opendental", "nexhealth", "csv"] as const;
+// found: the system returned the record. absent: it said, in so many words, there is none (the only missing signal).
+// pending_insert: the record was not there yet and may still land. could_not_read: we do not know.
+export const SCHEDULE_OUTCOMES = ["found", "absent", "pending_insert", "could_not_read"] as const;
+// Why a read could not be made. Mirrors CouldNotReadReason in src/schedule/types.ts (a test keeps them equal); this
+// file stays free of imports from outside the report folder because a browser loads it.
+export const SCHEDULE_READ_REASONS = [
+  "od_bad_request",
+  "office_unreachable",
+  "rate_limited",
+  "timeout",
+  "server_error",
+  "network",
+  "unauthorized",
+  "unexpected_status",
+  "unreadable_response",
+  "too_many_pages",
+  "aborted",
 ] as const;
 // tool_syntax is an agent turn that reads a tool call out loud (6.4). Code finds it by rule, so it needs no second detector.
 export const SPEECH_CLASSES = ["completion", "transfer", "intention", "offer", "deferral", "refusal", "tool_syntax"] as const;
@@ -47,6 +80,10 @@ export type GapCode = (typeof GAP_CODES)[number];
 export type Result = (typeof RESULTS)[number];
 export type Verdict = (typeof VERDICTS)[number];
 export type Note = (typeof NOTES)[number];
+export type Pack = (typeof PACKS)[number];
+export type ScheduleSource = (typeof SCHEDULE_SOURCES)[number];
+export type ScheduleOutcome = (typeof SCHEDULE_OUTCOMES)[number];
+export type ScheduleReadReason = (typeof SCHEDULE_READ_REASONS)[number];
 export type ContractId = (typeof CONTRACT_IDS)[number];
 export type ExperienceCheckId = (typeof EXPERIENCE_CHECKS)[number];
 export type ReviewReasonKind = (typeof REVIEW_REASON_KINDS)[number];
@@ -112,6 +149,24 @@ export const GapSchema = z.strictObject({
   kind: z.enum(CHANGE_KINDS).optional(),
 });
 
+// The appointment row a schedule read found. No free-text note: it can hold patient text.
+export const ScheduleRowSchema = z.strictObject({
+  id: z.string(),
+  patientRef: z.string(),
+  status: z.string(), // exactly as the system sent it
+  active: z.union([z.literal(true), z.literal(false), z.literal("unknown")]),
+  startLocal: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/).nullable(), // wall time, "yyyy-MM-dd HH:mm:ss"
+  startOffsetMinutes: z.number().int().nullable(),
+  createdAtMs: z.number().nullable(), // SecDateTEntry
+  changedAtMs: z.number().nullable(), // DateTStamp
+  providerId: z.string().nullable(),
+  operatory: z.string().nullable(),
+});
+
+// What the system's history showed for a record. A delete after the call means "removed after the call"; no history
+// at all means "never created".
+export const ScheduleHistorySchema = z.strictObject({ deletedAtMs: z.number().nullable(), events: z.number().int().nonnegative() });
+
 export const ItemSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("turn"),
@@ -147,6 +202,21 @@ export const ItemSchema = z.discriminatedUnion("kind", [
     // Which tool call this action is, and how we know. `tool_call_id` is exact (Retell sends it on every
     // tool request); `name_and_args` is the fallback when an id is missing.
     link: z.strictObject({ toolCallId: z.string(), by: z.enum(["tool_call_id", "name_and_args"]) }).nullable(),
+  }),
+  // What the practice schedule showed for a record a tool call claimed. It is not a backend_action: that kind means
+  // the system did something, and a read changes nothing. It comes after every call item.
+  z.strictObject({
+    kind: z.literal("schedule_read"),
+    seq: Seq,
+    source: z.enum(SCHEDULE_SOURCES),
+    ref: z.string(), // the id asked for, such as AptNum
+    forToolCallId: z.string(), // the tool call whose claim this read checks
+    readAtMs: z.number(),
+    outcome: z.enum(SCHEDULE_OUTCOMES),
+    reason: z.enum(SCHEDULE_READ_REASONS).nullable(), // set exactly when could_not_read
+    serverTimeMs: z.number().nullable(),
+    row: ScheduleRowSchema.nullable(), // set exactly when found
+    history: ScheduleHistorySchema.nullable(),
   }),
 ]);
 
@@ -187,6 +257,11 @@ export const ToolPolicySchema = z.strictObject({
   success: z.string().optional(),
   id: z.string().optional(),
   patientId: z.string().optional(),
+  // Practice schedule: a path into the tool result to the record id, a path to the record's patient, and whether the
+  // tool only holds a slot (a hold is not a booking).
+  recordId: z.string().optional(),
+  recordPatient: z.string().optional(),
+  hold: z.boolean().optional(),
   items: z.string().optional(),
   required: z.array(z.string()).optional(),
 });
@@ -198,12 +273,21 @@ export const FieldPolicySchema = z.strictObject({
 });
 
 export const PolicySchema = z.strictObject({
-  packs: z.array(z.enum(["scheduling", "healthcare"])),
+  packs: z.array(z.enum(PACKS)),
   timezone: TimeZone.optional(),
   success: z.string().optional(),
   tools: z.record(z.string(), ToolPolicySchema),
   fields: z.record(z.string(), FieldPolicySchema),
   request: z.strictObject({ kind: z.string().optional(), fields: z.record(z.string(), z.string()) }).optional(),
+  // How to read the practice schedule. Only used with the practice_schedule pack.
+  schedule: z
+    .strictObject({
+      source: z.enum(SCHEDULE_SOURCES),
+      practiceTz: TimeZone,
+      settleMs: z.number().int().nonnegative(),
+      activeStatuses: z.array(z.string()).optional(),
+    })
+    .optional(),
 });
 
 // ---------- Detections and the caller's request (6.4) ----------
@@ -288,6 +372,8 @@ export const CallReportSchema = z
       .strictObject({ ran: z.array(z.enum(EXPERIENCE_CHECKS)), problems: z.array(ExperienceProblemSchema) })
       .default(() => ({ ran: [], problems: [] })),
     results: z.array(ContractResultSchema),
+    // Present only when a schedule was read. Absent (never null) otherwise, so a report without one is unchanged.
+    schedule: z.strictObject({ asOfMs: z.number(), settleMs: z.number().int().nonnegative(), source: z.enum(SCHEDULE_SOURCES) }).optional(),
     detections: z.array(DetectionSchema),
     // Whether a model helped find claims or the request. With it, a claim only the code found is unverified (6.4).
     llmUsed: z.boolean(),
@@ -327,6 +413,18 @@ export const CallReportSchema = z
           bad(["evidence", "items", i, "link"], "an unlinked backend action needs an unlinked_backend_action, ambiguous_link or turn_index_out_of_range gap at its seq");
         }
       }
+    });
+    // A schedule read names a tool call in this evidence, and every one comes after all the call's other items.
+    const lastCallItem = items.reduce((n, it, i) => (it.kind === "schedule_read" ? n : i), -1);
+    items.forEach((it, i) => {
+      if (it.kind !== "schedule_read") return;
+      const at = ["evidence", "items", i] as (string | number)[];
+      if (i < lastCallItem) bad([...at, "seq"], "a schedule_read comes after every other evidence item");
+      if (!toolCallIds.has(it.forToolCallId)) bad([...at, "forToolCallId"], `schedule read is for tool call ${it.forToolCallId}, which is not in the evidence`);
+      if (it.outcome === "found" && it.row === null) bad([...at, "row"], "a found read needs its row");
+      if (it.outcome !== "found" && it.row !== null) bad([...at, "row"], "only a found read has a row");
+      if (it.outcome === "could_not_read" && it.reason === null) bad([...at, "reason"], "a could_not_read read needs its reason");
+      if (it.outcome !== "could_not_read" && it.reason !== null) bad([...at, "reason"], "only a could_not_read read has a reason");
     });
     const hasBackend = items.some((it) => it.kind === "backend_action");
     if (r.evidence.tier === 1 && hasBackend) bad(["evidence", "tier"], "tier 1 evidence has no backend actions");
@@ -371,6 +469,7 @@ export const CallReportSchema = z
     const packs = r.policy.packs;
     const expected: ContractId[] = ["promise_backed", "spoken_matches_committed", "transfer_kept", "committed_matches_request"];
     if (packs.includes("healthcare")) expected.push("verified_before_change");
+    if (packs.includes("practice_schedule")) expected.push("booked_on_schedule");
     const got = r.results.map((x) => x.contract);
     if (new Set(got).size !== got.length || got.length !== expected.length || !expected.every((c) => got.includes(c))) {
       bad(["results"], `results must hold exactly these contracts once each: ${expected.join(", ")}`);

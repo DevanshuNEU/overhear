@@ -176,7 +176,7 @@ describe("CallReportView on a call where no rule applied", () => {
     // One result, one row: a count, with the five rules named on its second line.
     const row = within(other).getByText("5 rules didn't apply", { selector: "span" }).closest("details")!;
     expect(row.open).toBe(false);
-    for (const title of Object.values(CONTRACT_TITLE)) expect(row.querySelector("summary")).toHaveTextContent(new RegExp(title, "i"));
+    for (const title of needsReviewSample.results.map((c) => CONTRACT_TITLE[c.contract])) expect(row.querySelector("summary")).toHaveTextContent(new RegExp(title, "i"));
     expect(within(other).queryByText(/not checked/)).not.toBeInTheDocument();
   });
 });
