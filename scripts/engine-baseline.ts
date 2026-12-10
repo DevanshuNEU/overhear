@@ -16,7 +16,10 @@ try {
   if (write) {
     fs.mkdirSync(path.join(REPO_ROOT, BASELINE_DIR), { recursive: true });
     const keep = new Set(cases.map((c) => c.id));
-    for (const id of baselineIds()) if (!keep.has(id)) fs.rmSync(baselinePath(id));
+    const dir = path.join(REPO_ROOT, BASELINE_DIR);
+    for (const f of fs.readdirSync(dir)) {
+      if (f.endsWith(".json") && !keep.has(f.slice(0, -".json".length))) fs.rmSync(path.join(dir, f));
+    }
     let changed = 0;
     for (const c of cases) {
       const text = baselineText(c);

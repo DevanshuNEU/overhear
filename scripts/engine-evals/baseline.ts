@@ -44,14 +44,15 @@ export function baselinePath(id: string, root = REPO_ROOT): string {
   return path.join(root, BASELINE_DIR, `${id}.json`);
 }
 
-/** The ids of the files in the baseline folder (name without .json), in name order. A stray file keeps its full name. */
+/** The ids of the .json files in the baseline folder (name without .json), in name order. Other files (such as .DS_Store) are ignored. */
 export function baselineIds(root = REPO_ROOT): string[] {
   const dir = path.join(root, BASELINE_DIR);
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
     .sort()
-    .map((f) => (f.endsWith(".json") ? f.slice(0, -".json".length) : f));
+    .map((f) => f.slice(0, -".json".length));
 }
 
 /** The JSON path of the first difference between two values, such as "$.results[1].findings[0]", or null when equal. */
