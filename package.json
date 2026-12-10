@@ -24,7 +24,8 @@
     "eval:baseline": "tsx scripts/engine-baseline.ts",
     "check": "tsx scripts/check-calls.ts",
     "check:pinned": "tsx scripts/check-pinned.ts",
-    "od:probe": "tsx scripts/od-probe.ts"
+    "od:probe": "tsx scripts/od-probe.ts",
+    "scoreboard": "tsx scripts/scoreboard.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
