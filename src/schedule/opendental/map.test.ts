@@ -11,6 +11,7 @@ describe("parseOdTime", () => {
       local: "2026-12-19 10:20:00",
       offsetMinutes: -480,
       epochMs: Date.UTC(2026, 11, 19, 18, 20, 0),
+      year: 2026,
     });
   });
   it("reads a Pacific summer time", () => {
@@ -23,8 +24,8 @@ describe("parseOdTime", () => {
     expect(t?.offsetMinutes).toBe(330);
     expect(t?.epochMs).toBe(Date.UTC(2026, 11, 19, 4, 50, 0));
   });
-  it("reads year 1, which Open Dental uses for an empty time", () => {
-    expect(parseOdTime("0001-01-01 00:00:00 -08:00")).not.toBeNull();
+  it("parses year 1, which Open Dental uses for an empty time, and reports the year", () => {
+    expect(parseOdTime("0001-01-01 00:00:00 -08:00")).toMatchObject({ year: 1 });
   });
   it.each([
     ["no offset", "2026-12-19 10:20:00"],
@@ -129,6 +130,23 @@ describe("mapAppointment", () => {
 
   it.each([null, "Appointment not found.", 5, [], undefined])("cannot tell from %j", (raw) => {
     expect(mapAppointment(raw, READ_AT)).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+
+  it("keeps the read found with an unknown start when AptDateTime is empty (year 1)", () => {
+    const read = mapAppointment({ ...scheduledRow(), AptDateTime: "0001-01-01 00:00:00 -08:00" }, READ_AT);
+    expect(read).toMatchObject({ outcome: "found", startLocal: null, startOffsetMinutes: null, status: "Scheduled" });
+  });
+
+  it("makes createdAt and changedAt null for year 1 and for any year below 1900", () => {
+    for (const empty of ["0001-01-01 00:00:00 -08:00", "1899-12-31 23:59:59 -08:00"]) {
+      const read = mapAppointment({ ...scheduledRow(), SecDateTEntry: empty, DateTStamp: empty }, READ_AT);
+      expect(read).toMatchObject({ outcome: "found", createdAt: null, changedAt: null });
+    }
+    expect(mapAppointment({ ...scheduledRow(), DateTStamp: "1900-01-01 00:00:00 -08:00" }, READ_AT)).toMatchObject({ changedAt: expect.any(Number) });
+  });
+
+  it("makes a start before 1900 unknown too", () => {
+    expect(mapAppointment({ ...scheduledRow(), AptDateTime: "1850-05-05 10:00:00 -08:00" }, READ_AT)).toMatchObject({ startLocal: null });
   });
 
   it("treats a missing note as empty", () => {

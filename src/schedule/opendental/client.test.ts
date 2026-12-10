@@ -1,10 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
-import { createOpenDentalReader, OPEN_DENTAL_BASE, RequestGate } from "./client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createOpenDentalReader, OPEN_DENTAL_BASE, RequestGate, resetGatesForTests } from "./client";
+import { OpenDentalKeysError } from "./keys";
 import { appointmentRow, createFakeOpenDental, fakeClock, PAGE_SIZE } from "./fake";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
 const START = 1_800_000_000_000;
+
+// Request gates are shared per key for the whole process, and each test has its own fake clock.
+beforeEach(() => resetGatesForTests());
 
 function setup(over: { timeoutMs?: number; minGapMs?: number; maxAttempts?: number } = {}) {
   const clock = fakeClock(START);
@@ -16,7 +20,7 @@ function setup(over: { timeoutMs?: number; minGapMs?: number; maxAttempts?: numb
 describe("requests", () => {
   it("fixes the base URL and sends the ODFHIR header", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     await reader.readById("85");
     expect(OPEN_DENTAL_BASE).toBe("https://api.opendental.com/api/v1");
     const req = fake.requests[0];
@@ -26,7 +30,7 @@ describe("requests", () => {
 
   it("always asks for the UTC offset on every time", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     await reader.readById("85");
     await reader.listDay("2026-12-19");
     for (const r of fake.requests) {
@@ -36,7 +40,7 @@ describe("requests", () => {
 
   it("sends only GET", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     await reader.readById("85");
     await reader.readById("86");
     await reader.listDay("2026-12-19");
@@ -54,7 +58,7 @@ describe("requests", () => {
 
   it("will not send a request for something that is not an appointment number", async () => {
     const { fake, reader } = setup();
-    for (const ref of ["", "85/../x", "85?x=1", "-1", "abc", "85 "]) {
+    for (const ref of ["", "85/../x", "85?x=1", "-1", "abc", "85 ", "085", "0", "00085"]) {
       expect(await reader.readById(ref)).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
     }
     expect(await reader.listDay("12/19/2026")).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
@@ -62,10 +66,30 @@ describe("requests", () => {
   });
 });
 
+describe("keys", () => {
+  it.each([
+    ["empty developer key", { developerKey: "", customerKey: "x" }],
+    ["key with a slash", { developerKey: "a/b", customerKey: "x" }],
+    ["key with a space", { developerKey: "a", customerKey: "x y" }],
+  ])("refuses to build a reader with %s, with a fix and no key in the text", (_n, keys) => {
+    const clock = fakeClock(START);
+    let thrown: unknown;
+    try {
+      createOpenDentalReader({ keys, fetch: createFakeOpenDental().fetch, now: clock.now, sleep: clock.sleep });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(OpenDentalKeysError);
+    expect(thrown).toMatchObject({ code: "keys_invalid" });
+    expect((thrown as OpenDentalKeysError).fix.length).toBeGreaterThan(0);
+    expect(JSON.stringify([(thrown as Error).message, (thrown as OpenDentalKeysError).fix])).not.toContain("x y");
+  });
+});
+
 describe("reading by number", () => {
   it("finds an appointment", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     const read = await reader.readById("85");
     expect(read).toMatchObject({ outcome: "found", recordId: "85", status: "Scheduled", active: true, startLocal: "2026-12-19 10:20:00", startOffsetMinutes: -480 });
     expect(read.readAtMs).toBe(START);
@@ -73,7 +97,7 @@ describe("reading by number", () => {
 
   it("sees a status change on the next read", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     fake.setStatus(85, "Broken");
     expect(await reader.readById("85")).toMatchObject({ outcome: "found", status: "Broken", active: false });
   });
@@ -86,7 +110,7 @@ describe("reading by number", () => {
 
   it("says absent once a row is removed", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     fake.remove(85);
     expect(await reader.readById("85")).toMatchObject({ outcome: "absent" });
   });
@@ -127,7 +151,7 @@ describe("400 has two meanings, neither is missing", () => {
 
   it("recovers when the office comes back between attempts", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     fake.script({ status: 400, body: '"The server is unavailable."' });
     expect(await reader.readById("85")).toMatchObject({ outcome: "found" });
     expect(fake.requests).toHaveLength(2);
@@ -144,7 +168,7 @@ describe("400 has two meanings, neither is missing", () => {
 describe("could not read", () => {
   it("retries a 429 and then succeeds", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     fake.script({ status: 429, body: '"Too many requests."' });
     expect(await reader.readById("85")).toMatchObject({ outcome: "found" });
     expect(fake.requests).toHaveLength(2);
@@ -152,7 +176,7 @@ describe("could not read", () => {
 
   it("honours Retry-After on a 429", async () => {
     const { fake, reader, clock } = setup({ minGapMs: 0 });
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     fake.script({ status: 429, body: '"slow"', headers: { "retry-after": "30" } });
     await reader.readById("85");
     expect(clock.sleeps.some((ms) => ms >= 30_000)).toBe(true);
@@ -222,7 +246,7 @@ describe("secrets", () => {
   it("never logs, and never puts a key in a result", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
     const { fake, reader } = setup({ maxAttempts: 2 });
-    fake.put(appointmentRow(85, { Note: "keep me out of logs" }));
+    fake.upsert(appointmentRow(85, { Note: "keep me out of logs" }));
     const results: unknown[] = [];
     results.push(await reader.readById("85"));
     fake.script({ status: 500, body: `{"echo":"${KEYS.developerKey}/${KEYS.customerKey}"}` }, { status: 500, body: `echo ${KEYS.developerKey}` });
@@ -252,7 +276,7 @@ describe("secrets", () => {
 describe("request gate", () => {
   it("spaces requests 5000 ms apart by default", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     await Promise.all([reader.readById("85"), reader.readById("85"), reader.readById("85")]);
     const times = fake.requests.map((r) => r.atMs);
     expect(times).toEqual([START, START + 5000, START + 10_000]);
@@ -260,7 +284,7 @@ describe("request gate", () => {
 
   it("does not wait when enough time has passed", async () => {
     const { fake, reader, clock } = setup();
-    fake.put(appointmentRow(85));
+    fake.upsert(appointmentRow(85));
     await reader.readById("85");
     clock.advance(7000);
     await reader.readById("85");
@@ -281,6 +305,41 @@ describe("request gate", () => {
     expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 1000]);
   });
 
+  it("shares one gate between two readers on the same key", async () => {
+    const clock = fakeClock(START);
+    const fake = createFakeOpenDental({ now: clock.now });
+    const a = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+    const b = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+    await Promise.all([a.readById("1"), b.readById("2"), a.readById("3")]);
+    expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 5000, START + 10_000]);
+  });
+
+  it("does not share a gate between different keys", async () => {
+    const clock = fakeClock(START);
+    const fake = createFakeOpenDental({ now: clock.now });
+    const a = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+    const b = createOpenDentalReader({ keys: { developerKey: KEYS.developerKey, customerKey: "OTHERcustomer" }, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+    await Promise.all([a.readById("1"), b.readById("2")]);
+    expect(fake.requests.map((r) => r.atMs)).toEqual([START, START]);
+  });
+
+  it("stops waiting in the queue the moment the caller aborts, without sending", async () => {
+    const clock = fakeClock(START);
+    const gate = new RequestGate(5000, clock.now, clock.sleep);
+    let finishFirst!: () => void;
+    const first = gate.run(() => new Promise<void>((r) => (finishFirst = r)));
+    const controller = new AbortController();
+    const task = vi.fn(async () => "ran");
+    const queued = gate.run(task, controller.signal);
+    controller.abort();
+    // The abort wins even though the first request is still running.
+    await expect(queued).rejects.toBeDefined();
+    expect(task).not.toHaveBeenCalled();
+    finishFirst();
+    await first;
+    await expect(gate.run(async () => "after")).resolves.toBe("after");
+  });
+
   it("lets one caller's abort leave the line moving", async () => {
     const clock = fakeClock(START);
     const gate = new RequestGate(5000, clock.now, clock.sleep);
@@ -296,14 +355,54 @@ describe("request gate", () => {
 describe("listing a day", () => {
   it("returns the day's appointments with dateStart and dateEnd", async () => {
     const { fake, reader } = setup();
-    fake.put(appointmentRow(1));
-    fake.put(appointmentRow(2, { AptDateTime: "2026-12-20 09:00:00 -08:00" }));
+    fake.upsert(appointmentRow(1));
+    fake.upsert(appointmentRow(2, { AptDateTime: "2026-12-20 09:00:00 -08:00" }));
     const listing = await reader.listDay("2026-12-19");
     expect(listing.outcome).toBe("listed");
     if (listing.outcome === "listed") expect(listing.reads.map((r) => (r.outcome === "found" ? r.recordId : null))).toEqual(["1"]);
     const url = new URL(fake.requests[0].url);
     expect(url.searchParams.get("dateStart")).toBe("2026-12-19");
     expect(url.searchParams.get("dateEnd")).toBe("2026-12-19");
+  });
+
+  it("treats a page longer than 100 as unreadable, not as a day", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: JSON.stringify(Array.from({ length: 101 }, (_, i) => appointmentRow(i + 1))) });
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+    expect("reads" in listing).toBe(false);
+  });
+
+  it("survives a very large page without a RangeError", async () => {
+    const { fake, reader } = setup();
+    fake.script({ status: 200, body: JSON.stringify(Array.from({ length: 300_000 }, (_, i) => ({ AptNum: i + 1 }))) });
+    expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+
+  it("keeps one read per AptNum when paging returns a row twice", async () => {
+    const { fake, reader } = setup();
+    fake.script(
+      { status: 200, body: JSON.stringify([appointmentRow(1), appointmentRow(2)]) },
+      { status: 200, body: JSON.stringify([appointmentRow(2, { AptStatus: "Broken" }), appointmentRow(3)]) },
+      { status: 200, body: "[]" },
+    );
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing.outcome).toBe("listed");
+    if (listing.outcome !== "listed") return;
+    expect(listing.reads.map((r) => r.recordId)).toEqual(["1", "2", "3"]);
+    expect(listing.reads[1]).toMatchObject({ status: "Scheduled" });
+  });
+
+  it("does not take a short page for the last one, because the page size is not documented", async () => {
+    const { fake, reader } = setup();
+    fake.script(
+      { status: 200, body: JSON.stringify(Array.from({ length: 40 }, (_, i) => appointmentRow(i + 1))) },
+      { status: 200, body: JSON.stringify(Array.from({ length: 20 }, (_, i) => appointmentRow(i + 41))) },
+      { status: 200, body: "[]" },
+    );
+    const listing = await reader.listDay("2026-12-19");
+    expect(listing.outcome === "listed" && listing.reads).toHaveLength(60);
+    expect(fake.requests.map((r) => new URL(r.url).searchParams.get("Offset"))).toEqual(["0", "40", "60"]);
   });
 
   it("returns an empty day as listed with no reads", async () => {
@@ -313,19 +412,19 @@ describe("listing a day", () => {
 
   it("pages past 100 with Offset", async () => {
     const { fake, reader } = setup();
-    for (let i = 1; i <= 230; i++) fake.put(appointmentRow(i));
+    for (let i = 1; i <= 230; i++) fake.upsert(appointmentRow(i));
     const listing = await reader.listDay("2026-12-19");
     expect(listing.outcome).toBe("listed");
     if (listing.outcome !== "listed") return;
     expect(listing.reads).toHaveLength(230);
     expect(new Set(listing.reads.map((r) => (r.outcome === "found" ? r.recordId : "x"))).size).toBe(230);
-    expect(fake.requests.map((r) => new URL(r.url).searchParams.get("Offset"))).toEqual(["0", "100", "200"]);
+    expect(fake.requests.map((r) => new URL(r.url).searchParams.get("Offset"))).toEqual(["0", "100", "200", "230"]);
     expect(PAGE_SIZE).toBe(100);
   });
 
   it("asks for one more page when a page is exactly full, then stops on the empty one", async () => {
     const { fake, reader } = setup();
-    for (let i = 1; i <= 100; i++) fake.put(appointmentRow(i));
+    for (let i = 1; i <= 100; i++) fake.upsert(appointmentRow(i));
     const listing = await reader.listDay("2026-12-19");
     expect(listing).toMatchObject({ outcome: "listed" });
     expect(fake.requests).toHaveLength(2);

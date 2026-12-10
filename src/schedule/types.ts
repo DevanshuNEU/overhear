@@ -47,14 +47,22 @@ export type FoundRead = Base & {
   /** The status string exactly as the system sent it. */
   status: string;
   active: Active;
-  /** Appointment start as wall time in the office's zone, "yyyy-MM-dd HH:mm:ss". */
-  startLocal: string;
-  /** The office zone's offset from UTC at the start, in minutes (-480 for -08:00). */
-  startOffsetMinutes: number;
-  /** When the appointment was entered (SecDateTEntry), epoch ms. */
-  createdAt: number;
-  /** When it last changed (DateTStamp), epoch ms. */
-  changedAt: number;
+  /**
+   * Appointment start as wall time, "yyyy-MM-dd HH:mm:ss". Null when Open Dental holds no start (its empty value is
+   * year 1; any year below 1900 counts as empty).
+   *
+   * WARNING, the offset's source is unverified. Open Dental formats times with .NET's "zzz", which uses the zone of the
+   * machine doing the formatting. That may be Open Dental's cloud, not the office. We only saw Pacific. Until this is
+   * checked against a non-Pacific office, or serverDateTime is checked against readAtMs, the engine must not compare
+   * startLocal, startOffsetMinutes, createdAt or changedAt to call times.
+   */
+  startLocal: string | null;
+  /** The offset from UTC that came with the start, in minutes (-480 for -08:00). Same warning as startLocal. */
+  startOffsetMinutes: number | null;
+  /** When the appointment was entered (SecDateTEntry), epoch ms. Null when empty. Same warning as startLocal. */
+  createdAt: number | null;
+  /** When it last changed (DateTStamp), epoch ms. Null when empty. Same warning as startLocal. */
+  changedAt: number | null;
   note: string;
   /** Operatory number (Op). */
   op: number | null;
@@ -76,7 +84,13 @@ export type CouldNotReadRead = Base & {
 
 export type ScheduleRead = FoundRead | AbsentRead | CouldNotReadRead;
 
-/** A day's appointments. A listing that failed part way is could_not_read as a whole: a partial day is never returned. */
+/**
+ * A day's appointments. A listing that failed part way is could_not_read as a whole: a partial day is never returned.
+ *
+ * Missing from a listing is NEVER "absent". A listing can omit a row (paging while rows change, a filter, a bug). To
+ * call an appointment absent, the engine must read it by number (readById) and get a 404, or list again. A listed day
+ * that holds any could_not_read row is inconclusive for absence: the unreadable row could be the one we look for.
+ */
 export type DayListing =
   | { outcome: "listed"; reads: ScheduleRead[]; readAtMs: number }
   | { outcome: "could_not_read"; reason: CouldNotReadReason; error: ScheduleError; readAtMs: number };

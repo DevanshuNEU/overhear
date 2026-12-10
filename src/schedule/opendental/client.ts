@@ -1,5 +1,5 @@
 // A read-only client for Open Dental's API. It is the only code that talks to Open Dental.
-// - GET only. There is no code path that sends another method.
+// - GET only. There is no code path that sends anything else.
 // - The base URL is fixed. It is not an option, so a stray setting can never send the key to another host.
 // - The key goes only in the `Authorization: ODFHIR <developerKey>/<customerKey>` header. It is never logged, never in a
 //   URL and never in an error: results carry fixed text from map.ts, never a response body or a fetch error message.
@@ -8,8 +8,8 @@
 //   with backoff, then reported as could_not_read. It is never reported as absent. Only a 404 saying
 //   "Appointment not found." is absent. Our own bad request (a 400 naming a parameter) is not retried.
 import type { ScheduleReader } from "../reader";
-import type { CouldNotReadReason, DayListing } from "../types";
-import type { OpenDentalKeys } from "./keys";
+import type { CouldNotReadReason, DayListing, ScheduleRead } from "../types";
+import { isOpenDentalKeyShaped, OpenDentalKeysError, type OpenDentalKeys } from "./keys";
 import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, OD_TIME_FORMAT, scheduleError } from "./map";
 
 export const OPEN_DENTAL_BASE = "https://api.opendental.com/api/v1";
@@ -19,6 +19,10 @@ const MIN_GAP_MS = 5000;
 const MAX_ATTEMPTS = 3;
 const BACKOFF_BASE_MS = 5000;
 const BACKOFF_CAP_MS = 60_000;
+// Open Dental pages GET /appointments with `Offset`. Its API page (https://www.opendental.com/site/apiappointments.html)
+// shows Offset only in example URLs (Offset=200, Offset=400) and does not state a page size or a maximum. 100 is what
+// we saw and what we were told, so it is a ceiling here, not something we rely on to find the last page: a page longer
+// than this makes the listing unreadable, and the list ends only at an empty page.
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
 
@@ -57,7 +61,26 @@ export class RequestGate {
     const before = this.line;
     let release!: () => void;
     this.line = new Promise<void>((r) => (release = r));
-    await before;
+    // Wait for our turn, but stop waiting the moment the caller aborts. The slot is still released in order, once the
+    // callers ahead of us are done, so the line keeps moving.
+    if (signal === undefined) {
+      await before;
+    } else {
+      let onAbort!: () => void;
+      const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason ?? new Error("aborted"));
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      });
+      try {
+        await Promise.race([before, aborted]);
+      } catch (err) {
+        void before.then(release);
+        throw err;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
     try {
       if (signal?.aborted) throw signal.reason ?? new Error("aborted");
       if (this.nextAt !== null) {
@@ -71,6 +94,27 @@ export class RequestGate {
       release();
     }
   }
+}
+
+const gates = new Map<string, RequestGate>();
+
+/**
+ * One gate per customer key for the whole process, so two readers on one key share the same 5 s spacing instead of
+ * doubling the load on that office. The first reader to use a key fixes the gap, clock and sleep for it.
+ */
+function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep): RequestGate {
+  const id = `${keys.developerKey}/${keys.customerKey}`;
+  let gate = gates.get(id);
+  if (gate === undefined) {
+    gate = new RequestGate(minGapMs, now, sleep);
+    gates.set(id, gate);
+  }
+  return gate;
+}
+
+/** Forgets every shared gate. For tests, which use fake clocks that must not leak between them. */
+export function resetGatesForTests(): void {
+  gates.clear();
 }
 
 export type OpenDentalReaderOptions = {
@@ -96,7 +140,11 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): Schedu
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   const maxAttempts = Math.max(1, options.maxAttempts ?? MAX_ATTEMPTS);
   const backoffBase = options.backoffBaseMs ?? BACKOFF_BASE_MS;
-  const gate = new RequestGate(options.minGapMs ?? MIN_GAP_MS, now, sleep);
+  // A bad key is a setup mistake, so it is a thrown config error (the one place this module throws), never a read.
+  if (!isOpenDentalKeyShaped(options.keys?.developerKey) || !isOpenDentalKeyShaped(options.keys?.customerKey)) {
+    throw new OpenDentalKeysError("keys_invalid", "The Open Dental keys are not usable: each must be 1 to 256 printable characters with no spaces or slashes.", "Read them with readOpenDentalKeys, or copy the developer key and the customer key again.");
+  }
+  const gate = gateFor(options.keys, options.minGapMs ?? MIN_GAP_MS, now, sleep);
   // Held in this closure only. Not a property of the reader, so nothing that prints the reader can print the key.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
 
@@ -162,7 +210,8 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): Schedu
     source: "opendental",
 
     async readById(ref, signal) {
-      if (!/^\d{1,10}$/.test(ref)) return couldNotRead("od_bad_request", null, now());
+      // No leading zeros: "085" is not the appointment "85" in any form Open Dental promises to read the same way.
+      if (!/^[1-9]\d{0,9}$/.test(ref)) return couldNotRead("od_bad_request", null, now());
       const answer = await get(`/appointments/${ref}?${fmt}`, signal);
       const readAtMs = now();
       if (answer.ok === "absent") return mapAbsent(ref, readAtMs);
@@ -177,22 +226,37 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): Schedu
     async listDay(date, signal): Promise<DayListing> {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return failed("od_bad_request", now());
       const rows: unknown[] = [];
+      let offset = 0;
       for (let page = 0; page < MAX_PAGES; page++) {
-        const answer = await get(`/appointments?dateStart=${date}&dateEnd=${date}&Offset=${page * PAGE_SIZE}&${fmt}`, signal);
+        const answer = await get(`/appointments?dateStart=${date}&dateEnd=${date}&Offset=${offset}&${fmt}`, signal);
         if (answer.ok === "absent") return failed("unreadable_response", now());
         if (!answer.ok) return failed(answer.reason, now());
         const json = parseJson(answer.text);
-        if (!Array.isArray(json)) return failed("unreadable_response", now());
-        rows.push(...json);
-        // A short page is the last one. A full page may be followed by another, so ask for it.
-        if (json.length < PAGE_SIZE) {
+        // A page longer than PAGE_SIZE breaks our idea of how paging works, so the day cannot be trusted.
+        if (!Array.isArray(json) || json.length > PAGE_SIZE) return failed("unreadable_response", now());
+        // The list ends at an empty page, not at a short one: Open Dental's docs do not state the page size (see
+        // PAGE_SIZE), so a short page is not proof that nothing follows. Offset moves by the rows received.
+        if (json.length === 0) {
           const readAtMs = now();
-          return { outcome: "listed", reads: rows.map((r) => mapAppointment(r, readAtMs)), readAtMs };
+          return { outcome: "listed", reads: dedupe(rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
         }
+        for (const row of json) rows.push(row);
+        offset += json.length;
       }
       return failed("too_many_pages", now());
     },
   } satisfies ScheduleReader;
+}
+
+/** One read per appointment number: paging while rows change can return the same row twice. The first one wins. */
+function dedupe(reads: ScheduleRead[]): ScheduleRead[] {
+  const seen = new Set<string>();
+  return reads.filter((r) => {
+    if (r.recordId === null) return true;
+    if (seen.has(r.recordId)) return false;
+    seen.add(r.recordId);
+    return true;
+  });
 }
 
 function failed(reason: CouldNotReadReason, readAtMs: number): DayListing {

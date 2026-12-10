@@ -22,7 +22,7 @@ async function main(argv: string[]): Promise<number> {
 
   const one = await reader.readById(aptNum);
   if (one.outcome === "found") {
-    process.stdout.write(`by number ${aptNum}: found, AptStatus ${one.status}, AptDateTime ${one.startLocal} ${offsetText(one.startOffsetMinutes)}, serverDateTime ${one.serverTimeMs === null ? "none" : new Date(one.serverTimeMs).toISOString()}\n`);
+    process.stdout.write(`by number ${aptNum}: found, AptStatus ${one.status}, AptDateTime ${startText(one.startLocal, one.startOffsetMinutes)}, serverDateTime ${one.serverTimeMs === null ? "none" : new Date(one.serverTimeMs).toISOString()}\n`);
   } else if (one.outcome === "absent") {
     process.stdout.write(`by number ${aptNum}: absent (404 Appointment not found)\n`);
   } else {
@@ -30,7 +30,7 @@ async function main(argv: string[]): Promise<number> {
     code = 1;
   }
 
-  const day = dateArg ?? (one.outcome === "found" ? one.startLocal.slice(0, 10) : null);
+  const day = dateArg ?? (one.outcome === "found" ? (one.startLocal?.slice(0, 10) ?? null) : null);
   if (day === null) {
     process.stdout.write("day list: skipped (no date given and the appointment was not found)\n");
     return code;
@@ -39,7 +39,7 @@ async function main(argv: string[]): Promise<number> {
   if (list.outcome === "listed") {
     process.stdout.write(`day ${day}: ${list.reads.length} appointment(s)\n`);
     for (const r of list.reads) {
-      if (r.outcome === "found") process.stdout.write(`  AptNum ${r.recordId}: AptStatus ${r.status}, AptDateTime ${r.startLocal} ${offsetText(r.startOffsetMinutes)}\n`);
+      if (r.outcome === "found") process.stdout.write(`  AptNum ${r.recordId}: AptStatus ${r.status}, AptDateTime ${startText(r.startLocal, r.startOffsetMinutes)}\n`);
       else process.stdout.write("  one row could not be read\n");
     }
   } else {
@@ -47,6 +47,10 @@ async function main(argv: string[]): Promise<number> {
     code = 1;
   }
   return code;
+}
+
+function startText(local: string | null, offsetMinutes: number | null): string {
+  return local === null || offsetMinutes === null ? "empty" : `${local} ${offsetText(offsetMinutes)}`;
 }
 
 function offsetText(minutes: number): string {

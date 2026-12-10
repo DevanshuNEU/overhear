@@ -7,7 +7,11 @@ export const OD_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss zzz";
 
 const TIME = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2}):(\d{2})$/;
 
-export type OdTime = { local: string; offsetMinutes: number; epochMs: number };
+export type OdTime = { local: string; offsetMinutes: number; epochMs: number; year: number };
+
+/** Open Dental writes year 1 ("0001-01-01") for an empty time. Nothing before 1900 is a real appointment or entry time. */
+const FIRST_REAL_YEAR = 1900;
+const isReal = (t: OdTime) => t.year >= FIRST_REAL_YEAR;
 
 /** Parses exactly "yyyy-MM-dd HH:mm:ss +hh:mm". Anything else, or a date that does not exist, is null. */
 export function parseOdTime(text: string): OdTime | null {
@@ -23,7 +27,7 @@ export function parseOdTime(text: string): OdTime | null {
   // A day that rolled over (Feb 30) is not a real date.
   if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   const offsetMinutes = (m[7] === "-" ? -1 : 1) * (offH * 60 + offM);
-  return { local: text.slice(0, 19), offsetMinutes, epochMs: d.getTime() - offsetMinutes * 60_000 };
+  return { local: text.slice(0, 19), offsetMinutes, epochMs: d.getTime() - offsetMinutes * 60_000, year };
 }
 
 const ACTIVE = new Set(["Scheduled", "Complete", "ASAP"]);
@@ -95,14 +99,15 @@ export function mapAppointment(raw: unknown, readAtMs: number): ScheduleRead {
     patientRef: String(patNum),
     status: raw.AptStatus,
     active: activeFor(raw.AptStatus),
-    startLocal: start.local,
-    startOffsetMinutes: start.offsetMinutes,
-    createdAt: created.epochMs,
-    changedAt: changed.epochMs,
+    // An empty start (year 1) keeps the read found with an unknown start. An empty entry or change time is null.
+    startLocal: isReal(start) ? start.local : null,
+    startOffsetMinutes: isReal(start) ? start.offsetMinutes : null,
+    createdAt: isReal(created) ? created.epochMs : null,
+    changedAt: isReal(changed) ? changed.epochMs : null,
     note: typeof raw.Note === "string" ? raw.Note : "",
     op: wholeNumber(raw.Op),
     provNum: wholeNumber(raw.ProvNum),
-    serverTimeMs: server === null ? null : server.epochMs,
+    serverTimeMs: server === null || !isReal(server) ? null : server.epochMs,
     readAtMs,
   };
   return found;
@@ -110,7 +115,12 @@ export function mapAppointment(raw: unknown, readAtMs: number): ScheduleRead {
 
 export type Classified = { kind: "ok" } | { kind: "absent" } | { kind: "fail"; reason: CouldNotReadReason; retry: boolean };
 
-/** A 400 that names one of our parameters or a format is our own bad request. */
+/**
+ * A 400 that names one of our parameters or a format is our own bad request.
+ * UNVERIFIED: this pattern is matched against the one bad-request body we have (the "dateStart format must be
+ * yyyy-MM-dd." fixture). We have never seen a real "office server off" 400 body, so the rule that every other 400 means
+ * "office off" is a guess. Both outcomes are could_not_read, never absent, so a wrong guess only changes the retry.
+ */
 const NAMES_OUR_REQUEST = /\b(dateStart|dateEnd|Offset|DateTimeFormatString|AptNum)\b|\bformat\b|\bmust be\b/i;
 
 function messageOf(body: string): string {

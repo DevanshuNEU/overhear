@@ -36,7 +36,7 @@ export function isOpenDentalKeyShaped(key: unknown): key is string {
   return typeof key === "string" && /^[\x21-\x2e\x30-\x7e]{1,256}$/.test(key);
 }
 
-const INVALID_FIX = `Write the file again with writeOpenDentalKeys, or delete ${KEYS_FILE} and set the keys again.`;
+const INVALID_FIX = `Write the file again with writeOpenDentalKeys, or remove ${KEYS_FILE} and set the keys again.`;
 
 export async function writeOpenDentalKeys(keys: OpenDentalKeys, env: Record<string, string | undefined> = process.env): Promise<void> {
   if (!isOpenDentalKeyShaped(keys.developerKey) || !isOpenDentalKeyShaped(keys.customerKey)) {

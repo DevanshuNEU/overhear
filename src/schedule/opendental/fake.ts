@@ -53,7 +53,7 @@ const dayOf = (row: Row) => String(row.AptDateTime).slice(0, 10);
 
 export function createFakeOpenDental(options: { now?: () => number; developerKey?: string; customerKey?: string } = {}) {
   const now = options.now ?? Date.now;
-  const rows = new Map<number, Row>();
+  const rows = new Map<number, Row | null>();
   const history = new Map<number, Row[]>();
   const requests: LoggedRequest[] = [];
   const script: Step[] = [];
@@ -91,7 +91,7 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
         if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return json(400, `${name} format must be yyyy-MM-dd.`);
       }
       const offset = Number(url.searchParams.get("Offset") ?? "0");
-      const inRange = [...rows.values()]
+      const inRange = [...rows.values()].filter((r): r is Row => r !== null)
         .filter((r) => dayOf(r) >= start! && dayOf(r) <= end!)
         .sort((a, b) => Number(a.AptNum) - Number(b.AptNum));
       return json(200, inRange.slice(offset, offset + PAGE_SIZE).map((r) => render(r, withOffset, serverNow)));
@@ -132,9 +132,9 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
     fetch: fakeFetch,
     requests,
     /** Adds or replaces an appointment, and records a history row for it. */
-    put(row: Row) {
+    upsert(row: Row) {
       const aptNum = Number(row.AptNum);
-      const existed = rows.has(aptNum);
+      const existed = rows.get(aptNum) != null;
       rows.set(aptNum, row);
       const list = history.get(aptNum) ?? [];
       list.push({ HistApptAction: existed ? "Changed" : "Created", ApptSource: "EConnector", ...row });
@@ -144,11 +144,11 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
     setStatus(aptNum: number, status: string) {
       const row = rows.get(aptNum);
       if (!row) throw new Error(`No appointment ${aptNum} in the fake.`);
-      this.put({ ...row, AptStatus: status, DateTStamp: stamp(now()) });
+      this.upsert({ ...row, AptStatus: status, DateTStamp: stamp(now()) });
     },
     /** Removes the row: the next read of it is a 404. History stays, as it does in Open Dental. */
     remove(aptNum: number) {
-      rows.delete(aptNum);
+      rows.set(aptNum, null);
     },
     historyOf: (aptNum: number) => history.get(aptNum) ?? [],
     /** The next requests get these answers, in order, before any normal route. */
