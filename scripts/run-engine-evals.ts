@@ -5,12 +5,15 @@
 // --write-mutation-cases rewrites the mutation cases from the three samples (testing/mutations.ts). Run it after the
 // samples or the mutations change; it writes the samples first when both flags are given.
 //
+// --write-schedule-cases rewrites the schedule cases (testing/schedule-mutations.ts, OVE-115).
+//
 // It exits 0 when cases fail: the report says so, and CI gates on the tests (locks, freshness), not on this.
 import fs from "node:fs";
 import path from "node:path";
 import { engine, engineLabel } from "@/engine/eval/engine";
 import { mutationCases } from "@/engine/testing/mutations";
 import { sampleCases } from "@/engine/testing/sample-cases";
+import { scheduleCases } from "@/engine/testing/schedule-mutations";
 import { CASES_DIR, REPORT_JSON, REPORT_MD, REPO_ROOT, freshReport, writeCase } from "./engine-evals/io";
 
 try {
@@ -24,6 +27,12 @@ try {
     for (const f of fs.readdirSync(dir)) if (f.startsWith("mut-")) fs.rmSync(path.join(dir, f));
     for (const c of mutationCases()) writeCase(c);
     console.log("wrote the mutation cases");
+  }
+  if (process.argv.includes("--write-schedule-cases")) {
+    const dir = path.join(REPO_ROOT, CASES_DIR);
+    for (const f of fs.readdirSync(dir)) if (f.startsWith("schedule-")) fs.rmSync(path.join(dir, f));
+    for (const c of scheduleCases()) writeCase(c);
+    console.log("wrote the schedule cases");
   }
   const { report, json, md } = freshReport(engine, engineLabel(engine));
   fs.writeFileSync(path.join(REPO_ROOT, REPORT_JSON), json);

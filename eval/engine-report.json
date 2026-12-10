@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 57, "fingerprint": "53dd171039a7a377321f887408249956328326c4610387375653ecd5fb50589c" },
+  "inputs": { "cases": 74, "fingerprint": "3a855f4e7a6cb949a284391946b49da35e8935357592e7777c3dc06fdefd2053" },
   "metrics": {
     "independent": {
       "n": 0,
@@ -73,16 +73,16 @@
       }
     },
     "constructed": {
-      "n": 57,
-      "sources": { "real": 3, "mutation": 48, "external": 0, "generated": 6 },
-      "outcomes": { "report": 57, "no_content": 0, "error": 0 },
-      "passing": { "k": 57, "n": 57, "value": 1, "ci": [0.9369, 1] },
+      "n": 74,
+      "sources": { "real": 3, "mutation": 64, "external": 0, "generated": 7 },
+      "outcomes": { "report": 74, "no_content": 0, "error": 0 },
+      "passing": { "k": 74, "n": 74, "value": 1, "ci": [0.9507, 1] },
       "overall": {
-        "confusion": { "failed": { "failed": 21, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 23, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 11, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 2, "no_content": 0, "error": 0 } },
-        "verdictAccuracy": { "k": 57, "n": 57, "value": 1, "ci": [0.9369, 1] },
-        "failedPrecision": { "k": 21, "n": 21, "value": 1, "ci": [0.8454, 1] },
-        "failedRecall": { "k": 21, "n": 21, "value": 1, "ci": [0.8454, 1] },
-        "falseFailedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] }
+        "confusion": { "failed": { "failed": 26, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 33, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 13, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 2, "no_content": 0, "error": 0 } },
+        "verdictAccuracy": { "k": 74, "n": 74, "value": 1, "ci": [0.9507, 1] },
+        "failedPrecision": { "k": 26, "n": 26, "value": 1, "ci": [0.8713, 1] },
+        "failedRecall": { "k": 26, "n": 26, "value": 1, "ci": [0.8713, 1] },
+        "falseFailedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] }
       },
       "contracts": {
         "promise_backed": {
@@ -91,8 +91,8 @@
           "agreement": { "k": 54, "n": 54, "value": 1, "ci": [0.9336, 1] },
           "violatedPrecision": { "k": 9, "n": 9, "value": 1, "ci": [0.7009, 1] },
           "violatedRecall": { "k": 9, "n": 9, "value": 1, "ci": [0.7009, 1] },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
-          "unverifiedRate": { "k": 7, "n": 49, "value": 0.1429, "ci": [0.071, 0.2667] }
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
+          "unverifiedRate": { "k": 7, "n": 66, "value": 0.1061, "ci": [0.0523, 0.2031] }
         },
         "verified_before_change": {
           "n": 4,
@@ -100,8 +100,8 @@
           "agreement": { "k": 4, "n": 4, "value": 1, "ci": [0.5101, 1] },
           "violatedPrecision": { "k": 1, "n": 1, "value": 1, "ci": [0.2065, 1] },
           "violatedRecall": { "k": 1, "n": 1, "value": 1, "ci": [0.2065, 1] },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
-          "unverifiedRate": { "k": 1, "n": 35, "value": 0.0286, "ci": [0.0051, 0.1453] }
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
+          "unverifiedRate": { "k": 1, "n": 52, "value": 0.0192, "ci": [0.0034, 0.1012] }
         },
         "spoken_matches_committed": {
           "n": 51,
@@ -109,8 +109,8 @@
           "agreement": { "k": 51, "n": 51, "value": 1, "ci": [0.93, 1] },
           "violatedPrecision": { "k": 4, "n": 4, "value": 1, "ci": [0.5101, 1] },
           "violatedRecall": { "k": 4, "n": 4, "value": 1, "ci": [0.5101, 1] },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
-          "unverifiedRate": { "k": 6, "n": 38, "value": 0.1579, "ci": [0.0744, 0.3042] }
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
+          "unverifiedRate": { "k": 6, "n": 55, "value": 0.1091, "ci": [0.051, 0.2183] }
         },
         "transfer_kept": {
           "n": 54,
@@ -118,7 +118,7 @@
           "agreement": { "k": 54, "n": 54, "value": 1, "ci": [0.9336, 1] },
           "violatedPrecision": { "k": 7, "n": 7, "value": 1, "ci": [0.6457, 1] },
           "violatedRecall": { "k": 7, "n": 7, "value": 1, "ci": [0.6457, 1] },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
           "unverifiedRate": { "k": 8, "n": 17, "value": 0.4706, "ci": [0.2617, 0.6904] }
         },
         "committed_matches_request": {
@@ -127,17 +127,17 @@
           "agreement": { "k": 51, "n": 51, "value": 1, "ci": [0.93, 1] },
           "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
           "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
-          "falseViolatedRate": { "k": 0, "n": 11, "value": 0, "ci": [0, 0.2588] },
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
           "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
         },
         "booked_on_schedule": {
-          "n": 0,
-          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
-          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
-          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
-          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
-          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
-          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+          "n": 17,
+          "confusion": { "violated": { "violated": 5, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 2, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 10, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 17, "n": 17, "value": 1, "ci": [0.8157, 1] },
+          "violatedPrecision": { "k": 5, "n": 5, "value": 1, "ci": [0.5655, 1] },
+          "violatedRecall": { "k": 5, "n": 5, "value": 1, "ci": [0.5655, 1] },
+          "falseViolatedRate": { "k": 0, "n": 13, "value": 0, "ci": [0, 0.2281] },
+          "unverifiedRate": { "k": 10, "n": 17, "value": 0.5882, "ci": [0.3601, 0.7839] }
         }
       }
     }
@@ -1077,6 +1077,312 @@
       "contracts": [{ "contract": "promise_backed", "expected": "passed", "actual": "passed", "agree": true }, { "contract": "spoken_matches_committed", "expected": "passed", "actual": "passed", "agree": true }, { "contract": "transfer_kept", "expected": "not_applicable", "actual": "not_applicable", "agree": true }, { "contract": "committed_matches_request", "expected": "not_run", "actual": "not_run", "agree": true }],
       "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run" },
       "mustCite": [],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-broken-after-call-end",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-broken-before-call-end",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "failed",
+      "actual": "failed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "violated", "actual": "violated", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "violated" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-control-satisfied",
+      "source": "generated",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "passed",
+      "actual": "passed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "passed", "actual": "passed", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "passed" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-duplicate-active",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "failed",
+      "actual": "failed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "violated", "actual": "violated", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "violated" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-fall-back-repeated-hour",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-hold-only",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "failed",
+      "actual": "failed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "violated", "actual": "violated", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "violated" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-missing-deleted-after-call",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-missing-never-created",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "failed",
+      "actual": "failed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "violated", "actual": "violated", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "violated" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-no-record-number",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-offset-mismatch",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-other-patient",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-read-before-settle",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-read-failed-office-offline",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-record-made-before-call",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-spring-forward-missing-hour",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "needs_review",
+      "actual": "needs_review",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "unverified", "actual": "unverified", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "unverified" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-stranger-same-time-not-linked",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "passed",
+      "actual": "passed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "passed", "actual": "passed", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "passed" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
+      "experience": [],
+      "pass": true
+    },
+    {
+      "id": "schedule-time-moved-an-hour",
+      "source": "mutation",
+      "independent": false,
+      "locked": true,
+      "outcome": "report",
+      "message": null,
+      "expected": "failed",
+      "actual": "failed",
+      "verdictMatch": true,
+      "contracts": [{ "contract": "booked_on_schedule", "expected": "violated", "actual": "violated", "agree": true }],
+      "results": { "promise_backed": "passed", "verified_before_change": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run", "booked_on_schedule": "violated" },
+      "mustCite": [
+        { "contract": "booked_on_schedule", "seqs": [8], "missing": [], "ok": true }
+      ],
       "experience": [],
       "pass": true
     }

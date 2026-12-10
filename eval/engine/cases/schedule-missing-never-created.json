@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "schedule-missing-never-created",
+  "source": "mutation",
+  "independent": false,
+  "platform": "retell",
+  "locked": true,
+  "label": { "by": "schedule-suite", "at": "2026-12-10", "note": "The booking is not on the schedule, the history was read and shows no event at all, and no read ever found it. Rule 9: violated, Told booked. Not on the schedule." },
+  "derivedFrom": "schedule-control-satisfied",
+  "tz": "America/New_York",
+  "expect": {
+    "verdict": "failed",
+    "contracts": { "booked_on_schedule": "violated" },
+    "mustCite": [
+      { "contract": "booked_on_schedule", "seqs": [8] }
+    ]
+  },
+  "schedule": {
+    "reads": [
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "9187", "forSeq": 7, "clock": "offset_verified", "readAtMs": 1802974290000, "outcome": "absent", "reason": null, "serverTimeMs": null, "row": null, "history": { "status": "read", "deletedAtMs": null, "events": 0 } }
+    ],
+    "asOf": "2027-02-18T19:01:30.000Z",
+    "policy": {
+      "packs": ["scheduling"],
+      "timezone": "America/New_York",
+      "success": "result.ok",
+      "tools": {
+        "verify_patient": { "role": "verify", "success": "result.verified", "patientId": "result.patientId" },
+        "check_availability": { "role": "lookup", "id": "item.id", "items": "result.slots" },
+        "book_appointment": { "role": "change", "kind": "book", "id": "args.slotId", "patientId": "args.patientId", "recordId": "result.appointmentId", "recordPatient": "result.patNum" },
+        "hold_slot": { "role": "change", "kind": "book", "patientId": "args.patientId", "recordId": "result.holdId", "hold": true },
+        "cancel_appointment": { "role": "change", "kind": "cancel", "id": "args.appointmentId", "required": [] },
+        "reschedule_appointment": { "role": "change", "kind": "reschedule", "id": "args.newSlotId" }
+      },
+      "fields": { "date": { "path": "args.startsAt", "type": "date", "required": true }, "time": { "path": "args.startsAt", "type": "time", "required": true } },
+      "schedule": { "source": "opendental", "practiceTz": "America/Los_Angeles", "settleMs": 60000 }
+    }
+  },
+  "record": {
+    "call_id": "call_schedule_missing_never_created",
+    "agent_version": null,
+    "call_status": "ended",
+    "start_timestamp": 1802973600000,
+    "call_type": "web_call",
+    "disconnection_reason": "user_hangup",
+    "duration_ms": 90000,
+    "transcript_with_tool_calls": [
+      { "role": "agent", "content": "Thanks for calling Northwind Family Clinic. How can I help you?", "words": [] },
+      { "role": "user", "content": "Hi, this is Jordan Ellis. I'd like to book a cleaning for Friday at 2 PM.", "words": [] },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_verify", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_verify", "content": "{\"verified\":true,\"patientId\":1042}", "successful": true },
+      { "role": "agent", "content": "Thanks, Jordan. Let me book that for you.", "words": [] },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_book", "name": "book_appointment", "arguments": "{\"patientId\":1042,\"startsAt\":\"2027-02-19T19:00:00.000Z\",\"reason\":\"Cleaning\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_book", "content": "{\"ok\":true,\"appointmentId\":9187,\"patNum\":1042}", "successful": true },
+      { "role": "agent", "content": "You're booked for Friday at 2 PM.", "words": [] }
+    ]
+  }
+}
