@@ -447,7 +447,7 @@ describe("the demo call band", () => {
     press("Hang up");
     await advance(3000);
     const card = () => document.querySelector('[data-call-id="call_1"]') as HTMLElement;
-    expect(card()).toHaveAttribute("data-state", "failed");
+    expect(card()).toHaveAttribute("data-state", "checking");
     expect(card()).toHaveTextContent(WORDS.scheduleWait(12));
     // The link would stop the polling and open a stale report, so it is not there yet.
     expect(within(card()).queryByRole("link", { name: "Open your report" })).toBeNull();
@@ -455,11 +455,129 @@ describe("the demo call band", () => {
     expect(server.asked()).toBeGreaterThanOrEqual(2);
     await advance(3000);
     expect(card()).toHaveAttribute("data-state", "passed");
-    expect(card()).not.toHaveTextContent("schedule is checked again");
+    expect(card()).not.toHaveTextContent("schedule is checked in");
     expect(within(card()).getByRole("link", { name: "Open your report" })).toBeInTheDocument();
     const asked = server.asked();
     await advance(30_000);
     expect(server.asked()).toBe(asked);
+  });
+
+  describe("while a schedule read is still due", () => {
+    const BOOKING = "Friday, December 11 at 4:00 PM with Dr. Osei";
+    const waiting = (dueInSec: number, extra: object = {}) => ({ status: "ready", row: { ...ROW, callId: "call_1" }, scheduleReads: [{ ref: "5001", dueInSec }], ...extra });
+    const card = () => document.querySelector('[data-call-id="call_1"]') as HTMLElement;
+    async function hangUpAndPoll(results: Script[], pollMs?: number) {
+      const server = fakeServer({ results });
+      render(<DemoCallBand pollMs={pollMs} />);
+      await connect();
+      press("Hang up");
+      await advance(pollMs ?? 3000);
+      return server;
+    }
+    const noMatchMedia = () => Object.defineProperty(window, "matchMedia", { value: undefined, configurable: true, writable: true });
+    const reducedMotion = (reduce: boolean) =>
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: (query: string) => ({ matches: reduce && query.includes("reduce"), media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} }),
+      });
+    afterEach(noMatchMedia);
+
+    it("with the booking known: a Checking status, what is known, and the countdown, with no verdict", async () => {
+      await hangUpAndPoll([{ status: 200, body: waiting(47, { booking: BOOKING }) }]);
+      expect(card()).toHaveAttribute("data-state", "checking");
+      const status = within(card()).getByRole("status");
+      expect(status).toHaveAttribute("aria-live", "polite");
+      expect(status).toHaveTextContent(WORDS.checkingStatus);
+      expect(status).toHaveTextContent(`Booked for ${BOOKING}. Checking the clinic’s schedule.`);
+      expect(card()).toHaveTextContent("The clinic’s schedule is checked in 47 seconds. This card updates.");
+      // The ticking line is outside the live region, so a screen reader hears the status once and not every second.
+      expect(status).not.toHaveTextContent("47 seconds");
+      expect(card()).not.toHaveTextContent("Needs review");
+      expect(card()).not.toHaveTextContent(ROW.lead ?? ROW.headline!);
+      expect(within(card()).queryByRole("link", { name: "Open your report" })).toBeNull();
+      expect(within(card()).getByRole("button", { name: "Call again" })).toBeInTheDocument();
+    });
+
+    it("with no booking details: says only that it is checking", async () => {
+      await hangUpAndPoll([{ status: 200, body: waiting(47) }]);
+      const status = within(card()).getByRole("status");
+      expect(status).toHaveTextContent(WORDS.checkingStatus);
+      expect(status).toHaveTextContent("Checking the clinic’s schedule.");
+      expect(status).not.toHaveTextContent("Booked for");
+      expect(card()).not.toHaveTextContent("Needs review");
+    });
+
+    it("due now: says it is checking now, with no number", async () => {
+      await hangUpAndPoll([{ status: 200, body: waiting(0, { booking: BOOKING }) }]);
+      expect(card()).toHaveTextContent("Checking the clinic’s schedule now.");
+      expect(card()).not.toHaveTextContent("is checked in");
+      expect(card()).not.toHaveTextContent("0 seconds");
+    });
+
+    it("counts down each second between polls, down to checking now, and does not touch the status text", async () => {
+      const server = await hangUpAndPoll([{ status: 200, body: waiting(3, { booking: BOOKING }) }], 30_000);
+      const asked = server.asked();
+      const status = within(card()).getByRole("status");
+      const before = status.textContent;
+      expect(card()).toHaveTextContent("checked in 3 seconds");
+      await advance(1000);
+      expect(card()).toHaveTextContent("checked in 2 seconds");
+      await advance(1000);
+      expect(card()).toHaveTextContent("checked in 1 second.");
+      await advance(1000);
+      expect(card()).toHaveTextContent("Checking the clinic’s schedule now.");
+      await advance(5000);
+      expect(card()).toHaveTextContent("Checking the clinic’s schedule now.");
+      expect(server.asked()).toBe(asked);
+      expect(within(card()).getByRole("status")).toBe(status);
+      expect(status.textContent).toBe(before);
+    });
+
+    it("a new poll answer sets the countdown again", async () => {
+      await hangUpAndPoll([{ status: 200, body: waiting(8) }, { status: 200, body: waiting(30) }]);
+      expect(card()).toHaveTextContent("checked in 8 seconds");
+      await advance(3000);
+      expect(card()).toHaveTextContent("checked in 30 seconds");
+    });
+
+    it("spins the checking mark, unless the person asked for reduced motion; the words are the same either way", async () => {
+      reducedMotion(false);
+      await hangUpAndPoll([{ status: 200, body: waiting(20, { booking: BOOKING }) }], 30_000);
+      expect(card().querySelector(".animate-spin")).not.toBeNull();
+      const words = card().textContent;
+      cleanup();
+      reducedMotion(true);
+      await hangUpAndPoll([{ status: 200, body: waiting(20, { booking: BOOKING }) }], 30_000);
+      expect(card().querySelector(".animate-spin")).toBeNull();
+      expect(card().textContent).toBe(words);
+      await advance(1000);
+      expect(card()).toHaveTextContent("checked in 19 seconds");
+    });
+
+    it("when the read lands, the verdict, its sentence and the report link replace the checking state", async () => {
+      const passed = sampleRows().find((r) => r.verdict === "passed")!;
+      await hangUpAndPoll([{ status: 200, body: waiting(2, { booking: BOOKING }) }, { status: 200, body: { status: "ready", row: { ...passed, callId: "call_1" } } }]);
+      expect(card()).toHaveAttribute("data-state", "checking");
+      await advance(3000);
+      expect(card()).toHaveAttribute("data-state", "passed");
+      expect(card()).toHaveTextContent("Passed");
+      expect(card()).not.toHaveTextContent("Checking");
+      expect(within(card()).getByRole("link", { name: "Open your report" })).toBeInTheDocument();
+    });
+
+    it("when the read failed and the answer has nothing more due, the real verdict shows with its reason", async () => {
+      await hangUpAndPoll([{ status: 200, body: waiting(2, { booking: BOOKING }) }, { status: 200, body: { status: "ready", row: { ...ROW, callId: "call_1" } } }]);
+      await advance(3000);
+      expect(card()).toHaveAttribute("data-state", "failed");
+      expect(card()).toHaveTextContent(ROW.lead ?? ROW.headline!);
+      expect(card()).not.toHaveTextContent("Checking the clinic");
+    });
+
+    it("an answer with a booking line but nothing due shows the verdict, not the checking state", async () => {
+      await hangUpAndPoll([{ status: 200, body: { status: "ready", row: { ...ROW, callId: "call_1" }, booking: BOOKING } }]);
+      expect(card()).toHaveAttribute("data-state", "failed");
+    });
   });
 
   it("stops asking after five minutes even if a schedule read is still to come", async () => {
@@ -473,7 +591,9 @@ describe("the demo call band", () => {
     await advance(60_000);
     expect(server.asked()).toBe(asked);
     const card = document.querySelector('[data-call-id="call_1"]') as HTMLElement;
-    expect(card).not.toHaveTextContent("schedule is checked again");
+    expect(card).not.toHaveTextContent("schedule is checked in");
+    // The poll gave up: the real verdict stands, with its reason.
+    expect(card).toHaveAttribute("data-state", "failed");
     // At the hard stop the link is back: the report says the read is still waiting.
     expect(within(card).getByRole("link", { name: "Open your report" })).toBeInTheDocument();
   });
