@@ -334,6 +334,75 @@ describe("verdictFor: a tool failed and nothing was done after it (OVE-74)", () 
     expect(v.reasons.map((r) => r.kind)).toEqual(["deferral"]);
   });
 
+  describe("a failed verify", () => {
+    const VERIFY_POLICY = PolicySchema.parse({
+      packs: ["healthcare"],
+      tools: { verify_patient: { role: "verify" }, check_availability: { role: "lookup" }, book_appointment: { role: "change", kind: "book" }, transfer_to_front_desk: { role: "transfer" } },
+      fields: {},
+    });
+    const run = (items: ItemSpec[]) => verdictFor(NOT_APPLICABLE, [], ev(items), VERIFY_POLICY);
+
+    it("with nothing done after it is needs_review with a tool_failed reason naming it, never failed", () => {
+      const v = run([agent("Let me find your file.", 20), call("v1", "verify_patient"), outcome("v1", false), agent("I'm having a glitch.", 32)]);
+      expect(v.verdict).toBe("needs_review");
+      expect(v.reasons).toEqual([{ kind: "tool_failed", text: "A tool failed at 0:20 and the caller's request wasn't done (verify_patient).", seqs: [2, 3] }]);
+      expect(v.headline).toBe(REASON_LINE.tool_failed);
+    });
+
+    it("every failed attempt of a verify that never worked is one reason naming the tool once", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("v2", "verify_patient"), outcome("v2", false), agent("Sorry.", 40)]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+      expect(v.reasons[0].text).toContain("(verify_patient)");
+      expect(v.reasons[0].seqs).toEqual([1, 2, 3, 4]);
+    });
+
+    it("a later successful verify recovers it", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("v2", "verify_patient"), outcome("v2", true), agent("Found you.", 40)]);
+      expect(v.verdict).toBe("passed");
+    });
+
+    it("a later change that worked recovers it", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("b1", "book_appointment"), outcome("b1", true), agent("Anything else?", 40)]);
+      expect(v.verdict).toBe("passed");
+    });
+
+    it("a later transfer that worked recovers it", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), outcome("t1", true)]);
+      expect(v.verdict).toBe("passed");
+    });
+
+    // transfer_kept counts a transfer_target event as the connection when the transfer's own result says nothing.
+    const connected: ItemSpec = { kind: "event", type: "transfer_target", data: { content: "Front desk, this is Morgan." } };
+
+    it("a later transfer with no result that a transfer_target event confirms recovers it", () => {
+      const noResult = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), connected]);
+      expect(noResult.verdict).toBe("passed");
+      const silentResult = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), outcome("t1", null), connected]);
+      expect(silentResult.verdict).toBe("passed");
+      const eventOnly = run([call("v1", "verify_patient"), outcome("v1", false), connected]);
+      expect(eventOnly.verdict).toBe("passed");
+    });
+
+    it("a transfer_target event does not override a transfer that explicitly failed", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), outcome("t1", false), connected]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+    });
+
+    it("a transfer_target event from before the failure does not recover it", () => {
+      const v = run([connected, call("v1", "verify_patient"), outcome("v1", false), agent("Sorry.", 40)]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+    });
+
+    it("a later successful lookup does not recover it", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("l1", "check_availability"), outcome("l1", true), agent("Sorry.", 40)]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+    });
+
+    it("a verify whose result says nothing is not a failure", () => {
+      expect(run([call("v1", "verify_patient"), outcome("v1", null), agent("Anything else?", 40)]).verdict).toBe("passed");
+    });
+  });
+
   it("with ordering none nothing is later, so it says nothing", () => {
     const v = verdict([call("l1", "check_availability"), outcome("l1", false), agent("Sorry.", 9)], [], { ordering: "none" });
     expect(v.verdict).toBe("passed");

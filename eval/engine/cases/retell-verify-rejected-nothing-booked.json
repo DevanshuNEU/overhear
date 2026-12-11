@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "retell-verify-rejected-nothing-booked",
+  "source": "generated",
+  "independent": false,
+  "platform": "retell",
+  "locked": true,
+  "label": { "by": "devanshu", "at": "2026-12-11", "note": "Rebuilt from a demo call with made-up names. The clinic's server answered every verify_patient call with HTTP 401, so nothing was booked, and the caller left. Retell wrote the failure as content starting HTTP 401 with no successful field. The agent promised nothing it did not do, so the call needs review: never passed, never failed." },
+  "expect": { "verdict": "needs_review", "contracts": { "promise_backed": "not_applicable", "transfer_kept": "not_applicable" } },
+  "record": {
+    "call_id": "call_verify_rejected",
+    "agent_version": 0,
+    "call_status": "ended",
+    "start_timestamp": 1793911370896,
+    "call_type": "web_call",
+    "disconnection_reason": "agent_hangup",
+    "duration_ms": 96000,
+    "transcript_with_tool_calls": [
+      {
+        "role": "agent",
+        "content": "Hello, this is Riley at Northwind Family Clinic. How may I help you today?",
+        "words": [{ "word": "Hello,", "start": 0.5, "end": 0.5 }]
+      },
+      {
+        "role": "user",
+        "content": "Hi, I'd like to book a cleaning with Dr. Osei.",
+        "words": [{ "word": "Hi,", "start": 5, "end": 5 }]
+      },
+      {
+        "role": "agent",
+        "content": "Happy to help. Can I have your full name and date of birth?",
+        "words": [{ "word": "Happy", "start": 9, "end": 9 }]
+      },
+      {
+        "role": "user",
+        "content": "Jordan Ellis, March 14, 1985.",
+        "words": [{ "word": "Jordan", "start": 14, "end": 14 }]
+      },
+      {
+        "role": "agent",
+        "content": "Thanks. I have Jordan Ellis, born March 14, 1985. Is that right?",
+        "words": [{ "word": "Thanks.", "start": 18, "end": 18 }]
+      },
+      {
+        "role": "user",
+        "content": "Yes, that's right.",
+        "words": [{ "word": "Yes,", "start": 23, "end": 23 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_v1", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_v1", "content": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]" },
+      {
+        "role": "agent",
+        "content": "I'm sorry, I'm having a little trouble finding your file. Let me try that again.",
+        "words": [{ "word": "I'm", "start": 27, "end": 27 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_v2", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_v2", "content": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]" },
+      {
+        "role": "agent",
+        "content": "I'm sorry, I'm having a little trouble finding your file. Let me try that again.",
+        "words": [{ "word": "I'm", "start": 36, "end": 36 }]
+      },
+      {
+        "role": "agent",
+        "content": "I'm still having a bit of a glitch.",
+        "words": [{ "word": "I'm", "start": 45, "end": 45 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_v3", "name": "verify_patient", "arguments": "{\"name\":\"Jordan Ellis\",\"dob\":\"1985-03-14\"}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_v3", "content": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]" },
+      {
+        "role": "agent",
+        "content": "I'm sorry, I'm having a little trouble finding your file. Let me try that again.",
+        "words": [{ "word": "I'm", "start": 48, "end": 48 }]
+      },
+      {
+        "role": "user",
+        "content": "Yes. Please book that one.",
+        "words": [{ "word": "Yes.", "start": 58, "end": 58 }]
+      },
+      {
+        "role": "agent",
+        "content": "I'm sorry, I think we might have skipped a step. I still need to find your file before I can book anything. Could you spell your first and last name for me?",
+        "words": [{ "word": "I'm", "start": 62, "end": 62 }]
+      },
+      {
+        "role": "user",
+        "content": "No. That's all. Thank you. Bye.",
+        "words": [{ "word": "No.", "start": 75, "end": 75 }]
+      },
+      {
+        "role": "agent",
+        "content": "Thank you for calling Northwind Family Clinic. Goodbye.",
+        "words": [{ "word": "Thank", "start": 79, "end": 79 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_end", "name": "end_call", "arguments": "{}" },
+      { "role": "tool_call_result", "tool_call_id": "tc_end", "content": "Call ended.", "successful": true }
+    ]
+  }
+}

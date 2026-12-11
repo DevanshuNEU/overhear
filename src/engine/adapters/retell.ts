@@ -8,6 +8,11 @@
 // Items keep Retell's order and nothing is dropped: anything that is not a readable turn, tool call or tool result
 // becomes an event. Streamed fragments stay separate items. Merging them would renumber seqs and could move words
 // across a tool call, and promise_backed depends on that order.
+//
+// A tool result's platformOk is Retell's `successful` when it is a boolean. One more thing counts as the platform
+// saying a tool failed: content starting exactly "HTTP 4xx: " or "HTTP 5xx: ", Retell's own text for a webhook call
+// that came back with an error status. It makes platformOk false even when `successful` is absent (or true). This is
+// the transport format, not a reading of the tool's body (see resolve-ok.ts), and nothing else in a body is matched.
 import { NOT_A_RETELL_CALL, type NoContentReason } from "@/report/labels";
 import type { Evidence, Item } from "@/report/schema";
 import { InputError, type Outcome } from "../types";
@@ -69,6 +74,19 @@ export function fromRetell(raw: unknown): Adapted {
     gaps: withTools ? [] : [{ code: "missing_tool_transcript", detail: GAP_DETAIL.missing_tool_transcript, seqs: [] }],
   };
   return { kind: "evidence", evidence, source, agentId: agentIdOf(call.agent_id) };
+}
+
+/**
+ * Retell's own transport error: when a custom function's webhook comes back 4xx or 5xx, Retell writes the result's
+ * content as "HTTP <status>: <detail>", and it may leave `successful` off. That is the platform saying the call failed,
+ * so platformOk is false. It is not a read of the tool's body: the match is the whole prefix, exactly "HTTP", a space,
+ * a 4xx or 5xx status, a colon and a space, at the very start. A 2xx body, JSON, or text that only mentions HTTP is
+ * untouched, so a heuristic read of a body still never makes a false "failed".
+ */
+const TRANSPORT_ERROR = /^HTTP [45]\d\d: /;
+
+function isTransportError(content: unknown): boolean {
+  return typeof content === "string" && TRANSPORT_ERROR.test(content);
 }
 
 /** The record's agent id, trimmed; null when it is missing, not text or blank. */
@@ -142,7 +160,7 @@ function readItem(u: unknown, seq: number, isToolCall: boolean, toolCallIds: Set
   }
   if (isToolCall) return { kind: "tool_call", seq, id: u.tool_call_id as string, name: u.name as string, args: readArgs(u.arguments) };
   if (role === "tool_call_result" && isId(u.tool_call_id) && toolCallIds.has(u.tool_call_id)) {
-    const platformOk = typeof u.successful === "boolean" ? u.successful : null;
+    const platformOk = isTransportError(u.content) ? false : typeof u.successful === "boolean" ? u.successful : null;
     return { kind: "tool_result", seq, id: u.tool_call_id, ok: null, platformOk, payload: readContent(u.content) };
   }
   return typeof role === "string" ? { kind: "event", seq, type: role, data: rest } : { kind: "event", seq, type: "unknown", data: u };

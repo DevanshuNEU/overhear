@@ -81,6 +81,51 @@ describe("fromRetell", () => {
     ]);
   });
 
+  // Retell writes a failed webhook call as content "HTTP <status>: ...". That is its own transport error format: the
+  // platform saying the tool failed, with or without a successful field.
+  it("reads content starting HTTP 4xx or 5xx as platformOk false, with successful false or with no successful field", () => {
+    const axios = "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401";
+    const e = evidenceOf(
+      call({
+        transcript_with_tool_calls: [
+          { role: "tool_call_invocation", tool_call_id: "a", name: "verify_patient", arguments: "{}" },
+          { role: "tool_call_result", tool_call_id: "a", content: axios },
+          { role: "tool_call_invocation", tool_call_id: "b", name: "verify_patient", arguments: "{}" },
+          { role: "tool_call_result", tool_call_id: "b", content: axios, successful: false },
+          { role: "tool_call_invocation", tool_call_id: "c", name: "verify_patient", arguments: "{}" },
+          { role: "tool_call_result", tool_call_id: "c", content: "HTTP 503: Service Unavailable" },
+        ],
+      }),
+    );
+    expect(ofKind(e, "tool_result").map((r) => [r.ok, r.platformOk])).toEqual([
+      [null, false],
+      [null, false],
+      [null, false],
+    ]);
+  });
+
+  it("leaves a 2xx body, a non-HTTP body and a loose HTTP mention untouched", () => {
+    const contents = ["HTTP 200: OK", '{"verified":true}', "HTTP 500", "http 500: lower case", " HTTP 500: leading space", "Got HTTP 500: in the middle", "HTTP 600: not a status", "HTTP 40: short", "HTTP 4000: long"];
+    const transcript = contents.flatMap((content, i) => [
+      { role: "tool_call_invocation", tool_call_id: `t${i}`, name: "verify_patient", arguments: "{}" },
+      { role: "tool_call_result", tool_call_id: `t${i}`, content },
+    ]);
+    const e = evidenceOf(call({ transcript_with_tool_calls: transcript }));
+    expect(ofKind(e, "tool_result").map((r) => r.platformOk)).toEqual(contents.map(() => null));
+  });
+
+  it("keeps successful: true on a 2xx body", () => {
+    const e = evidenceOf(
+      call({
+        transcript_with_tool_calls: [
+          { role: "tool_call_invocation", tool_call_id: "a", name: "verify_patient", arguments: "{}" },
+          { role: "tool_call_result", tool_call_id: "a", content: "HTTP 200: OK", successful: true },
+        ],
+      }),
+    );
+    expect(ofKind(e, "tool_result").map((r) => r.platformOk)).toEqual([true]);
+  });
+
   it("turns transfer_target, node_transition, dtmf, sms and injected into events", () => {
     const items = [
       { role: "transfer_target", content: "Nurse line, this is Morgan.", words: [] },
