@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { demoSamples } from "@/demo-samples";
+import type { CallReport } from "@/report/schema";
+import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { patientStripOf, whatToDoOf } from "./frontDesk";
+
+const sample = (id: string): CallReport => demoSamples().find((s) => s.report.callId === id)!.report;
+const bookingFailed = () => sample("call_mut_booking_result_failed");
+const spokenOff = () => sample("call_mut_spoken_time_one_hour_off");
+const hungUp = () => sample("call_mut_transfer_claim_caller_hung_up_during");
+
+/** The same report with a tool call’s args replaced, to try other shapes of record. */
+function withArgs(report: CallReport, tool: string, args: Record<string, unknown>): CallReport {
+  return { ...report, evidence: { ...report.evidence, items: report.evidence.items.map((it) => (it.kind === "tool_call" && it.name === tool ? { ...it, args } : it)) } };
+}
+
+describe("the patient", () => {
+  it("is the name the verify call was given", () => {
+    expect(patientStripOf(bookingFailed()).patient).toBe("Jordan Ellis");
+    expect(patientStripOf(failedSample).patient).toBe("Sofia Alvarez");
+  });
+
+  it("is left out when the record has no name", () => {
+    expect(patientStripOf(needsReviewSample).patient).toBeUndefined();
+  });
+
+  it("reads the name from the verify result when the call args hold none", () => {
+    const report = withArgs(bookingFailed(), "verify_patient", { dob: "1985-03-14" });
+    expect(patientStripOf(report).patient).toBe("Jordan Ellis");
+  });
+
+  it("reads a first and last name given apart", () => {
+    const report = withArgs(failedSample, "verify_patient", { first_name: "Sofia", last_name: "Alvarez" });
+    expect(patientStripOf(report).patient).toBe("Sofia Alvarez");
+  });
+
+  it("leaves out a redacted name, a number, text with an @ in it and anything too long to be a name", () => {
+    for (const name of ["[person name 1]", "555-0100", "Jo @ Ellis", "x".repeat(80), "   ", 42]) {
+      const report = withArgs(failedSample, "verify_patient", { name });
+      expect(patientStripOf(report).patient, String(name)).toBeUndefined();
+    }
+  });
+
+  it("never carries a birth date or a phone number", () => {
+    const strip = patientStripOf(bookingFailed());
+    expect(JSON.stringify(strip)).not.toMatch(/1985|dob|phone|\d{3}-\d{4}/i);
+  });
+});
+
+describe("the call strip", () => {
+  it("says when the call happened, in the report’s own zone", () => {
+    expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 20:42 UTC");
+  });
+
+  it("says what the call was about: the request when there is one, else what the agent did", () => {
+    expect(patientStripOf(needsReviewSample).about).toBe("Booking an appointment");
+    expect(patientStripOf(bookingFailed()).about).toBe("Booking an appointment");
+  });
+
+  it("leaves out what it does not know, with no placeholder", () => {
+    const bare: CallReport = { ...needsReviewSample, request: null, requestSource: null, evidence: { ...needsReviewSample.evidence, callStartMs: null } };
+    expect(patientStripOf(bare)).toEqual({});
+  });
+});
+
+describe("the What to do line", () => {
+  it("names the patient and what they were told, for a booking that did not go through", () => {
+    expect(whatToDoOf(bookingFailed())).toBe("Call Jordan Ellis back. They were told Friday, November 6, 2026, at 2:00 p.m. with Dr. Priya Nair, but the booking didn’t go through.");
+  });
+
+  it("says what they were told and what the booking says, for details that differ", () => {
+    expect(whatToDoOf(spokenOff())).toBe("Call Jordan Ellis back. They were told 3:00 p.m., but the booking says 2:00 p.m.");
+  });
+
+  it("prints every time in the report's spoken style, a.m. and p.m., whichever way the record wrote it", () => {
+    const shouted = (r: CallReport): CallReport => ({ ...r, detections: r.detections.map((d) => ({ ...d, quote: d.quote.replace("2:00 p.m.", "2:00 PM") })) });
+    expect(whatToDoOf(shouted(bookingFailed()))).toContain("at 2:00 p.m. with");
+    expect(whatToDoOf(spokenOff())).not.toMatch(/\b[AP]M\b/);
+    for (const { report } of demoSamples()) expect(whatToDoOf(report), report.callId).not.toMatch(/\d (AM|PM)\b/);
+  });
+
+  it("says the transfer was promised and not made", () => {
+    expect(whatToDoOf(failedSample)).toBe("Call Sofia Alvarez back. The agent said it was transferring them, but no transfer was made.");
+  });
+
+  it("says no action is needed when the call passed", () => {
+    expect(whatToDoOf(passedSample)).toBe("No action needed.");
+  });
+
+  it("says what could not be checked and the one thing to look at, when review is needed", () => {
+    expect(whatToDoOf(hungUp())).toBe("Overhear couldn’t check the transfer. Ask whether the transfer reached anyone.");
+  });
+
+  it("follows up with the caller when the agent put the request off", () => {
+    expect(whatToDoOf(sample("call_sample_needs_review"))).toBe("The agent put the caller’s request off. Follow up with the caller to find out what they need.");
+  });
+
+  it("follows up when the caller asked for something the agent neither did nor refused", () => {
+    expect(whatToDoOf(needsReviewSample)).toBe("The caller asked for something the agent neither did nor refused. Follow up with the caller to find out what they need.");
+  });
+
+  it("falls back to a plain line when a failed call has no name or no words to quote", () => {
+    const noName = withArgs(bookingFailed(), "verify_patient", {});
+    const noResultName = { ...noName, evidence: { ...noName.evidence, items: noName.evidence.items.map((it) => (it.kind === "tool_result" ? { ...it, payload: { verified: true } } : it)) } };
+    expect(whatToDoOf(noResultName)).toMatch(/^Call the patient back\. They were told /);
+  });
+
+  it("never offers a new time, and never names a tool, a rule or an id", () => {
+    const all = [...demoSamples().map((s) => s.report), failedSample, needsReviewSample, passedSample];
+    for (const report of all) {
+      const line = whatToDoOf(report);
+      expect(line, report.callId).not.toMatch(/_|raw detail|unverified|promise_backed|check_availability|slot|call_[a-z]/i);
+      expect(line, report.callId).not.toMatch(/instead|how about|offer|available|reschedule them/i);
+      expect(line, report.callId).not.toMatch(/[\u2013\u2014!]/);
+    }
+  });
+
+  it("is the same line for the same report", () => {
+    expect(whatToDoOf(bookingFailed())).toBe(whatToDoOf(bookingFailed()));
+  });
+});

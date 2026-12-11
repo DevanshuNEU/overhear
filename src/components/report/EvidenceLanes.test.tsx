@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { DidLane } from "./EvidenceLanes";
+import { DidLane, SaidLane } from "./EvidenceLanes";
 import type { Evidence } from "@/report/schema";
 
 const base: Evidence = { callId: "c", platform: "retell", agentVersion: null, tier: 1, ordering: "sequence", callFields: {}, callStartMs: null, gaps: [], items: [] };
@@ -42,5 +42,27 @@ describe("DidLane", () => {
       expect(details).toHaveTextContent("The raw record couldn't be shown.");
       unmount();
     }
+  });
+});
+
+describe("a timestamp that jumps to the call", () => {
+  const turn = { kind: "turn" as const, seq: 1, role: "agent" as const, text: "You are booked.", startSec: 107, interrupted: false };
+  const link = () => {
+    render(<SaidLane evidence={{ ...base, items: [turn] }} seqs={[1]} detections={[]} markClass="" jump />);
+    return screen.getByRole("link", { name: "Show 1:47 in the call" });
+  };
+
+  it("has a box of at least 24 by 24, and 44 on a coarse pointer, without moving the text around it", () => {
+    const cls = link().className;
+    expect(cls).toContain("min-h-6");
+    expect(cls).toContain("min-w-6");
+    expect(cls).toContain("pointer-coarse:min-h-11");
+    expect(cls).toContain("pointer-coarse:min-w-11");
+    // The extra box is taken back with negative margins, so the line keeps its height and the words keep their place.
+    expect(cls).toMatch(/-my-/);
+  });
+
+  it("keeps its name and its address", () => {
+    expect(link()).toHaveAttribute("href", "#item-1");
   });
 });

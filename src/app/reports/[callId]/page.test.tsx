@@ -49,9 +49,26 @@ describe("/reports/[callId]", () => {
     expect(title.length).toBeLessThanOrEqual(70 + " | Overhear".length + 1);
   });
 
-  it("gives a hosted report a link preview: its headline and a fixed description", async () => {
+  it("gives a sample report its own link preview: its sentence, and its verdict with its headline", async () => {
     const meta = await generateMetadata(params(failedSample.callId));
-    expect(meta).toMatchObject({ description: "A sample report from Overhear.", openGraph: { title: failedSample.headline }, twitter: { title: failedSample.headline } });
+    const description = `Failed sample call. ${failedSample.headline}`;
+    expect(meta).toMatchObject({ description, openGraph: { title: expect.stringMatching(/^The agent said twice that it was transferring the caller/), description }, twitter: { description } });
+    const passed = await generateMetadata(params("call_sample_passed"));
+    expect(passed).toMatchObject({ description: expect.stringMatching(/^Passed sample call\. /) });
+  });
+
+  it("gives a sample that is not the same as another a different preview", async () => {
+    const a = (await generateMetadata(params("call_sample_failed"))) as { openGraph: { title: string } };
+    const b = (await generateMetadata(params("call_sample_needs_review"))) as { openGraph: { title: string } };
+    expect(a.openGraph.title).not.toBe(b.openGraph.title);
+  });
+
+  it("gives a report that is not a sample a preview with nothing from the call", async () => {
+    // The demo states are found reports that are not samples: their preview says nothing about the call.
+    vi.stubEnv("OVERHEAR_DEMO_STATES", "1");
+    const meta = (await generateMetadata(params("call_demo_unverified"))) as { openGraph: { title: string; description: string }; description: string };
+    expect(meta.openGraph).toMatchObject({ title: "A call report", description: "A call report from Overhear." });
+    expect(meta.description).toBe("A call report from Overhear.");
   });
 
   it("in local mode gives the tab title only, with nothing a link preview could carry", async () => {

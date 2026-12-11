@@ -116,4 +116,86 @@ describe("OpenTarget", () => {
     container.querySelector("a")!.click();
     expect(container.querySelector("details")!.open).toBe(false);
   });
+
+  describe("moving focus to the target of a jump", () => {
+    it("moves focus to the target when its link is clicked, and makes the target focusable", () => {
+      window.location.hash = "";
+      const { container } = render(
+        <>
+          <OpenTarget />
+          <a href="#item-4">1:01</a>
+          <p id="item-4">here</p>
+        </>,
+      );
+      const target = container.querySelector("#item-4") as HTMLElement;
+      container.querySelector("a")!.click();
+      expect(target).toHaveAttribute("tabindex", "-1");
+      expect(document.activeElement).toBe(target);
+    });
+
+    it("moves focus again when the same link is clicked a second time, after focus went elsewhere", () => {
+      window.location.hash = "";
+      const { container } = render(
+        <>
+          <OpenTarget />
+          <a href="#item-4">go</a>
+          <button type="button">elsewhere</button>
+          <p id="item-4">here</p>
+        </>,
+      );
+      const link = container.querySelector("a")!;
+      link.click();
+      container.querySelector("button")!.focus();
+      link.click();
+      expect(document.activeElement).toBe(container.querySelector("#item-4"));
+    });
+
+    it("keeps a tabindex the target already has", () => {
+      window.location.hash = "";
+      const { container } = render(
+        <>
+          <OpenTarget />
+          <a href="#main">go</a>
+          <main id="main" tabIndex={-1}>
+            here
+          </main>
+        </>,
+      );
+      container.querySelector("a")!.click();
+      expect(container.querySelector("main")).toHaveAttribute("tabindex", "-1");
+      expect(document.activeElement).toBe(container.querySelector("main"));
+    });
+
+    it("focuses the row around a target that is hidden from a screen reader", () => {
+      window.location.hash = "";
+      const { container } = render(
+        <>
+          <OpenTarget />
+          <a href="#item-9">go</a>
+          <ol>
+            <li id="item-8">
+              <span id="item-9" aria-hidden="true" />
+            </li>
+          </ol>
+        </>,
+      );
+      container.querySelector("a")!.click();
+      expect(document.activeElement).toBe(container.querySelector("#item-8"));
+      expect(container.querySelector("#item-9")).not.toHaveAttribute("tabindex");
+    });
+
+    it("does not move focus on a click that opens elsewhere, or when the address loads", () => {
+      window.location.hash = "#item-4";
+      const { container } = render(
+        <>
+          <OpenTarget />
+          <a href="#item-4">go</a>
+          <p id="item-4">here</p>
+        </>,
+      );
+      expect(document.activeElement).toBe(document.body);
+      container.querySelector("a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
 });

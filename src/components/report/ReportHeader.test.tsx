@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import { demoSamples } from "@/demo-samples";
 import { ReportHeader } from "./ReportHeader";
 import { KeepProvider } from "./KeepAsTest";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
@@ -95,5 +96,49 @@ describe("the edited test case note", () => {
   it("adds nothing without an edit", () => {
     const { container } = render(<ReportHeader report={failedSample} provenance="A real call to our demo clinic agent" />);
     expect(container.querySelector("[data-edit-note]")).toBeNull();
+  });
+});
+
+describe("the What to do line and the patient strip", () => {
+  const sample = (id: string) => demoSamples().find((x) => x.report.callId === id)!.report;
+
+  it("puts one What to do line right under the headline, before the scope line", () => {
+    const { container } = render(<ReportHeader report={sample("call_mut_booking_result_failed")} />);
+    const header = container.querySelector("header")!;
+    const order = [...header.querySelectorAll("h1, [data-todo], [data-strip], [data-scope]")].map((el) => (el.tagName === "H1" ? "h1" : Object.keys((el as HTMLElement).dataset)[0]));
+    expect(order).toEqual(["h1", "todo", "strip", "scope"]);
+    expect(screen.getByRole("heading", { level: 2, name: "What to do" })).toBeInTheDocument();
+    expect(container.querySelector("[data-todo]")).toHaveTextContent("Call Jordan Ellis back. They were told");
+  });
+
+  it("says No action needed on a call that passed", () => {
+    const { container } = render(<ReportHeader report={passedSample} />);
+    expect(container.querySelector("[data-todo]")).toHaveTextContent("No action needed.");
+  });
+
+  it("shows the patient, when the call happened and what it was about, as a list of facts", () => {
+    const { container } = render(<ReportHeader report={sample("call_mut_booking_result_failed")} />);
+    const strip = container.querySelector("[data-strip]") as HTMLElement;
+    expect(within(strip).getByText("Patient").nextSibling).toHaveTextContent("Jordan Ellis");
+    expect(within(strip).getByText("Call").nextSibling).toHaveTextContent("Nov 5, 2026, 20:42 UTC");
+    expect(within(strip).getByText("About").nextSibling).toHaveTextContent("Booking an appointment");
+    expect(strip).not.toHaveTextContent(/1985|dob|phone/i);
+  });
+
+  it("leaves a field out when the record has none, and shows no strip when it has nothing", () => {
+    const { container, rerender } = render(<ReportHeader report={needsReviewSample} />);
+    expect(within(container.querySelector("[data-strip]") as HTMLElement).queryByText("Patient")).toBeNull();
+    const bare = { ...needsReviewSample, request: null, requestSource: null, evidence: { ...needsReviewSample.evidence, callStartMs: null } };
+    rerender(<ReportHeader report={bare} />);
+    expect(container.querySelector("[data-strip]")).toBeNull();
+  });
+
+  it("names no tool, rule or id in either", () => {
+    for (const { report } of demoSamples()) {
+      const { container, unmount } = render(<ReportHeader report={report} />);
+      const text = [...container.querySelectorAll("[data-todo], [data-strip]")].map((el) => el.textContent).join(" ");
+      expect(text, report.callId).not.toMatch(/_|call_|unverified/);
+      unmount();
+    }
   });
 });

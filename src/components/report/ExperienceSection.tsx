@@ -4,7 +4,7 @@
 // check ran, nothing shows.
 import { useId } from "react";
 import type { CallReport } from "@/report/schema";
-import { SHOW_IN_CALL, experienceChecked, experienceLine } from "@/report/labels";
+import { SHOW_IN_CALL, experienceChecked, experienceLine, experienceLineFor } from "@/report/labels";
 import { FoldRow } from "./FoldRow";
 
 const LINK =
@@ -32,7 +32,7 @@ export function ExperienceSection({ report }: { report: CallReport }) {
   return (
     <section aria-labelledby={headingId} className="border-t border-report-line pt-6">
       <h2 id={headingId} className="text-base font-semibold text-report-ink">
-        {experienceLine(problems.length)}
+        {experienceLineFor(problems.length, report.verdict, report.notes)}
       </h2>
       <ul className="mt-3 space-y-3">
         {problems.map((p, i) => (

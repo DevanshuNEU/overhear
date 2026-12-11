@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import type { PullRow } from "@/pull/pull";
 import { filterRows, parseFilter, type Filter } from "@/app/callListModel";
-import { SHORTCUT_LABEL, STEP_LABEL, YOUR_CALL_LABEL } from "@/report/labels";
+import { CALLS_NAV_LABEL, SHORTCUT_LABEL, STEP_LABEL, YOUR_CALL_LABEL } from "@/report/labels";
 
 const REMEMBER = "overhear.pull";
 const SHORTCUTS_KEY = "overhear.shortcuts";
@@ -230,7 +230,7 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
   };
 
   return (
-    <div className="relative mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 sm:mb-3">
+    <nav aria-label={CALLS_NAV_LABEL} className="relative mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 sm:mb-3">
       <Link href={listHref(from, files)} className={`${ITEM} -ml-2 text-report-accent underline-offset-2 hover:underline`}>
         <Arrow dir="left" />
         {(hosted ? STEP_LABEL.backSamples : STEP_LABEL.back)[from]}
@@ -275,6 +275,6 @@ export function CallSteps({ samples, yourCalls = [] }: Props = {}) {
           </button>
         </div>
       ) : null}
-    </div>
+    </nav>
   );
 }

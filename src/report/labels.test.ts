@@ -18,6 +18,7 @@ import {
   capitalize,
   experienceChecked,
   experienceLine,
+  experienceLineFor,
   formatDuration,
   rulesSummary,
 } from "./labels";
@@ -84,6 +85,18 @@ describe("the call experience line", () => {
     expect(experienceLine(0)).toBe("Call experience: no problems found");
     expect(experienceLine(1)).toBe("Call experience: 1 problem");
     expect(experienceLine(3)).toBe("Call experience: 3 problems");
+  });
+
+  it("does not read as both fine and broken when a passed call has problems a caller would notice", () => {
+    expect(experienceLineFor(2, "passed")).toBe("Promises kept. 2 things a caller would notice.");
+    expect(experienceLineFor(1, "passed")).toBe("Promises kept. 1 thing a caller would notice.");
+    expect(experienceLineFor(1, "passed", ["no_promises_made"])).toBe("No promises were made. 1 thing a caller would notice.");
+    expect(experienceLineFor(2, "passed")).not.toMatch(/problem/);
+  });
+
+  it("keeps the plain line for every other case, so only a passed call with problems changes", () => {
+    expect(experienceLineFor(0, "passed")).toBe(experienceLine(0));
+    for (const v of ["failed", "needs_review", "nothing_done"] as const) expect(experienceLineFor(3, v)).toBe(experienceLine(3));
   });
 
   it("names the checks that ran, in a sentence", () => {

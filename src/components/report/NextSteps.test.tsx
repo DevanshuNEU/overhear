@@ -10,7 +10,7 @@ describe("NextSteps", () => {
   it("lists the numbered steps for what broke, each with its lead and its sentence", () => {
     // The failed sample's record proves the transfer's absence, so its steps say what the record shows.
     render(<NextSteps report={failedSample} />);
-    const section = screen.getByRole("region", { name: "What to do next" });
+    const section = screen.getByRole("region", { name: "Next steps for whoever set up the phone assistant" });
     const items = within(section).getAllByRole("listitem");
     const steps = PROVEN_NEXT_STEPS.transfer_kept!;
     expect(items).toHaveLength(steps.length);
@@ -30,7 +30,7 @@ describe("NextSteps", () => {
 
   it("shows the step for a review reason, as a check that does not assume the cause", () => {
     render(<NextSteps report={needsReviewSample} />);
-    const items = within(screen.getByRole("region", { name: "What to do next" })).getAllByRole("listitem");
+    const items = within(screen.getByRole("region", { name: "Next steps for whoever set up the phone assistant" })).getAllByRole("listitem");
     expect(items).toHaveLength(REASON_NEXT_STEPS.unanswered_request!.length);
     expect(items[0]).toHaveTextContent("Check what happened after the request.");
     expect(items[0]).toHaveTextContent("If a tool returned an error");
@@ -55,7 +55,7 @@ describe("CallReportView with next steps", () => {
 
   it("puts the steps after the rules and before the call, so a phone reads answer, rules, steps, call", () => {
     render(<CallReportView report={failedSample} />);
-    const aside = screen.getByRole("complementary", { name: "What to do next" });
+    const aside = screen.getByRole("complementary", { name: "Next steps for whoever set up the phone assistant" });
     const header = screen.getByRole("heading", { level: 1 });
     const rows = screen.getByRole("region", { name: "Said and did" });
     const other = screen.getByRole("region", { name: "Other rules" });
@@ -86,7 +86,7 @@ describe("CallReportView with next steps", () => {
     const wrapper = (report: typeof failedSample) => {
       const { container, unmount } = render(<CallReportView report={report} />);
       const cls = container.querySelector("[class*='xl:grid-cols-']")!.className;
-      const hasSteps = screen.queryByRole("heading", { name: "What to do next" }) !== null;
+      const hasSteps = screen.queryByRole("heading", { name: "Next steps for whoever set up the phone assistant" }) !== null;
       const hasAside = screen.queryByRole("complementary") !== null;
       unmount();
       return { cls, hasSteps, hasAside };
