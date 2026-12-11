@@ -416,23 +416,69 @@ describe("checkAvailability provider filter", () => {
     },
   );
 
-  it("returns no slots for a name that matches no doctor, never all doctors", async () => {
+  it("returns no slots, the provider list and a note for a name that matches no doctor", async () => {
     ctx = await createTestDb();
     await twoDoctors(ctx.db);
     const svc = makeClinicService(ctx.db, clock);
-    expect((await svc.checkAvailability("c", { providerName: "Dr. Lee" })).result.slots).toHaveLength(0);
+    const r = (await svc.checkAvailability("c", { providerName: "Dr. Lee" })).result;
+    expect(r.slots).toHaveLength(0);
+    expect(r.providers).toEqual(["Dr. Amara Osei", "Dr. Priya Nair"]);
+    expect(r.note).toBe("No provider matched that name.");
+    expect(r.provider).toBeUndefined();
   });
 
-  it("returns every doctor who shares a last name, picking none silently", async () => {
+  it.each(["Ozay", "Osay", "O'Say", "Dr Osei", "osei"])("uses Dr. Amara Osei for the spoken name %j and says so", async (name) => {
+    ctx = await createTestDb();
+    const { osei } = await twoDoctors(ctx.db);
+    const svc = makeClinicService(ctx.db, clock);
+    const r = (await svc.checkAvailability("c", { providerName: name })).result;
+    expect(r.provider).toBe("Dr. Amara Osei");
+    expect(r.slots.map((s) => s.providerId)).toEqual([osei.id]);
+    expect(r.providers).toBeUndefined();
+  });
+
+  it("names the provider used even when that provider has no openings", async () => {
+    ctx = await createTestDb();
+    await twoDoctors(ctx.db);
+    const svc = makeClinicService(ctx.db, clock);
+    const r = (await svc.checkAvailability("c", { providerName: "Ozay", date: "2026-10-02" })).result;
+    expect(r.slots).toHaveLength(0);
+    expect(r.provider).toBe("Dr. Amara Osei");
+    expect(r.providers).toBeUndefined();
+  });
+
+  it("returns the list, not a guess, when two doctors share a last name", async () => {
     ctx = await createTestDb();
     const { nair } = await twoDoctors(ctx.db);
     const [other] = await ctx.db.insert(providers).values({ name: "Dr. Anil Nair", specialty: "Cardiology" }).returning();
     await ctx.db.insert(appointmentSlots).values({ providerId: other.id, startsAt: new Date("2026-10-01T17:00:00Z") });
     const svc = makeClinicService(ctx.db, clock);
-    const both = (await svc.checkAvailability("c", { providerName: "Dr. Nair" })).result.slots;
-    expect(both.map((s) => s.providerName).sort()).toEqual(["Dr. Anil Nair", "Dr. Priya Nair"]);
-    const one = (await svc.checkAvailability("c", { providerName: "Priya Nair" })).result.slots;
-    expect(one.map((s) => s.providerId)).toEqual([nair.id]);
+    const many = (await svc.checkAvailability("c", { providerName: "Dr. Nair" })).result;
+    expect(many.slots).toEqual([]);
+    expect(many.providers).toEqual(["Dr. Amara Osei", "Dr. Anil Nair", "Dr. Priya Nair"]);
+    expect(many.note).toBe("More than one provider matched that name.");
+    const one = (await svc.checkAvailability("c", { providerName: "Priya Nair" })).result;
+    expect(one.slots.map((s) => s.providerId)).toEqual([nair.id]);
+    expect(one.provider).toBe("Dr. Priya Nair");
+  });
+
+  it("returns the list when two similar-sounding doctors both fit", async () => {
+    ctx = await createTestDb();
+    await twoDoctors(ctx.db);
+    await ctx.db.insert(providers).values({ name: "Dr. Jon Osay", specialty: "Dermatology" });
+    const svc = makeClinicService(ctx.db, clock);
+    const r = (await svc.checkAvailability("c", { providerName: "Ozay" })).result;
+    expect(r.slots).toEqual([]);
+    expect(r.providers).toHaveLength(3);
+  });
+
+  it("ignores a provider name that is absurdly long instead of matching on it", async () => {
+    ctx = await createTestDb();
+    await twoDoctors(ctx.db);
+    const svc = makeClinicService(ctx.db, clock);
+    const r = (await svc.checkAvailability("c", { providerName: "Osei ".repeat(500) })).result;
+    expect(r.slots).toEqual([]);
+    expect(r.note).toBe("No provider matched that name.");
   });
 
   it("still returns every doctor when no name is given", async () => {
