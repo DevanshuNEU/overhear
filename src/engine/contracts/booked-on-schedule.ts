@@ -2,7 +2,7 @@
 // practice schedule? The claim is a completion claim that promise_backed pairs (pairClaim, the same rule) to a
 // successful change by a tool the policy marks as booking (kind book) or holding (hold: true). One finding per claim.
 //
-// The rules run in this order, and the first that applies decides:
+// The rules run in this order (16, plus 14a), and the first that applies decides:
 //  1 only holds backed the claim: violated, a hold is not a booking.
 //  2 the tool result has no value at the tool's recordId path: unverified, no_record_id.
 //  3 no by_id read of that record (at or before asOfMs): unverified, schedule_not_read.
@@ -17,6 +17,14 @@
 //  13 found, but not holding a slot: violated when the schedule's clock is verified and it changed by the call's end
 //     plus two minutes; otherwise unverified.
 //  14 found, active, with another active appointment for the patient that day: violated, a duplicate.
+//  14a found, active, and the agent's completion sentence names a provider, when the caller gave the practice's provider
+//     list at all (schedule.providers; without it this rule does not exist, so a report made before it is judged as
+//     before). Violated when the list was read, the sentence names exactly one provider that fits exactly one id, and the
+//     row's providerId differs: "Told Dr. Osei. The schedule has Dr. Nair." Unverified, schedule_provider_unknown, when
+//     the list was not read or could not be, the name fits no provider or several, two providers were named, or the row
+//     has no provider. No provider named: the rule does not apply. It needs no clock or zone, so it comes before the time
+//     rule, where a zone doubt would otherwise hide it. It is numbered 14a so the numbers the cases cite stay put. A later
+//     change in the call makes a violation unverified (changed_after_call), as for the time.
 //  15 found, active, at a different start than the booking or the agent's words: violated only when the clock is
 //     verified and the zone agrees; otherwise unverified on time alone, schedule_zone_doubt. The row's start is read in
 //     schedule.practiceTz, the agent's words and the tool's wall values in policy.timezone (else practiceTz), a tool value
@@ -31,9 +39,9 @@ import { committedDetails, type ToolUse } from "../committed";
 import { readPath } from "../paths";
 import { toolPolicy } from "../policy";
 import { isBookOrHold, recordRef } from "../schedule-refs";
-import { SCHEDULE_CAUSE, scheduleAbsentText, scheduleDeletedText, scheduleDuplicateText, scheduleGapDetail, scheduleHoldText, scheduleInactiveText, schedulePassedText, scheduleTimeText } from "../schedule-wording";
+import { SCHEDULE_CAUSE, scheduleAbsentText, scheduleDeletedText, scheduleDuplicateText, scheduleGapDetail, scheduleHoldText, scheduleInactiveText, schedulePassedText, scheduleProviderText, scheduleTimeText } from "../schedule-wording";
 import { isOdTimeError, offsetAgrees, parseOdTime, wallToInstants } from "../schedule-time";
-import { fieldCheck, formatValue, parseSpokenDateTimes, spokenValues, toLocal, wallClock, type MatchContext } from "../spoken";
+import { fieldCheck, formatValue, parseSpokenDateTimes, providersNamed, spokenValues, toLocal, wallClock, type MatchContext } from "../spoken";
 import { REASONS, describeGap, formatTime, unverifiedText, type GapText } from "../wording";
 import { gapsTouching, worst, type Contract, type ContractContext } from "./common";
 import { judgedClaims, pairClaim } from "./promise-backed";
@@ -240,6 +248,13 @@ function judge(input: Input): Finding {
     }
   }
 
+  // 14a. The provider the agent named against the provider on the row.
+  const provider = checkProvider(ctx, input, row, ref, time);
+  if (provider !== null) {
+    if (provider.kind === "unverified") return unverified("schedule_provider_unknown", provider.cause, withRead);
+    return laterChange ? changedInCall() : violated(provider.text, withRead);
+  }
+
   // 15. The start the schedule holds against the booking's and the agent's own words.
   const compared = compareStart(ctx, input, row);
   if (compared.compared && row.startLocal === null) return unverified("schedule_zone_doubt", SCHEDULE_CAUSE.start_missing(ref), withRead);
@@ -261,6 +276,30 @@ function judge(input: Input): Finding {
   const spokenAt = at === null ? null : wallText(at, spokenZone(ctx, config));
   const shown = spokenAt !== null ? formatValue("datetime", spokenAt, spokenZone(ctx, config), true) : row.startLocal ? formatValue("datetime", `${row.startLocal.slice(0, 10)}T${row.startLocal.slice(11, 16)}`, config.practiceTz, true) : null;
   return passed(schedulePassedText(time, quote, ref, shown), withRead);
+}
+
+/**
+ * Rule 14a. Null when it does not apply (the caller gave no provider list, or the agent named no provider) or when the row's
+ * provider is the one named. Otherwise the provider named is not the row's (violated), or cannot be checked (unverified).
+ * It needs no clock and no time zone, so it holds on an unverified clock too. Violated only when the practice's list was read,
+ * the words name exactly one provider and it fits exactly one id, and the row's provider differs. A row's provider that is
+ * not on the list is still a different provider, but is named only as "another provider": an id is never printed.
+ */
+function checkProvider(ctx: ContractContext, input: Input, row: Row, ref: string, time: string): { kind: "violated"; text: string } | { kind: "unverified"; cause: GapText } | null {
+  const providers = ctx.schedule?.providers;
+  if (providers === undefined) return null;
+  const list = providers.status === "read" ? providers.list : [];
+  const named = providersNamed(input.quote, list);
+  if (named.ids.length === 0 && named.unmapped.length === 0) return null;
+  const told = named.said[0] ?? named.unmapped[0];
+  if (providers.status === "not_read") return { kind: "unverified", cause: SCHEDULE_CAUSE.provider_list_not_read(told) };
+  if (providers.status === "could_not_read") return { kind: "unverified", cause: SCHEDULE_CAUSE.provider_list_failed(told, providers.reason) };
+  if (named.ids.length === 0) return { kind: "unverified", cause: SCHEDULE_CAUSE.provider_unmatched(told) };
+  if (named.ids.length > 1 || named.unmapped.length > 0) return { kind: "unverified", cause: SCHEDULE_CAUSE.provider_ambiguous(told) };
+  if (row.providerId === null) return { kind: "unverified", cause: SCHEDULE_CAUSE.provider_row_missing(ref, told) };
+  if (row.providerId === named.ids[0]) return null;
+  const onSchedule = list.find((p) => p.id === row.providerId)?.names[0] ?? null;
+  return { kind: "violated", text: scheduleProviderText(time, input.quote, told, onSchedule) };
 }
 
 /** Does the row hold a slot? Only active true does ("unknown" is judged before this), and a status the policy's activeStatuses leaves out does not. */

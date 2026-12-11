@@ -69,6 +69,8 @@ export type Deps = {
   db?: unknown;
   /** The schedule reader; default Open Dental's, with the stored keys. */
   scheduleReader?: () => Promise<HostedScheduleReader>;
+  /** Where the practice's providers come from; default the demo clinic's own table (see HostedScheduleOptions). */
+  providerSource?: "demo_clinic" | "reader";
 };
 
 /** Where Retell may put a call's transcript, in the engine adapter's reading order (src/engine/adapters/retell.ts). */
@@ -125,7 +127,7 @@ async function scheduleFor(raw: unknown, agentId: string, deps: Deps, now: numbe
     const db = deps.db ?? (await import("@/db/client")).db;
     // The default gate: reads are spaced, since the test database is shared.
     const reader = deps.scheduleReader ?? (async () => createOpenDentalReader({ keys: await resolveOdKeys() }));
-    return await hostedSchedule({ db, evidence: adapted.evidence, policy, now, reader });
+    return await hostedSchedule({ db, evidence: adapted.evidence, policy, now, reader, ...(deps.providerSource ? { providerSource: deps.providerSource } : {}) });
   } catch {
     return NO_SCHEDULE;
   }

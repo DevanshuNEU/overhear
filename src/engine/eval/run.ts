@@ -86,7 +86,7 @@ export function outcomeOf(c: EvalCase, analyze: Analyze): Outcome {
       tz: c.tz ?? DEFAULT_TZ,
       demoAgentId: EVAL_DEMO_AGENT_ID,
       ...(c.schedule?.policy ? { policy: c.schedule.policy } : {}),
-      ...(c.schedule ? { schedule: { reads: c.schedule.reads, asOfMs: Date.parse(c.schedule.asOf) } } : {}),
+      ...(c.schedule ? { schedule: { reads: c.schedule.reads, asOfMs: Date.parse(c.schedule.asOf), ...(c.schedule.providers ? { providers: c.schedule.providers } : {}) } } : {}),
     });
   } catch (err) {
     return { kind: "error", callId, message: `the engine threw: ${err instanceof Error ? err.message : String(err)}` };

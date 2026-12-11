@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CallReportSchema, GAP_CODES, type CallReport } from "./schema";
+import { CallReportSchema, GAP_CODES, SCHEDULE_GAPS, type CallReport } from "./schema";
 import { SAMPLE_REPORTS, failedSample, passedSample } from "./samples";
 
 // The tests edit plain objects the way a stored report would be edited, so they work on loose records.
@@ -268,7 +268,7 @@ describe("the practice_schedule pack", () => {
     expect(issues(r).join("\n")).toMatch(/practiceTz/);
   });
 
-  it("adds the eight schedule gap codes", () => {
+  it("adds the eight first schedule gap codes", () => {
     for (const code of ["no_record_id", "schedule_not_read", "schedule_pending", "schedule_read_failed", "schedule_zone_doubt", "changed_after_call", "patient_uncertain", "old_record_id"]) {
       expect(GAP_CODES).toContain(code);
     }
@@ -279,6 +279,51 @@ describe("the practice_schedule pack", () => {
     const finding = r.results.flatMap((c: Loose) => c.findings).find((f: Loose) => f.result === "violated");
     r.evidence.gaps.push({ code: "schedule_not_read", detail: "x", seqs: [...finding.said, ...finding.did].slice(0, 1) });
     expect(issues(r).join("\n")).not.toMatch(/a gap touches this finding/);
+  });
+});
+
+describe("the provider list on report.schedule", () => {
+  const LIST = { v: 1, status: "read", list: [{ id: "3", names: ["Dr. Nair", "Priya Nair"] }, { id: "1", names: ["Dr. Osei"] }] };
+  const withProviders = (providers: unknown): Loose => {
+    const r = withSchedule((x) => [read(x)]);
+    r.schedule.providers = providers;
+    return r;
+  };
+
+  it.each([
+    ["a list that was read", LIST],
+    ["an empty list that was read", { v: 1, status: "read", list: [] }],
+    ["a list that was not asked for", { v: 1, status: "not_read" }],
+    ["a list that could not be read", { v: 1, status: "could_not_read", reason: "timeout" }],
+  ])("accepts %s and round trips it", (_name, providers) => {
+    const r = withProviders(providers);
+    expect(issues(r)).toEqual([]);
+    expect(CallReportSchema.parse(JSON.parse(JSON.stringify(r)))).toEqual(r);
+  });
+
+  it("is optional: a schedule with no providers key still parses and has none", () => {
+    const r = withSchedule((x) => [read(x)]);
+    expect(issues(r)).toEqual([]);
+    expect("providers" in CallReportSchema.parse(r).schedule!).toBe(false);
+  });
+
+  it("rejects a version it does not know, an unknown status, a missing reason and extra keys", () => {
+    expect(issues(withProviders({ ...LIST, v: 2 })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ v: 1, status: "maybe" })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ v: 1, status: "could_not_read" })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ ...LIST, extra: 1 })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ v: 1, status: "read", list: [{ id: "3", names: ["Dr. Nair"], phone: "x" }] })).length).toBeGreaterThan(0);
+  });
+
+  it("rejects an id that is not a short token, a blank name and a repeated id", () => {
+    expect(issues(withProviders({ v: 1, status: "read", list: [{ id: "has space", names: ["Dr. Nair"] }] })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ v: 1, status: "read", list: [{ id: "3", names: [" "] }] })).length).toBeGreaterThan(0);
+    expect(issues(withProviders({ v: 1, status: "read", list: [{ id: "3", names: ["Dr. A"] }, { id: "3", names: ["Dr. B"] }] })).join("\n")).toMatch(/repeats/);
+  });
+
+  it("adds the schedule_provider_unknown gap code, as a schedule gap", () => {
+    expect(GAP_CODES).toContain("schedule_provider_unknown");
+    expect(SCHEDULE_GAPS).toContain("schedule_provider_unknown");
   });
 });
 

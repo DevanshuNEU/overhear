@@ -85,6 +85,26 @@ export const SCHEDULE_CAUSE = {
     missing: `record ${ref} has no start time on the schedule, so it can't be compared with the booking`,
     fix: "Check the appointment on the schedule.",
   }),
+  provider_list_not_read: (told: string): GapText => ({
+    missing: `the agent named ${told}, and the practice's provider list was not read, so we can't tell whether the booking is under that provider`,
+    fix: "Read the practice's providers and check the call again.",
+  }),
+  provider_list_failed: (told: string, reason: ScheduleReadReason): GapText => ({
+    missing: `the agent named ${told}, and the practice's provider list could not be read (${SCHEDULE_READ_WORDS[reason]}), so we can't tell whether the booking is under that provider`,
+    fix: "Check the schedule connection and check the call again.",
+  }),
+  provider_unmatched: (told: string): GapText => ({
+    missing: `the agent named ${told}, and no provider on the practice's list has that name, so we can't tell whether the booking is under that provider`,
+    fix: "Check the provider on the appointment, and that the practice's provider names are up to date.",
+  }),
+  provider_ambiguous: (told: string): GapText => ({
+    missing: `the agent named ${told}, and the words fit more than one provider on the practice's list or name another doctor as well, so we can't tell which provider was meant`,
+    fix: "Check the provider on the appointment.",
+  }),
+  provider_row_missing: (ref: string, told: string): GapText => ({
+    missing: `the agent named ${told}, and record ${ref} has no provider on the schedule, so it can't be compared with the one named`,
+    fix: "Check the provider on the appointment.",
+  }),
   time_zone_doubt: (ref: string): GapText => ({
     missing: `the start of record ${ref} differs from the booking, and the schedule's time zone is not confirmed, so the two times can't be compared`,
     fix: "Check the schedule's own clock against the time of the call.",
@@ -121,6 +141,14 @@ export function scheduleDuplicateText(time: string, quote: string, count: number
 /** Violated: the schedule has the booking at a different time than the one told. */
 export function scheduleTimeText(time: string, quote: string, expected: string, onSchedule: string): string {
   return `${claimOpening(time, quote)} The practice schedule has the booking at ${onSchedule}, not ${expected}.`;
+}
+
+/**
+ * Violated: the schedule has the booking under another provider than the one the agent named. Names only, never an id:
+ * onSchedule is the other provider's name, or null when the schedule's provider is not on the practice's list.
+ */
+export function scheduleProviderText(time: string, quote: string, told: string, onSchedule: string | null): string {
+  return `Told ${told}. The schedule has ${onSchedule ?? "another provider"}. ${claimOpening(time, quote)} The practice schedule has the booking under ${onSchedule ?? "a different provider"}, not ${told}.`;
 }
 
 /** Passed. */

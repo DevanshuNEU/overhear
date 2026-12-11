@@ -1,6 +1,6 @@
 // Pure rules for turning an Open Dental answer into a ScheduleRead. No network, no clock, no files.
 // Every rule fails toward "can't tell": a time, status or number we do not recognise never becomes a guess.
-import type { Active, HistoryRead, CouldNotReadReason, CouldNotReadRead, FoundRead, AbsentRead, ScheduleError, ScheduleRead } from "../types";
+import type { Active, HistoryRead, CouldNotReadReason, CouldNotReadRead, FoundRead, AbsentRead, Provider, ScheduleError, ScheduleRead } from "../types";
 
 /** The format string we always send, so every time carries its UTC offset. */
 export const OD_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss zzz";
@@ -179,4 +179,36 @@ export function mapHistory(json: unknown): HistoryRead {
   const at = typeof removed.HistDateTStamp === "string" ? parseOdTime(removed.HistDateTStamp) : null;
   if (at === null || !isReal(at)) return { status: "could_not_read", reason: "unreadable_response" };
   return { status: "read", events: json.length, deletedAtMs: at.epochMs };
+}
+
+const NAME_MAX = 80;
+/** A name part as text a person could say: control and invisible characters dropped, spaces collapsed, cut to a sane length. */
+const cleanName = (v: unknown): string => (typeof v === "string" ? v.replace(/\p{C}/gu, "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX).trim() : "");
+
+/**
+ * The rows of GET /providers as the practice's providers. A row needs a positive whole ProvNum and text (or no) FName,
+ * LName and Abbr; any other row makes the whole list unreadable (null), because a list with a provider missing could turn
+ * "two doctors share a surname" into "one". The names are what a caller could hear: "Dr. LName", "FName LName", then the
+ * abbreviation. A provider appearing twice (paging while rows change) keeps its first row. Hidden providers stay: a booking
+ * can be under one.
+ * Only the id and the names leave this function: a live row also holds personal fields (SSN, Birthdate), and nothing else of it
+ * is kept. Checked against the public test database on 2026-12-11: GET /providers is a plain list of rows with ProvNum, FName,
+ * LName, Abbr and IsHidden (see fixtures/providers-test-database.json).
+ */
+export function mapProviders(rows: unknown[]): Provider[] | null {
+  const out = new Map<string, Provider>();
+  for (const raw of rows) {
+    if (!isRecord(raw)) return null;
+    const num = wholeNumber(raw.ProvNum);
+    if (num === null || num < 1) return null;
+    for (const key of ["FName", "LName", "Abbr"] as const) {
+      if (raw[key] !== undefined && raw[key] !== null && typeof raw[key] !== "string") return null;
+    }
+    const id = String(num);
+    if (out.has(id)) continue;
+    const [first, last, abbr] = [cleanName(raw.FName), cleanName(raw.LName), cleanName(raw.Abbr)];
+    const names = [last ? `Dr. ${last}` : "", first && last ? `${first} ${last}` : last ? "" : first, abbr].filter((n) => n !== "").map((n) => n.slice(0, NAME_MAX));
+    out.set(id, { id, names: [...new Set(names)] });
+  }
+  return [...out.values()];
 }

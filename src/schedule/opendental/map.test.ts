@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixtureJson, fixtureText, FIXTURE_STATUS, scheduledRow } from "./fixtures/load";
-import { activeFor, classifyResponse, mapAppointment, mapAbsent, parseOdTime } from "./map";
+import { activeFor, classifyResponse, mapAppointment, mapAbsent, mapProviders, parseOdTime } from "./map";
 
 const READ_AT = 1_800_000_000_000;
 
@@ -218,6 +218,10 @@ describe("every fixture file", () => {
     if (status >= 200 && status < 300) {
       expect(verdict).toEqual({ kind: "ok" });
       const rows = Array.isArray(json) ? json : [json];
+      if (name === "providers-test-database") {
+        expect(mapProviders(rows)).toHaveLength(4);
+        return;
+      }
       for (const row of rows) {
         // History rows have no serverDateTime and carry history-only fields; both still map.
         expect(mapAppointment(row, READ_AT).outcome).toBe(name === "appointment-no-offset" ? "could_not_read" : "found");
@@ -278,5 +282,63 @@ describe("recorded fixtures of appointment 85", () => {
 describe("synthetic-500", () => {
   it("is a 500 that is a could-not-read, retried, and never absent", () => {
     expect(classifyResponse(FIXTURE_STATUS["synthetic-500"], fixtureText("synthetic-500"))).toEqual({ kind: "fail", reason: "server_error", retry: true });
+  });
+});
+
+describe("mapProviders", () => {
+  // SYNTHETIC rows in the shape of GET /providers (ProvNum, Abbr, FName, LName, IsHidden). Made up, not recorded.
+  const rows = [
+    { ProvNum: 1, Abbr: "DOC1", FName: "Amara", LName: "Osei", IsHidden: "false" },
+    { ProvNum: 3, Abbr: "DOC2", FName: "Priya", LName: "Nair", IsHidden: "false" },
+  ];
+
+  it("gives each provider's id as text and its spoken names, Dr. surname first", () => {
+    expect(mapProviders(rows)).toEqual([
+      { id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] },
+      { id: "3", names: ["Dr. Nair", "Priya Nair", "DOC2"] },
+    ]);
+  });
+
+  it("leaves out a part that is empty and keeps a provider that has only an abbreviation", () => {
+    expect(mapProviders([{ ProvNum: 5, Abbr: "HYG1", FName: "", LName: "" }])).toEqual([{ id: "5", names: ["HYG1"] }]);
+    expect(mapProviders([{ ProvNum: 6, Abbr: "", FName: "", LName: "Reyes" }])).toEqual([{ id: "6", names: ["Dr. Reyes"] }]);
+  });
+
+  it("keeps the first of a provider that appears twice", () => {
+    expect(mapProviders([rows[0], { ...rows[0], LName: "Other" }])).toEqual([{ id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] }]);
+  });
+
+  it("is null when any row cannot be read: a partial list is never returned", () => {
+    expect(mapProviders([rows[0], { Abbr: "X", LName: "NoNumber" }])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: 0, LName: "Zero" }])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: "7", LName: "Text" }])).toBeNull();
+    expect(mapProviders([rows[0], "nope"])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: 8, LName: 5 }])).toBeNull();
+  });
+
+  it("keeps only the id and the names: a live row's SSN, birthdate and every other field never leave it", () => {
+    const live = { ProvNum: 1, Abbr: "DOC1", FName: "Doctor", LName: "One", IsHidden: "false", SSN: "123-45-6789", Birthdate: "1970-01-01", StateLicense: "L-9", NationalProvID: "1234567893", Phone: "555-0100" };
+    const out = mapProviders([live]);
+    expect(out).toEqual([{ id: "1", names: ["Dr. One", "Doctor One", "DOC1"] }]);
+    expect(Object.keys(out![0]).sort()).toEqual(["id", "names"]);
+    expect(JSON.stringify(out)).not.toMatch(/123-45|1970|L-9|1234567893|555-0100/);
+  });
+
+  it("reads the shape of the test database's list", () => {
+    const rows = fixtureJson("providers-test-database") as unknown[];
+    expect(mapProviders(rows)).toEqual([
+      { id: "1", names: ["Dr. One", "Doctor One", "DOC1"] },
+      { id: "2", names: ["Dr. One", "Hygienist One", "HYG1"] },
+      { id: "3", names: ["Dr. Two", "Doctor Two", "DOC2"] },
+      { id: "4", names: ["Dr. Two", "Hygienist Two", "HYG2"] },
+    ]);
+  });
+
+  it("drops control characters and cuts a very long name, so nothing odd reaches a report", () => {
+    const [p] = mapProviders([{ ProvNum: 9, Abbr: "", FName: "A\u0000B", LName: "C".repeat(200) }])!;
+    for (const name of p.names) {
+      expect(name.length).toBeLessThanOrEqual(80);
+      expect(name).not.toMatch(/\p{C}/u);
+    }
   });
 });

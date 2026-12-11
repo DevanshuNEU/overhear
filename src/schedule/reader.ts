@@ -1,5 +1,5 @@
 // What anything that reads a practice schedule must offer. The Open Dental reader is the first one.
-import type { DayListing, HistoryRead, ScheduleRead, ScheduleSource } from "./types";
+import type { DayListing, HistoryRead, ProvidersRead, ScheduleRead, ScheduleSource } from "./types";
 
 export interface ScheduleReader {
   source: ScheduleSource;
@@ -9,4 +9,6 @@ export interface ScheduleReader {
   listDay(date: string, signal?: AbortSignal): Promise<DayListing>;
   /** What the system's history shows for one appointment, when it keeps one. Never throws for a failed read. */
   readHistory?(ref: string, signal?: AbortSignal): Promise<HistoryRead>;
+  /** The practice's providers, with the names a caller could hear for each, when the system lists them. Never throws for a failed read. */
+  readProviders?(signal?: AbortSignal): Promise<ProvidersRead>;
 }

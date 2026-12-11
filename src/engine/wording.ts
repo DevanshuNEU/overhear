@@ -86,6 +86,10 @@ export const GAP_TEXT: Record<GapCode, GapText> = {
     missing: "the {tool} result gave a record id that was made before this call started",
     fix: "Check whether the tool returned an id it looked up, not one it created.",
   },
+  schedule_provider_unknown: {
+    missing: "the agent named a provider, and the schedule's provider can't be matched to that name",
+    fix: "Check the provider on the appointment, and that the practice's provider list was read.",
+  },
 };
 
 /** The unverified cases that are not gaps. order_unknown is this engine's own: the gap table has no row for it. */
