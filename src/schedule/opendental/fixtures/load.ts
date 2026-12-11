@@ -11,6 +11,10 @@ import path from "node:path";
  * - synthetic-history-deleted-85: SYNTHETIC. history-85 with one more row, copied from its last, whose HistApptAction is
  *   "Deleted" and whose HistDateTStamp is 21:45:10. We have not recorded a removal; the action names come from Open Dental's
  *   documented enum (Created, Changed, Missed, Cancelled, Deleted).
+ * - providers-test-database: the SHAPE of GET /providers on the public test database, checked on 2026-12-11: a plain list of four
+ *   rows with ProvNum, Abbr, FName, LName and IsHidden. Only those four fields are kept (the live rows also hold personal
+ *   fields such as SSN and Birthdate, which must never be stored) and the names are replaced with made-up ones. The recorder
+ *   (od-record-fixtures) has no providers request, so this was written by hand.
  * - synthetic-500: SYNTHETIC. We have not seen Open Dental fail with a 500. The body is in the shape it uses for other
  *   errors, a JSON string.
  */
@@ -27,6 +31,7 @@ export const FIXTURE_STATUS = {
   "derived-moved-85": 200,
   "synthetic-history-deleted-85": 200,
   "synthetic-500": 500,
+  "providers-test-database": 200,
 } as const;
 
 export type FixtureName = keyof typeof FIXTURE_STATUS;

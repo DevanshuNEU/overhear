@@ -2,7 +2,7 @@
 // store, the real engine and a real (in-memory) database against the fakes for Open Dental. Nothing touches the network.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/db/testing";
-import { scheduleReads } from "@/db/schema";
+import { providers as providersTable, scheduleReads } from "@/db/schema";
 import { appointmentRow, createFakeOpenDental, providerRow, type FakeOpenDental } from "@/schedule/opendental/fake";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { ev, type ItemSpec } from "@/engine/testing/build";
@@ -86,13 +86,14 @@ const reader = async (): Promise<HostedScheduleReader> => {
   return without;
 };
 
-const poll = (extra: { scheduleReader?: () => Promise<HostedScheduleReader>; backend?: "local" | "opendental"; raw?: unknown } = {}) =>
+const poll = (extra: { scheduleReader?: () => Promise<HostedScheduleReader>; backend?: "local" | "opendental"; raw?: unknown; providerSource?: "demo_clinic" | "reader" } = {}) =>
   demoCallResult(CALL, {
     now: () => clock,
     getCall: async () => extra.raw ?? record(),
     db: ctx.db,
     backend: extra.backend ?? "opendental",
     scheduleReader: extra.scheduleReader ?? reader,
+    ...(extra.providerSource ? { providerSource: extra.providerSource } : {}),
   });
 const after = (ms: number) => {
   clock += ms;
@@ -120,6 +121,13 @@ beforeEach(async () => {
   resetDemoCalls();
   resetGatesForTests();
   await ctx.db.delete(scheduleReads);
+  // The demo clinic's own doctors: made-up names on Open Dental ProvNums. Dr. Osei and Dr. Torres share ProvNum 1.
+  await ctx.db.delete(providersTable);
+  await ctx.db.insert(providersTable).values([
+    { name: "Dr. Amara Osei", specialty: "Family Medicine", odProvNum: 1, odOp: 1 },
+    { name: "Dr. Priya Nair", specialty: "Pediatrics", odProvNum: 3, odOp: 2 },
+    { name: "Dr. Miguel Torres", specialty: "Internal Medicine", odProvNum: 1, odOp: 3 },
+  ]);
 });
 
 describe("the read is due only after the call ends and the booking has settled", () => {
@@ -382,12 +390,12 @@ describe("retention", () => {
   });
 });
 
-describe("the provider the agent named", () => {
+describe("the provider the agent named, with providers read from the practice (a real clinic)", () => {
   const finding = () => cachedDemoReport(CALL, clock)?.results.find((r) => r.contract === "booked_on_schedule")?.findings[0];
 
   it("reads the practice's providers once alongside the record, and the right provider is passed", async () => {
     found();
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(requestsForProviders()).toBe(1);
     expect(verdict()).toBe("passed");
     expect(cachedDemoReport(CALL, clock)?.schedule?.providers).toMatchObject({ v: 1, status: "read" });
@@ -395,32 +403,32 @@ describe("the provider the agent named", () => {
 
   it("a booking under another provider than the one named is violated, in names and never ids", async () => {
     found({ ProvNum: 1 });
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(verdict()).toBe("violated");
     expect(finding()?.text).toMatch(/^Told Dr\. Priya Nair\. The schedule has Dr\. Osei\./);
   });
 
   it("is not read again on the next polls, inside the cache time, even after a restart", async () => {
     found();
-    await poll();
+    await poll({ providerSource: "reader" });
     after(60_000);
     resetDemoCalls();
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(requestsForProviders()).toBe(1);
   });
 
   it("is read again once the cache time has passed", async () => {
     found();
-    await poll();
+    await poll({ providerSource: "reader" });
     after(PROVIDERS_TTL_MS + 1_000);
     resetDemoCalls();
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(requestsForProviders()).toBe(2);
     expect(verdict()).toBe("passed");
   });
 
   it("is not read at all when no record is found on the schedule", async () => {
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(requestsForProviders()).toBe(0);
   });
 
@@ -431,14 +439,14 @@ describe("the provider the agent named", () => {
       const real = await reader();
       return { ...real, readProviders: async () => ({ outcome: "could_not_read", reason: "server_error", readAtMs: clock }) };
     };
-    const first = await poll({ scheduleReader: flaky });
+    const first = await poll({ providerSource: "reader", scheduleReader: flaky });
     expect(verdict()).toBe("unverified");
     expect(finding()?.gaps).toEqual(["schedule_provider_unknown"]);
     expect(first).toMatchObject({ ok: true, result: { scheduleReads: [{ ref: REF, dueInSec: MIN_READ_GAP_MS / 1000 }] } });
     // The list comes back: the next poll reads it again and judges the call.
     resetDemoCalls();
     after(MIN_READ_GAP_MS);
-    await poll();
+    await poll({ providerSource: "reader" });
     expect(verdict()).toBe("passed");
   });
 
@@ -449,7 +457,7 @@ describe("the provider the agent named", () => {
     let last: Awaited<ReturnType<typeof poll>> | undefined;
     for (let i = 0; i < MAX_SETTLED_ATTEMPTS + 2; i++) {
       resetDemoCalls();
-      last = await poll({ scheduleReader: down });
+      last = await poll({ providerSource: "reader", scheduleReader: down });
       after(MIN_READ_GAP_MS);
     }
     expect(tries).toBe(MAX_SETTLED_ATTEMPTS);
@@ -464,18 +472,71 @@ describe("the provider the agent named", () => {
       void readProviders;
       return rest;
     };
-    await poll({ scheduleReader: without });
+    await poll({ providerSource: "reader", scheduleReader: without });
     expect(cachedDemoReport(CALL, clock)?.schedule?.providers).toEqual({ v: 1, status: "not_read" });
     expect(finding()?.gaps).toEqual(["schedule_provider_unknown"]);
   });
 
   it("keeps the last good list when a refresh fails", async () => {
     found();
-    await poll();
+    await poll({ providerSource: "reader" });
     after(PROVIDERS_TTL_MS + 1_000);
     resetDemoCalls();
     od.script({ status: 500, body: '"boom"' });
-    await poll({ scheduleReader: async () => createOpenDentalReader({ keys: { developerKey: "dev", customerKey: "cust" }, fetch: od.fetch, now: () => clock, sleep: async () => {}, minGapMs: 0, maxAttempts: 1 }) });
+    await poll({ providerSource: "reader", scheduleReader: async () => createOpenDentalReader({ keys: { developerKey: "dev", customerKey: "cust" }, fetch: od.fetch, now: () => clock, sleep: async () => {}, minGapMs: 0, maxAttempts: 1 }) });
     expect(verdict()).toBe("passed");
+  });
+});
+
+describe("the provider the agent named, on the hosted demo", () => {
+  const finding = () => cachedDemoReport(CALL, clock)?.results.find((r) => r.contract === "booked_on_schedule")?.findings[0];
+
+  it("uses the demo clinic's doctors, not Open Dental's: Dr. Osei on ProvNum 1 passes", async () => {
+    // Open Dental's test database has other people under these numbers; the demo agent never says their names.
+    od.setProviders([providerRow(1, { FName: "Brian", LName: "Albert" }), providerRow(3, { FName: "Sarah", LName: "Lexington" })]);
+    found({ ProvNum: 1 });
+    await poll({ raw: record("You're booked for Monday, December 14 at 2 PM with Dr. Amara Osei.") });
+    expect(verdict()).toBe("passed");
+    expect(requestsForProviders()).toBe(0);
+    expect(cachedDemoReport(CALL, clock)?.schedule?.providers).toEqual({
+      v: 1,
+      status: "read",
+      list: [
+        { id: "1", names: ["Dr. Osei", "Amara Osei", "Dr. Torres", "Miguel Torres"] },
+        { id: "3", names: ["Dr. Nair", "Priya Nair"] },
+      ],
+    });
+  });
+
+  it("a row under another ProvNum is violated, in the demo's names", async () => {
+    found({ ProvNum: 3 });
+    await poll({ raw: record("You're booked for Monday, December 14 at 2 PM with Dr. Osei.") });
+    expect(verdict()).toBe("violated");
+    expect(finding()?.text).toMatch(/^Told Dr\. Osei\. The schedule has Dr\. Nair\. /);
+  });
+
+  it("two demo doctors on one ProvNum share an id, so either name passes on it", async () => {
+    found({ ProvNum: 1 });
+    await poll({ raw: record("You're booked for Monday, December 14 at 2 PM with Dr. Torres.") });
+    expect(verdict()).toBe("passed");
+  });
+
+  it("a row not yet mapped to a ProvNum uses the demo mapping by name", async () => {
+    await ctx.db.delete(providersTable);
+    await ctx.db.insert(providersTable).values({ name: "Dr. Priya Nair", specialty: "Pediatrics", odProvNum: null, odOp: null });
+    found({ ProvNum: 3 });
+    await poll();
+    expect(verdict()).toBe("passed");
+  });
+
+  it("a database that cannot list the doctors leaves them not read, never an empty list", async () => {
+    const { demoClinicProviders } = await import("./schedule");
+    expect(
+      await demoClinicProviders({
+        select: () => {
+          throw new Error("down");
+        },
+      }),
+    ).toEqual({ v: 1, status: "not_read" });
   });
 });

@@ -289,7 +289,7 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
         const json = parseJson(answer.text);
         if (!Array.isArray(json) || json.length > PAGE_SIZE) return fail("unreadable_response");
         if (json.length === 0) break;
-        // Open Dental's page for providers does not say it pages. A server that ignores Offset answers the same rows again,
+        // The test database answered a plain list with no paging (checked 2026-12-11), and its page does not say it pages. A server that ignores Offset answers the same rows again,
         // so a page with no provider number not seen before ends the list.
         const fresh = json.filter((r) => !(typeof r === "object" && r !== null && "ProvNum" in r && seen.has((r as { ProvNum: unknown }).ProvNum)));
         for (const r of json) if (typeof r === "object" && r !== null && "ProvNum" in r) seen.add((r as { ProvNum: unknown }).ProvNum);

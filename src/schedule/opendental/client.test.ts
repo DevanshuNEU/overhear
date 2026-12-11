@@ -533,6 +533,14 @@ describe("reading the providers", () => {
     expect(text).not.toMatch(/DEVKEYabc123|CUSTKEYdef456|secret body/);
   });
 
+  it("returns nothing but ids and names, even when the live rows carry an SSN and a birthdate", async () => {
+    const { fake, reader } = setup();
+    fake.setProviders([providerRow(1, { FName: "Doctor", LName: "One", SSN: "123-45-6789", Birthdate: "1970-01-01" })]);
+    const read = await reader.readProviders!();
+    expect(read).toMatchObject({ outcome: "read", providers: [{ id: "1", names: ["Dr. One", "Doctor One", "DOC1"] }] });
+    expect(JSON.stringify(read)).not.toMatch(/123-45|1970|SSN|Birthdate/);
+  });
+
   it("can be cancelled", async () => {
     const { reader } = setup();
     const controller = new AbortController();

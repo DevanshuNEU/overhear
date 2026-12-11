@@ -50,7 +50,7 @@ export function appointmentRow(aptNum: number, over: Row = {}): Row {
   };
 }
 
-/** A provider row in the shape of GET /providers. SYNTHETIC: made up from the API page's field names, not recorded. */
+/** A provider row in the shape of GET /providers. SYNTHETIC values in the field names the test database uses (checked 2026-12-11). */
 export function providerRow(provNum: number, over: Row = {}): Row {
   return { ProvNum: provNum, Abbr: `DOC${provNum}`, FName: "Test", LName: `Provider${provNum}`, IsHidden: "false", ...over };
 }

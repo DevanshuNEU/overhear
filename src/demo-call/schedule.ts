@@ -16,13 +16,16 @@
 //   engine until a second settled read, at least 30 s later, says the same.
 // - The read is by id. History is read too, but only when the record is absent (it is all the contract uses it for) and only
 //   when the reader can (readHistory); otherwise history is not_read.
-// - When a record is found, the practice's providers are read too (readProviders, when the reader can) and handed to the engine
-//   so it can compare the doctor the agent named with the one on the row. Once per PROVIDERS_TTL_MS per process (a cache, not
-//   a table), tried again up to MAX_SETTLED_ATTEMPTS times if it fails, and the last good list survives a failed refresh.
+// - When a record is found, the practice's providers go to the engine too, so it can compare the doctor the agent named with
+//   the one on the row. The hosted demo builds them from the demo clinic's own providers table (made-up names on Open Dental
+//   ProvNums), NOT from GET /providers: Open Dental's test database has other people under those numbers. With providerSource
+//   "reader" (a real clinic) they are read through the reader, once per PROVIDERS_TTL_MS per process (a cache, not a table),
+//   tried again up to MAX_SETTLED_ATTEMPTS times if it fails, and the last good list survives a failed refresh.
 // - The call is judged as of the later of now and the newest stored read, so a reader whose clock runs ahead is not dropped.
 // - Nothing here throws. A read that fails is stored as a could_not_read item, and a database that fails leaves a read pending.
 import { and, asc, eq } from "drizzle-orm";
-import { scheduleReads } from "@/db/schema";
+import { demoOdMapping } from "@/demo/providers";
+import { providers as providersTable, scheduleReads } from "@/db/schema";
 import { readsNeeded } from "@/engine/schedule-refs";
 import { isOdTimeError, offsetAgrees, parseOdTime } from "@/engine/schedule-time";
 import type { ScheduleReadInput } from "@/engine/types";
@@ -61,6 +64,14 @@ export type HostedScheduleOptions = {
   policy: Policy;
   /** Epoch ms. The caller's clock, so a test can move it. */
   now: number;
+  /**
+   * Where the practice's providers come from, for the engine's provider check (rule 14a). The hosted demo is the default,
+   * "demo_clinic": its doctors are made-up names ("Dr. Osei") that the demo clinic's own providers table maps onto Open Dental
+   * ProvNums, while Open Dental's test database holds other people under those numbers. So the list is built from that table, not
+   * from GET /providers, which would never fit a name the demo agent says. "reader" is for a real clinic, whose Open Dental names
+   * are the names callers hear: it reads GET /providers through the reader.
+   */
+  providerSource?: "demo_clinic" | "reader";
   /** Makes the reader on first use. It may throw (no keys); that becomes a stored could_not_read. */
   reader: () => Promise<HostedScheduleReader>;
 };
@@ -150,16 +161,51 @@ export async function hostedSchedule(o: HostedScheduleOptions): Promise<HostedSc
     const foundRefs = needed.map((n) => n.ref).filter((ref) => reads.some((r) => r.ref === ref && r.outcome === "found"));
     let providers: ScheduleProviders | undefined;
     if (foundRefs.length > 0) {
-      reader ??= o.reader();
-      const got = await providersFor(reader, config.source, o.now);
-      providers = got.providers;
-      if (got.retry) for (const ref of foundRefs) pending.push({ ref, dueInSec: sec(MIN_READ_GAP_MS) });
+      if (o.providerSource === "reader") {
+        reader ??= o.reader();
+        const got = await providersFor(reader, config.source, o.now);
+        providers = got.providers;
+        if (got.retry) for (const ref of foundRefs) pending.push({ ref, dueInSec: sec(MIN_READ_GAP_MS) });
+      } else {
+        providers = await demoClinicProviders(o.db);
+      }
     }
     return { schedule: { reads, asOfMs, ...(providers ? { providers } : {}) }, pending };
   } catch {
     // The database failing is not the visitor's problem, and it is not the end of the wait: say a read is still to come, so the answer is not kept as final.
     return { pending: refs.map((ref) => ({ ref, dueInSec: sec(MIN_READ_GAP_MS) })) };
   }
+}
+
+/**
+ * The demo clinic's doctors as the engine's provider list: one entry per Open Dental ProvNum, with every name the demo clinic
+ * uses for it ("Dr. Osei" and "Dr. Torres" both sit on ProvNum 1, so they share one id). Only the id and the spoken names leave
+ * here. A row not yet mapped to a ProvNum falls back to the demo mapping by name. A database that fails gives not_read, never an
+ * empty list. Never throws.
+ */
+export async function demoClinicProviders(db: any): Promise<ScheduleProviders> {
+  try {
+    const rows: { name: string; odProvNum: number | null }[] = await db.select({ name: providersTable.name, odProvNum: providersTable.odProvNum }).from(providersTable);
+    const byId = new Map<string, string[]>();
+    for (const r of rows) {
+      const num = r.odProvNum ?? demoOdMapping(r.name)?.odProvNum;
+      if (num === undefined || num === null) continue;
+      const names = byId.get(String(num)) ?? [];
+      for (const n of spokenNames(r.name)) if (!names.includes(n)) names.push(n);
+      byId.set(String(num), names);
+    }
+    return { v: 1, status: "read", list: [...byId].map(([id, names]) => ({ id, names })) };
+  } catch {
+    return { v: 1, status: "not_read" };
+  }
+}
+
+/** "Dr. Amara Osei" as what a caller hears: "Dr. Osei", then "Amara Osei". A one-word name is kept as it is. */
+function spokenNames(name: string): string[] {
+  const words = name.replace(/^(?:dr|doctor)\.?\s+/i, "").replace(/\p{C}/gu, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const last = words[words.length - 1];
+  return words.length === 1 ? [`Dr. ${last}`] : [`Dr. ${last}`, words.join(" ")];
 }
 
 /** How long a provider list read stays good. Doctors change rarely, and the page polls often. */

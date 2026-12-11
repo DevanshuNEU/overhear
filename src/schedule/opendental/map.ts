@@ -191,7 +191,9 @@ const cleanName = (v: unknown): string => (typeof v === "string" ? v.replace(/\p
  * "two doctors share a surname" into "one". The names are what a caller could hear: "Dr. LName", "FName LName", then the
  * abbreviation. A provider appearing twice (paging while rows change) keeps its first row. Hidden providers stay: a booking
  * can be under one.
- * UNVERIFIED: the field names are from Open Dental's API page for providers, not from a recorded answer.
+ * Only the id and the names leave this function: a live row also holds personal fields (SSN, Birthdate), and nothing else of it
+ * is kept. Checked against the public test database on 2026-12-11: GET /providers is a plain list of rows with ProvNum, FName,
+ * LName, Abbr and IsHidden (see fixtures/providers-test-database.json).
  */
 export function mapProviders(rows: unknown[]): Provider[] | null {
   const out = new Map<string, Provider>();
