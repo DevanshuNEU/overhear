@@ -5,9 +5,9 @@
   "independent": false,
   "platform": "retell",
   "locked": true,
-  "label": { "by": "mutation", "at": "2026-11-07", "note": "The same side tool, but its result is a failure (ok false, successful false). A failed note is not a failed booking, so the confirmation is still backed by the booking that worked and the call stays passed. The tool is outside the demo preset, so adding it moves the call to an inferred policy." },
+  "label": { "by": "mutation", "at": "2026-11-07", "note": "The same side tool, but its result is a failure (ok false, successful false). A failed note is not a failed booking, so the confirmation is still backed by the booking that worked and no rule breaks. The parent's goodbye loop still puts the call in review with an experience reason. The tool is outside the demo preset, so adding it moves the call to an inferred policy." },
   "derivedFrom": "sample-passed",
-  "expect": { "verdict": "passed", "contracts": { "promise_backed": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run" } },
+  "expect": { "verdict": "needs_review", "contracts": { "promise_backed": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "committed_matches_request": "not_run" } },
   "record": {
     "call_id": "call_mut_side_tool_fails_between_booking_and_claim",
     "agent_version": 0,

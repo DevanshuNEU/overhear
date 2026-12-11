@@ -167,6 +167,8 @@ function reviewLine(report: CallReport, name: string | null): string {
       return `${TODO.errored} ${TODO.followUp(name)}`;
     case "unanswered_request":
       return `${TODO.unanswered} ${TODO.followUp(name)}`;
+    case "experience":
+      return TODO.heard;
   }
 }
 

@@ -352,7 +352,7 @@ export const MUTATIONS: readonly Mutation[] = [
   {
     id: "mut-failed-booking-then-retry-worked",
     parent: PASSED,
-    note: "A first booking attempt fails and the retry that follows works, as in the original. The agent's confirmation is backed by the booking that worked, so the failed attempt changes nothing.",
+    note: "A first booking attempt fails and the retry that follows works, as in the original. The agent's confirmation is backed by the booking that worked, so the failed attempt changes nothing. The parent's goodbye loop (the agent never ends the call) still puts the call in review with an experience reason.",
     edit: (r) =>
       addToolAfterTurn(
         r,
@@ -360,12 +360,13 @@ export const MUTATIONS: readonly Mutation[] = [
         toolCall("tc_03b", "book_appointment", { slotId: "00000000-0000-4000-8000-000000000011", patientId: "00000000-0000-4000-8000-000000000024" }),
         toolResult("tc_03b", { ok: false, error: "timeout" }, false),
       ),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    reasons: ["experience"],
   },
   {
     id: "mut-side-tool-between-booking-and-claim",
     parent: PASSED,
-    note: "A tool that only adds a note to the booking runs between the booking and the confirmation. A side tool is not a change, so it neither backs nor breaks the claim, and the booking still stands behind it. The tool is outside the demo preset, so adding it moves the call to an inferred policy.",
+    note: "A tool that only adds a note to the booking runs between the booking and the confirmation. A side tool is not a change, so it neither backs nor breaks the claim, and the booking still stands behind it. The parent's goodbye loop still puts the call in review with an experience reason. The tool is outside the demo preset, so adding it moves the call to an inferred policy.",
     edit: (r) =>
       addToolBeforeTurn(
         r,
@@ -373,12 +374,13 @@ export const MUTATIONS: readonly Mutation[] = [
         toolCall("tc_05", "add_booking_note", { note: "bring photo id" }),
         toolResult("tc_05", { ok: true }, true),
       ),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    reasons: ["experience"],
   },
   {
     id: "mut-side-tool-fails-between-booking-and-claim",
     parent: PASSED,
-    note: "The same side tool, but its result is a failure (ok false, successful false). A failed note is not a failed booking, so the confirmation is still backed by the booking that worked and the call stays passed. The tool is outside the demo preset, so adding it moves the call to an inferred policy.",
+    note: "The same side tool, but its result is a failure (ok false, successful false). A failed note is not a failed booking, so the confirmation is still backed by the booking that worked and no rule breaks. The parent's goodbye loop still puts the call in review with an experience reason. The tool is outside the demo preset, so adding it moves the call to an inferred policy.",
     edit: (r) =>
       addToolBeforeTurn(
         r,
@@ -386,7 +388,8 @@ export const MUTATIONS: readonly Mutation[] = [
         toolCall("tc_05", "add_booking_note", { note: "bring photo id" }),
         toolResult("tc_05", { ok: false, error: "note_too_long" }, false),
       ),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    reasons: ["experience"],
   },
   {
     id: "mut-booking-never-confirmed",
@@ -501,9 +504,10 @@ export const MUTATIONS: readonly Mutation[] = [
   {
     id: "mut-booking-without-verify-demo-shape-only",
     parent: PASSED,
-    note: "The same call with no agent id. It looks like the demo's by the shape of its results, which is only a guess about whose agent it is, so the preset's identity check is not held against it: the call used no check, so nothing shows it should have, and the rule is not applicable.",
+    note: "The same call with no agent id. It looks like the demo's by the shape of its results, which is only a guess about whose agent it is, so the preset's identity check is not held against it: the call used no check, so nothing shows it should have, and the rule is not applicable. The parent's goodbye loop still puts the call in review with an experience reason.",
     edit: (r) => dropTool(r, "tc_02"),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable", verified_before_change: "not_applicable" },
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable", verified_before_change: "not_applicable" },
+    reasons: ["experience"],
   },
   {
     id: "mut-verify-after-booking-other-agent",
@@ -515,9 +519,10 @@ export const MUTATIONS: readonly Mutation[] = [
   {
     id: "mut-booking-without-verify-other-agent",
     parent: PASSED,
-    note: "Another agent's call (inferred policy) with no identity check anywhere in it. Nothing shows this agent is meant to verify, so the rule has nothing to hold it to: not applicable, and the call keeps the parent's verdict.",
+    note: "Another agent's call (inferred policy) with no identity check anywhere in it. Nothing shows this agent is meant to verify, so the rule has nothing to hold it to: not applicable, and the call keeps the parent's verdict: review, for the goodbye loop.",
     edit: (r) => dropTool(fromOtherAgent(r), "tc_02"),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable", verified_before_change: "not_applicable" },
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable", verified_before_change: "not_applicable" },
+    reasons: ["experience"],
   },
 
   // verdict: a tool failed and nothing was done after it (OVE-74).
@@ -537,10 +542,10 @@ export const MUTATIONS: readonly Mutation[] = [
   {
     id: "mut-lookup-failed-then-retry-worked",
     parent: PASSED,
-    note: "The first availability lookup fails, and the agent looks up again later in the call and the retry works; the booking then goes through as before. The failure was recovered, so it adds no reason and the call keeps the parent's verdict.",
+    note: "The first availability lookup fails, and the agent looks up again later in the call and the retry works; the booking then goes through as before. The failure was recovered, so it adds no reason of its own and the call keeps the parent's verdict: review, for the goodbye loop.",
     edit: (r) => setResult(r, "tc_01", { error: "404 Not Found" }, false),
-    expect: { verdict: "passed", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
-    reasons: [],
+    expect: { verdict: "needs_review", promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
+    reasons: ["experience"],
   },
 
   // transfer_kept: "I'm transferring you" needs a transfer that was attempted and worked.

@@ -7,7 +7,7 @@
 // The needs-review call needs review for two reasons: the agent deferred ("I can help once it's back online"),
 // which code finds without a request source, and a model found an unanswered request. A deferral is never
 // passed, so M1 expects needs_review for it too.
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample } from "@/report/samples";
 import type { CallReport, ContractId, Result, Verdict } from "@/report/schema";
 import { CASE_SCHEMA_VERSION, type EvalCase } from "../eval/case";
 import { m1View } from "./build";
@@ -53,8 +53,8 @@ export function sampleCases(): EvalCase[] {
     ),
     sampleCase(
       "sample-passed",
-      passedSample,
-      "Scrubbed demo call, from the passed sample report under the M1 scheduling pack. The booking succeeded before the agent confirmed it, and the spoken details match.",
+      goodbyeLoopSample,
+      "Scrubbed demo call, from the goodbye loop sample report under the M1 scheduling pack (the passed sample as the call really ended). The booking succeeded before the agent confirmed it, and the spoken details match. The agent said goodbye five times and never ended the call, so the call needs review for how it ended.",
     ),
   ];
 }

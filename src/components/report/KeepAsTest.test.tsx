@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PIN_MESSAGE } from "@/pull/labels";
 import { CONTRACT_TITLE, EXPERIENCE_TITLE, RESULT_LABEL, VERDICT_LABEL, capitalize } from "@/report/labels";
-import { failedSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample } from "@/report/samples";
 import { KeepAsTest } from "./KeepAsTest";
 import { keepItemsOf, pinBody, startTicks } from "./keepModel";
 import { PIN_NOTE_MAX } from "@/engine/eval/case";
@@ -51,7 +51,7 @@ describe("keepItemsOf", () => {
   });
 
   it("ticks every experience problem and lists a check that found nothing unticked", () => {
-    const items = keepItemsOf(passedSample);
+    const items = keepItemsOf(goodbyeLoopSample);
     const byId = Object.fromEntries(items.experience.map((c) => [c.id, c]));
     expect(byId.agent_ends_call).toMatchObject({ result: "problem", ticked: true });
     expect(byId.spoken_format).toMatchObject({ result: "problem", ticked: true });
@@ -60,13 +60,13 @@ describe("keepItemsOf", () => {
   });
 
   it("builds the body from the ticks, with what was shown, and leaves out an empty note", () => {
-    const items = keepItemsOf(passedSample);
-    const body = pinBody(passedSample.callId, items, startTicks(items), "   ");
+    const items = keepItemsOf(goodbyeLoopSample);
+    const body = pinBody(goodbyeLoopSample.callId, items, startTicks(items), "   ");
     expect(body).toEqual({
-      callId: passedSample.callId,
+      callId: goodbyeLoopSample.callId,
       keep: { contracts: [], experience: ["agent_ends_call", "spoken_format"] },
       saw: {
-        verdict: "passed",
+        verdict: "needs_review",
         contracts: { promise_backed: "passed", verified_before_change: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable" },
         experience: { agent_ends_call: "problem", error_handled: "clean", spoken_format: "problem" },
       },
@@ -98,7 +98,7 @@ describe("KeepAsTest", () => {
 
   it("starts every experience problem ticked and a clean check not", () => {
     fakeServer();
-    render(<KeepAsTest report={passedSample} />);
+    render(<KeepAsTest report={goodbyeLoopSample} />);
     open();
     expect(box(capitalize(EXPERIENCE_TITLE.agent_ends_call)).checked).toBe(true);
     expect(box(capitalize(EXPERIENCE_TITLE.spoken_format)).checked).toBe(true);

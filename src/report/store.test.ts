@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { sampleRows } from "@/demo-samples";
 import { getReport } from "./store";
-import { failedSample, needsReviewSample, passedSample } from "./samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample } from "./samples";
 
 describe("getReport", () => {
   it("finds each sample by its call id", async () => {
-    for (const sample of [failedSample, needsReviewSample, passedSample]) {
+    for (const sample of [failedSample, needsReviewSample, goodbyeLoopSample]) {
       const found = await getReport(sample.callId);
       // The engine's own report for the sample call is served, so the list and the report always agree.
       expect(found.status).toBe("found");

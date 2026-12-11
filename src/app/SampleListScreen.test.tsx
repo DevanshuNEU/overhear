@@ -7,6 +7,7 @@ import { countRows } from "./callListModel";
 import { currentHref, visit } from "@/test-utils/fakeNavigation";
 import { SampleListScreen } from "./SampleListScreen";
 import { RUN_IT_URL } from "./sampleListWords";
+import { experienceLineFor, VERDICT_LABEL } from "@/report/labels";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), ...(await import("@/test-utils/fakeNavigation")).navigationMock }));
 
@@ -124,18 +125,17 @@ describe("the sample list", () => {
     ]);
     render(<SampleListScreen rows={rows} examples={cards} />);
     expect(screen.getByRole("heading", { level: 2, name: "More sample calls." })).toBeInTheDocument();
-    expect(screen.getByText("One is a real call edited so the time is wrong. One is a real call where every promise was kept. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.")).toBeInTheDocument();
+    expect(screen.getByText("One is a real call edited so the time is wrong. One is a real call where every promise was kept but the agent never hung up. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Example calls" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    const reports = sampleRows();
     items.forEach((item, i) => {
       const c = cards[i];
       const link = within(item).getByRole("link");
       expect(link).toHaveAttribute("href", `/reports/${c.callId}`);
       expect(link).toHaveTextContent(c.title);
       expect(link).toHaveTextContent(c.tag);
-      expect(link).toHaveTextContent(reports.find((r) => r.callId === c.callId)!.verdict === "passed" ? "Passed" : "Failed");
+      expect(link).toHaveTextContent(VERDICT_LABEL[c.verdict]);
       expect(link).toHaveTextContent("Open the report");
       // The quote and the Did line come from the report's data, not from the words file.
       const report = demoSamples().find((s) => s.report.callId === c.callId)!.report;
@@ -159,12 +159,15 @@ describe("the sample list", () => {
       const report = demoSamples().find((s) => s.report.callId === c.callId)!.report;
       const n = report.experience.problems.length;
       expect(c.experienceProblems).toBe(n);
-      if (n > 0) expect(items[i]).toHaveTextContent(`Call experience: ${n} ${n === 1 ? "problem" : "problems"}`);
+      if (n > 0) expect(items[i]).toHaveTextContent(experienceLineFor(n, c.verdict, c.notes));
       else expect(items[i]).not.toHaveTextContent("Call experience");
     });
     const passed = cards.find((c) => c.callId === "call_sample_passed")!;
+    // The agent never hung up, so the call needs review, and the card says "Call experience" like the report does.
+    expect(passed.verdict).toBe("needs_review");
     expect(passed.experienceProblems).toBe(2);
     expect(items[1]).toHaveTextContent("Call experience: 2 problems");
+    expect(items[1]).toHaveTextContent("Needs review");
   });
 
   it("says how it decides, in three numbered steps with a link to the policy file", () => {

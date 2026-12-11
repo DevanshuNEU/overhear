@@ -1,5 +1,7 @@
 // The call experience checks, registered. Adding a check is one line in CHECKS; the runner takes them in
-// EXPERIENCE_CHECKS order. Experience problems never change the verdict.
+// EXPERIENCE_CHECKS order. Which problems change the verdict: agent_ends_call and error_handled problems put a call
+// that would pass (or read nothing_done) in needs_review, with an "experience" reason (verdict.ts); spoken_format
+// problems never change the verdict. A violated contract still reads failed. The checks themselves only report.
 import type { Evidence, ExperienceCheckId, ExperienceProblem } from "@/report/schema";
 import { buildExperience, type ExperienceCheck, type ExperienceContext } from "./common";
 import { agentEndsCall } from "./ends-call";

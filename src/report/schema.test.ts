@@ -14,7 +14,7 @@ import {
   type CallReport,
 } from "./schema";
 import { CONTRACT_TITLE, EXPERIENCE_TITLE, NOTE_LINE, RESULT_LABEL, VERDICT_LABEL, headlineFor } from "./labels";
-import { SAMPLE_REPORTS, failedSample, needsReviewSample, passedSample } from "./samples";
+import { SAMPLE_REPORTS, failedSample, goodbyeLoopSample, needsReviewSample, passedSample } from "./samples";
 
 /** A deep copy, so a test can break one field without touching the shared sample. */
 const clone = <T>(v: T): T => structuredClone(v);
@@ -211,6 +211,18 @@ describe("the contract the dashboard can rely on", () => {
     const r = clone(needsReviewSample);
     r.reasons = [];
     expect(issues(r).join("\n")).toMatch(/reasons/);
+  });
+
+  it("reads the goodbye loop sample: needs review for the experience reason, with no rule broken", () => {
+    expect(issues(goodbyeLoopSample)).toEqual([]);
+    expect(goodbyeLoopSample.verdict).toBe("needs_review");
+    expect(goodbyeLoopSample.reasons.map((x) => x.kind)).toEqual(["experience"]);
+  });
+
+  it("rejects an experience reason that no agent_ends_call or error_handled problem backs", () => {
+    const r = clone(goodbyeLoopSample);
+    r.experience.problems = r.experience.problems.filter((p) => p.check === "spoken_format");
+    expect(issues(r).join("\n")).toMatch(/an experience reason rests on a problem from agent_ends_call or error_handled/);
   });
 
   it("rejects a seq list that is not 1, 2, 3 in order", () => {

@@ -54,7 +54,7 @@ describe("/reports/[callId]", () => {
     const description = `Failed sample call. ${failedSample.headline}`;
     expect(meta).toMatchObject({ description, openGraph: { title: expect.stringMatching(/^The agent said twice that it was transferring the caller/), description }, twitter: { description } });
     const passed = await generateMetadata(params("call_sample_passed"));
-    expect(passed).toMatchObject({ description: expect.stringMatching(/^Passed sample call\. /) });
+    expect(passed).toMatchObject({ description: expect.stringMatching(/^Needs review sample call\. /) });
   });
 
   it("gives a sample that is not the same as another a different preview", async () => {

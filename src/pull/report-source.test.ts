@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { analyzeRetellCall } from "@/engine/analyze";
 import type { Outcome } from "@/engine/types";
 import { toRetell } from "@/engine/testing/retell";
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample, passedSample } from "@/report/samples";
 import type { CallReport } from "@/report/schema";
 import { getReport } from "@/report/store";
 import { analyzeCall } from "./analyzer";
@@ -318,7 +318,7 @@ describe("defaultSource through getReport", () => {
 
   it("the samples and demo states win over the pull store and never touch Retell", async () => {
     const retell = fakeRetell({});
-    for (const sample of [failedSample, needsReviewSample, passedSample]) {
+    for (const sample of [failedSample, needsReviewSample, goodbyeLoopSample]) {
       expect(await getReport(sample.callId)).toMatchObject({ status: "found", report: { callId: sample.callId, verdict: sample.verdict } });
     }
     vi.stubEnv("OVERHEAR_DEMO_STATES", "1");

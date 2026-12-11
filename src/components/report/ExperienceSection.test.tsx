@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { ExperienceSection } from "./ExperienceSection";
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample, passedSample } from "@/report/samples";
 
 describe("ExperienceSection", () => {
   it("counts the problems and shows each one's sentence with a link to its first turn", () => {
-    render(<ExperienceSection report={passedSample} />);
-    const { problems } = passedSample.experience;
+    render(<ExperienceSection report={goodbyeLoopSample} />);
+    const { problems } = goodbyeLoopSample.experience;
     expect(problems).toHaveLength(2);
-    const section = screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." });
+    const section = screen.getByRole("region", { name: "Call experience: 2 problems" });
     const links = within(section).getAllByRole("link", { name: "Show in the call" });
     problems.forEach((problem, i) => {
       expect(within(section).getByText(problem.text)).toBeInTheDocument();
@@ -25,7 +25,7 @@ describe("ExperienceSection", () => {
   it("is open when there are problems, and collapsed when there are none", () => {
     const withProblems = render(<ExperienceSection report={passedSample} />);
     expect(withProblems.container.querySelector("details")).toBeNull();
-    expect(screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Promises kept. 1 thing a caller would notice." })).toBeVisible();
     withProblems.unmount();
     const none = render(<ExperienceSection report={failedSample} />);
     const details = none.container.querySelector("details")!;
@@ -48,12 +48,12 @@ describe("ExperienceSection", () => {
   });
 
   it("keeps the plain problem count on a call that did not pass", () => {
-    render(<ExperienceSection report={{ ...failedSample, experience: passedSample.experience }} />);
+    render(<ExperienceSection report={{ ...failedSample, experience: goodbyeLoopSample.experience }} />);
     expect(screen.getByRole("region", { name: "Call experience: 2 problems" })).toBeInTheDocument();
   });
 
   it("says 1 problem for one, and counts three", () => {
-    const [first, second] = passedSample.experience.problems;
+    const [first, second] = goodbyeLoopSample.experience.problems;
     const withProblems = (problems: typeof passedSample.experience.problems) => ({ ...passedSample, experience: { ...passedSample.experience, problems } });
     const one = render(<ExperienceSection report={withProblems([first])} />);
     expect(screen.getByRole("region", { name: "Promises kept. 1 thing a caller would notice." })).toBeInTheDocument();

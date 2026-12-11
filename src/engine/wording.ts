@@ -333,6 +333,11 @@ export function toolFailedText(time: string, tools: string[]): string {
   return `A tool failed at ${time} and the caller's request wasn't done (${nameList(tools)}).`;
 }
 
+/** The review reason for call experience problems: each problem's own words, then one prompt to listen. */
+export function experienceReasonText(problems: string[]): string {
+  return `${problems.join(" ")} Listen to the call.`;
+}
+
 /** A turn where the agent said something, with each thing it said quoted as it was said. */
 export interface SaidAt {
   seq: number;

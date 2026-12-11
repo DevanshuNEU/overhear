@@ -44,7 +44,7 @@ Overhear works the other way round.
 
 It doesn't blame the agent for what was out of its hands. A caller who hangs up while the agent is still saying "I'm transferring you" is not a failed transfer, because the transfer never had a chance to start. A caller who waits and gets nothing is.
 
-Under each verdict, a "Call experience" line says how the call sounded to the caller: goodbye loops, system errors read out loud, dates and times read like a computer would. These never change the verdict.
+Under each verdict, a "Call experience" line says how the call sounded to the caller: goodbye loops, system errors read out loud, dates and times read like a computer would. A goodbye loop or a system error read to the caller sends a call that would pass to Needs review, with a note to listen to it. Robotic dates and times only get the line.
 
 ## What the verdicts mean
 
