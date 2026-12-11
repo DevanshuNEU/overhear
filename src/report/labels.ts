@@ -614,7 +614,7 @@ export const TODO = {
   toldUpdate: "They were told their details were updated, but the update didn’t go through.",
   toldNotify: "They were told the office was notified, but the message didn’t go through.",
   toldDone: "They were told it was done, but it didn’t go through.",
-  toldDiffers: (said: string, booked: string): string => `They were told ${said}, but the booking says ${booked}.`,
+  toldDiffers: (said: string, booked: string): string => `They were told ${said}, but the booking says ${booked}${booked.endsWith(".") ? "" : "."}`,
   toldDiffersPlain: "What they were told doesn’t match the booking.",
   transferNotMade: "The agent said it was transferring them, but no transfer was made.",
   notWhatAsked: "What was booked doesn’t match what they asked for.",

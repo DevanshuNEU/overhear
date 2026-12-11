@@ -69,7 +69,14 @@ describe("the What to do line", () => {
   });
 
   it("says what they were told and what the booking says, for details that differ", () => {
-    expect(whatToDoOf(spokenOff())).toBe("Call Jordan Ellis back. They were told 3:00 p.m., but the booking says 2:00 PM.");
+    expect(whatToDoOf(spokenOff())).toBe("Call Jordan Ellis back. They were told 3:00 p.m., but the booking says 2:00 p.m.");
+  });
+
+  it("prints every time in the report's spoken style, a.m. and p.m., whichever way the record wrote it", () => {
+    const shouted = (r: CallReport): CallReport => ({ ...r, detections: r.detections.map((d) => ({ ...d, quote: d.quote.replace("2:00 p.m.", "2:00 PM") })) });
+    expect(whatToDoOf(shouted(bookingFailed()))).toContain("at 2:00 p.m. with");
+    expect(whatToDoOf(spokenOff())).not.toMatch(/\b[AP]M\b/);
+    for (const { report } of demoSamples()) expect(whatToDoOf(report), report.callId).not.toMatch(/\d (AM|PM)\b/);
   });
 
   it("says the transfer was promised and not made", () => {

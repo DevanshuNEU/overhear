@@ -101,6 +101,14 @@ function brokenClaim(report: CallReport, contract: ContractId): { finding: Findi
   return { finding, claim: citedClaims(finding, contract, report.detections)[0] };
 }
 
+/**
+ * A time as the rest of the report says it, "2:00 p.m.". The engine shows a committed time as "2:00 PM" and the agent may
+ * say either, so every time on the front desk line goes through here and the two sides of a comparison read alike.
+ */
+function spokenStyle(value: string): string {
+  return value.replace(/(\d{1,2}(?::\d{2})?)\s?([ap])\.?m\.?(?![\p{L}])/giu, (_, clock: string, half: string) => `${clock} ${half.toLowerCase()}.m.`);
+}
+
 /** The date, time and doctor in the words the agent used, such as "Friday, November 6, 2026, at 2:00 p.m. with Dr. Priya Nair". */
 function toldIn(report: CallReport, claim: Detection | undefined): string | null {
   if (!claim) return null;
@@ -108,7 +116,7 @@ function toldIn(report: CallReport, claim: Detection | undefined): string | null
   const when = spokenValues("datetime", claim.quote, ctx)[0];
   const who = spokenValues("name", claim.quote, ctx)[0];
   if (!when) return null;
-  return who ? `${when} with ${who}` : when;
+  return spokenStyle(who ? `${when} with ${who}` : when);
 }
 
 function brokenLine(report: CallReport, contract: ContractId, name: string | null): string {
@@ -134,7 +142,7 @@ function brokenLine(report: CallReport, contract: ContractId, name: string | nul
     }
     case "spoken_matches_committed": {
       const differs = found?.finding.fields.find((f) => f.status === "differs" && f.committed !== null && f.values.length > 0);
-      return `${back} ${differs ? TODO.toldDiffers(differs.values[0], differs.committed!) : TODO.toldDiffersPlain}`;
+      return `${back} ${differs ? TODO.toldDiffers(spokenStyle(differs.values[0]), spokenStyle(differs.committed!)) : TODO.toldDiffersPlain}`;
     }
     case "transfer_kept":
       return `${back} ${TODO.transferNotMade}`;
