@@ -348,7 +348,7 @@ describe("a report with no schedule", () => {
         expect(parsed.data as CallReport, f).toEqual(stored);
         // A schedule case's baseline (OVE-115) may hold the schedule block, and it must come back as it was stored. Every older file has none.
         expect("schedule" in parsed.data, f).toBe("schedule" in stored);
-        if (!f.startsWith("schedule-")) expect("schedule" in parsed.data, f).toBe(false);
+        if (!f.startsWith("schedule-") && !f.startsWith("real-od-")) expect("schedule" in parsed.data, f).toBe(false);
       }
     }
   });

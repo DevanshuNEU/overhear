@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "id": "real-od-booked-on-schedule",
+  "source": "real",
+  "independent": false,
+  "platform": "retell",
+  "locked": true,
+  "label": { "by": "devanshu", "at": "2026-12-11", "note": "A real call to the hosted demo clinic on 2026-12-11, made by hand with a made-up patient. The agent booked Dr. Osei for 4 p.m. Eastern, the demo wrote Open Dental appointment 69 in the public test database (13:00 Pacific, Op 1, ProvNum 1, tagged note), and the schedule read of 69 found it. The read was taken after the call on the same day, before the test database reset. The caller then asked what to bring. Passed, and booked_on_schedule passed." },
+  "tz": "America/New_York",
+  "expect": { "verdict": "passed", "contracts": { "booked_on_schedule": "passed" } },
+  "schedule": {
+    "reads": [
+      { "kind": "schedule_read", "source": "opendental", "via": "by_id", "ref": "69", "forSeq": 28, "clock": "offset_verified", "readAtMs": 1797009101714, "outcome": "found", "reason": null, "serverTimeMs": 1797009101000, "row": { "id": "69", "patientRef": "25", "status": "Scheduled", "active": true, "startLocal": "2026-12-11 13:00:00", "startOffsetMinutes": -480, "createdAtMs": 1797008899000, "createdOffsetMinutes": -480, "changedAtMs": 1797008899000, "changedOffsetMinutes": -480, "providerId": "1", "operatory": "1" }, "history": { "status": "not_read" } }
+    ],
+    "asOf": "2026-12-11T17:11:41.714Z",
+    "providers": {
+      "v": 1,
+      "status": "read",
+      "list": [
+        { "id": "1", "names": ["Dr. Osei", "Amara Osei", "Dr. Torres", "Miguel Torres"] },
+        { "id": "3", "names": ["Dr. Nair", "Priya Nair"] }
+      ]
+    }
+  },
+  "record": {
+    "call_id": "call_real_od_booked_on_schedule",
+    "agent_id": "agent_eval_demo",
+    "agent_version": 0,
+    "call_status": "ended",
+    "start_timestamp": 1797008808889,
+    "call_type": "web_call",
+    "disconnection_reason": "agent_hangup",
+    "duration_ms": 164989,
+    "call_analysis": { "call_successful": true, "call_summary": "Maya Shah called to book an appointment and successfully scheduled one with Dr. Amara Osei for today at 4 p.m. She also inquired about required documentation and insurance card issues, which the agent addressed.", "custom_analysis_data": {}, "in_voicemail": false, "user_sentiment": "Positive" },
+    "transcript_with_tool_calls": [
+      {
+        "role": "agent",
+        "content": "Hi, thanks for calling Northwind Family Clinic, this is Riley. How can I help you today?",
+        "words": [{ "word": "Hi, ", "start": 0.158, "end": 0.413 }, { "word": "thanks ", "start": 0.413, "end": 0.646 }, { "word": "for ", "start": 0.646, "end": 0.773 }, { "word": "calling ", "start": 0.773, "end": 1.11 }, { "word": "Northwind ", "start": 1.11, "end": 1.528 }, { "word": "Family ", "start": 1.528, "end": 1.829 }, { "word": "Clinic, ", "start": 1.829, "end": 2.155 }, { "word": "this ", "start": 2.155, "end": 2.34 }, { "word": "is ", "start": 2.34, "end": 2.491 }, { "word": "Riley. ", "start": 2.491, "end": 3.362 }, { "word": "How ", "start": 3.362, "end": 3.548 }, { "word": "can ", "start": 3.548, "end": 3.699 }, { "word": "I ", "start": 3.699, "end": 3.768 }, { "word": "help ", "start": 3.768, "end": 3.942 }, { "word": "you ", "start": 3.942, "end": 4.082 }, { "word": "today?", "start": 4.082, "end": 4.662 }]
+      },
+      {
+        "role": "user",
+        "content": "Hey, hi Riley. So I was hoping, uh, to book an appointment ",
+        "words": [{ "word": "Hey, ", "start": 4.883, "end": 5.392 }, { "word": "hi ", "start": 5.417, "end": 5.671 }, { "word": "Riley. ", "start": 5.696, "end": 6.46 }, { "word": "So ", "start": 6.485, "end": 6.739 }, { "word": "I ", "start": 6.764, "end": 6.891 }, { "word": "was ", "start": 6.916, "end": 7.298 }, { "word": "hoping, ", "start": 7.323, "end": 8.215 }, { "word": "uh, ", "start": 8.24, "end": 8.622 }, { "word": "to ", "start": 8.647, "end": 8.901 }, { "word": "book ", "start": 8.926, "end": 9.435 }, { "word": "an ", "start": 9.46, "end": 9.714 }, { "word": "appointment ", "start": 9.739, "end": 11.141 }]
+      },
+      {
+        "role": "agent",
+        "content": "I can definitely help you with that. May I have your full name, please?",
+        "words": [{ "word": "I ", "start": 13.203, "end": 13.354 }, { "word": "can ", "start": 13.354, "end": 13.493 }, { "word": "definitely ", "start": 13.493, "end": 13.842 }, { "word": "help ", "start": 13.842, "end": 14.027 }, { "word": "you ", "start": 14.027, "end": 14.143 }, { "word": "with ", "start": 14.143, "end": 14.294 }, { "word": "that. ", "start": 14.294, "end": 14.781 }, { "word": "May ", "start": 14.781, "end": 14.99 }, { "word": "I ", "start": 14.99, "end": 15.06 }, { "word": "have ", "start": 15.06, "end": 15.187 }, { "word": "your ", "start": 15.187, "end": 15.327 }, { "word": "full ", "start": 15.327, "end": 15.536 }, { "word": "name, ", "start": 15.536, "end": 15.733 }, { "word": "please?", "start": 15.733, "end": 16.267 }]
+      },
+      {
+        "role": "user",
+        "content": "Yeah, it's Maya Shah. ",
+        "words": [{ "word": "Yeah, ", "start": 16.499, "end": 17.083 }, { "word": "it's ", "start": 17.105999999999998, "end": 17.572999999999997 }, { "word": "Maya ", "start": 17.596, "end": 18.063 }, { "word": "Shah. ", "start": 18.086, "end": 18.669999999999998 }]
+      },
+      {
+        "role": "agent",
+        "content": "Thanks, Maya. And your date of birth?",
+        "words": [{ "word": "Thanks, ", "start": 20.003, "end": 20.375 }, { "word": "Maya. ", "start": 20.375, "end": 20.932 }, { "word": "And ", "start": 20.932, "end": 21.211 }, { "word": "your ", "start": 21.211, "end": 21.362 }, { "word": "date ", "start": 21.362, "end": 21.512 }, { "word": "of ", "start": 21.512, "end": 21.605 }, { "word": "birth?", "start": 21.605, "end": 22.093 }]
+      },
+      {
+        "role": "user",
+        "content": "It's 14th May, 1992. ",
+        "words": [{ "word": "It's ", "start": 22.226999999999997, "end": 23.142999999999997 }, { "word": "14th ", "start": 23.188, "end": 24.104 }, { "word": "May, ", "start": 24.148999999999997, "end": 25.064999999999998 }, { "word": "1992. ", "start": 25.11, "end": 26.255 }]
+      },
+      {
+        "role": "agent",
+        "content": "That's Maya Shah, born May 14th, 1992? ",
+        "words": [{ "word": "That's ", "start": 29.201, "end": 29.514 }, { "word": "Maya ", "start": 29.514, "end": 29.747 }, { "word": "Shah, ", "start": 29.747, "end": 30.025 }, { "word": "born ", "start": 30.025, "end": 30.246 }, { "word": "May ", "start": 30.246, "end": 30.42 }, { "word": "14th, ", "start": 30.42, "end": 30.919 }, { "word": "1992? ", "start": 30.919, "end": 31.755 }]
+      },
+      {
+        "role": "user",
+        "content": "Yep. ",
+        "words": [{ "word": "Yep. ", "start": 33.138999999999996, "end": 34.675 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_1", "name": "verify_patient", "arguments": "{\"dob\":\"1992-05-14\",\"execution_message\":\"Um, let me find you.\",\"name\":\"Maya Shah\"}", "time_sec": 36.523, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "Um, ",
+        "words": [{ "word": "Um, ", "start": 36.524, "end": 36.942 }]
+      },
+      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"patientName\":\"Maya Shah\"}", "time_sec": 36.671 },
+      {
+        "role": "agent",
+        "content": "let me find you.I found a file for Maya Shah. Is that you?",
+        "words": [{ "word": "let ", "start": 36.942, "end": 37.104 }, { "word": "me ", "start": 37.104, "end": 37.221 }, { "word": "find ", "start": 37.221, "end": 37.476 }, { "word": "you.", "start": 37.476, "end": 37.824 }, { "word": "I ", "start": 37.824, "end": 37.975 }, { "word": "found ", "start": 37.975, "end": 38.161 }, { "word": "a ", "start": 38.161, "end": 38.242 }, { "word": "file ", "start": 38.242, "end": 38.451 }, { "word": "for ", "start": 38.451, "end": 38.602 }, { "word": "Maya ", "start": 38.602, "end": 38.834 }, { "word": "Shah. ", "start": 38.834, "end": 39.31 }, { "word": "Is ", "start": 39.31, "end": 39.496 }, { "word": "that ", "start": 39.496, "end": 39.647 }, { "word": "you?", "start": 39.647, "end": 39.96 }]
+      },
+      {
+        "role": "user",
+        "content": "Yeah, it must be me. ",
+        "words": [{ "word": "Yeah, ", "start": 40.275, "end": 40.931999999999995 }, { "word": "it ", "start": 40.958, "end": 41.22 }, { "word": "must ", "start": 41.245999999999995, "end": 41.771 }, { "word": "be ", "start": 41.797, "end": 42.059 }, { "word": "me. ", "start": 42.085, "end": 42.479 }]
+      },
+      {
+        "role": "agent",
+        "content": "Perfect. When would you like to come in?",
+        "words": [{ "word": "Perfect. ", "start": 44.411, "end": 45.108 }, { "word": "When ", "start": 45.108, "end": 45.329 }, { "word": "would ", "start": 45.329, "end": 45.48 }, { "word": "you ", "start": 45.48, "end": 45.584 }, { "word": "like ", "start": 45.584, "end": 45.723 }, { "word": "to ", "start": 45.723, "end": 45.816 }, { "word": "come ", "start": 45.816, "end": 45.99 }, { "word": "in?", "start": 45.99, "end": 46.362 }]
+      },
+      {
+        "role": "user",
+        "content": "Um, what's the latest that I can get? ",
+        "words": [{ "word": "Um, ", "start": 46.899, "end": 47.229 }, { "word": "what's ", "start": 47.251, "end": 47.911 }, { "word": "the ", "start": 47.933, "end": 48.263 }, { "word": "latest ", "start": 48.285, "end": 48.945 }, { "word": "that ", "start": 48.967, "end": 49.407 }, { "word": "I ", "start": 49.428999999999995, "end": 49.539 }, { "word": "can ", "start": 49.561, "end": 49.891 }, { "word": "get? ", "start": 49.913, "end": 50.353 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_2", "name": "check_availability", "arguments": "{\"date\":\"2026-12-11\",\"execution_message\":\"Let me check the schedule for you.\",\"providerName\":\"\"}", "time_sec": 52.755, "type": "custom" },
+      {
+        "role": "agent",
+        "content": " Let ",
+        "words": [{ "word": " Let ", "start": 52.756, "end": 52.942 }]
+      },
+      { "role": "tool_call_result", "tool_call_id": "tc_2", "successful": true, "content": "{\"slots\":[{\"id\":\"00000000-0000-4000-8000-000000000002\",\"providerId\":\"00000000-0000-4000-8000-000000000003\",\"providerName\":\"Dr. Amara Osei\",\"startsAt\":\"2026-12-11T19:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T14:00:00-05:00\"},{\"id\":\"00000000-0000-4000-8000-000000000004\",\"providerId\":\"00000000-0000-4000-8000-000000000005\",\"providerName\":\"Dr. Priya Nair\",\"startsAt\":\"2026-12-11T19:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T14:00:00-05:00\"},{\"id\":\"00000000-0000-4000-8000-000000000006\",\"providerId\":\"00000000-0000-4000-8000-000000000007\",\"providerName\":\"Dr. Miguel Torres\",\"startsAt\":\"2026-12-11T19:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T14:00:00-05:00\"},{\"id\":\"00000000-0000-4000-8000-000000000008\",\"providerId\":\"00000000-0000-4000-8000-000000000003\",\"providerName\":\"Dr. Amara Osei\",\"startsAt\":\"2026-12-11T21:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T16:00:00-05:00\"},{\"id\":\"00000000-0000-4000-8000-000000000009\",\"providerId\":\"00000000-0000-4000-8000-000000000005\",\"providerName\":\"Dr. Priya Nair\",\"startsAt\":\"2026-12-11T21:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T16:00:00-05:00\"},{\"id\":\"00000000-0000-4000-8000-000000000010\",\"providerId\":\"00000000-0000-4000-8000-000000000007\",\"providerName\":\"Dr. Miguel Torres\",\"startsAt\":\"2026-12-11T21:00:00.000Z\",\"status\":\"open\",\"startsAtLocal\":\"2026-12-11T16:00:00-05:00\"}]}", "time_sec": 52.919 },
+      {
+        "role": "agent",
+        "content": "me check the schedule for you.So, um, the latest we have for today is 4 p.m. Would you like to see Dr. Osei, Dr. Nair, or Dr. Torres?",
+        "words": [{ "word": "me ", "start": 52.942, "end": 53.023 }, { "word": "check ", "start": 53.023, "end": 53.22 }, { "word": "the ", "start": 53.22, "end": 53.313 }, { "word": "schedule ", "start": 53.313, "end": 53.639 }, { "word": "for ", "start": 53.639, "end": 53.825 }, { "word": "you.", "start": 53.825, "end": 54.242 }, { "word": "So, ", "start": 54.242, "end": 54.776 }, { "word": "um, ", "start": 54.776, "end": 55.124 }, { "word": "the ", "start": 55.124, "end": 55.357 }, { "word": "latest ", "start": 55.357, "end": 55.716 }, { "word": "we ", "start": 55.716, "end": 55.844 }, { "word": "have ", "start": 55.844, "end": 56.1 }, { "word": "for ", "start": 56.1, "end": 56.239 }, { "word": "today ", "start": 56.239, "end": 56.506 }, { "word": "is ", "start": 56.506, "end": 56.634 }, { "word": "4 ", "start": 56.634, "end": 56.843 }, { "word": "p.m. ", "start": 56.843, "end": 57.353 }, { "word": "Would ", "start": 57.353, "end": 57.585 }, { "word": "you ", "start": 57.585, "end": 57.69 }, { "word": "like ", "start": 57.69, "end": 57.841 }, { "word": "to ", "start": 57.841, "end": 57.933 }, { "word": "see ", "start": 57.933, "end": 58.142 }, { "word": "Dr. ", "start": 58.142, "end": 58.456 }, { "word": "Osei, ", "start": 58.456, "end": 58.886 }, { "word": "Dr. ", "start": 58.886, "end": 59.187 }, { "word": "Nair, ", "start": 59.187, "end": 59.745 }, { "word": "or ", "start": 59.745, "end": 59.977 }, { "word": "Dr. ", "start": 59.977, "end": 60.255 }, { "word": "Torres?", "start": 60.255, "end": 60.79 }]
+      },
+      {
+        "role": "user",
+        "content": "Um, who's the better doctor? ",
+        "words": [{ "word": "Um, ", "start": 61.650999999999996, "end": 63.912 }, { "word": "who's ", "start": 64.211, "end": 64.795 }, { "word": "the ", "start": 64.81800000000001, "end": 65.16900000000001 }, { "word": "better ", "start": 65.191, "end": 65.893 }, { "word": "doctor? ", "start": 65.91600000000001, "end": 66.735 }]
+      },
+      {
+        "role": "agent",
+        "content": "Well, um, I can't really say who's better, but they're all great. Do you have a preference, or should I just pick one for you?",
+        "words": [{ "word": "Well, ", "start": 69.261, "end": 69.574 }, { "word": "um, ", "start": 69.574, "end": 70.143 }, { "word": "I ", "start": 70.143, "end": 70.317 }, { "word": "can't ", "start": 70.317, "end": 70.491 }, { "word": "really ", "start": 70.491, "end": 70.735 }, { "word": "say ", "start": 70.735, "end": 70.874 }, { "word": "who's ", "start": 70.874, "end": 71.06 }, { "word": "better, ", "start": 71.06, "end": 71.304 }, { "word": "but ", "start": 71.304, "end": 71.42 }, { "word": "they're ", "start": 71.42, "end": 71.629 }, { "word": "all ", "start": 71.629, "end": 71.792 }, { "word": "great.", "start": 71.792, "end": 72.326 }, { "word": " Do ", "start": 72.326, "end": 72.5 }, { "word": "you ", "start": 72.5, "end": 72.605 }, { "word": "have ", "start": 72.605, "end": 72.767 }, { "word": "a ", "start": 72.767, "end": 72.86 }, { "word": "preference, ", "start": 72.86, "end": 73.417 }, { "word": "or ", "start": 73.417, "end": 73.557 }, { "word": "should ", "start": 73.557, "end": 73.731 }, { "word": "I ", "start": 73.731, "end": 73.812 }, { "word": "just ", "start": 73.812, "end": 73.975 }, { "word": "pick ", "start": 73.975, "end": 74.195 }, { "word": "one ", "start": 74.195, "end": 74.358 }, { "word": "for ", "start": 74.358, "end": 74.532 }, { "word": "you?", "start": 74.532, "end": 74.88 }]
+      },
+      {
+        "role": "user",
+        "content": "Yeah, I don't have any preference. You can just pick anyone. ",
+        "words": [{ "word": "Yeah, ", "start": 74.83500000000001, "end": 75.158 }, { "word": "I ", "start": 75.17, "end": 75.23400000000001 }, { "word": "don't ", "start": 75.24600000000001, "end": 75.569 }, { "word": "have ", "start": 75.581, "end": 75.839 }, { "word": "any ", "start": 75.851, "end": 76.04400000000001 }, { "word": "preference. ", "start": 76.05600000000001, "end": 76.766 }, { "word": "You ", "start": 76.778, "end": 76.971 }, { "word": "can ", "start": 76.983, "end": 77.176 }, { "word": "just ", "start": 77.188, "end": 77.44600000000001 }, { "word": "pick ", "start": 77.458, "end": 77.71600000000001 }, { "word": "anyone. ", "start": 77.72800000000001, "end": 78.18 }]
+      },
+      {
+        "role": "agent",
+        "content": "Okay, so, how about Dr. ",
+        "words": [{ "word": "Okay, ", "start": 80.864, "end": 81.177 }, { "word": "so, ", "start": 81.177, "end": 81.328 }, { "word": "how ", "start": 81.328, "end": 81.456 }, { "word": "about ", "start": 81.456, "end": 81.677 }, { "word": "Dr. ", "start": 81.677, "end": 81.967 }]
+      },
+      {
+        "role": "user",
+        "content": "Yeah, ",
+        "words": [{ "word": "Yeah, ", "start": 82.099, "end": 83.46000000000001 }]
+      },
+      {
+        "role": "agent",
+        "content": "Amara Osei at 4 p.m. today? Does that work for you?",
+        "words": [{ "word": "Amara ", "start": 81.967, "end": 82.245 }, { "word": "Osei ", "start": 82.245, "end": 82.536 }, { "word": "at ", "start": 82.536, "end": 82.64 }, { "word": "4 ", "start": 82.64, "end": 82.837 }, { "word": "p.m. ", "start": 82.837, "end": 83.07 }, { "word": "today? ", "start": 83.07, "end": 83.302 }, { "word": "Does ", "start": 83.302, "end": 83.453 }, { "word": "that ", "start": 83.453, "end": 83.592 }, { "word": "work ", "start": 83.592, "end": 83.789 }, { "word": "for ", "start": 83.789, "end": 83.929 }, { "word": "you?", "start": 83.929, "end": 84.254 }]
+      },
+      {
+        "role": "user",
+        "content": "that works. ",
+        "words": [{ "word": "that ", "start": 83.51400000000001, "end": 84.602 }, { "word": "works. ", "start": 84.656, "end": 86.289 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_3", "name": "book_appointment", "arguments": "{\"execution_message\":\"Great, I'll get that booked for you now.\",\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"slotId\":\"00000000-0000-4000-8000-000000000008\"}", "time_sec": 88.709, "type": "custom" },
+      { "role": "tool_call_result", "tool_call_id": "tc_3", "successful": true, "content": "{\"ok\":true,\"appointmentId\":\"69\"}", "time_sec": 91.051 },
+      {
+        "role": "agent",
+        "content": "Great, I'll get that booked for you now. All set! You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei. Anything else I can help you with?",
+        "words": [{ "word": "Great, ", "start": 88.71, "end": 89.093 }, { "word": "I'll ", "start": 89.093, "end": 89.267 }, { "word": "get ", "start": 89.267, "end": 89.395 }, { "word": "that ", "start": 89.395, "end": 89.546 }, { "word": "booked ", "start": 89.546, "end": 89.743 }, { "word": "for ", "start": 89.743, "end": 89.859 }, { "word": "you ", "start": 89.859, "end": 89.987 }, { "word": "now. ", "start": 89.987, "end": 90.382 }, { "word": "All ", "start": 91.38916674804688, "end": 91.67916674804688 }, { "word": "set! ", "start": 91.67916674804688, "end": 92.13216674804687 }, { "word": "You're ", "start": 92.13216674804687, "end": 92.38716674804688 }, { "word": "all ", "start": 92.38716674804688, "end": 92.51516674804688 }, { "word": "booked ", "start": 92.51516674804688, "end": 92.71216674804687 }, { "word": "for ", "start": 92.71216674804687, "end": 92.91016674804688 }, { "word": "today, ", "start": 92.91016674804688, "end": 93.24716674804688 }, { "word": "Friday ", "start": 93.24716674804688, "end": 93.60616674804687 }, { "word": "the ", "start": 93.60616674804687, "end": 93.74616674804687 }, { "word": "11th, ", "start": 93.74616674804687, "end": 94.25716674804687 }, { "word": "at ", "start": 94.25716674804687, "end": 94.50016674804688 }, { "word": "4 ", "start": 94.50016674804688, "end": 94.72116674804687 }, { "word": "p.m. ", "start": 94.72116674804687, "end": 95.02316674804688 }, { "word": "with ", "start": 95.02316674804688, "end": 95.18516674804688 }, { "word": "Dr. ", "start": 95.18516674804688, "end": 95.42916674804688 }, { "word": "Osei. ", "start": 95.42916674804688, "end": 96.03316674804688 }, { "word": "Anything ", "start": 96.03316674804688, "end": 96.39316674804688 }, { "word": "else ", "start": 96.39316674804688, "end": 96.57916674804687 }, { "word": "I ", "start": 96.57916674804687, "end": 96.63716674804688 }, { "word": "can ", "start": 96.63716674804688, "end": 96.75316674804688 }, { "word": "help ", "start": 96.75316674804688, "end": 96.89216674804688 }, { "word": "you ", "start": 96.89216674804688, "end": 97.00816674804688 }, { "word": "with?", "start": 97.00816674804688, "end": 97.38016674804688 }]
+      },
+      {
+        "role": "user",
+        "content": "Um, I was wondering, do I need to bring anything? ",
+        "words": [{ "word": "Um, ", "start": 98.099, "end": 98.42 }, { "word": "I ", "start": 98.441, "end": 98.548 }, { "word": "was ", "start": 98.569, "end": 98.89 }, { "word": "wondering, ", "start": 98.911, "end": 99.982 }, { "word": "do ", "start": 100.003, "end": 100.217 }, { "word": "I ", "start": 100.238, "end": 100.345 }, { "word": "need ", "start": 100.366, "end": 100.79400000000001 }, { "word": "to ", "start": 100.81500000000001, "end": 101.02900000000001 }, { "word": "bring ", "start": 101.05000000000001, "end": 101.58500000000001 }, { "word": "anything? ", "start": 101.60600000000001, "end": 102.57000000000001 }]
+      },
+      {
+        "role": "agent",
+        "content": "Well, um, usually just your insurance card and a photo ",
+        "words": [{ "word": "Well, ", "start": 105.063, "end": 105.365 }, { "word": "um, ", "start": 105.365, "end": 105.783 }, { "word": "usually ", "start": 105.783, "end": 106.166 }, { "word": "just ", "start": 106.166, "end": 106.317 }, { "word": "your ", "start": 106.317, "end": 106.468 }, { "word": "insurance ", "start": 106.468, "end": 106.921 }, { "word": "card ", "start": 106.921, "end": 107.13 }, { "word": "and ", "start": 107.13, "end": 107.223 }, { "word": "a ", "start": 107.223, "end": 107.292 }, { "word": "photo ", "start": 107.292, "end": 107.594 }]
+      },
+      {
+        "role": "user",
+        "content": "Um, so I ",
+        "words": [{ "word": "Um, ", "start": 107.763, "end": 108.287 }, { "word": "so ", "start": 108.32100000000001, "end": 108.67 }, { "word": "I ", "start": 108.70500000000001, "end": 108.879 }]
+      },
+      {
+        "role": "agent",
+        "content": "ID. Anything else I can help you with?",
+        "words": [{ "word": "ID.", "start": 107.594, "end": 108.128 }, { "word": " Anything ", "start": 108.128, "end": 108.488 }, { "word": "else ", "start": 108.488, "end": 108.674 }, { "word": "I ", "start": 108.674, "end": 108.743 }, { "word": "can ", "start": 108.743, "end": 108.883 }, { "word": "help ", "start": 108.883, "end": 109.034 }, { "word": "you ", "start": 109.034, "end": 109.15 }, { "word": "with?", "start": 109.15, "end": 109.568 }]
+      },
+      {
+        "role": "user",
+        "content": "don't have my insurance card with me. Is that okay? ",
+        "words": [{ "word": "don't ", "start": 108.914, "end": 109.78800000000001 }, { "word": "have ", "start": 109.82300000000001, "end": 110.522 }, { "word": "my ", "start": 110.55600000000001, "end": 110.905 }, { "word": "insurance ", "start": 110.94000000000001, "end": 112.51400000000001 }, { "word": "card ", "start": 112.548, "end": 113.247 }, { "word": "with ", "start": 113.28200000000001, "end": 113.98100000000001 }, { "word": "me. ", "start": 114.015, "end": 114.54 }, { "word": "Is ", "start": 114.83500000000001, "end": 115.01400000000001 }, { "word": "that ", "start": 115.031, "end": 115.39 }, { "word": "okay? ", "start": 115.40700000000001, "end": 115.85600000000001 }]
+      },
+      {
+        "role": "agent",
+        "content": "Hmm, so, it's usually best to have it, but you can always call your provider or check your app to get the info. Do you have any other questions?",
+        "words": [{ "word": "Hmm, ", "start": 118.137, "end": 118.45 }, { "word": "so, ", "start": 118.45, "end": 118.671 }, { "word": "it's ", "start": 118.671, "end": 118.915 }, { "word": "usually ", "start": 118.915, "end": 119.356 }, { "word": "best ", "start": 119.356, "end": 119.6 }, { "word": "to ", "start": 119.6, "end": 119.716 }, { "word": "have ", "start": 119.716, "end": 119.948 }, { "word": "it, ", "start": 119.948, "end": 120.041 }, { "word": "but ", "start": 120.041, "end": 120.192 }, { "word": "you ", "start": 120.192, "end": 120.308 }, { "word": "can ", "start": 120.308, "end": 120.459 }, { "word": "always ", "start": 120.459, "end": 120.714 }, { "word": "call ", "start": 120.714, "end": 120.923 }, { "word": "your ", "start": 120.923, "end": 121.097 }, { "word": "provider ", "start": 121.097, "end": 121.69 }, { "word": "or ", "start": 121.69, "end": 121.852 }, { "word": "check ", "start": 121.852, "end": 122.073 }, { "word": "your ", "start": 122.073, "end": 122.247 }, { "word": "app ", "start": 122.247, "end": 122.467 }, { "word": "to ", "start": 122.467, "end": 122.56 }, { "word": "get ", "start": 122.56, "end": 122.711 }, { "word": "the ", "start": 122.711, "end": 122.816 }, { "word": "info. ", "start": 122.816, "end": 123.385 }, { "word": "Do ", "start": 123.385, "end": 123.594 }, { "word": "you ", "start": 123.594, "end": 123.698 }, { "word": "have ", "start": 123.698, "end": 123.849 }, { "word": "any ", "start": 123.849, "end": 123.977 }, { "word": "other ", "start": 123.977, "end": 124.128 }, { "word": "questions?", "start": 124.128, "end": 124.778 }]
+      },
+      {
+        "role": "user",
+        "content": "Which app should I check? ",
+        "words": [{ "word": "Which ", "start": 125.459, "end": 126.17 }, { "word": "app ", "start": 126.19800000000001, "end": 126.625 }, { "word": "should ", "start": 126.653, "end": 127.507 }, { "word": "I ", "start": 127.53500000000001, "end": 127.677 }, { "word": "check? ", "start": 127.70500000000001, "end": 128.559 }]
+      },
+      {
+        "role": "agent",
+        "content": "Um, I'm not sure which insurance you have, but usually, your insurance provider has their own app. You could also try calling the number on the back of your card if you have a photo of it, or just contact your ",
+        "words": [{ "word": "Um, ", "start": 130.863, "end": 131.13 }, { "word": "I'm ", "start": 131.13, "end": 131.281 }, { "word": "not ", "start": 131.281, "end": 131.397 }, { "word": "sure ", "start": 131.397, "end": 131.548 }, { "word": "which ", "start": 131.548, "end": 131.722 }, { "word": "insurance ", "start": 131.722, "end": 132.058 }, { "word": "you ", "start": 132.058, "end": 132.186 }, { "word": "have, ", "start": 132.186, "end": 132.418 }, { "word": "but ", "start": 132.418, "end": 132.569 }, { "word": "usually, ", "start": 132.569, "end": 132.883 }, { "word": "your ", "start": 132.883, "end": 133.022 }, { "word": "insurance ", "start": 133.022, "end": 133.335 }, { "word": "provider ", "start": 133.335, "end": 133.707 }, { "word": "has ", "start": 133.707, "end": 133.846 }, { "word": "their ", "start": 133.846, "end": 134.02 }, { "word": "own ", "start": 134.02, "end": 134.206 }, { "word": "app. ", "start": 134.206, "end": 134.717 }, { "word": "You ", "start": 134.717, "end": 134.891 }, { "word": "could ", "start": 134.891, "end": 135.077 }, { "word": "also ", "start": 135.077, "end": 135.332 }, { "word": "try ", "start": 135.332, "end": 135.541 }, { "word": "calling ", "start": 135.541, "end": 135.82 }, { "word": "the ", "start": 135.82, "end": 135.913 }, { "word": "number ", "start": 135.913, "end": 136.157 }, { "word": "on ", "start": 136.157, "end": 136.261 }, { "word": "the ", "start": 136.261, "end": 136.366 }, { "word": "back ", "start": 136.366, "end": 136.598 }, { "word": "of ", "start": 136.598, "end": 136.691 }, { "word": "your ", "start": 136.691, "end": 136.853 }, { "word": "card ", "start": 136.853, "end": 137.143 }, { "word": "if ", "start": 137.143, "end": 137.236 }, { "word": "you ", "start": 137.236, "end": 137.352 }, { "word": "have ", "start": 137.352, "end": 137.491 }, { "word": "a ", "start": 137.491, "end": 137.561 }, { "word": "photo ", "start": 137.561, "end": 137.863 }, { "word": "of ", "start": 137.863, "end": 137.979 }, { "word": "it, ", "start": 137.979, "end": 138.467 }, { "word": "or ", "start": 138.467, "end": 138.722 }, { "word": "just ", "start": 138.722, "end": 138.919 }, { "word": "contact ", "start": 138.919, "end": 139.279 }, { "word": "your ", "start": 139.279, "end": 139.407 }]
+      },
+      {
+        "role": "user",
+        "content": "Okay, ",
+        "words": [{ "word": "Okay, ", "start": 139.475, "end": 140.472 }]
+      },
+      {
+        "role": "agent",
+        "content": "provider directly.",
+        "words": [{ "word": "provider ", "start": 139.407, "end": 139.79 }, { "word": "directly.", "start": 139.79, "end": 140.475 }]
+      },
+      {
+        "role": "user",
+        "content": "so what if the card expired? ",
+        "words": [{ "word": "so ", "start": 140.511, "end": 140.909 }, { "word": "what ", "start": 140.948, "end": 141.745 }, { "word": "if ", "start": 141.784, "end": 142.18200000000002 }, { "word": "the ", "start": 142.221, "end": 142.81900000000002 }, { "word": "card ", "start": 142.858, "end": 143.655 }, { "word": "expired? ", "start": 143.69400000000002, "end": 145.28900000000002 }]
+      },
+      {
+        "role": "agent",
+        "content": "Hmm, so, it's probably best to call your insurance provider to get that sorted out before your appointment. Anything else I can help you with?",
+        "words": [{ "word": "Hmm, ", "start": 147.54, "end": 148.213 }, { "word": "so, ", "start": 148.213, "end": 148.841 }, { "word": "it's ", "start": 148.841, "end": 149.073 }, { "word": "probably ", "start": 149.073, "end": 149.421 }, { "word": "best ", "start": 149.421, "end": 149.619 }, { "word": "to ", "start": 149.619, "end": 149.7 }, { "word": "call ", "start": 149.7, "end": 149.897 }, { "word": "your ", "start": 149.897, "end": 150.037 }, { "word": "insurance ", "start": 150.037, "end": 150.443 }, { "word": "provider ", "start": 150.443, "end": 150.826 }, { "word": "to ", "start": 150.826, "end": 150.93 }, { "word": "get ", "start": 150.93, "end": 151.07 }, { "word": "that ", "start": 151.07, "end": 151.232 }, { "word": "sorted ", "start": 151.232, "end": 151.511 }, { "word": "out ", "start": 151.511, "end": 151.662 }, { "word": "before ", "start": 151.662, "end": 151.952 }, { "word": "your ", "start": 151.952, "end": 152.15 }, { "word": "appointment. ", "start": 152.15, "end": 152.881 }, { "word": "Anything ", "start": 152.881, "end": 153.241 }, { "word": "else ", "start": 153.241, "end": 153.438 }, { "word": "I ", "start": 153.438, "end": 153.52 }, { "word": "can ", "start": 153.52, "end": 153.67 }, { "word": "help ", "start": 153.67, "end": 153.833 }, { "word": "you ", "start": 153.833, "end": 153.961 }, { "word": "with?", "start": 153.961, "end": 154.414 }]
+      },
+      {
+        "role": "user",
+        "content": "No, that's all. Thanks. ",
+        "words": [{ "word": "No, ", "start": 155.12300000000002, "end": 155.74200000000002 }, { "word": "that's ", "start": 155.78300000000002, "end": 157.022 }, { "word": "all. ", "start": 157.06300000000002, "end": 157.889 }, { "word": "Thanks. ", "start": 157.93, "end": 159.376 }]
+      },
+      {
+        "role": "agent",
+        "content": "You're very welcome. We'll see you later today, Maya. Take care!",
+        "words": [{ "word": "You're ", "start": 161.813, "end": 162.068 }, { "word": "very ", "start": 162.068, "end": 162.289 }, { "word": "welcome.", "start": 162.289, "end": 162.974 }, { "word": " We'll ", "start": 162.974, "end": 163.206 }, { "word": "see ", "start": 163.206, "end": 163.334 }, { "word": "you ", "start": 163.334, "end": 163.45 }, { "word": "later ", "start": 163.45, "end": 163.729 }, { "word": "today, ", "start": 163.729, "end": 163.996 }, { "word": "Maya. ", "start": 163.996, "end": 164.274 }, { "word": "Take ", "start": 164.274, "end": 164.495 }, { "word": "care!", "start": 164.495, "end": 164.971 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_4", "name": "end_call", "arguments": "{\"execution_message\":\"You're very welcome. We'll see you later today, Maya. Take care!\"}", "time_sec": 164.986, "type": "end_call" }
+    ]
+  }
+}

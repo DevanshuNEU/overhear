@@ -3,6 +3,7 @@
 // exactly what the evals check. The JSON is imported, so it is bundled and nothing is read from disk at request time.
 import type { Analyze } from "@/engine/types";
 import { analyzeRetellCall } from "@/engine/analyze";
+import { EVAL_DEMO_AGENT_ID, type EvalCase } from "@/engine/eval/case";
 import { DEFAULT_TZ } from "@/engine/eval/run";
 import { rowFor, type PullRow } from "@/pull/pull";
 import { toMeta } from "@/pull/retell-source";
@@ -13,11 +14,12 @@ import mutSpokenTimeOneHourOff from "../../eval/engine/cases/mut-spoken-time-one
 import mutTransferKeptAsking from "../../eval/engine/cases/mut-transfer-claim-caller-kept-asking-then-left.json";
 import sampleNeedsReview from "../../eval/engine/cases/sample-needs-review.json";
 import mutTransferHungUpDuring from "../../eval/engine/cases/mut-transfer-claim-caller-hung-up-during.json";
+import realOdBooked from "../../eval/engine/cases/real-od-booked-on-schedule.json";
 import samplePassed from "../../eval/engine/cases/sample-passed.json";
 import mutTransferAddedAndWorked from "../../eval/engine/cases/mut-transfer-added-and-worked.json";
 import mutShortEmptyCall from "../../eval/engine/cases/mut-short-empty-call.json";
 
-type SampleCase = { id: string; tz?: string; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
+type SampleCase = { id: string; tz?: string; schedule?: EvalCase["schedule"]; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
 
 /** The sample cases in the order the list shows them. Every id the brief names exists on this branch. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
@@ -27,6 +29,7 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
   mutTransferKeptAsking,
   sampleNeedsReview,
   mutTransferHungUpDuring,
+  realOdBooked,
   samplePassed,
   mutTransferAddedAndWorked,
   mutShortEmptyCall,
@@ -36,7 +39,13 @@ export type DemoSample = { id: string; report: CallReport; row: PullRow };
 
 /** One case through the engine, the same call the eval runner makes (the case's time zone, else UTC). */
 export function checkSample(c: SampleCase, analyze: Analyze = analyzeRetellCall): DemoSample {
-  const out = analyze(c.record, { tz: c.tz ?? DEFAULT_TZ });
+  // Like the eval runner: the demo agent's id, and the practice schedule the case carries (a booking checked against Open Dental).
+  const out = analyze(c.record, {
+    tz: c.tz ?? DEFAULT_TZ,
+    demoAgentId: EVAL_DEMO_AGENT_ID,
+    ...(c.schedule?.policy ? { policy: c.schedule.policy } : {}),
+    ...(c.schedule ? { schedule: { reads: c.schedule.reads, asOfMs: Date.parse(c.schedule.asOf), ...(c.schedule.providers ? { providers: c.schedule.providers } : {}) } } : {}),
+  });
   if (out.kind !== "report") throw new Error(`sample ${c.id} did not produce a report (${out.kind})`);
   const report = CallReportSchema.parse(out.report);
   const meta = toMeta(c.record);
