@@ -101,7 +101,7 @@ function causeOf(finding: Finding, ev: Evidence): string[] {
 }
 
 /**
- * The tool_failed reason (OVE-74): a change or lookup whose result says it failed, with nothing done after it. A
+ * The tool_failed reason (OVE-74): a change, lookup or verify whose result says it failed, with nothing done after it. A
  * failure is recovered when a later call of the same role succeeded (a retry, or another tool of that role), or when
  * any change or transfer succeeded later. What is left is a request that was never done,
  * and the agent made no false promise, so the call needs review and never fails. With ordering none nothing is
@@ -111,7 +111,7 @@ function toolFailedReason(ev: Evidence, policy: Policy): ReviewReason | null {
   if (ev.ordering === "none") return null;
   const changes = toolCalls(ev, policy, "change");
   const transfers = toolCalls(ev, policy, "transfer");
-  const unrecovered = (["change", "lookup"] as const).flatMap((role) => {
+  const unrecovered = (["change", "lookup", "verify"] as const).flatMap((role) => {
     const uses = role === "change" ? changes : toolCalls(ev, policy, role);
     return uses.filter((f) => {
       if (f.ok !== false) return false;

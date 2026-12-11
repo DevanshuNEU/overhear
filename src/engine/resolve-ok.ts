@@ -1,6 +1,7 @@
 // Success resolution (spec 6.1): every tool result gets the ok the evidence supports.
 //
-// In order: the platform's own field saying the tool failed (Retell `successful: false`) makes it false, whatever
+// In order: the platform's own word that the tool failed (Retell `successful: false`, or its own transport error text
+// "HTTP 4xx: " / "HTTP 5xx: ", which the Retell adapter turns into platformOk false) makes it false, whatever
 // the body says. Otherwise the policy's success path, read from the payload, settles it when it reads a boolean. A
 // tool's own path comes first; lookups ignore the top-level path and count as successful when their items path
 // reads a list. Otherwise the platform's field saying it worked makes it true, with one exception: Retell's

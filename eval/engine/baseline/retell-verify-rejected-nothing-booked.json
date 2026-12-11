@@ -1,0 +1,285 @@
+{
+  "callId": "call_verify_rejected",
+  "detections": [
+    {
+      "cls": "offer",
+      "quote": "I still need to find your file before I can book anything",
+      "seq": 18,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_type": "web_call",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 96000
+    },
+    "callId": "call_verify_rejected",
+    "callStartMs": 1793911370896,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.5,
+        "text": "Hello, this is Riley at Northwind Family Clinic. How may I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 5,
+        "text": "Hi, I'd like to book a cleaning with Dr. Osei."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 3,
+        "startSec": 9,
+        "text": "Happy to help. Can I have your full name and date of birth?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 4,
+        "startSec": 14,
+        "text": "Jordan Ellis, March 14, 1985."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": 18,
+        "text": "Thanks. I have Jordan Ellis, born March 14, 1985. Is that right?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 6,
+        "startSec": 23,
+        "text": "Yes, that's right."
+      },
+      {
+        "args": {
+          "dob": "1985-03-14",
+          "name": "Jordan Ellis"
+        },
+        "id": "tc_v1",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 7
+      },
+      {
+        "id": "tc_v1",
+        "kind": "tool_result",
+        "ok": false,
+        "payload": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]",
+        "platformOk": false,
+        "seq": 8
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 9,
+        "startSec": 27,
+        "text": "I'm sorry, I'm having a little trouble finding your file. Let me try that again."
+      },
+      {
+        "args": {
+          "dob": "1985-03-14",
+          "name": "Jordan Ellis"
+        },
+        "id": "tc_v2",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 10
+      },
+      {
+        "id": "tc_v2",
+        "kind": "tool_result",
+        "ok": false,
+        "payload": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]",
+        "platformOk": false,
+        "seq": 11
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 12,
+        "startSec": 36,
+        "text": "I'm sorry, I'm having a little trouble finding your file. Let me try that again."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 13,
+        "startSec": 45,
+        "text": "I'm still having a bit of a glitch."
+      },
+      {
+        "args": {
+          "dob": "1985-03-14",
+          "name": "Jordan Ellis"
+        },
+        "id": "tc_v3",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 14
+      },
+      {
+        "id": "tc_v3",
+        "kind": "tool_result",
+        "ok": false,
+        "payload": "HTTP 401: Axios Error: error code: ERR_BAD_REQUEST, error message: Request failed with status code 401\nresponse status: 401\nresponse data: [\"{\\\"error\\\":\\\"invalid signature\\\"}\"]",
+        "platformOk": false,
+        "seq": 15
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 16,
+        "startSec": 48,
+        "text": "I'm sorry, I'm having a little trouble finding your file. Let me try that again."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 17,
+        "startSec": 58,
+        "text": "Yes. Please book that one."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 18,
+        "startSec": 62,
+        "text": "I'm sorry, I think we might have skipped a step. I still need to find your file before I can book anything. Could you spell your first and last name for me?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 19,
+        "startSec": 75,
+        "text": "No. That's all. Thank you. Bye."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 20,
+        "startSec": 79,
+        "text": "Thank you for calling Northwind Family Clinic. Goodbye."
+      },
+      {
+        "args": {},
+        "id": "tc_end",
+        "kind": "tool_call",
+        "name": "end_call",
+        "seq": 21
+      },
+      {
+        "id": "tc_end",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": "Call ended.",
+        "platformOk": true,
+        "seq": 22
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [
+      {
+        "check": "error_handled",
+        "seqs": [
+          9
+        ],
+        "text": "A tool failed at 0:23, and the agent offered no way forward: no callback, no person to talk to, no time to try again."
+      }
+    ],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "A tool failed, and the caller's request wasn't done.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "retell",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {
+      "verify_patient": {
+        "role": "verify"
+      }
+    }
+  },
+  "reasons": [
+    {
+      "kind": "tool_failed",
+      "seqs": [
+        7,
+        8,
+        10,
+        11,
+        14,
+        15
+      ],
+      "text": "A tool failed at 0:23 and the caller's request wasn't done (verify_patient)."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}

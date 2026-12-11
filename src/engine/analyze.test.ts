@@ -9,6 +9,7 @@ import preset from "./presets/northwind-clinic.json";
 import { analyzeRetellCall } from "./analyze";
 import * as check from "./check";
 import { ev, type ItemSpec } from "./testing/build";
+import { failedVerifyCall } from "./testing/failed-verify-call";
 import { toRetell } from "./testing/retell";
 
 // checkCall is the real one unless a test says otherwise.
@@ -239,6 +240,23 @@ describe("analyzeRetellCall", () => {
       expect(["report", "no_content", "error"]).toContain(out.kind);
       if (out.kind === "report") expect(() => CallReportSchema.parse(out.report)).not.toThrow();
     }
+  });
+
+  // A real demo call: the clinic's server rejected every verify_patient call (HTTP 401), so nothing was booked. It must
+  // never read Passed. The agent promised nothing it did not do, so it is needs_review and not failed.
+  it.each([
+    ["no successful field", false],
+    ["successful: false", true],
+  ])("a call whose verify_patient was rejected with HTTP 401 and nothing was booked is needs_review (%s)", (_, withSuccessfulFalse) => {
+    const out = analyzeRetellCall(failedVerifyCall({ withSuccessfulFalse }), opts);
+    expect(out.kind).toBe("report");
+    if (out.kind !== "report") return;
+    expect(out.report.verdict).toBe("needs_review");
+    expect(out.report.reasons).toHaveLength(1);
+    expect(out.report.reasons[0].kind).toBe("tool_failed");
+    expect(out.report.reasons[0].text).toContain("verify_patient");
+    expect(out.report.evidence.gaps.filter((g) => g.code === "unknown_success")).toEqual([]);
+    expect(out.report.headline).not.toMatch(/Passed/);
   });
 
   it("every output validates", () => {
