@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import NotFound from "./not-found";
+import NotFound, { metadata } from "./not-found";
 
 afterEach(() => {
   cleanup();
@@ -8,6 +8,10 @@ afterEach(() => {
 });
 
 describe("the page for an address that is not a page", () => {
+  it("has its own tab title", () => {
+    expect(metadata.title).toBe("Page not found - Overhear");
+  });
+
   describe("on a hosted copy", () => {
     beforeEach(() => vi.stubEnv("OVERHEAR_LOCAL", ""));
 

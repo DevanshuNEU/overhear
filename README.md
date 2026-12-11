@@ -4,6 +4,8 @@
 
 When your agent says "you're booked for Thursday at 3", Overhear finds the booking in the call record and checks that it went through, for Thursday at 3. It puts the agent's exact words next to what the system did, and it says plainly when the record can't tell. Code decides every verdict. No AI model grades your calls.
 
+It can also check a promised booking against the clinic's Open Dental schedule. When the agent says "you're booked", Overhear reads that appointment from the schedule after the call and says whether it is really there, at the time the agent gave. Today this runs on the hosted demo only, against Open Dental's public test database and a made-up clinic. The reader, the local check store and the rules are in this repo, but they are not connected to local mode or `npm run check` yet, and `npm run check` never makes a network request.
+
 **See it on sample calls, or call the agent yourself:** https://overhear-demo.up.railway.app
 
 [![A 20-second walk through a failed call in Overhear: the agent said twice it was transferring the caller, no transfer tool was called, the steps the check took, and the jump to 2:01 in the transcript](docs/images/walkthrough.gif)](https://overhear-demo.up.railway.app)
@@ -72,6 +74,14 @@ npm run local
 
 Then open http://127.0.0.1:3000.
 
+To use another port, pass it after `--`:
+
+```bash
+npm run local -- -p 3101
+```
+
+Then open http://127.0.0.1:3101. Overhear only answers requests that name this computer's address, so keep the address as `127.0.0.1` or `localhost` and the port you chose.
+
 ### On Retell
 
 Paste your Retell API key and choose **Connect Retell**. Overhear checks your last 25 calls, with the failed ones on top. Open any call to see what the agent said next to what the system did, or choose **Test call** to talk to one of your agents and see that call checked.
@@ -97,7 +107,7 @@ Register it with `@server.rtc_session(on_session_end=on_session_end)` (livekit-a
 npm run check -- reports/
 ```
 
-It prints one line per call and exits 1 when any call failed, so it can run in CI. Retell exports work with it too. [`examples/livekit-clinic`](examples/livekit-clinic) is a small LiveKit agent you can run in your terminal to try this end to end.
+It prints one line per call and exits 1 when any call failed, so it can run in CI. Retell exports work with it too. Check reads one call per `.json` file, and the file must hold the body Retell returns for a single call, so a list of calls in one file won't work. To get one, request each call from Retell's [get call API](https://docs.retellai.com/api-references/get-call) (`GET https://api.retellai.com/v2/get-call/{call_id}`, with your key as a Bearer token) and save the response as `calls/{call_id}.json`. Then run `npm run check -- calls/`. The files hold your callers' words, so keep them out of a public repo. [`examples/livekit-clinic`](examples/livekit-clinic) is a small LiveKit agent you can run in your terminal to try this end to end.
 
 ### Tell it about your agent
 

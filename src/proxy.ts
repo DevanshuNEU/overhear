@@ -40,9 +40,15 @@
 //    step does not exist.
 // 3c. Hosted copy with no password (and not `next dev`): every path that reached this step answers 503, "This copy has
 //    no password set." Only the excluded paths and, with the flag, the public sample paths are served.
+// 3b-. Same flag, with a password set (a copy with none still answers 503 below): `/test-call` and `/files` (local-only
+//    pages) redirect with a 307 to `/#call` and `/`, and an address no route can answer (`isUnknownPath` in
+//    src/lib/route-classes.ts) goes on to Next's not-found page: a real 404 with the way home, no password prompt. A path
+//    that might reach a route (any case, encoded, a trailing dot suffix) is not unknown and keeps the password. That
+//    file lists every route and its class, and its test walks src/app so a new route must be classed.
 // 4. The shared password, when one is set. `/owner` is not a public sample path, so it always lands here.
 import { NextResponse, type NextRequest } from "next/server";
 import { checkBasicAuth, isDemoCallPath, isExcludedPath, isPublicSamplePath, requestScheme, sameOriginRequest } from "@/lib/auth-gate";
+import { hostedRedirectFor, isUnknownPath } from "@/lib/route-classes";
 import { movedDemoPath } from "@/lib/demo-paths";
 import { checkLocalRequest, forbidFraming, hostedNotFound, isLocalMode, isProductApiPath } from "@/pull/local";
 
@@ -96,7 +102,24 @@ function hosted(request: NextRequest): Response {
   // Fail closed: a hosted copy that lost its password (a blank variable after a redeploy) must not open every page.
   // Only `next dev` keeps the open behaviour, so contributors can work without setting one.
   if (!process.env.DASHBOARD_PASSWORD && process.env.NODE_ENV !== "development") return noPassword();
+  // Public samples on, a password set: a local-only page's address redirects, and an address no route can answer goes
+  // on to Next's not-found page (a real 404, no password prompt). What might be a route keeps the password.
+  if (process.env.OVERHEAR_PUBLIC_SAMPLES === "1") {
+    const target = hostedRedirectFor(pathname);
+    if (target) return hostedRedirect(request, target);
+    if (isUnknownPath(pathname)) return NextResponse.next();
+  }
   return gate(request);
+}
+
+/** A temporary redirect to a path on this site, with an optional #fragment. */
+function hostedRedirect(request: NextRequest, target: string): Response {
+  const url = request.nextUrl.clone();
+  const [path, hash] = target.split("#");
+  url.pathname = path;
+  url.search = "";
+  url.hash = hash ?? "";
+  return NextResponse.redirect(url, 307);
 }
 
 /** The answer on a hosted copy with no password: a plain sentence, never the page. */
