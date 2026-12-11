@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/db/testing";
 import { scheduleReads } from "@/db/schema";
-import { appointmentRow, createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental/fake";
+import { appointmentRow, createFakeOpenDental, providerRow, type FakeOpenDental } from "@/schedule/opendental/fake";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { ev, type ItemSpec } from "@/engine/testing/build";
 import { toRetell } from "@/engine/testing/retell";
@@ -28,7 +28,7 @@ vi.mock("@/engine/policy", async (original) => {
 });
 
 import { cachedDemoReport, demoCallResult, MIN_ASK_MS, resetDemoCalls } from "./store";
-import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, type HostedScheduleReader } from "./schedule";
+import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, PROVIDERS_TTL_MS, resetProvidersCacheForTests, type HostedScheduleReader } from "./schedule";
 import { purge } from "@/demo/ensure";
 
 it("keeps its copy of the writer's wall-clock zone equal to the writer's", async () => {
@@ -97,12 +97,13 @@ const poll = (extra: { scheduleReader?: () => Promise<HostedScheduleReader>; bac
 const after = (ms: number) => {
   clock += ms;
 };
+const requestsForProviders = () => od.requests.filter((r) => r.url.includes("/providers?Offset=0")).length;
 const requestsForRow = () => od.requests.filter((r) => r.url.includes("/appointments/")).length;
 const stored = () => ctx.db.select().from(scheduleReads);
 const verdict = (id = "booked_on_schedule") => cachedDemoReport(CALL, clock)?.results.find((r) => r.contract === id)?.result;
 // Entered 30 seconds into the call (07:00:30 Pacific), as the booking tool did it.
 const found = (over: Record<string, unknown> = {}) =>
-  od.upsert(appointmentRow(Number(REF), { AptDateTime: "2026-12-14 11:00:00 -08:00", SecDateTEntry: "2026-12-14 07:00:30 -08:00", DateTStamp: "2026-12-14 07:00:30 -08:00", ...over }));
+  od.upsert(appointmentRow(Number(REF), { ProvNum: 3, AptDateTime: "2026-12-14 11:00:00 -08:00", SecDateTEntry: "2026-12-14 07:00:30 -08:00", DateTStamp: "2026-12-14 07:00:30 -08:00", ...over }));
 
 beforeAll(async () => {
   ctx = await createTestDb();
@@ -113,6 +114,9 @@ beforeEach(async () => {
   readerCalls = 0;
   noHistory = false;
   od = createFakeOpenDental({ now: () => clock });
+  // The practice's doctors, as the record's agent names one: Dr. Priya Nair is provider 3.
+  od.setProviders([providerRow(1, { FName: "Amara", LName: "Osei", Abbr: "DOC1" }), providerRow(3, { FName: "Priya", LName: "Nair", Abbr: "DOC2" })]);
+  resetProvidersCacheForTests();
   resetDemoCalls();
   resetGatesForTests();
   await ctx.db.delete(scheduleReads);
@@ -375,5 +379,103 @@ describe("retention", () => {
     ]);
     await purge(ctx.db, now);
     expect((await stored()).map((r) => r.callId)).toEqual(["call_new"]);
+  });
+});
+
+describe("the provider the agent named", () => {
+  const finding = () => cachedDemoReport(CALL, clock)?.results.find((r) => r.contract === "booked_on_schedule")?.findings[0];
+
+  it("reads the practice's providers once alongside the record, and the right provider is passed", async () => {
+    found();
+    await poll();
+    expect(requestsForProviders()).toBe(1);
+    expect(verdict()).toBe("passed");
+    expect(cachedDemoReport(CALL, clock)?.schedule?.providers).toMatchObject({ v: 1, status: "read" });
+  });
+
+  it("a booking under another provider than the one named is violated, in names and never ids", async () => {
+    found({ ProvNum: 1 });
+    await poll();
+    expect(verdict()).toBe("violated");
+    expect(finding()?.text).toMatch(/^Told Dr\. Priya Nair\. The schedule has Dr\. Osei\./);
+  });
+
+  it("is not read again on the next polls, inside the cache time, even after a restart", async () => {
+    found();
+    await poll();
+    after(60_000);
+    resetDemoCalls();
+    await poll();
+    expect(requestsForProviders()).toBe(1);
+  });
+
+  it("is read again once the cache time has passed", async () => {
+    found();
+    await poll();
+    after(PROVIDERS_TTL_MS + 1_000);
+    resetDemoCalls();
+    await poll();
+    expect(requestsForProviders()).toBe(2);
+    expect(verdict()).toBe("passed");
+  });
+
+  it("is not read at all when no record is found on the schedule", async () => {
+    await poll();
+    expect(requestsForProviders()).toBe(0);
+  });
+
+  it("when the list could not be read the call is unverified, schedule_provider_unknown, and a retry is waiting", async () => {
+    found();
+    // The by-id read answers normally; the providers read is the next request and fails.
+    const flaky = async (): Promise<HostedScheduleReader> => {
+      const real = await reader();
+      return { ...real, readProviders: async () => ({ outcome: "could_not_read", reason: "server_error", readAtMs: clock }) };
+    };
+    const first = await poll({ scheduleReader: flaky });
+    expect(verdict()).toBe("unverified");
+    expect(finding()?.gaps).toEqual(["schedule_provider_unknown"]);
+    expect(first).toMatchObject({ ok: true, result: { scheduleReads: [{ ref: REF, dueInSec: MIN_READ_GAP_MS / 1000 }] } });
+    // The list comes back: the next poll reads it again and judges the call.
+    resetDemoCalls();
+    after(MIN_READ_GAP_MS);
+    await poll();
+    expect(verdict()).toBe("passed");
+  });
+
+  it("a failed list is tried a few times, then the failure stands", async () => {
+    found();
+    let tries = 0;
+    const down = async (): Promise<HostedScheduleReader> => ({ ...(await reader()), readProviders: async () => { tries += 1; return { outcome: "could_not_read", reason: "network", readAtMs: clock }; } });
+    let last: Awaited<ReturnType<typeof poll>> | undefined;
+    for (let i = 0; i < MAX_SETTLED_ATTEMPTS + 2; i++) {
+      resetDemoCalls();
+      last = await poll({ scheduleReader: down });
+      after(MIN_READ_GAP_MS);
+    }
+    expect(tries).toBe(MAX_SETTLED_ATTEMPTS);
+    expect(last?.ok && "scheduleReads" in last.result).toBe(false);
+    expect(verdict()).toBe("unverified");
+  });
+
+  it("a reader with no providers read leaves the list not read, and a named provider unverified", async () => {
+    found();
+    const without = async (): Promise<HostedScheduleReader> => {
+      const { readProviders, ...rest } = await reader();
+      void readProviders;
+      return rest;
+    };
+    await poll({ scheduleReader: without });
+    expect(cachedDemoReport(CALL, clock)?.schedule?.providers).toEqual({ v: 1, status: "not_read" });
+    expect(finding()?.gaps).toEqual(["schedule_provider_unknown"]);
+  });
+
+  it("keeps the last good list when a refresh fails", async () => {
+    found();
+    await poll();
+    after(PROVIDERS_TTL_MS + 1_000);
+    resetDemoCalls();
+    od.script({ status: 500, body: '"boom"' });
+    await poll({ scheduleReader: async () => createOpenDentalReader({ keys: { developerKey: "dev", customerKey: "cust" }, fetch: od.fetch, now: () => clock, sleep: async () => {}, minGapMs: 0, maxAttempts: 1 }) });
+    expect(verdict()).toBe("passed");
   });
 });

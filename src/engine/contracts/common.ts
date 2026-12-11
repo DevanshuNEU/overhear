@@ -2,7 +2,7 @@
 // touch a finding's evidence, and the softening of a violated finding when the record has no tool calls to check.
 // Pure: a contract reads its context and returns a result. The one thing it may add is a gap to the evidence it was
 // handed (softenForMissingTools), which the pipeline owns.
-import { GAP_CODES, SCHEDULE_GAPS, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result } from "@/report/schema";
+import { GAP_CODES, SCHEDULE_GAPS, type ContractId, type ContractResult, type Detection, type Evidence, type Finding, type Gap, type GapCode, type Policy, type Result, type ScheduleProviders } from "@/report/schema";
 import type { PolicySource } from "../policy";
 import type { ToolUse } from "../committed";
 import { GAP_DETAIL, GAP_TEXT, unverifiedText } from "../wording";
@@ -31,7 +31,7 @@ export interface ContractContext {
    * Set only when the caller gave the engine schedule reads: the instant the call was judged at (the engine reads no
    * clock). A read after it is ignored. booked_on_schedule runs only with it.
    */
-  schedule?: { asOfMs: number };
+  schedule?: { asOfMs: number; /** The practice's providers, when the caller gave them (rule 14a). Absent: that rule does not run. */ providers?: ScheduleProviders };
 }
 
 /** One contract: the call in, its result and findings out. */

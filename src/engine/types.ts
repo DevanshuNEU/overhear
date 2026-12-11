@@ -5,7 +5,7 @@
 // plain data and read plain data back, so the entry point has one shape, Analyze, and is pure: the same record
 // and options give the same Outcome on any machine.
 import type { NoContentReason } from "@/report/labels";
-import type { CallReport, Item, Policy } from "@/report/schema";
+import type { CallReport, Item, Policy, ScheduleProviders } from "@/report/schema";
 
 /** A record the engine cannot read at all, with what the caller can do about it. */
 export class InputError extends Error {
@@ -46,8 +46,10 @@ export interface EngineOptions {
    * practice_schedule pack: the reads join the evidence after the call's own items and booked_on_schedule judges them.
    * asOfMs is the instant the caller judged the call at, as data: a read after it is ignored, and the engine never
    * reads a clock. The policy must carry policy.schedule.
+   * providers is the practice's provider list as the caller read it (or could not): only with it does the engine compare
+   * the provider the agent named with the one on the schedule (booked_on_schedule rule 14a). Without it that rule does not run.
    */
-  schedule?: { reads: ScheduleReadInput[]; asOfMs: number };
+  schedule?: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders };
 }
 
 /**

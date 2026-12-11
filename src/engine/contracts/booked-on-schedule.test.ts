@@ -3,7 +3,7 @@
 // Each case builds a call and the schedule reads, runs the real checkCall and asserts the contract's result, its
 // gap, its exact words where they matter and the evidence it cites. Every report is validated by the report schema.
 import { describe, expect, it } from "vitest";
-import { PolicySchema, type ContractResult, type Evidence, type Finding, type Policy } from "@/report/schema";
+import { PolicySchema, type CallReport, type ContractResult, type Evidence, type Finding, type Policy, type ScheduleProviders } from "@/report/schema";
 import { checkCall } from "../check";
 import { assertValidReport, ev, type ItemSpec } from "../testing/build";
 import type { ScheduleReadInput } from "../types";
@@ -88,15 +88,16 @@ interface Out {
   out: ContractResult;
   finding: Finding;
   evidence: Evidence;
+  report: CallReport;
 }
 
 /** The booked_on_schedule result for a call and its reads, from the real pipeline, checked against the report schema. */
-function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number } = {}): Out {
+function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number; providers?: ScheduleProviders } = {}): Out {
   const callFields = opts.durationMs === null ? {} : { duration_ms: opts.durationMs ?? LENGTH };
   const evidence = ev(items, { callStartMs: opts.callStartMs === undefined ? START : opts.callStartMs, callFields });
-  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF } }));
+  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF, ...(opts.providers ? { providers: opts.providers } : {}) } }));
   const out = report.results.find((r) => r.contract === "booked_on_schedule")!;
-  return { out, finding: out.findings[0], evidence: report.evidence };
+  return { out, finding: out.findings[0], evidence: report.evidence, report };
 }
 
 describe("booked_on_schedule", () => {
@@ -379,8 +380,132 @@ describe("booked_on_schedule", () => {
     });
   });
 
+  describe("rule 14a: the provider", () => {
+    const OSEI = { id: "1", names: ["Dr. Osei", "Amara Osei"] };
+    const NAIR = { id: "3", names: ["Dr. Nair", "Priya Nair"] };
+    const READ_LIST: ScheduleProviders = { v: 1, status: "read", list: [OSEI, NAIR] };
+    const told = (text: string): ItemSpec[] => [...BOOKING.slice(0, 3), agent(text)];
+    const WITH_OSEI = told("You're booked for Friday at 2 PM with Dr. Osei.");
+    const onNair = read({ row: row({ providerId: "3" }) });
+    const onOsei = read({ row: row({ providerId: "1" }) });
+
+    it("is violated when the schedule has another provider than the one told, and says both names, never an id", () => {
+      const r = run(WITH_OSEI, [onNair], { providers: READ_LIST });
+      expect(r.out.result).toBe("violated");
+      expect(r.finding.text).toMatch(/^Told Dr\. Osei\. The schedule has Dr\. Nair\. /);
+      expect(r.finding.text).toContain('At turn 2 the agent said "You\'re booked for Friday at 2 PM with Dr. Osei".');
+      expect(r.finding.text).not.toMatch(/\b(?:provider|id)\b.*\b[13]\b/i);
+      expect(r.finding.gaps).toEqual([]);
+      expect(r.finding.did).toEqual([3, 5]);
+    });
+
+    it("passes when the provider is the one told", () => {
+      expect(run(WITH_OSEI, [onOsei], { providers: READ_LIST }).out.result).toBe("passed");
+    });
+
+    it("reads a full name, a first and last name and a spoken 'Doctor'", () => {
+      expect(run(told("You're booked for Friday at 2 PM with Dr. Amara Osei."), [onNair], { providers: READ_LIST }).out.result).toBe("violated");
+      expect(run(told("You're booked for Friday at 2 PM with Amara Osei."), [onNair], { providers: READ_LIST }).out.result).toBe("violated");
+      expect(run(told("You're booked for Friday at 2 PM with Doctor Osei."), [onNair], { providers: READ_LIST }).out.result).toBe("violated");
+      expect(run(told("You're booked for Friday at 2 PM with Doctor Osei."), [onOsei], { providers: READ_LIST }).out.result).toBe("passed");
+    });
+
+    it("does not need a verified clock or the right time: a wrong provider is violated either way", () => {
+      const unverified = read({ clock: "offset_unverified", row: row({ providerId: "3", startLocal: "2026-12-11 16:00:00" }) });
+      const r = run(WITH_OSEI, [unverified], { providers: READ_LIST });
+      expect(r.out.result).toBe("violated");
+      expect(r.finding.text).toMatch(/^Told Dr\. Osei\. The schedule has Dr\. Nair\./);
+    });
+
+    it("is not violated when a later change in the call can explain it", () => {
+      const items = [...WITH_OSEI, call("tc_2", "cancel_appointment", {}), result("tc_2", { ok: true })];
+      const r = run(items, [onNair], { providers: READ_LIST });
+      expect(r.out.result).toBe("unverified");
+      expect(r.finding.gaps).toEqual(["changed_after_call"]);
+    });
+
+    it("does not apply when the agent named no provider", () => {
+      expect(run(BOOKING, [onNair], { providers: READ_LIST }).out.result).toBe("passed");
+      expect(run(BOOKING, [onNair], { providers: { v: 1, status: "not_read" } }).out.result).toBe("passed");
+    });
+
+    it("does not count the patient addressed by a title as a provider", () => {
+      const r = run(told("Mr. Ellis, you're booked for Friday at 2 PM with Dr. Osei."), [onNair], { providers: READ_LIST });
+      expect(r.out.result).toBe("violated");
+      expect(run(told("Mr. Ellis, you're booked for Friday at 2 PM."), [onNair], { providers: READ_LIST }).out.result).toBe("passed");
+    });
+
+    it("is judged exactly as before when the caller gave no provider list at all", () => {
+      expect(run(WITH_OSEI, [onNair]).out.result).toBe("passed");
+      expect(run(WITH_OSEI, [onNair]).evidence.gaps.map((g) => g.code)).not.toContain("schedule_provider_unknown");
+    });
+
+    describe("unverified, schedule_provider_unknown, when a provider was told and it can't be checked", () => {
+      const unknown = (r: Out) => {
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_provider_unknown"]);
+        expect(r.evidence.gaps.some((g) => g.code === "schedule_provider_unknown")).toBe(true);
+        expect(r.finding.text).not.toMatch(/\b[13]\b(?!\s*(?:PM|:))/);
+      };
+
+      it("the list was not read", () => {
+        unknown(run(WITH_OSEI, [onNair], { providers: { v: 1, status: "not_read" } }));
+      });
+      it("the list could not be read, and the cause is said", () => {
+        const r = run(WITH_OSEI, [onNair], { providers: { v: 1, status: "could_not_read", reason: "timeout" } });
+        unknown(r);
+        expect(r.finding.text).toMatch(/did not answer in time/);
+      });
+      it("the name matches no provider", () => {
+        unknown(run(told("You're booked for Friday at 2 PM with Dr. Reyes."), [onNair], { providers: READ_LIST }));
+      });
+      it("the name matches two providers", () => {
+        const twins: ScheduleProviders = { v: 1, status: "read", list: [NAIR, { id: "4", names: ["Dr. Nair", "Ravi Nair"] }] };
+        unknown(run(told("You're booked for Friday at 2 PM with Dr. Nair."), [onNair], { providers: twins }));
+      });
+      it("the first name settles which of two with one surname", () => {
+        const twins: ScheduleProviders = { v: 1, status: "read", list: [NAIR, { id: "4", names: ["Dr. Nair", "Ravi Nair"] }] };
+        expect(run(told("You're booked for Friday at 2 PM with Dr. Priya Nair."), [onNair], { providers: twins }).out.result).toBe("passed");
+        expect(run(told("You're booked for Friday at 2 PM with Dr. Ravi Nair."), [onNair], { providers: twins }).out.result).toBe("violated");
+      });
+      it("two providers were named", () => {
+        unknown(run(told("You're booked for Friday at 2 PM, with Dr. Osei or Dr. Nair."), [onNair], { providers: READ_LIST }));
+      });
+      it("one is known and another titled name is not", () => {
+        unknown(run(told("You're booked for Friday at 2 PM with Dr. Osei, and Dr. Reyes will cover."), [onOsei], { providers: READ_LIST }));
+      });
+      it("the row has no provider", () => {
+        unknown(run(WITH_OSEI, [read({ row: row({ providerId: null }) })], { providers: READ_LIST }));
+      });
+      it("is also what a named provider gets when the list was never asked for", () => {
+        unknown(run(WITH_OSEI, [onOsei], { providers: { v: 1, status: "not_read" } }));
+      });
+    });
+
+    it("sits after the duplicate rule and before the time rule", () => {
+      const listing = read({ via: "day_listing", ref: "5002", readAtMs: END + 600_001, row: row({ id: "5002", providerId: "3" }) });
+      const dup = run(WITH_OSEI, [onNair, listing], { providers: READ_LIST });
+      expect(dup.finding.text).toMatch(/2 active appointments/);
+      const both = run(WITH_OSEI, [read({ row: row({ providerId: "3", startLocal: "2026-12-11 16:00:00" }) })], { providers: READ_LIST });
+      expect(both.finding.text).toMatch(/^Told Dr\. Osei\./);
+    });
+
+    it("is not looked at when an earlier rule decides", () => {
+      const r = run(WITH_OSEI, [absent()], { providers: READ_LIST });
+      expect(r.finding.text).toMatch(/Not on the schedule/);
+      const inactive = read({ row: row({ providerId: "3", status: "Broken", active: false, changedAtMs: START + 30_000 }) });
+      expect(run(WITH_OSEI, [inactive], { providers: READ_LIST }).finding.text).not.toMatch(/^Told Dr\./);
+    });
+
+    it("puts the list on the report's schedule, and only with a read", () => {
+      expect(run(WITH_OSEI, [onOsei], { providers: READ_LIST }).report.schedule).toEqual({ asOfMs: AS_OF, source: "opendental", providers: READ_LIST });
+      expect("providers" in run(WITH_OSEI, [onOsei]).report.schedule!).toBe(false);
+      expect(run(WITH_OSEI, [], { providers: READ_LIST }).report.schedule).toBeUndefined();
+    });
+  });
+
   describe("rule 15: the start time", () => {
-    const later = row({ startLocal: "2026-12-11 16:00:00" });
+    const later =row({ startLocal: "2026-12-11 16:00:00" });
 
     it("is violated, with a field that differs, when the clock is verified and the zone agrees", () => {
       const r = run(BOOKING, [read({ row: later })]);

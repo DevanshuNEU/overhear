@@ -72,7 +72,7 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     detections,
     changes: changeList,
     providerNames: providerNames(evidence, policy),
-    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs } } : {}),
+    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs, ...(schedule.providers ? { providers: schedule.providers } : {}) } } : {}),
   };
   // practice_schedule runs alongside healthcare, so verified_before_change keeps running.
   const contracts = schedule ? contractsFor(["healthcare", "practice_schedule"]) : M1_CONTRACTS;
@@ -91,7 +91,9 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     experience,
     results,
     // Present exactly when the evidence holds a schedule read (the report schema's rule).
-    ...(reads.length > 0 && policy.schedule ? { schedule: { asOfMs: schedule!.asOfMs, source: policy.schedule.source } } : {}),
+    ...(reads.length > 0 && policy.schedule
+      ? { schedule: { asOfMs: schedule!.asOfMs, source: policy.schedule.source, ...(schedule!.providers ? { providers: structuredClone(schedule!.providers) } : {}) } }
+      : {}),
     detections,
     llmUsed: false,
     request: null,

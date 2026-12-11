@@ -100,8 +100,8 @@ describe("a report with a schedule read", () => {
 describe("schedule gaps and the other rules", () => {
   const gap = (code: Gap["code"], seqs: number[] = []): Gap => ({ code, detail: "d", seqs });
 
-  it("isScheduleGap is true for the eight schedule codes and no other", () => {
-    for (const code of ["no_record_id", "schedule_not_read", "schedule_pending", "schedule_read_failed", "schedule_zone_doubt", "changed_after_call", "patient_uncertain", "old_record_id"]) {
+  it("isScheduleGap is true for the nine schedule codes and no other", () => {
+    for (const code of ["no_record_id", "schedule_not_read", "schedule_pending", "schedule_read_failed", "schedule_zone_doubt", "changed_after_call", "patient_uncertain", "old_record_id", "schedule_provider_unknown"]) {
       expect(isScheduleGap(code), code).toBe(true);
     }
     for (const code of ["missing_tool_transcript", "unknown_success", "unresolved_committed_detail"]) expect(isScheduleGap(code), code).toBe(false);

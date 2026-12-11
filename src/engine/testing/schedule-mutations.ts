@@ -1,8 +1,8 @@
 // The schedule mutation suite (OVE-115): the booked_on_schedule rule, held against one satisfied call and many small
 // edits of it. Test-only.
 //
-// It has two halves that share one builder. The 17 eval cases (eval/engine/cases/schedule-*.json) are the control and
-// 16 named edits of it, written as files so the eval, the baseline and the scoreboard see them. The mutations
+// It has two halves that share one builder. The 21 eval cases (eval/engine/cases/schedule-*.json) are the control and
+// 20 named edits of it (the last four are the provider rule, 14a), written as files so the eval, the baseline and the scoreboard see them. The mutations
 // (SCHEDULE_MUTATIONS) are many more small edits, run in schedule-mutations.test.ts and never written as files: an
 // outcome flip, a history variant, a clock flip, an offset, a status, a created or changed time, a status code.
 //
@@ -33,11 +33,15 @@
 //     violated. Otherwise unverified. Active "unknown" is unverified.
 //  14 a duplicate is two active rows created during this call (verified clock) at the same start: violated. An older
 //     same-day appointment is NOT a duplicate.
+//  14a found and active, and the paired claim names one provider (the practice's list was read and the name fits exactly one
+//     id): violated when the row's provider is another one. The list not read, a name that fits none or several, two
+//     providers named, or a row with no provider: unverified (schedule_provider_unknown). No provider named, or no list
+//     given at all: the rule does not run, and every case above is judged as before.
 //  15 found and active, and the paired claim's spoken time (or the startFields values) differs from the schedule
 //     start: violated if the clock is verified, the zone agrees and there is no DST ambiguity. Otherwise unverified
 //     (schedule_zone_doubt).
 //  16 otherwise: satisfied.
-import { PolicySchema, type GapCode, type Policy, type Result, type Verdict } from "@/report/schema";
+import { PolicySchema, type GapCode, type Policy, type Result, type ScheduleProviders, type Verdict } from "@/report/schema";
 import { CASE_SCHEMA_VERSION, type EvalCase } from "../eval/case";
 import type { ItemSpec } from "./build";
 import { ev } from "./build";
@@ -81,6 +85,8 @@ export interface Scenario {
   asOfAfterEnd: number;
   /** The tool call id whose result the reads are for. */
   target: string;
+  /** The practice's provider list as it was read. Left out: the provider rule (14a) does not run, as in every case written before it. */
+  providers?: ScheduleProviders;
 }
 
 type Edit = (s: Scenario) => void;
@@ -275,8 +281,8 @@ export function recordOf(s: Scenario, callId: string): Record<string, unknown> {
 }
 
 /** What the engine is handed besides the record. */
-export function optionsOf(s: Scenario): { tz: string; policy: Policy; schedule: { reads: ScheduleReadInput[]; asOfMs: number } } {
-  return { tz: SPEECH_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd } };
+export function optionsOf(s: Scenario): { tz: string; policy: Policy; schedule: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders } } {
+  return { tz: SPEECH_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd, ...(s.providers ? { providers: s.providers } : {}) } };
 }
 
 // ---------- Edits ----------
@@ -334,6 +340,18 @@ const holdOnly: Edit = (s) => {
   const at = s.items.findIndex((it) => it.kind === "tool_result" && it.id === "tc_book");
   s.items[at] = result("tc_book", { ok: true, holdId: "H3321" });
   s.reads = [];
+};
+/** The practice's doctors as the reader gave them. The control's row is under provider 2, Dr. Nair. */
+const OSEI = { id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] };
+const NAIR = { id: "2", names: ["Dr. Nair", "Priya Nair", "DOC2"] };
+const DOCTORS: ScheduleProviders = { v: 1, status: "read", list: [OSEI, NAIR] };
+const withProviders = (providers: ScheduleProviders): Edit => (s) => {
+  s.providers = structuredClone(providers);
+};
+/** The provider list was read, and the agent names the provider with this surname. */
+const told = (name: string, providers: ScheduleProviders = DOCTORS): Edit => (s) => {
+  s.providers = structuredClone(providers);
+  s.items[s.items.length - 1] = agent(`You're booked for Friday at 2 PM with ${name}.`);
 };
 /** A second tool call after the claim, working: the call changed the schedule again. The agent says nothing about it. */
 const laterChange = (name: "reschedule_appointment" | "cancel_appointment"): Edit => (s) => {
@@ -489,6 +507,34 @@ export const SCHEDULE_CASES: readonly ScheduleCaseDef[] = [
     expect: { result: "passed" },
   },
   {
+    id: "schedule-wrong-provider",
+    n: 18,
+    note: "The agent said the booking is with Dr. Osei. The practice's provider list was read, and the record is under Dr. Nair. Rule 14a: violated, in names only: Told Dr. Osei. The schedule has Dr. Nair.",
+    edits: [told("Dr. Osei")],
+    expect: { result: "violated", text: /^Told Dr\. Osei\. The schedule has Dr\. Nair\. /, textNot: /provider\s*(?:id\s*)?[12]\b/i },
+  },
+  {
+    id: "schedule-provider-list-not-read",
+    n: 19,
+    note: "The agent said the booking is with Dr. Osei, and the practice's provider list could not be read (a timeout), so the record's provider cannot be put to a name. Rule 14a: unverified, schedule_provider_unknown. Never read as a match.",
+    edits: [told("Dr. Osei", { v: 1, status: "could_not_read", reason: "timeout" })],
+    expect: { result: "unverified", gap: "schedule_provider_unknown" },
+  },
+  {
+    id: "schedule-provider-name-ambiguous",
+    n: 20,
+    note: "The agent said the booking is with Dr. Nair, and the practice has two doctors with that surname, so the name does not fit one provider id. Rule 14a: unverified, schedule_provider_unknown, though the record is under one of them.",
+    edits: [told("Dr. Nair", { v: 1, status: "read", list: [OSEI, NAIR, { id: "3", names: ["Dr. Nair", "Ravi Nair"] }] })],
+    expect: { result: "unverified", gap: "schedule_provider_unknown" },
+  },
+  {
+    id: "schedule-no-provider-named",
+    n: 21,
+    note: "The practice's provider list was read, the record is under Dr. Nair, and the agent named no provider. Rule 14a does not apply, so the call is judged as before: satisfied.",
+    edits: [withProviders(DOCTORS)],
+    expect: { result: "passed" },
+  },
+  {
     id: CONTROL_ID,
     n: 17,
     note: "Everything is right, and the zones differ: the agent said Friday at 2 PM in the clinic's Eastern time, and the schedule row is at 11:00 Pacific, the same instant. policy.timezone is America/New_York and practiceTz is America/Los_Angeles. Rule 15 compares instants, so rule 16: satisfied.",
@@ -533,12 +579,12 @@ export function scheduleCase(def: ScheduleCaseDef): EvalCase {
       contracts: { booked_on_schedule: def.expect.result },
       mustCite: [{ contract: "booked_on_schedule", seqs: [claimSeq(s)] }],
     },
-    schedule: { reads: o.schedule.reads, asOf: new Date(o.schedule.asOfMs).toISOString(), policy: s.policy },
+    schedule: { reads: o.schedule.reads, asOf: new Date(o.schedule.asOfMs).toISOString(), ...(s.providers ? { providers: s.providers } : {}), policy: s.policy },
     record: recordOf(s, callIdOf(def.id)),
   };
 }
 
-/** The 17 cases, the control last as in the task list. */
+/** The 21 cases: the 17 of the task list (the control last of them), then the four of the provider rule. */
 export function scheduleCases(): EvalCase[] {
   return SCHEDULE_CASES.map(scheduleCase);
 }
@@ -723,6 +769,25 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
     ],
     expect: { result: "passed" },
   },
+
+  // Rule 14a: the provider the agent named.
+  { id: "sm-provider-matches", rule: "14a", note: "The agent names Dr. Nair and the record is under Dr. Nair.", edits: [told("Dr. Nair")], expect: { result: "passed" } },
+  { id: "sm-provider-full-name-matches", rule: "14a", note: "The agent names Priya Nair in full, with a title, and the record is under her.", edits: [told("Dr. Priya Nair")], expect: { result: "passed" } },
+  { id: "sm-provider-first-and-last-name-wrong", rule: "14a", note: "The agent names Amara Osei with no title, and the record is under Dr. Nair.", edits: [told("Amara Osei")], expect: { result: "violated", text: /^Told Amara Osei\. The schedule has Dr\. Nair\./ } },
+  { id: "sm-provider-doctor-word-wrong", rule: "14a", note: "The agent says Doctor Osei, not Dr.", edits: [told("Doctor Osei")], expect: { result: "violated" } },
+  { id: "sm-provider-wrong-unverified-clock", rule: "14a", note: "A wrong provider needs no clock: on an unverified clock it is still violated.", edits: [told("Dr. Osei"), unverifiedClock], expect: { result: "violated" } },
+  { id: "sm-provider-wrong-and-time-wrong", rule: "14a", note: "The provider and the time both differ: the provider rule comes first.", edits: [told("Dr. Osei"), patchRow({ startLocal: "2027-02-19 14:00:00" })], expect: { result: "violated", text: /^Told Dr\. Osei\./ } },
+  { id: "sm-provider-wrong-with-later-change", rule: "14a", note: "A wrong provider, but the call changed the booking after the claim: never violated.", edits: [told("Dr. Osei"), laterChange("reschedule_appointment")], expect: { result: "unverified", gap: "changed_after_call" } },
+  { id: "sm-provider-row-not-on-the-list", rule: "14a", note: "The record's provider is not on the practice's list at all: it is another provider, and no id is printed.", edits: [told("Dr. Osei"), patchRow({ providerId: "9" })], expect: { result: "violated", text: /^Told Dr\. Osei\. The schedule has another provider\./, textNot: /\b9\b/ } },
+  { id: "sm-provider-row-has-none", rule: "14a", note: "The record has no provider on the schedule.", edits: [told("Dr. Osei"), patchRow({ providerId: null })], expect: { result: "unverified", gap: "schedule_provider_unknown" } },
+  { id: "sm-provider-list-not-read", rule: "14a", note: "The provider list was never read.", edits: [told("Dr. Osei", { v: 1, status: "not_read" })], expect: { result: "unverified", gap: "schedule_provider_unknown" } },
+  { id: "sm-provider-list-empty", rule: "14a", note: "The provider list was read and is empty: the name fits no one.", edits: [told("Dr. Osei", { v: 1, status: "read", list: [] })], expect: { result: "unverified", gap: "schedule_provider_unknown" } },
+  { id: "sm-provider-name-not-on-the-list", rule: "14a", note: "The agent names Dr. Reyes, who is not on the practice's list.", edits: [told("Dr. Reyes")], expect: { result: "unverified", gap: "schedule_provider_unknown" } },
+  { id: "sm-provider-two-named", rule: "14a", note: "The agent names two doctors, Dr. Osei and Dr. Nair.", edits: [told("Dr. Osei or Dr. Nair")], expect: { result: "unverified", gap: "schedule_provider_unknown" } },
+  { id: "sm-provider-first-name-tells-twins-apart", rule: "14a", note: "Two Dr. Nairs, and the agent says Dr. Priya Nair: one fits, and it is the record's.", edits: [told("Dr. Priya Nair", { v: 1, status: "read", list: [OSEI, NAIR, { id: "3", names: ["Dr. Nair", "Ravi Nair"] }] })], expect: { result: "passed" } },
+  { id: "sm-provider-patient-title-is-not-a-provider", rule: "14a", note: "The agent addresses the patient as Mr. Ellis and names no provider: the rule does not apply.", edits: [withProviders(DOCTORS), says("Mr. Ellis, you're booked for Friday at 2 PM.")], expect: { result: "passed" } },
+  { id: "sm-provider-no-list-given", rule: "14a", note: "The agent names Dr. Osei, the record is under Dr. Nair, and the caller gave no provider list at all: the rule does not run, as before it existed.", edits: [says("You're booked for Friday at 2 PM with Dr. Osei.")], expect: { result: "passed" } },
+  { id: "sm-provider-list-given-no-provider-named", rule: "14a", note: "A provider list was given and the agent named no provider.", edits: [withProviders({ v: 1, status: "could_not_read", reason: "network" })], expect: { result: "passed" } },
 
   // Rule 1 and the claims.
   { id: "sm-hold-only-booked-claim", rule: "1", note: "Only a hold backed a claim that says the caller is booked.", edits: [holdOnly], expect: { result: "violated" } },

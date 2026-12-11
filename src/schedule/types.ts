@@ -110,3 +110,12 @@ export type DayListing =
  * history is read with 0 events. could_not_read: we do not know, which is never the same as "no events".
  */
 export type HistoryRead = { status: "read"; events: number; deletedAtMs: number | null } | { status: "could_not_read"; reason: CouldNotReadReason };
+
+/** One provider of the practice: its id (ProvNum, as text) and the names a caller could hear for it, "Dr. Osei" first. */
+export type Provider = { id: string; names: string[] };
+
+/**
+ * The practice's providers (GET /providers). Either the whole list or could_not_read: a list that failed part way is never
+ * returned, and a failed read is never an empty list.
+ */
+export type ProvidersRead = { outcome: "read"; providers: Provider[]; readAtMs: number } | { outcome: "could_not_read"; reason: CouldNotReadReason; readAtMs: number };

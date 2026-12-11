@@ -159,6 +159,7 @@ export const GAP_LABEL: Record<GapCode, string> = {
   changed_after_call: "The record changed after the call",
   patient_uncertain: "The record's patient can't be matched to the booking tool's patient",
   old_record_id: "The record id was made before this call started",
+  schedule_provider_unknown: "The provider the agent named can't be checked against the schedule",
 };
 
 /** The name a review reason gets as a tag on the timeline. */
@@ -566,6 +567,9 @@ export const GAP_NEXT_STEPS: Partial<Record<GapCode, NextStep[]>> = {
   ],
   old_record_id: [
     { lead: "Check where the id came from.", text: "The id belongs to a record made before the call started. Check whether the booking tool looked up an old appointment instead of making a new one." },
+  ],
+  schedule_provider_unknown: [
+    { lead: "Check who the appointment is with.", text: "Open the appointment on the schedule and compare its provider with the one the agent named. If the practice's provider list could not be read, check the schedule connection and check the call again." },
   ],
 };
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fixtureJson, fixtureText, FIXTURE_STATUS, scheduledRow } from "./fixtures/load";
-import { activeFor, classifyResponse, mapAppointment, mapAbsent, parseOdTime } from "./map";
+import { activeFor, classifyResponse, mapAppointment, mapAbsent, mapProviders, parseOdTime } from "./map";
 
 const READ_AT = 1_800_000_000_000;
 
@@ -278,5 +278,45 @@ describe("recorded fixtures of appointment 85", () => {
 describe("synthetic-500", () => {
   it("is a 500 that is a could-not-read, retried, and never absent", () => {
     expect(classifyResponse(FIXTURE_STATUS["synthetic-500"], fixtureText("synthetic-500"))).toEqual({ kind: "fail", reason: "server_error", retry: true });
+  });
+});
+
+describe("mapProviders", () => {
+  // SYNTHETIC rows in the shape of GET /providers (ProvNum, Abbr, FName, LName, IsHidden). Made up, not recorded.
+  const rows = [
+    { ProvNum: 1, Abbr: "DOC1", FName: "Amara", LName: "Osei", IsHidden: "false" },
+    { ProvNum: 3, Abbr: "DOC2", FName: "Priya", LName: "Nair", IsHidden: "false" },
+  ];
+
+  it("gives each provider's id as text and its spoken names, Dr. surname first", () => {
+    expect(mapProviders(rows)).toEqual([
+      { id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] },
+      { id: "3", names: ["Dr. Nair", "Priya Nair", "DOC2"] },
+    ]);
+  });
+
+  it("leaves out a part that is empty and keeps a provider that has only an abbreviation", () => {
+    expect(mapProviders([{ ProvNum: 5, Abbr: "HYG1", FName: "", LName: "" }])).toEqual([{ id: "5", names: ["HYG1"] }]);
+    expect(mapProviders([{ ProvNum: 6, Abbr: "", FName: "", LName: "Reyes" }])).toEqual([{ id: "6", names: ["Dr. Reyes"] }]);
+  });
+
+  it("keeps the first of a provider that appears twice", () => {
+    expect(mapProviders([rows[0], { ...rows[0], LName: "Other" }])).toEqual([{ id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] }]);
+  });
+
+  it("is null when any row cannot be read: a partial list is never returned", () => {
+    expect(mapProviders([rows[0], { Abbr: "X", LName: "NoNumber" }])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: 0, LName: "Zero" }])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: "7", LName: "Text" }])).toBeNull();
+    expect(mapProviders([rows[0], "nope"])).toBeNull();
+    expect(mapProviders([rows[0], { ProvNum: 8, LName: 5 }])).toBeNull();
+  });
+
+  it("drops control characters and cuts a very long name, so nothing odd reaches a report", () => {
+    const [p] = mapProviders([{ ProvNum: 9, Abbr: "", FName: "A\u0000B", LName: "C".repeat(200) }])!;
+    for (const name of p.names) {
+      expect(name.length).toBeLessThanOrEqual(80);
+      expect(name).not.toMatch(/\p{C}/u);
+    }
   });
 });

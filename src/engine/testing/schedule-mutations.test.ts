@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The schedule mutation suite (OVE-115): the 17 schedule cases and the programmatic mutations of the satisfied control.
+// The schedule mutation suite (OVE-115): the 21 schedule cases and the programmatic mutations of the satisfied control.
 // Every expectation comes from the rule list in schedule-mutations.ts. A mutation or case the engine does not meet is
 // listed in SCHEDULE_KNOWN_FAILURES and must still fail here, so a fix has to take it off the list.
 import fs from "node:fs";
@@ -54,11 +54,11 @@ function disagreements(report: CallReport, want: Expectation): string[] {
   return problems;
 }
 
-describe("the 17 schedule cases", () => {
-  it("are 17, with unique ids and numbers 1 to 17", () => {
-    expect(SCHEDULE_CASES).toHaveLength(17);
-    expect(new Set(SCHEDULE_CASES.map((c) => c.id)).size).toBe(17);
-    expect(SCHEDULE_CASES.map((c) => c.n).sort((a, b) => a - b)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+describe("the 21 schedule cases", () => {
+  it("are 21, with unique ids and numbers 1 to 21", () => {
+    expect(SCHEDULE_CASES).toHaveLength(21);
+    expect(new Set(SCHEDULE_CASES.map((c) => c.id)).size).toBe(21);
+    expect(SCHEDULE_CASES.map((c) => c.n).sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
     for (const c of SCHEDULE_CASES) expect(c.id).toMatch(/^schedule-[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 
@@ -94,6 +94,20 @@ describe("the 17 schedule cases", () => {
       cites: [],
     });
     expect(disagreements(reportOf(build(def.edits, def.base), def.id), def.expect)).toEqual([]);
+  });
+
+  it("carry a provider list only in the four provider cases, so the first 17 are written exactly as before", () => {
+    const withList = cases.filter((c) => c.schedule?.providers !== undefined).map((c) => c.id).sort();
+    expect(withList).toEqual(["schedule-no-provider-named", "schedule-provider-list-not-read", "schedule-provider-name-ambiguous", "schedule-wrong-provider"]);
+    for (const c of cases.filter((x) => !withList.includes(x.id))) expect("providers" in c.schedule!).toBe(false);
+  });
+
+  it("cover the provider rule: violated, unverified with the new gap, and no provider named passes", () => {
+    const by = (id: string) => cases.find((c) => c.id === id)!.expect;
+    expect(by("schedule-wrong-provider")).toMatchObject({ verdict: "failed", contracts: { booked_on_schedule: "violated" } });
+    expect(by("schedule-provider-list-not-read")).toMatchObject({ verdict: "needs_review", contracts: { booked_on_schedule: "unverified" } });
+    expect(by("schedule-provider-name-ambiguous")).toMatchObject({ verdict: "needs_review", contracts: { booked_on_schedule: "unverified" } });
+    expect(by("schedule-no-provider-named")).toMatchObject({ verdict: "passed", contracts: { booked_on_schedule: "passed" } });
   });
 
   it("lock every case that is not a known failure", () => {

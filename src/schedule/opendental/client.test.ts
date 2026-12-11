@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createOpenDentalReader, OPEN_DENTAL_BASE, RequestGate, resetGatesForTests } from "./client";
 import { OpenDentalKeysError } from "./keys";
-import { appointmentRow, createFakeOpenDental, fakeClock, PAGE_SIZE } from "./fake";
+import { appointmentRow, createFakeOpenDental, fakeClock, PAGE_SIZE, providerRow } from "./fake";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
 const START = 1_800_000_000_000;
@@ -464,5 +464,79 @@ describe("listing a day", () => {
     const { fake, reader } = setup();
     fake.script({ status: 200, body: '{"not":"a list"}' });
     expect(await reader.listDay("2026-12-19")).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+});
+
+describe("reading the providers", () => {
+  it("returns every provider with its spoken names, with GET /providers", async () => {
+    const { fake, reader } = setup();
+    fake.setProviders([providerRow(1, { FName: "Amara", LName: "Osei", Abbr: "DOC1" }), providerRow(3, { FName: "Priya", LName: "Nair", Abbr: "DOC2" })]);
+    const read = await reader.readProviders!();
+    expect(read).toMatchObject({ outcome: "read", providers: [{ id: "1", names: ["Dr. Osei", "Amara Osei", "DOC1"] }, { id: "3", names: ["Dr. Nair", "Priya Nair", "DOC2"] }] });
+    expect(new URL(fake.requests[0].url).pathname).toBe("/api/v1/providers");
+    expect(fake.requests.every((r) => r.method === "GET" && r.authorization === "ODFHIR DEVKEYabc123/CUSTKEYdef456")).toBe(true);
+  });
+
+  it("pages with Offset until an empty page", async () => {
+    const { fake, reader } = setup();
+    fake.setProviders(Array.from({ length: PAGE_SIZE + 5 }, (_, i) => providerRow(i + 1, { LName: `Name${i + 1}` })));
+    const read = await reader.readProviders!();
+    expect(read.outcome === "read" && read.providers.length).toBe(PAGE_SIZE + 5);
+    expect(fake.requests.map((r) => new URL(r.url).searchParams.get("Offset"))).toEqual(["0", String(PAGE_SIZE), String(PAGE_SIZE + 5)]);
+  });
+
+  it("stops when a page gives nothing new, as a server that ignores Offset would", async () => {
+    const { fake, reader } = setup();
+    const page = JSON.stringify([providerRow(1, { LName: "Osei" })]);
+    fake.script({ status: 200, body: page }, { status: 200, body: page });
+    const read = await reader.readProviders!();
+    expect(read).toMatchObject({ outcome: "read", providers: [{ id: "1" }] });
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("goes through the same gate: requests are spaced", async () => {
+    const { fake, reader, clock } = setup();
+    fake.setProviders([providerRow(1, { LName: "Osei" })]);
+    await reader.readById("1");
+    await reader.readProviders!();
+    const times = fake.requests.map((r) => r.atMs);
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(5000);
+    expect(clock.sleeps.length).toBeGreaterThan(0);
+  });
+
+  it("is could_not_read, never an empty list, when the office is off, the key is wrong or the answer is odd", async () => {
+    const a = setup();
+    a.fake.setOfficeOffline(true);
+    expect(await a.reader.readProviders!()).toMatchObject({ outcome: "could_not_read", reason: "office_unreachable" });
+
+    const b = setup({ maxAttempts: 1 });
+    b.fake.script({ status: 401, body: '"Unauthorized."' });
+    expect(await b.reader.readProviders!()).toMatchObject({ outcome: "could_not_read", reason: "unauthorized" });
+
+    const c = setup();
+    c.fake.script({ status: 200, body: '{"not":"a list"}' });
+    expect(await c.reader.readProviders!()).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+
+    const d = setup();
+    d.fake.script({ status: 200, body: JSON.stringify([{ Abbr: "X" }]) });
+    expect(await d.reader.readProviders!()).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+
+    const e = setup();
+    e.fake.script({ status: 404, body: '"Appointment not found."' });
+    expect(await e.reader.readProviders!()).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+  });
+
+  it("carries no key and no response text in what it returns", async () => {
+    const { fake, reader } = setup({ maxAttempts: 1 });
+    fake.script({ status: 500, body: "secret body DEVKEYabc123" });
+    const text = JSON.stringify(await reader.readProviders!());
+    expect(text).not.toMatch(/DEVKEYabc123|CUSTKEYdef456|secret body/);
+  });
+
+  it("can be cancelled", async () => {
+    const { reader } = setup();
+    const controller = new AbortController();
+    controller.abort();
+    expect(await reader.readProviders!(controller.signal)).toMatchObject({ outcome: "could_not_read", reason: "aborted" });
   });
 });

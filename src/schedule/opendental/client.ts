@@ -8,9 +8,9 @@
 //   with backoff, then reported as could_not_read. It is never reported as absent. Only a 404 saying
 //   "Appointment not found." is absent. Our own bad request (a 400 naming a parameter) is not retried.
 import type { ScheduleReader } from "../reader";
-import type { CouldNotReadReason, DayListing, HistoryRead, ScheduleRead } from "../types";
+import type { CouldNotReadReason, DayListing, HistoryRead, ProvidersRead, ScheduleRead } from "../types";
 import { isOpenDentalKeyShaped, OpenDentalKeysError, type OpenDentalKeys } from "./keys";
-import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, mapHistory, OD_TIME_FORMAT, scheduleError } from "./map";
+import { classifyResponse, couldNotRead, mapAbsent, mapAppointment, mapHistory, mapProviders, OD_TIME_FORMAT, scheduleError } from "./map";
 
 export const OPEN_DENTAL_BASE = "https://api.opendental.com/api/v1";
 
@@ -275,6 +275,31 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
       if (!paged.ok) return failed(paged.reason, now());
       const readAtMs = now();
       return { outcome: "listed", reads: dedupe(paged.rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
+    },
+
+    async readProviders(signal): Promise<ProvidersRead> {
+      const fail = (reason: CouldNotReadReason): ProvidersRead => ({ outcome: "could_not_read", reason, readAtMs: now() });
+      const rows: unknown[] = [];
+      const seen = new Set<unknown>();
+      let offset = 0;
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const answer = await get(`/providers?Offset=${offset}`, signal);
+        if (answer.ok === "absent") return fail("unreadable_response");
+        if (!answer.ok) return fail(answer.reason);
+        const json = parseJson(answer.text);
+        if (!Array.isArray(json) || json.length > PAGE_SIZE) return fail("unreadable_response");
+        if (json.length === 0) break;
+        // Open Dental's page for providers does not say it pages. A server that ignores Offset answers the same rows again,
+        // so a page with no provider number not seen before ends the list.
+        const fresh = json.filter((r) => !(typeof r === "object" && r !== null && "ProvNum" in r && seen.has((r as { ProvNum: unknown }).ProvNum)));
+        for (const r of json) if (typeof r === "object" && r !== null && "ProvNum" in r) seen.add((r as { ProvNum: unknown }).ProvNum);
+        if (fresh.length === 0) break;
+        for (const r of json) rows.push(r);
+        offset += json.length;
+        if (page === MAX_PAGES - 1) return fail("too_many_pages");
+      }
+      const providers = mapProviders(rows);
+      return providers === null ? fail("unreadable_response") : { outcome: "read", providers, readAtMs: now() };
     },
 
     async readRaw(request, signal): Promise<RawRead> {

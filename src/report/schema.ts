@@ -32,6 +32,9 @@ export const GAP_CODES = [
   "changed_after_call",
   "patient_uncertain",
   "old_record_id",
+  // A provider was told to the caller and the schedule's provider can't be checked against it: the list was not read, the
+  // name fits no provider or several, or the row has none. Added after the first schedule release (see ScheduleProvidersSchema).
+  "schedule_provider_unknown",
 ] as const;
 // The gap codes of the practice-schedule check. They belong to booked_on_schedule alone.
 export const SCHEDULE_GAPS = [
@@ -43,6 +46,7 @@ export const SCHEDULE_GAPS = [
   "changed_after_call",
   "patient_uncertain",
   "old_record_id",
+  "schedule_provider_unknown",
 ] as const satisfies readonly (typeof GAP_CODES)[number][];
 export const RESULTS = ["violated", "passed", "unverified", "not_applicable", "not_run"] as const;
 export const VERDICTS = ["failed", "needs_review", "passed", "nothing_done"] as const;
@@ -189,6 +193,36 @@ export const ScheduleRowSchema = z.strictObject({
   providerId: Token.nullable(),
   operatory: Token.nullable(),
 });
+
+// The practice's providers, for the one rule that compares the provider the agent named with the provider on the schedule
+// row (booked_on_schedule rule 14a). Added after the first schedule release and strictly optional: a report or case with no
+// `providers` parses and is judged exactly as before, and the rule does not apply to it. Versioned (`v`) so the shape can
+// grow. Tagged like the history, because "not asked for" and "could not be read" are different from an answer, and neither
+// is the same as a list with no one in it. `names` are what a caller can hear: "Dr. Osei" first, then "Amara Osei", then the
+// abbreviation. Provider ids are Tokens like the row's providerId, and are never shown to a person.
+const ProviderName = z
+  .string()
+  .max(80)
+  .regex(/\S/, "must not be blank")
+  .regex(/^[^\p{C}]*$/u, "must not hold control or invisible characters");
+export const ScheduleProvidersSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    v: z.literal(1),
+    status: z.literal("read"),
+    list: z
+      .array(z.strictObject({ id: Token, names: z.array(ProviderName).max(8) }))
+      .max(500)
+      .superRefine((list, ctx) => {
+        const seen = new Set<string>();
+        list.forEach((p, i) => {
+          if (seen.has(p.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: "a provider id repeats" });
+          seen.add(p.id);
+        });
+      }),
+  }),
+  z.strictObject({ v: z.literal(1), status: z.literal("not_read") }),
+  z.strictObject({ v: z.literal(1), status: z.literal("could_not_read"), reason: z.enum(SCHEDULE_READ_REASONS) }),
+]);
 
 // What the system's history showed for a record. Never null: not asking and not being able to ask are different from
 // an answer. A delete after the call means "removed after the call"; a read history with no events means "never created".
@@ -414,7 +448,14 @@ export const CallReportSchema = z
     // Present exactly when the evidence holds a schedule_read. Absent (never null) otherwise, so a report without one
     // is unchanged. asOfMs is the instant the engine judged the call: reads after it are ignored. The settle time is
     // policy.schedule.settleMs, the one place it is kept.
-    schedule: z.strictObject({ asOfMs: z.number(), source: z.enum(SCHEDULE_SOURCES) }).optional(),
+    schedule: z
+      .strictObject({
+        asOfMs: z.number(),
+        source: z.enum(SCHEDULE_SOURCES),
+        // Absent in a report made before the provider check: the check did not run (see ScheduleProvidersSchema).
+        providers: ScheduleProvidersSchema.optional(),
+      })
+      .optional(),
     detections: z.array(DetectionSchema),
     // Whether a model helped find claims or the request. With it, a claim only the code found is unverified (6.4).
     llmUsed: z.boolean(),
@@ -696,6 +737,7 @@ export const CallReportSchema = z
 
 export type ExperienceProblem = z.infer<typeof ExperienceProblemSchema>;
 export type Gap = z.infer<typeof GapSchema>;
+export type ScheduleProviders = z.infer<typeof ScheduleProvidersSchema>;
 export type Item = z.infer<typeof ItemSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
 export type Policy = z.infer<typeof PolicySchema>;

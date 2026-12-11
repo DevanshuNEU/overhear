@@ -6,7 +6,7 @@
 // The schema is strict on purpose: a typo in a key, an unknown contract or a verdict that contradicts its own
 // contract results fails loudly when the case is read, never quietly as a wrong measurement.
 import { z } from "zod";
-import { CONTRACT_IDS, EXPERIENCE_CHECKS, PolicySchema, RESULTS, ScheduleReadItemSchema, VERDICTS } from "@/report/schema";
+import { CONTRACT_IDS, EXPERIENCE_CHECKS, PolicySchema, RESULTS, ScheduleProvidersSchema, ScheduleReadItemSchema, VERDICTS } from "@/report/schema";
 import { compactJson } from "./json";
 
 export const CASE_SCHEMA_VERSION = 1;
@@ -111,6 +111,8 @@ const ExpectSchema = z
 const ScheduleBlock = z.strictObject({
   reads: z.array(ScheduleReadItemSchema.omit({ seq: true })),
   asOf: z.iso.datetime({ offset: true }),
+  // The practice's provider list as it was read, for a case that checks the provider the agent named. Absent: not checked.
+  providers: ScheduleProvidersSchema.optional(),
   policy: PolicySchema.optional(),
 });
 

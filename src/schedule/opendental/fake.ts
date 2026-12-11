@@ -50,12 +50,18 @@ export function appointmentRow(aptNum: number, over: Row = {}): Row {
   };
 }
 
+/** A provider row in the shape of GET /providers. SYNTHETIC: made up from the API page's field names, not recorded. */
+export function providerRow(provNum: number, over: Row = {}): Row {
+  return { ProvNum: provNum, Abbr: `DOC${provNum}`, FName: "Test", LName: `Provider${provNum}`, IsHidden: "false", ...over };
+}
+
 const dayOf = (row: Row) => String(row.AptDateTime).slice(0, 10);
 
 export function createFakeOpenDental(options: { now?: () => number; developerKey?: string; customerKey?: string } = {}) {
   const now = options.now ?? Date.now;
   const rows = new Map<number, Row | null>();
   const history = new Map<number, Row[]>();
+  let providerList: Row[] = [];
   const requests: LoggedRequest[] = [];
   const script: Step[] = [];
   const state = { officeOffline: false, delayMs: 0 };
@@ -100,6 +106,10 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
     if (path === "/histappointments") {
       const aptNum = Number(url.searchParams.get("AptNum"));
       return json(200, history.get(aptNum) ?? []);
+    }
+    if (path === "/providers") {
+      const offset = Number(url.searchParams.get("Offset") ?? "0");
+      return json(200, providerList.slice(offset, offset + PAGE_SIZE));
     }
     return json(404, "No such route.");
   }
@@ -152,6 +162,10 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
       rows.set(aptNum, null);
     },
     historyOf: (aptNum: number) => history.get(aptNum) ?? [],
+    /** The practice's providers, as GET /providers answers (an empty list until set). */
+    setProviders(rows: Row[]) {
+      providerList = rows;
+    },
     /** The next requests get these answers, in order, before any normal route. */
     script(...steps: Step[]) {
       script.push(...steps);

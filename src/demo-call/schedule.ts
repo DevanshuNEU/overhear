@@ -16,6 +16,9 @@
 //   engine until a second settled read, at least 30 s later, says the same.
 // - The read is by id. History is read too, but only when the record is absent (it is all the contract uses it for) and only
 //   when the reader can (readHistory); otherwise history is not_read.
+// - When a record is found, the practice's providers are read too (readProviders, when the reader can) and handed to the engine
+//   so it can compare the doctor the agent named with the one on the row. Once per PROVIDERS_TTL_MS per process (a cache, not
+//   a table), tried again up to MAX_SETTLED_ATTEMPTS times if it fails, and the last good list survives a failed refresh.
 // - The call is judged as of the later of now and the newest stored read, so a reader whose clock runs ahead is not dropped.
 // - Nothing here throws. A read that fails is stored as a could_not_read item, and a database that fails leaves a read pending.
 import { and, asc, eq } from "drizzle-orm";
@@ -23,7 +26,7 @@ import { scheduleReads } from "@/db/schema";
 import { readsNeeded } from "@/engine/schedule-refs";
 import { isOdTimeError, offsetAgrees, parseOdTime } from "@/engine/schedule-time";
 import type { ScheduleReadInput } from "@/engine/types";
-import type { Evidence, Policy } from "@/report/schema";
+import type { Evidence, Policy, ScheduleProviders } from "@/report/schema";
 import type { ScheduleReader } from "@/schedule/reader";
 import { toScheduleEvidence, type ScheduleReadEvidence } from "@/schedule/to-evidence";
 import type { CouldNotReadReason, ScheduleRead } from "@/schedule/types";
@@ -47,7 +50,7 @@ export type PendingRead = { ref: string; dueInSec: number };
 
 export type HostedSchedule = {
   /** What to hand the engine as opts.schedule. Absent only when the policy has no schedule (or the database failed). */
-  schedule?: { reads: ScheduleReadInput[]; asOfMs: number };
+  schedule?: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders };
   /** Refs that have no settled read yet, for the page's countdown. Empty when nothing is waiting. */
   pending: PendingRead[];
 };
@@ -142,11 +145,74 @@ export async function hostedSchedule(o: HostedScheduleOptions): Promise<HostedSc
         reads.push({ ...r.item, forSeq, ...(held ? { history: { status: "not_read" as const } } : {}) });
       }
     }
-    return { schedule: { reads, asOfMs }, pending };
+    // The practice's providers, once per call poll and cached per process, and only when a record was found: only then is
+    // there a provider on the schedule to compare with the one the agent named.
+    const foundRefs = needed.map((n) => n.ref).filter((ref) => reads.some((r) => r.ref === ref && r.outcome === "found"));
+    let providers: ScheduleProviders | undefined;
+    if (foundRefs.length > 0) {
+      reader ??= o.reader();
+      const got = await providersFor(reader, config.source, o.now);
+      providers = got.providers;
+      if (got.retry) for (const ref of foundRefs) pending.push({ ref, dueInSec: sec(MIN_READ_GAP_MS) });
+    }
+    return { schedule: { reads, asOfMs, ...(providers ? { providers } : {}) }, pending };
   } catch {
     // The database failing is not the visitor's problem, and it is not the end of the wait: say a read is still to come, so the answer is not kept as final.
     return { pending: refs.map((ref) => ({ ref, dueInSec: sec(MIN_READ_GAP_MS) })) };
   }
+}
+
+/** How long a provider list read stays good. Doctors change rarely, and the page polls often. */
+export const PROVIDERS_TTL_MS = 5 * 60_000;
+
+type ProvidersEntry = {
+  at: number;
+  /** What the last attempt gave. */
+  result: ScheduleProviders;
+  /** The last list that was read, kept when a refresh fails: the doctors' names do not go stale in minutes. */
+  good: ScheduleProviders | undefined;
+  /** Failed attempts in a row. */
+  failures: number;
+};
+/** One entry per source, for the whole process. The demo has one practice. */
+const providersCache = new Map<string, ProvidersEntry>();
+
+/** Forgets the cached provider lists. For tests, which move their own clock. */
+export function resetProvidersCacheForTests(): void {
+  providersCache.clear();
+}
+
+const providersOf = (e: ProvidersEntry): ScheduleProviders => (e.result.status === "read" ? e.result : (e.good ?? e.result));
+
+/**
+ * The practice's providers for the engine: the cached list while it is fresh, else one read through the reader. A failed read
+ * is tried again after MIN_READ_GAP_MS, up to MAX_SETTLED_ATTEMPTS in a row, and then stands for a cache time; while it is still to
+ * be tried again, retry is true so the page asks again. A refresh that fails after a good read keeps the good list. A reader that
+ * cannot list providers gives not_read. Never throws.
+ */
+async function providersFor(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<{ providers: ScheduleProviders; retry: boolean }> {
+  const cached = providersCache.get(key);
+  if (cached !== undefined) {
+    const ttl = cached.result.status !== "could_not_read" || cached.failures >= MAX_SETTLED_ATTEMPTS ? PROVIDERS_TTL_MS : MIN_READ_GAP_MS;
+    if (now - cached.at < ttl) return { providers: providersOf(cached), retry: cached.result.status === "could_not_read" && cached.failures < MAX_SETTLED_ATTEMPTS && cached.good === undefined };
+  }
+  const fail = (reason: CouldNotReadReason): ScheduleProviders => ({ v: 1, status: "could_not_read", reason });
+  let result: ScheduleProviders;
+  try {
+    const r = await reader;
+    if (r.readProviders === undefined) {
+      result = { v: 1, status: "not_read" };
+    } else {
+      const read = await r.readProviders();
+      result = read.outcome === "read" ? { v: 1, status: "read", list: read.providers.map((p) => ({ id: p.id, names: [...p.names] })) } : fail(read.reason);
+    }
+  } catch {
+    result = fail("network");
+  }
+  const failures = result.status === "could_not_read" ? (cached?.failures ?? 0) + 1 : 0;
+  const entry: ProvidersEntry = { at: now, result, good: result.status === "read" ? result : cached?.good, failures };
+  providersCache.set(key, entry);
+  return { providers: providersOf(entry), retry: result.status === "could_not_read" && failures < MAX_SETTLED_ATTEMPTS && entry.good === undefined };
 }
 
 async function load(db: any, callId: string, ref: string): Promise<Stored[]> {

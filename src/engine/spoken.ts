@@ -1012,6 +1012,42 @@ export function spokenValues(type: FieldType, text: string, ctx: MatchContext): 
   return out;
 }
 
+/** The providers a sentence names, against a practice's provider list. */
+export interface NamedProviders {
+  /** The ids of the listed providers the words name, each once. More than one means the words name several, or a name that fits several. */
+  ids: string[];
+  /** What was said for each of those, as said ("Dr. Osei"), in the same order. */
+  said: string[];
+  /** Doctors named with a title ("Dr. Reyes") that fit no listed provider, as said. */
+  unmapped: string[];
+}
+
+/**
+ * Which of a practice's providers a sentence names (booked_on_schedule rule 14a). A provider is named when the words hold
+ * one of its names as a title and surname ("Dr. Osei"), a title with first and surname, or a first and surname ("Amara
+ * Osei"). A surname alone is never enough, so "you may" is never Dr. May, and an abbreviation is never spoken. A title other
+ * than Dr or Doctor is not a provider: "Mr. Ellis" is the patient. A doctor named with a title who fits no provider is
+ * reported in unmapped, so the caller can tell naming nobody apart from naming someone the list cannot place.
+ */
+export function providersNamed(text: string, providers: { id: string; names: string[] }[]): NamedProviders {
+  const forms = (p: { names: string[] }) => p.names.flatMap((n) => { const parts = nameParts(n); return parts ? [parts] : []; });
+  const ids: string[] = [];
+  const said: string[] = [];
+  for (const p of providers) {
+    for (const parts of forms(p)) {
+      const hit = findFullName(text, parts);
+      if (hit) {
+        ids.push(p.id);
+        said.push(hit);
+        break;
+      }
+    }
+  }
+  const doctors = spokenValues("name", text, { callStartMs: null, tz: "UTC", policyTz: false, otherNames: [] }).filter((m) => /^(?:dr|doctor)\b/i.test(m));
+  const unmapped = doctors.filter((m) => !providers.some((p) => forms(p).some((parts) => findFullName(m, parts) !== null)));
+  return { ids, said, unmapped };
+}
+
 function formatDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   return `${WEEKDAY_TITLES[weekdayOf(daysFromCivil(y, m, d))]}, ${MONTH_TITLES[m - 1]} ${d}`;
