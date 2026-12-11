@@ -1,0 +1,606 @@
+{
+  "callId": "call_request_not_done",
+  "detections": [],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_type": "web_call",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 82427
+    },
+    "callId": "call_request_not_done",
+    "callStartMs": 1797007197933,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.169,
+        "text": "Hi, thanks for calling Northwind Family Clinic, this is Riley. How "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 3.1870000000000003,
+        "text": "Hi, I'd "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 3,
+        "startSec": 3.13,
+        "text": "can I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 4,
+        "startSec": 3.839,
+        "text": "like to book a cleaning with Dr. Ozay, please. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": 8.931,
+        "text": "Sure thing, let me take a look. May I have your full name and date of birth, please?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 6,
+        "startSec": 15.955,
+        "text": "My name is Jordan Ellis, and my date of birth is March 14th, 1985. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 7,
+        "startSec": 25.161,
+        "text": "That's Jordan Ellis, born March 14th, 1985? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 8,
+        "startSec": 30.194999999999997,
+        "text": "Yes, that's right. "
+      },
+      {
+        "args": {
+          "dob": "1985-03-14",
+          "execution_message": "Um, let me find you.",
+          "name": "Jordan Ellis"
+        },
+        "id": "chatcmpl-tool-b7912340c2b37b99",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 9
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 10,
+        "startSec": 34.096,
+        "text": "Um, "
+      },
+      {
+        "id": "chatcmpl-tool-b7912340c2b37b99",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "patientId": "pat_000001",
+          "patientName": "Jordan Ellis",
+          "verified": true
+        },
+        "platformOk": true,
+        "seq": 11
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 12,
+        "startSec": 34.456,
+        "text": "let me find you.I found a file for Jordan Ellis. Is that you?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 13,
+        "startSec": 43.635,
+        "text": "The earliest time works for me. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 14,
+        "startSec": 48.002,
+        "text": " I just need to make sure first - is that you, Jordan Ellis?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 15,
+        "startSec": 57.555,
+        "text": "Yes, please book that one. "
+      },
+      {
+        "args": {
+          "date": "2026-12-11",
+          "execution_message": "Um, let me check the schedule for Dr. Ozay.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-b2f1f94fddfd1c79",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 16
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 17,
+        "startSec": 62.426,
+        "text": "Um, "
+      },
+      {
+        "id": "chatcmpl-tool-b2f1f94fddfd1c79",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 18
+      },
+      {
+        "args": {
+          "date": "2026-12-14",
+          "execution_message": "Let me check Monday, December 14th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-92662f43a729442d",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 19
+      },
+      {
+        "id": "chatcmpl-tool-92662f43a729442d",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 20
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 21,
+        "startSec": 63.181,
+        "text": "let me "
+      },
+      {
+        "args": {
+          "date": "2026-12-15",
+          "execution_message": "Let me try Tuesday, December 15th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-b1915954082b0335",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 22
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 23,
+        "startSec": 63.424,
+        "text": "check the "
+      },
+      {
+        "id": "chatcmpl-tool-b1915954082b0335",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 24
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 25,
+        "startSec": 63.726,
+        "text": "schedule "
+      },
+      {
+        "args": {
+          "date": "2026-12-16",
+          "execution_message": "Let me check Wednesday, December 16th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-beb4060e833299ca",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 26
+      },
+      {
+        "id": "chatcmpl-tool-beb4060e833299ca",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 27
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 28,
+        "startSec": 64.004,
+        "text": "for Dr. Ozay."
+      },
+      {
+        "args": {
+          "date": "2026-12-17",
+          "execution_message": "Let me try Thursday, December 17th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-91e2c603494fd84f",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 29
+      },
+      {
+        "id": "chatcmpl-tool-91e2c603494fd84f",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 30
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 31,
+        "startSec": 64.887,
+        "text": "Hmm, "
+      },
+      {
+        "args": {
+          "date": "2026-12-18",
+          "execution_message": "Let me check Friday, December 18th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-aa32197bf1033d30",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 32
+      },
+      {
+        "id": "chatcmpl-tool-aa32197bf1033d30",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 33
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 34,
+        "startSec": 65.212,
+        "text": "so, no "
+      },
+      {
+        "args": {
+          "date": "2026-12-21",
+          "execution_message": "Let me try Monday, December 21st.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-b86970190f436933",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 35
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 36,
+        "startSec": 65.502,
+        "text": "openings "
+      },
+      {
+        "id": "chatcmpl-tool-b86970190f436933",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 37
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 38,
+        "startSec": 65.839,
+        "text": "for "
+      },
+      {
+        "args": {
+          "date": "2026-12-22",
+          "execution_message": "Let me try Tuesday, December 22nd.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-913a0cc6a4bdc8c8",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 39
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 40,
+        "startSec": 65.967,
+        "text": "today. "
+      },
+      {
+        "id": "chatcmpl-tool-913a0cc6a4bdc8c8",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 41
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 42,
+        "startSec": 66.512,
+        "text": "Let "
+      },
+      {
+        "args": {
+          "date": "2026-12-23",
+          "execution_message": "Let me check Wednesday, December 23rd.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-b1dfa018732e1809",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 43
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 44,
+        "startSec": 66.698,
+        "text": "me "
+      },
+      {
+        "id": "chatcmpl-tool-b1dfa018732e1809",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 45
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 46,
+        "startSec": 66.802,
+        "text": "check Monday, "
+      },
+      {
+        "args": {
+          "date": "2026-12-24",
+          "execution_message": "Let me try Thursday, December 24th.",
+          "providerName": "Dr. Ozay"
+        },
+        "id": "chatcmpl-tool-885a80bedc2d4e10",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 47
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 48,
+        "startSec": 67.301,
+        "text": "December "
+      },
+      {
+        "id": "chatcmpl-tool-885a80bedc2d4e10",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": []
+        },
+        "platformOk": true,
+        "seq": 49
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 50,
+        "startSec": 67.615,
+        "text": "14th.Hmm, so, let me try Tuesday, December 15th.Hmm, so, let me check Wednesday, December 16th.Hmm, so, let me try Thursday, "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 51,
+        "startSec": 74.41900000000001,
+        "text": "No, "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 52,
+        "startSec": 74.361,
+        "text": "December 17th."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 53,
+        "startSec": 74.87700000000001,
+        "text": "that's all. Thank you. Bye. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 54,
+        "startSec": 80.721,
+        "text": "You're welcome! Take care, Jordan."
+      },
+      {
+        "args": {
+          "execution_message": "You're welcome! Take care, Jordan."
+        },
+        "id": "chatcmpl-tool-86dec06544feba06",
+        "kind": "tool_call",
+        "name": "end_call",
+        "seq": 55
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "The caller asked for a change, and nothing was done.",
+  "llmUsed": false,
+  "notes": [],
+  "platform": "retell",
+  "policy": {
+    "fields": {},
+    "packs": [
+      "healthcare"
+    ],
+    "tools": {
+      "check_availability": {
+        "role": "lookup"
+      },
+      "verify_patient": {
+        "role": "verify"
+      }
+    }
+  },
+  "reasons": [
+    {
+      "kind": "request_not_done",
+      "seqs": [
+        4,
+        15,
+        16,
+        18,
+        19,
+        20,
+        22,
+        24,
+        26,
+        27,
+        29,
+        30,
+        32,
+        33,
+        35,
+        37,
+        39,
+        41,
+        43,
+        45,
+        47,
+        49
+      ],
+      "text": "The caller asked to book an appointment. The agent found no openings and nothing was booked."
+    }
+  ],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    }
+  ],
+  "schemaVersion": 1,
+  "timezone": "UTC",
+  "verdict": "needs_review"
+}

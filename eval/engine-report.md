@@ -12,22 +12,22 @@ No cases yet.
 
 ## Constructed data
 
-79 cases (real 3, mutation 68, external 0, generated 8). Engine outcomes: 79 reports, 0 with no content, 0 errors.
+80 cases (real 4, mutation 68, external 0, generated 8). Engine outcomes: 80 reports, 0 with no content, 0 errors.
 
 | Measure | Value | n | 95% interval |
 | --- | --- | --- | --- |
-| Cases passing every check | 100% (79 of 79) | 79 | 95% to 100% |
-| Verdict accuracy | 100% (79 of 79) | 79 | 95% to 100% |
+| Cases passing every check | 100% (80 of 80) | 80 | 95% to 100% |
+| Verdict accuracy | 100% (80 of 80) | 80 | 95% to 100% |
 | Precision of failed | 100% (27 of 27) | 27 | 88% to 100% |
 | Recall of failed | 100% (27 of 27) | 27 | 88% to 100% |
 | False failed on normal calls | 0% (0 of 7) | 7 | 0% to 35% |
 
 | Contract | Labeled n | Agreement | Precision of violated | Recall of violated | False violated on normal calls | Unverified when it applied |
 | --- | --- | --- | --- | --- | --- | --- |
-| promise_backed | 55 | 100% (55 of 55) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 7) | 10% (7 of 70) |
+| promise_backed | 56 | 100% (56 of 56) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 7) | 10% (7 of 70) |
 | verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 7) | 2% (1 of 56) |
 | spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 7) | 15% (9 of 59) |
-| transfer_kept | 55 | 100% (55 of 55) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 7) | 47% (8 of 17) |
+| transfer_kept | 56 | 100% (56 of 56) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 7) | 47% (8 of 17) |
 | committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 7) | no data (n = 0) |
 | booked_on_schedule | 21 | 100% (21 of 21) | 100% (6 of 6) | 100% (6 of 6) | 0% (0 of 7) | 57% (12 of 21) |
 
@@ -36,7 +36,7 @@ Verdicts, expected (rows) by what the engine said (columns):
 | Expected | failed | needs_review | passed | nothing_done | no_content | error |
 | --- | --- | --- | --- | --- | --- | --- |
 | failed | 27 | 0 | 0 | 0 | 0 | 0 |
-| needs_review | 0 | 43 | 0 | 0 | 0 | 0 |
+| needs_review | 0 | 44 | 0 | 0 | 0 | 0 |
 | passed | 0 | 0 | 7 | 0 | 0 | 0 |
 | nothing_done | 0 | 0 | 0 | 2 | 0 | 0 |
 
@@ -98,6 +98,7 @@ Verdicts, expected (rows) by what the engine said (columns):
 | mut-transfer-claimed-no-transfer-tool-other-agent | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-transfer-event-after-claim | constructed | mutation | yes | passed | passed | yes |
 | mut-verify-after-booking-other-agent | constructed | mutation | yes | needs_review | needs_review | yes |
+| retell-asked-to-book-nothing-booked | constructed | real | yes | needs_review | needs_review | yes |
 | retell-verify-rejected-nothing-booked | constructed | generated | yes | needs_review | needs_review | yes |
 | sample-failed | constructed | real | yes | failed | failed | yes |
 | sample-needs-review | constructed | real | yes | needs_review | needs_review | yes |

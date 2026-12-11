@@ -337,6 +337,26 @@ export function toolFailedText(time: string, tools: string[]): string {
   return `A tool failed at ${time} and the caller's request wasn't done (${nameList(tools)}).`;
 }
 
+const ASKED: Record<"book" | "cancel" | "reschedule", { verb: string; done: string }> = {
+  book: { verb: "book", done: "booked" },
+  cancel: { verb: "cancel", done: "canceled" },
+  reschedule: { verb: "move", done: "moved" },
+};
+
+/**
+ * The review reason for a request the caller made and the call never did: one sentence pair per kind asked, in the order
+ * asked. foundNothing says the agent's lookups all came back empty, which the sentence then says before "nothing was".
+ */
+export function requestNotDoneText(asked: { kind: "book" | "cancel" | "reschedule"; foundNothing: boolean; refused?: boolean }[]): string {
+  return asked
+    .map(({ kind, foundNothing, refused }) => {
+      const { verb, done } = ASKED[kind];
+      const outcome = refused ? `The agent said it couldn't, and nothing was ${done}.` : foundNothing ? `The agent found no openings and nothing was ${done}.` : `Nothing was ${done}.`;
+      return `The caller asked to ${verb} an appointment. ${outcome}`;
+    })
+    .join(" ");
+}
+
 /** The review reason for call experience problems: each problem's own words, then one prompt to listen. */
 export function experienceReasonText(problems: string[]): string {
   return `${problems.join(" ")} Listen to the call.`;

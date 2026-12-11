@@ -8,10 +8,10 @@ Counted from this repo, so they are always current.
 
 | Number | Value |
 | --- | --- |
-| Eval cases | 79 |
+| Eval cases | 80 |
 | Cases with a schedule | 21 |
-| Cases from real calls | 3 |
-| Baseline files | 79 |
+| Cases from real calls | 4 |
+| Baseline files | 80 |
 | Test files under src/schedule | 10 |
 
 ## Live numbers

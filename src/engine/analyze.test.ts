@@ -6,7 +6,8 @@ import { CallReportSchema } from "@/report/schema";
 import { SAMPLE_REPORTS, failedSample, needsReviewSample, passedSample } from "@/report/samples";
 import { isDeepStrictEqual } from "node:util";
 import preset from "./presets/northwind-clinic.json";
-import { analyzeRetellCall } from "./analyze";
+import { analyzeRecord, analyzeRetellCall } from "./analyze";
+import askedToBook from "../../eval/engine/cases/retell-asked-to-book-nothing-booked.json";
 import * as check from "./check";
 import { ev, type ItemSpec } from "./testing/build";
 import { failedVerifyCall } from "./testing/failed-verify-call";
@@ -256,6 +257,19 @@ describe("analyzeRetellCall", () => {
     expect(out.report.reasons[0].kind).toBe("tool_failed");
     expect(out.report.reasons[0].text).toContain("verify_patient");
     expect(out.report.evidence.gaps.filter((g) => g.code === "unknown_success")).toEqual([]);
+    expect(out.report.headline).not.toMatch(/Passed/);
+  });
+
+  // A real demo call: the caller asked to book a cleaning, verify_patient worked and check_availability found no
+  // openings on ten dates. No booking tool ran. It used to read "Passed. The agent made no promises."
+  it("a caller who asked to book while every lookup found nothing is needs_review, never Passed", () => {
+    const out = analyzeRecord(askedToBook.record, opts);
+    expect(out.kind).toBe("report");
+    if (out.kind !== "report") return;
+    expect(out.report.verdict).toBe("needs_review");
+    expect(out.report.reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+    expect(out.report.reasons[0].text).toBe("The caller asked to book an appointment. The agent found no openings and nothing was booked.");
+    expect(out.report.headline).toBe("The caller asked for a change, and nothing was done.");
     expect(out.report.headline).not.toMatch(/Passed/);
   });
 

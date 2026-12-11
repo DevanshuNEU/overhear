@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoSamples } from "@/demo-samples";
+import { analyzeRecord } from "@/engine/analyze";
+import askedToBook from "../../../eval/engine/cases/retell-asked-to-book-nothing-booked.json";
 import type { CallReport } from "@/report/schema";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
 import { patientStripOf, whatToDoOf } from "./frontDesk";
@@ -97,6 +99,73 @@ describe("the What to do line", () => {
 
   it("follows up when the caller asked for something the agent neither did nor refused", () => {
     expect(whatToDoOf(needsReviewSample)).toBe("The caller asked for something the agent neither did nor refused. Follow up with the caller to find out what they need.");
+  });
+
+  describe("when the caller asked and nothing was done", () => {
+    const real = (): CallReport => {
+      const out = analyzeRecord(askedToBook.record, { tz: "UTC" });
+      if (out.kind !== "report") throw new Error("the real call must give a report");
+      return out.report;
+    };
+    /** The same report with the caller's request turn said another way. */
+    const saying = (text: string): CallReport => {
+      const report = real();
+      const asked = report.reasons[0].seqs;
+      return { ...report, evidence: { ...report.evidence, items: report.evidence.items.map((it) => (asked.includes(it.seq) && it.kind === "turn" ? { ...it, text } : it)) } };
+    };
+
+    it("names the patient and what they asked for, from what the record has", () => {
+      expect(real().reasons[0].kind).toBe("request_not_done");
+      expect(whatToDoOf(real())).toBe("Call Jordan Ellis back. They asked to book a cleaning and nothing was booked.");
+    });
+
+    it("says an appointment when the caller named no kind of visit", () => {
+      expect(whatToDoOf(saying("I'd like to book an appointment."))).toBe("Call Jordan Ellis back. They asked to book an appointment and nothing was booked.");
+      expect(whatToDoOf(saying("I'd like to book an exam."))).toBe("Call Jordan Ellis back. They asked to book an exam and nothing was booked.");
+    });
+
+    it("says a cancellation and a move in their own words", () => {
+      expect(whatToDoOf(saying("I need to cancel my appointment."))).toBe("Call Jordan Ellis back. They asked to cancel their appointment and nothing was canceled.");
+      expect(whatToDoOf(saying("Can I move my appointment?"))).toBe("Call Jordan Ellis back. They asked to move their appointment and nothing was moved.");
+    });
+
+    it("says it plainly when it can't place the request, or the caller asked for two things", () => {
+      expect(whatToDoOf(saying("Hello."))).toBe("Call Jordan Ellis back. They asked for changes to their appointments and nothing was done.");
+      expect(whatToDoOf(saying("Cancel my appointment and book one for Monday."))).toBe("Call Jordan Ellis back. They asked for changes to their appointments and nothing was done.");
+    });
+
+    it("says the assistant couldn't when the agent refused", () => {
+      const report = real();
+      const refused = (quote: string): CallReport => ({ ...report, detections: [{ seq: 5, cls: "refusal", quote, source: "code" }] });
+      expect(whatToDoOf(refused("I can't book that"))).toBe("Call Jordan Ellis back. They asked to book a cleaning and the assistant couldn’t book it.");
+      expect(whatToDoOf(refused("I'm not able to do that"))).toBe("Call Jordan Ellis back. They asked to book a cleaning and the assistant couldn’t book it.");
+      expect(whatToDoOf({ ...refused("I can't cancel that"), evidence: saying("I need to cancel my appointment.").evidence })).toBe("Call Jordan Ellis back. They asked to cancel their appointment and the assistant couldn’t cancel it.");
+      expect(whatToDoOf({ ...refused("I can't cancel that"), evidence: saying("Can I move my appointment?").evidence })).toBe("Call Jordan Ellis back. They asked to move their appointment and nothing was moved.");
+    });
+
+    it("leaves out a request that was done, even when it shares a turn with one that was not", () => {
+      const report = saying("Cancel my appointment and book one for Monday.");
+      const top = Math.max(...report.evidence.items.map((it) => it.seq));
+      const done: CallReport = {
+        ...report,
+        policy: { ...report.policy, tools: { ...report.policy.tools, cancel_appointment: { role: "change", kind: "cancel" } } },
+        evidence: {
+          ...report.evidence,
+          items: [
+            ...report.evidence.items,
+            { kind: "tool_call", seq: top + 1, id: "c1", name: "cancel_appointment", args: {} },
+            { kind: "tool_result", seq: top + 2, id: "c1", ok: true, platformOk: true, payload: {} },
+          ],
+        },
+      };
+      expect(whatToDoOf(done)).toBe("Call Jordan Ellis back. They asked to book an appointment and nothing was booked.");
+    });
+
+    it("says the patient when the record has no name", () => {
+      const noName = withArgs(real(), "verify_patient", {});
+      const noResultName = { ...noName, evidence: { ...noName.evidence, items: noName.evidence.items.map((it) => (it.kind === "tool_result" ? { ...it, payload: { verified: true } } : it)) } };
+      expect(whatToDoOf(noResultName)).toBe("Call the patient back. They asked to book a cleaning and nothing was booked.");
+    });
   });
 
   it("asks someone to listen when the call needs review for what the caller went through", () => {

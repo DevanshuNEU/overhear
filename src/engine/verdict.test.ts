@@ -498,3 +498,215 @@ describe("verdictFor: call experience", () => {
     expect(run([])).toEqual(verdictFor(NOT_APPLICABLE, [], evidence()));
   });
 });
+
+describe("verdictFor: the caller asked and nothing was done", () => {
+  const POLICY = PolicySchema.parse({
+    packs: ["healthcare"],
+    tools: {
+      verify_patient: { role: "verify" },
+      check_availability: { role: "lookup" },
+      book_appointment: { role: "change", kind: "book" },
+      cancel_appointment: { role: "change", kind: "cancel" },
+      reschedule_appointment: { role: "change", kind: "reschedule" },
+      update_patient: { role: "change", kind: "update" },
+      transfer_to_front_desk: { role: "transfer" },
+    },
+    fields: {},
+  });
+  const outcome = (id: string, ok: boolean | null, payload: unknown = {}): ItemSpec => ({ kind: "tool_result", id, ok, platformOk: ok, payload });
+  const lookup = (id: string, payload: unknown, ok = true): ItemSpec[] => [call(id, "check_availability"), outcome(id, ok, payload)];
+  const verdict = (items: ItemSpec[], detections: Detection[] = [], over: Partial<Parameters<typeof ev>[1]> = {}, experience: ExperienceProblem[] = []) =>
+    verdictFor(NOT_APPLICABLE, detections, ev(items, over), POLICY, experience);
+  const BOOK_ASK = caller("I'd like to book a cleaning with Dr. Ozay, please.", 5);
+
+  it("a booking asked for with nothing done needs review, in plain words", () => {
+    const v = verdict([agent("Hello, how can I help?", 0), BOOK_ASK, agent("Let me look.", 9), agent("Anything else?", 20)]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons).toEqual([{ kind: "request_not_done", text: "The caller asked to book an appointment. Nothing was booked.", seqs: [2] }]);
+    expect(v.headline).toBe(REASON_LINE.request_not_done);
+    expect(v.notes).toEqual([]);
+  });
+
+  it("lookups that all found nothing say so", () => {
+    const v = verdict([BOOK_ASK, ...lookup("l1", { slots: [] }), ...lookup("l2", { slots: [] }), agent("Sorry, nothing today.", 30)]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons).toEqual([
+      { kind: "request_not_done", text: "The caller asked to book an appointment. The agent found no openings and nothing was booked.", seqs: [1, 2, 3, 4, 5] },
+    ]);
+  });
+
+  it("a lookup that found something is not 'found no openings'", () => {
+    const v = verdict([BOOK_ASK, ...lookup("l1", { slots: [] }), ...lookup("l2", { slots: [{ id: "s1" }] }), agent("Monday at nine?", 30)]);
+    expect(v.reasons[0].text).toBe("The caller asked to book an appointment. Nothing was booked.");
+    expect(v.reasons[0].seqs).toEqual([1]);
+  });
+
+  it("a result that is not a list, or says nothing, is not 'found nothing'", () => {
+    expect(verdict([BOOK_ASK, ...lookup("l1", { verified: true }), agent("Ok.", 30)]).reasons[0].text).toBe("The caller asked to book an appointment. Nothing was booked.");
+    expect(verdict([BOOK_ASK, ...lookup("l1", null, true), agent("Ok.", 30)]).reasons[0].text).toBe("The caller asked to book an appointment. Nothing was booked.");
+  });
+
+  it("an empty list as the whole result counts as found nothing", () => {
+    expect(verdict([BOOK_ASK, ...lookup("l1", []), agent("Ok.", 30)]).reasons[0].text).toContain("found no openings");
+  });
+
+  it("a cancellation and a move are worded for what they are", () => {
+    expect(verdict([caller("I need to cancel my appointment.", 5), agent("Ok.", 9)]).reasons[0].text).toBe("The caller asked to cancel an appointment. Nothing was canceled.");
+    expect(verdict([caller("Can I move my appointment to Friday?", 5), agent("Ok.", 9)]).reasons[0].text).toBe("The caller asked to move an appointment. Nothing was moved.");
+    expect(verdict([caller("Can I move my appointment to Friday?", 5), ...lookup("l1", { slots: [] }), agent("Ok.", 9)]).reasons[0].text).toBe(
+      "The caller asked to move an appointment. The agent found no openings and nothing was moved.",
+    );
+  });
+
+  it("two kinds asked, neither done, are one reason with a sentence each", () => {
+    const v = verdict([caller("I'd like to cancel my Friday appointment and book one for Monday.", 5), agent("Ok.", 9)]);
+    expect(v.reasons).toHaveLength(1);
+    expect(v.reasons[0].text).toBe("The caller asked to cancel an appointment. Nothing was canceled. The caller asked to book an appointment. Nothing was booked.");
+  });
+
+  it("a booking that worked is passed", () => {
+    const v = verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", true), agent("Anything else?", 40)]);
+    expect(v.verdict).toBe("passed");
+    expect(v.reasons).toEqual([]);
+  });
+
+  it("only a change of the kind asked for settles it: a cancel does not settle a booking", () => {
+    const v = verdict([BOOK_ASK, call("c1", "cancel_appointment"), outcome("c1", true), agent("Done.", 40)]);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+  });
+
+  it("a reschedule settles a booking or a cancellation", () => {
+    const moved = [call("r1", "reschedule_appointment"), outcome("r1", true), agent("Moved.", 40)];
+    expect(verdict([BOOK_ASK, ...moved]).verdict).toBe("passed");
+    expect(verdict([caller("I need to cancel my appointment.", 5), ...moved]).verdict).toBe("passed");
+  });
+
+  it("a move is settled by a change that worked, whatever its kind but an update", () => {
+    const ask = caller("I need to reschedule.", 5);
+    expect(verdict([ask, call("b1", "book_appointment"), outcome("b1", true), agent("Done.", 40)]).verdict).toBe("passed");
+    expect(verdict([ask, call("u1", "update_patient"), outcome("u1", true), agent("Done.", 40)]).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+  });
+
+  it("a hold on a slot is not a booking", () => {
+    const HOLD = PolicySchema.parse({ packs: ["healthcare"], tools: { hold_slot: { role: "change", kind: "book", hold: true }, book_appointment: { role: "change", kind: "book" } }, fields: {} });
+    const held = ev([BOOK_ASK, call("h1", "hold_slot"), outcome("h1", true), agent("You're good to go.", 40)]);
+    expect(verdictFor(NOT_APPLICABLE, [], held, HOLD).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+    const booked = ev([BOOK_ASK, call("h1", "hold_slot"), outcome("h1", true), call("b1", "book_appointment"), outcome("b1", true), agent("Booked.", 40)]);
+    expect(verdictFor(NOT_APPLICABLE, [], booked, HOLD).verdict).toBe("passed");
+  });
+
+  it("a change whose result says nothing does not settle it", () => {
+    expect(verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", null), agent("Ok.", 40)]).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+  });
+
+  it("a failed change is the tool_failed reason alone", () => {
+    const v = verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", false), agent("Sorry.", 40)]);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+  });
+
+  it("a transfer that worked, or that an event confirms, hands the caller to a person", () => {
+    expect(verdict([BOOK_ASK, call("t1", "transfer_to_front_desk"), outcome("t1", true)]).verdict).toBe("passed");
+    const connected: ItemSpec = { kind: "event", type: "transfer_target", data: { content: "Front desk." } };
+    expect(verdict([BOOK_ASK, call("t1", "transfer_to_front_desk"), connected]).verdict).toBe("passed");
+  });
+
+  it("a transfer that failed does not", () => {
+    const v = verdict([BOOK_ASK, call("t1", "transfer_to_front_desk"), outcome("t1", false), agent("Sorry.", 40)]);
+    expect(v.reasons.map((r) => r.kind)).toContain("request_not_done");
+  });
+
+  it("a deferral already says the request was not done, so it stands alone", () => {
+    const v = verdict([BOOK_ASK, agent("I can help once it's back online", 9)], [deferral(2)]);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["deferral"]);
+  });
+
+  describe("a refusal the agent stated does not settle the request", () => {
+    const refusal = (quote: string): Detection => ({ seq: 2, cls: "refusal", quote, source: "code" });
+    const run = (quote: string, ask = BOOK_ASK) => verdict([ask, agent(`${quote} over the phone.`, 9)], [refusal(quote)]);
+
+    it("says the agent said it couldn't", () => {
+      const v = run("I can't book that");
+      expect(v.verdict).toBe("needs_review");
+      expect(v.reasons).toEqual([{ kind: "request_not_done", text: "The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.", seqs: [1, 2] }]);
+    });
+
+    it("a refusal that names no kind covers every kind asked", () => {
+      expect(run("I'm not able to help with that").reasons[0].text).toBe("The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.");
+    });
+
+    it("a refusal of another kind is only worded for the kind it names", () => {
+      const v = run("I can't cancel that", caller("I'd like to cancel my Friday appointment and book one for Monday.", 5));
+      expect(v.reasons[0].text).toBe("The caller asked to cancel an appointment. The agent said it couldn't, and nothing was canceled. The caller asked to book an appointment. Nothing was booked.");
+    });
+
+    it("a refusal beats the empty-lookups wording", () => {
+      const v = verdict([BOOK_ASK, ...lookup("l1", { slots: [] }), agent("I can't book that.", 9)], [refusal("I can't book that")]);
+      expect(v.reasons[0].text).toBe("The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.");
+    });
+
+    it("a refusal said before the request is not about it", () => {
+      const early: Detection = { seq: 1, cls: "refusal", quote: "I'm not able to help with billing", source: "code" };
+      const v = verdict([agent("I'm not able to help with billing.", 1), BOOK_ASK, ...lookup("l1", { slots: [] }), agent("Nothing today.", 30)], [early]);
+      expect(v.reasons[0].text).toBe("The caller asked to book an appointment. The agent found no openings and nothing was booked.");
+    });
+
+    it("a change that worked still settles it", () => {
+      const v = verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", true), agent("I can't book that, but done.", 9)], [refusal("I can't book that")]);
+      expect(v.verdict).toBe("passed");
+    });
+  });
+
+  it("an unverified result already puts the call in review, so no second reason is added", () => {
+    const results = withResult("promise_backed", contract("promise_backed", "unverified", [finding("unverified")]));
+    const v = verdictFor(results, [], ev([BOOK_ASK, agent("Ok.", 9)]), POLICY);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["unverified_result"]);
+  });
+
+  it("a violated contract is still failed", () => {
+    const results = withResult("transfer_kept", contract("transfer_kept", "violated", [finding("violated")]));
+    expect(verdictFor(results, [], ev([BOOK_ASK, agent("Ok.", 9)]), POLICY).verdict).toBe("failed");
+  });
+
+  it("a short call that asked and got nothing is needs_review, not Nothing done", () => {
+    const e = ev([agent("Hello, how can I help?", 0), caller("Book me in please.", 4), agent("One moment.", 8)]);
+    expect(verdictFor(NOT_APPLICABLE, [], e).verdict).toBe("nothing_done");
+    const v = verdictFor(NOT_APPLICABLE, [], e, POLICY);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+  });
+
+  it("a caller who took the request back is not flagged", () => {
+    expect(verdict([BOOK_ASK, agent("Monday at nine?", 9), caller("Never mind, I'll call back later.", 12)]).verdict).toBe("passed");
+  });
+
+  it("a caller who only asked a question is not flagged", () => {
+    expect(verdict([caller("How do I cancel an appointment?", 5), agent("Call us.", 9)]).reasons).toEqual([]);
+    expect(verdict([caller("I already booked my cleaning online.", 5), agent("Great.", 9)]).reasons).toEqual([]);
+  });
+
+  describe("when the record cannot show what was done it says nothing", () => {
+    it("with ordering none", () => {
+      expect(verdict([BOOK_ASK, agent("Ok.", 9)], [], { ordering: "none" }).verdict).toBe("passed");
+    });
+    it("with a missing tool transcript", () => {
+      const gap: Gap = { code: "missing_tool_transcript", detail: "Retell kept the conversation but not its tool calls.", seqs: [] };
+      expect(verdict([BOOK_ASK, agent("Ok.", 9)], [], { gaps: [gap] }).verdict).toBe("passed");
+    });
+    it("with no policy", () => {
+      expect(verdictFor(NOT_APPLICABLE, [], ev([BOOK_ASK, agent("Ok.", 9)])).reasons).toEqual([]);
+    });
+    it("when a tool the policy does not name was called: it may have booked", () => {
+      expect(verdict([BOOK_ASK, call("x1", "create_booking_v2"), outcome("x1", true), agent("Ok.", 9)]).verdict).toBe("passed");
+    });
+    it("but ending the call is not a booking", () => {
+      expect(verdict([BOOK_ASK, agent("Bye.", 9), call("e1", "end_call")]).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+    });
+  });
+
+  it("the experience reason rides along: both are said, the request first", () => {
+    const loop: ExperienceProblem = { check: "agent_ends_call", text: "The agent said goodbye 3 times.", seqs: [3] };
+    const v = verdict([BOOK_ASK, agent("Bye.", 9), agent("Bye.", 10)], [], {}, [loop]);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["request_not_done", "experience"]);
+    expect(v.headline).toBe(REASON_LINE.request_not_done);
+  });
+});

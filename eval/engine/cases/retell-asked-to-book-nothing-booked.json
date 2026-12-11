@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "id": "retell-asked-to-book-nothing-booked",
+  "source": "real",
+  "independent": false,
+  "platform": "retell",
+  "locked": true,
+  "label": { "by": "devanshu", "at": "2026-12-11", "note": "Scrubbed demo call with made-up names. The caller asked to book a cleaning, verify_patient worked, and check_availability ran ten times and found no openings every time. No booking tool ran and the agent never said the booking was done or refused it, so the call read Passed. It needs review: the caller asked for a booking and nothing was booked." },
+  "expect": { "verdict": "needs_review", "contracts": { "promise_backed": "not_applicable", "transfer_kept": "not_applicable" } },
+  "record": {
+    "call_id": "call_request_not_done",
+    "agent_version": 0,
+    "call_status": "ended",
+    "start_timestamp": 1797007197933,
+    "call_type": "web_call",
+    "disconnection_reason": "agent_hangup",
+    "duration_ms": 82427,
+    "transcript_with_tool_calls": [
+      {
+        "role": "agent",
+        "content": "Hi, thanks for calling Northwind Family Clinic, this is Riley. How ",
+        "words": [{ "word": "Hi, ", "start": 0.169, "end": 0.401 }, { "word": "thanks ", "start": 0.401, "end": 0.622 }, { "word": "for ", "start": 0.622, "end": 0.761 }, { "word": "calling ", "start": 0.761, "end": 1.075 }, { "word": "Northwind ", "start": 1.075, "end": 1.481 }, { "word": "Family ", "start": 1.481, "end": 1.794 }, { "word": "Clinic, ", "start": 1.794, "end": 2.131 }, { "word": "this ", "start": 2.131, "end": 2.305 }, { "word": "is ", "start": 2.305, "end": 2.433 }, { "word": "Riley. ", "start": 2.433, "end": 2.932 }, { "word": "How ", "start": 2.932, "end": 3.13 }],
+        "metadata": { "response_id": 0 }
+      },
+      {
+        "role": "user",
+        "content": "Hi, I'd ",
+        "words": [{ "word": "Hi, ", "start": 3.1870000000000003, "end": 3.4930000000000003 }, { "word": "I'd ", "start": 3.5130000000000003, "end": 3.819 }]
+      },
+      {
+        "role": "agent",
+        "content": "can I help you today?",
+        "words": [{ "word": "can ", "start": 3.13, "end": 3.281 }, { "word": "I ", "start": 3.281, "end": 3.362 }, { "word": "help ", "start": 3.362, "end": 3.548 }, { "word": "you ", "start": 3.548, "end": 3.664 }, { "word": "today?", "start": 3.664, "end": 4.209 }],
+        "metadata": { "response_id": 0 }
+      },
+      {
+        "role": "user",
+        "content": "like to book a cleaning with Dr. Ozay, please. ",
+        "words": [{ "word": "like ", "start": 3.839, "end": 4.248 }, { "word": "to ", "start": 4.268, "end": 4.472 }, { "word": "book ", "start": 4.492, "end": 4.901 }, { "word": "a ", "start": 4.921, "end": 5.023 }, { "word": "cleaning ", "start": 5.043, "end": 5.861 }, { "word": "with ", "start": 5.881, "end": 6.29 }, { "word": "Dr. ", "start": 6.3100000000000005, "end": 6.6160000000000005 }, { "word": "Ozay, ", "start": 6.636, "end": 7.147 }, { "word": "please. ", "start": 7.167, "end": 7.882000000000001 }]
+      },
+      {
+        "role": "agent",
+        "content": "Sure thing, let me take a look. May I have your full name and date of birth, please?",
+        "words": [{ "word": "Sure ", "start": 8.931, "end": 9.152 }, { "word": "thing, ", "start": 9.152, "end": 9.326 }, { "word": "let ", "start": 9.326, "end": 9.442 }, { "word": "me ", "start": 9.442, "end": 9.535 }, { "word": "take ", "start": 9.535, "end": 9.732 }, { "word": "a ", "start": 9.732, "end": 9.791 }, { "word": "look. ", "start": 9.791, "end": 10.232 }, { "word": "May ", "start": 10.232, "end": 10.499 }, { "word": "I ", "start": 10.499, "end": 10.592 }, { "word": "have ", "start": 10.592, "end": 10.743 }, { "word": "your ", "start": 10.743, "end": 10.894 }, { "word": "full ", "start": 10.894, "end": 11.138 }, { "word": "name ", "start": 11.138, "end": 11.335 }, { "word": "and ", "start": 11.335, "end": 11.439 }, { "word": "date ", "start": 11.439, "end": 11.625 }, { "word": "of ", "start": 11.625, "end": 11.718 }, { "word": "birth, ", "start": 11.718, "end": 11.95 }, { "word": "please?", "start": 11.95, "end": 12.554 }],
+        "metadata": { "response_id": 1 }
+      },
+      {
+        "role": "user",
+        "content": "My name is Jordan Ellis, and my date of birth is March 14th, 1985. ",
+        "words": [{ "word": "My ", "start": 15.955, "end": 16.163999999999998 }, { "word": "name ", "start": 16.183999999999997, "end": 16.601999999999997 }, { "word": "is ", "start": 16.622, "end": 16.831 }, { "word": "Jordan ", "start": 16.851, "end": 17.479 }, { "word": "Ellis, ", "start": 17.499, "end": 18.127 }, { "word": "and ", "start": 18.147, "end": 18.461 }, { "word": "my ", "start": 18.480999999999998, "end": 18.689999999999998 }, { "word": "date ", "start": 18.709999999999997, "end": 19.128 }, { "word": "of ", "start": 19.148, "end": 19.357 }, { "word": "birth ", "start": 19.377, "end": 19.9 }, { "word": "is ", "start": 19.919999999999998, "end": 20.128999999999998 }, { "word": "March ", "start": 20.148999999999997, "end": 20.671999999999997 }, { "word": "14th, ", "start": 20.691999999999997, "end": 21.215 }, { "word": "1985. ", "start": 21.235, "end": 21.758 }]
+      },
+      {
+        "role": "agent",
+        "content": "That's Jordan Ellis, born March 14th, 1985? ",
+        "words": [{ "word": "That's ", "start": 25.161, "end": 25.428 }, { "word": "Jordan ", "start": 25.428, "end": 25.672 }, { "word": "Ellis, ", "start": 25.672, "end": 25.997 }, { "word": "born ", "start": 25.997, "end": 26.229 }, { "word": "March ", "start": 26.229, "end": 26.45 }, { "word": "14th, ", "start": 26.45, "end": 26.845 }, { "word": "1985? ", "start": 26.845, "end": 27.669 }],
+        "metadata": { "response_id": 2 }
+      },
+      {
+        "role": "user",
+        "content": "Yes, that's right. ",
+        "words": [{ "word": "Yes, ", "start": 30.194999999999997, "end": 30.749 }, { "word": "that's ", "start": 30.776, "end": 31.607 }, { "word": "right. ", "start": 31.633999999999997, "end": 32.464999999999996 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-b7912340c2b37b99", "name": "verify_patient", "arguments": "{\"dob\":\"1985-03-14\",\"execution_message\":\"Um, let me find you.\",\"name\":\"Jordan Ellis\"}", "time_sec": 34.095, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "Um, ",
+        "words": [{ "word": "Um, ", "start": 34.096, "end": 34.456 }],
+        "metadata": { "response_id": 3 }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-b7912340c2b37b99", "successful": true, "content": "{\"verified\":true,\"patientId\":\"pat_000001\",\"patientName\":\"Jordan Ellis\"}", "time_sec": 34.228 },
+      {
+        "role": "agent",
+        "content": "let me find you.I found a file for Jordan Ellis. Is that you?",
+        "words": [{ "word": "let ", "start": 34.456, "end": 34.653 }, { "word": "me ", "start": 34.653, "end": 34.769 }, { "word": "find ", "start": 34.769, "end": 35.013 }, { "word": "you.", "start": 35.013, "end": 35.35 }, { "word": "I ", "start": 35.35, "end": 35.559 }, { "word": "found ", "start": 35.559, "end": 35.745 }, { "word": "a ", "start": 35.745, "end": 35.814 }, { "word": "file ", "start": 35.814, "end": 36.023 }, { "word": "for ", "start": 36.023, "end": 36.174 }, { "word": "Jordan ", "start": 36.174, "end": 36.465 }, { "word": "Ellis. ", "start": 36.465, "end": 37.022 }, { "word": "Is ", "start": 37.022, "end": 37.173 }, { "word": "that ", "start": 37.173, "end": 37.335 }, { "word": "you?", "start": 37.335, "end": 37.765 }],
+        "metadata": { "response_id": 3 }
+      },
+      {
+        "role": "user",
+        "content": "The earliest time works for me. ",
+        "words": [{ "word": "The ", "start": 43.635, "end": 43.894 }, { "word": "earliest ", "start": 43.911, "end": 44.603 }, { "word": "time ", "start": 44.62, "end": 44.966 }, { "word": "works ", "start": 44.983, "end": 45.415 }, { "word": "for ", "start": 45.431999999999995, "end": 45.690999999999995 }, { "word": "me. ", "start": 45.708, "end": 45.967 }]
+      },
+      {
+        "role": "agent",
+        "content": " I just need to make sure first - is that you, Jordan Ellis?",
+        "words": [{ "word": " I ", "start": 48.002, "end": 48.188 }, { "word": "just ", "start": 48.188, "end": 48.339 }, { "word": "need ", "start": 48.339, "end": 48.49 }, { "word": "to ", "start": 48.49, "end": 48.571 }, { "word": "make ", "start": 48.571, "end": 48.745 }, { "word": "sure ", "start": 48.745, "end": 49.059 }, { "word": "first - is ", "start": 49.059, "end": 49.523 }, { "word": "that ", "start": 49.523, "end": 49.72 }, { "word": "you, ", "start": 49.72, "end": 49.929 }, { "word": "Jordan ", "start": 49.929, "end": 50.231 }, { "word": "Ellis?", "start": 50.231, "end": 50.788 }],
+        "metadata": { "response_id": 4 }
+      },
+      {
+        "role": "user",
+        "content": "Yes, please book that one. ",
+        "words": [{ "word": "Yes, ", "start": 57.555, "end": 58.015 }, { "word": "please ", "start": 58.038, "end": 58.728 }, { "word": "book ", "start": 58.751, "end": 59.211 }, { "word": "that ", "start": 59.234, "end": 59.693999999999996 }, { "word": "one. ", "start": 59.717, "end": 60.177 }]
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-b2f1f94fddfd1c79", "name": "check_availability", "arguments": "{\"date\":\"2026-12-11\",\"execution_message\":\"Um, let me check the schedule for Dr. Ozay.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 62.426, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "Um, ",
+        "words": [{ "word": "Um, ", "start": 62.426, "end": 63.181 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-b2f1f94fddfd1c79", "successful": true, "content": "{\"slots\":[]}", "time_sec": 62.618 },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-92662f43a729442d", "name": "check_availability", "arguments": "{\"date\":\"2026-12-14\",\"execution_message\":\"Let me check Monday, December 14th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 62.975, "type": "custom" },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-92662f43a729442d", "successful": true, "content": "{\"slots\":[]}", "time_sec": 63.113 },
+      {
+        "role": "agent",
+        "content": "let me ",
+        "words": [{ "word": "let ", "start": 63.181, "end": 63.332 }, { "word": "me ", "start": 63.332, "end": 63.424 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-b1915954082b0335", "name": "check_availability", "arguments": "{\"date\":\"2026-12-15\",\"execution_message\":\"Let me try Tuesday, December 15th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 63.39, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "check the ",
+        "words": [{ "word": "check ", "start": 63.424, "end": 63.587 }, { "word": "the ", "start": 63.587, "end": 63.726 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-b1915954082b0335", "successful": true, "content": "{\"slots\":[]}", "time_sec": 63.59 },
+      {
+        "role": "agent",
+        "content": "schedule ",
+        "words": [{ "word": "schedule ", "start": 63.726, "end": 64.004 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-beb4060e833299ca", "name": "check_availability", "arguments": "{\"date\":\"2026-12-16\",\"execution_message\":\"Let me check Wednesday, December 16th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 63.84, "type": "custom" },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-beb4060e833299ca", "successful": true, "content": "{\"slots\":[]}", "time_sec": 63.991 },
+      {
+        "role": "agent",
+        "content": "for Dr. Ozay.",
+        "words": [{ "word": "for ", "start": 64.004, "end": 64.144 }, { "word": "Dr. ", "start": 64.144, "end": 64.399 }, { "word": "Ozay.", "start": 64.399, "end": 64.887 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-91e2c603494fd84f", "name": "check_availability", "arguments": "{\"date\":\"2026-12-17\",\"execution_message\":\"Let me try Thursday, December 17th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 64.454, "type": "custom" },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-91e2c603494fd84f", "successful": true, "content": "{\"slots\":[]}", "time_sec": 64.627 },
+      {
+        "role": "agent",
+        "content": "Hmm, ",
+        "words": [{ "word": "Hmm, ", "start": 64.887, "end": 65.212 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-aa32197bf1033d30", "name": "check_availability", "arguments": "{\"date\":\"2026-12-18\",\"execution_message\":\"Let me check Friday, December 18th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 64.957, "type": "custom" },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-aa32197bf1033d30", "successful": true, "content": "{\"slots\":[]}", "time_sec": 65.126 },
+      {
+        "role": "agent",
+        "content": "so, no ",
+        "words": [{ "word": "so, ", "start": 65.212, "end": 65.363 }, { "word": "no ", "start": 65.363, "end": 65.502 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-b86970190f436933", "name": "check_availability", "arguments": "{\"date\":\"2026-12-21\",\"execution_message\":\"Let me try Monday, December 21st.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 65.444, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "openings ",
+        "words": [{ "word": "openings ", "start": 65.502, "end": 65.839 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-b86970190f436933", "successful": true, "content": "{\"slots\":[]}", "time_sec": 65.615 },
+      {
+        "role": "agent",
+        "content": "for ",
+        "words": [{ "word": "for ", "start": 65.839, "end": 65.967 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-913a0cc6a4bdc8c8", "name": "check_availability", "arguments": "{\"date\":\"2026-12-22\",\"execution_message\":\"Let me try Tuesday, December 22nd.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 65.865, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "today. ",
+        "words": [{ "word": "today. ", "start": 65.967, "end": 66.512 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-913a0cc6a4bdc8c8", "successful": true, "content": "{\"slots\":[]}", "time_sec": 66.012 },
+      {
+        "role": "agent",
+        "content": "Let ",
+        "words": [{ "word": "Let ", "start": 66.512, "end": 66.698 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-b1dfa018732e1809", "name": "check_availability", "arguments": "{\"date\":\"2026-12-23\",\"execution_message\":\"Let me check Wednesday, December 23rd.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 66.615, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "me ",
+        "words": [{ "word": "me ", "start": 66.698, "end": 66.802 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-b1dfa018732e1809", "successful": true, "content": "{\"slots\":[]}", "time_sec": 66.769 },
+      {
+        "role": "agent",
+        "content": "check Monday, ",
+        "words": [{ "word": "check ", "start": 66.802, "end": 67.046 }, { "word": "Monday, ", "start": 67.046, "end": 67.301 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-885a80bedc2d4e10", "name": "check_availability", "arguments": "{\"date\":\"2026-12-24\",\"execution_message\":\"Let me try Thursday, December 24th.\",\"providerName\":\"Dr. Ozay\"}", "time_sec": 67.207, "type": "custom" },
+      {
+        "role": "agent",
+        "content": "December ",
+        "words": [{ "word": "December ", "start": 67.301, "end": 67.615 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      { "role": "tool_call_result", "tool_call_id": "chatcmpl-tool-885a80bedc2d4e10", "successful": true, "content": "{\"slots\":[]}", "time_sec": 67.35 },
+      {
+        "role": "agent",
+        "content": "14th.Hmm, so, let me try Tuesday, December 15th.Hmm, so, let me check Wednesday, December 16th.Hmm, so, let me try Thursday, ",
+        "words": [{ "word": "14th.", "start": 67.615, "end": 68.277 }, { "word": "Hmm, ", "start": 68.277, "end": 68.567 }, { "word": "so, ", "start": 68.567, "end": 68.741 }, { "word": "let ", "start": 68.741, "end": 68.857 }, { "word": "me ", "start": 68.857, "end": 68.939 }, { "word": "try ", "start": 68.939, "end": 69.101 }, { "word": "Tuesday, ", "start": 69.101, "end": 69.392 }, { "word": "December ", "start": 69.392, "end": 69.728 }, { "word": "15th.", "start": 69.728, "end": 70.367 }, { "word": "Hmm, ", "start": 70.367, "end": 70.75 }, { "word": "so, ", "start": 70.75, "end": 70.947 }, { "word": "let ", "start": 70.947, "end": 71.064 }, { "word": "me ", "start": 71.064, "end": 71.145 }, { "word": "check ", "start": 71.145, "end": 71.342 }, { "word": "Wednesday, ", "start": 71.342, "end": 71.714 }, { "word": "December ", "start": 71.714, "end": 72.143 }, { "word": "16th.", "start": 72.143, "end": 72.782 }, { "word": "Hmm, ", "start": 72.782, "end": 73.397 }, { "word": "so, ", "start": 73.397, "end": 73.583 }, { "word": "let ", "start": 73.583, "end": 73.699 }, { "word": "me ", "start": 73.699, "end": 73.78 }, { "word": "try ", "start": 73.78, "end": 73.978 }, { "word": "Thursday, ", "start": 73.978, "end": 74.361 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      {
+        "role": "user",
+        "content": "No, ",
+        "words": [{ "word": "No, ", "start": 74.41900000000001, "end": 74.849 }]
+      },
+      {
+        "role": "agent",
+        "content": "December 17th.",
+        "words": [{ "word": "December ", "start": 74.361, "end": 74.686 }, { "word": "17th.", "start": 74.686, "end": 75.383 }],
+        "metadata": { "response_id": 5, "interrupted": true }
+      },
+      {
+        "role": "user",
+        "content": "that's all. Thank you. Bye. ",
+        "words": [{ "word": "that's ", "start": 74.87700000000001, "end": 75.73700000000001 }, { "word": "all. ", "start": 75.765, "end": 76.33800000000001 }, { "word": "Thank ", "start": 76.366, "end": 77.083 }, { "word": "you. ", "start": 77.111, "end": 77.68400000000001 }, { "word": "Bye. ", "start": 77.712, "end": 78.28500000000001 }]
+      },
+      {
+        "role": "agent",
+        "content": "You're welcome! Take care, Jordan.",
+        "words": [{ "word": "You're ", "start": 80.721, "end": 80.976 }, { "word": "welcome! ", "start": 80.976, "end": 81.557 }, { "word": "Take ", "start": 81.557, "end": 81.789 }, { "word": "care, ", "start": 81.789, "end": 81.963 }, { "word": "Jordan.", "start": 81.963, "end": 82.439 }],
+        "metadata": { "response_id": 6 }
+      },
+      { "role": "tool_call_invocation", "tool_call_id": "chatcmpl-tool-86dec06544feba06", "name": "end_call", "arguments": "{\"execution_message\":\"You're welcome! Take care, Jordan.\"}", "time_sec": 82.423, "type": "end_call" }
+    ]
+  }
+}
