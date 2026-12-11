@@ -137,6 +137,15 @@ describe("buildAgentConfig", () => {
     expect(prompt).not.toMatch(/UTC/);
   });
 
+  it("tells the agent what to do when a doctor's name is not matched, and to stop after three empty days", async () => {
+    const { buildLlmConfig } = await import("./agent-config");
+    const prompt = buildLlmConfig("https://app.example").general_prompt;
+    expect(prompt).toMatch(/returns providers and no slots, read the names and ask which one/i);
+    expect(prompt).toMatch(/provider field, that is the doctor it used: say that name back/i);
+    expect(prompt).toMatch(/at most 3 days/i);
+    expect(prompt).toMatch(/another provider or a callback/i);
+  });
+
   it("tells the agent today's date and the next two weeks, so it never asks for a past date", async () => {
     const { buildLlmConfig } = await import("./agent-config");
     const prompt = buildLlmConfig("https://app.example").general_prompt;
