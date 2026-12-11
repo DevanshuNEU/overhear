@@ -371,6 +371,28 @@ describe("verdictFor: a tool failed and nothing was done after it (OVE-74)", () 
       expect(v.verdict).toBe("passed");
     });
 
+    // transfer_kept counts a transfer_target event as the connection when the transfer's own result says nothing.
+    const connected: ItemSpec = { kind: "event", type: "transfer_target", data: { content: "Front desk, this is Morgan." } };
+
+    it("a later transfer with no result that a transfer_target event confirms recovers it", () => {
+      const noResult = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), connected]);
+      expect(noResult.verdict).toBe("passed");
+      const silentResult = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), outcome("t1", null), connected]);
+      expect(silentResult.verdict).toBe("passed");
+      const eventOnly = run([call("v1", "verify_patient"), outcome("v1", false), connected]);
+      expect(eventOnly.verdict).toBe("passed");
+    });
+
+    it("a transfer_target event does not override a transfer that explicitly failed", () => {
+      const v = run([call("v1", "verify_patient"), outcome("v1", false), call("t1", "transfer_to_front_desk"), outcome("t1", false), connected]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+    });
+
+    it("a transfer_target event from before the failure does not recover it", () => {
+      const v = run([connected, call("v1", "verify_patient"), outcome("v1", false), agent("Sorry.", 40)]);
+      expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);
+    });
+
     it("a later successful lookup does not recover it", () => {
       const v = run([call("v1", "verify_patient"), outcome("v1", false), call("l1", "check_availability"), outcome("l1", true), agent("Sorry.", 40)]);
       expect(v.reasons.map((r) => r.kind)).toEqual(["tool_failed"]);

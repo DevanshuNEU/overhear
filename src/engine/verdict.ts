@@ -103,7 +103,8 @@ function causeOf(finding: Finding, ev: Evidence): string[] {
 /**
  * The tool_failed reason (OVE-74): a change, lookup or verify whose result says it failed, with nothing done after it. A
  * failure is recovered when a later call of the same role succeeded (a retry, or another tool of that role), or when
- * any change or transfer succeeded later. What is left is a request that was never done,
+ * any change or transfer succeeded later (a transfer_target event counts as a transfer whose result says nothing,
+ * unless that transfer explicitly failed). What is left is a request that was never done,
  * and the agent made no false promise, so the call needs review and never fails. With ordering none nothing is
  * "later", so it says nothing. The reason names every tool still failed, at the time of the first.
  */
@@ -117,7 +118,8 @@ function toolFailedReason(ev: Evidence, policy: Policy): ReviewReason | null {
       if (f.ok !== false) return false;
       if (uses.some((u) => u.callSeq > f.callSeq && u.ok === true)) return false;
       // Something was done after it: a change that worked, or a transfer that connected the caller to a person.
-      return ![...changes, ...transfers].some((c) => c.callSeq > f.callSeq && c.ok === true);
+      if ([...changes, ...transfers].some((c) => c.callSeq > f.callSeq && c.ok === true)) return false;
+      return !connectedByEvent(ev, transfers, f.callSeq);
     });
   });
   if (unrecovered.length === 0) return null;
@@ -125,6 +127,16 @@ function toolFailedReason(ev: Evidence, policy: Policy): ReviewReason | null {
   const first = unrecovered[0];
   const seqs = sorted(unrecovered.flatMap((f) => (f.resultSeq === null ? [f.callSeq] : [f.callSeq, f.resultSeq])));
   return { kind: "tool_failed", text: toolFailedText(formatTime(first.resultSeq ?? first.callSeq, ev), [...new Set(unrecovered.map((f) => f.tool))]), seqs };
+}
+
+/**
+ * True when a transfer_target event after seq shows the caller reached a person and no transfer after seq explicitly
+ * failed. As in transfer_kept, the event stands in for a transfer whose result says nothing or that was never logged,
+ * and it never overrides a transfer the platform said failed.
+ */
+function connectedByEvent(ev: Evidence, transfers: ReturnType<typeof toolCalls>, seq: number): boolean {
+  if (!ev.items.some((it) => it.kind === "event" && it.type === "transfer_target" && it.seq > seq)) return false;
+  return !transfers.some((t) => t.callSeq > seq && t.ok === false);
 }
 
 /** The one deferral reason: each deferring turn once, in turn order, quoting the first deferral found at it. */
