@@ -133,6 +133,25 @@ export function classifyRequests(text: string): SentenceRequest[] {
   return out;
 }
 
+// ---------- What the agent refused ----------
+
+/** The kinds a refusal quote names ("I can't book that" is book). Empty when it names none ("I'm not able to help with that"). */
+export function refusedKinds(quote: string): RequestKind[] {
+  const kinds: RequestKind[] = [];
+  if (/\b(?:book|schedule)\b/i.test(quote)) kinds.push("book");
+  if (/\bcancel/i.test(quote)) kinds.push("cancel");
+  if (/\b(?:re-?schedule|rebook|move|change|push)\b/i.test(quote)) kinds.push("reschedule");
+  return kinds;
+}
+
+/** True when one of the refusal quotes covers the kind: it names the kind, or names none and so covers them all. */
+export function refuses(quotes: string[], kind: RequestKind): boolean {
+  return quotes.some((q) => {
+    const named = refusedKinds(q);
+    return named.length === 0 || named.includes(kind);
+  });
+}
+
 // ---------- Taking it back ----------
 
 const WITHDRAWN =

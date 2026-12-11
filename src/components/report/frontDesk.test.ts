@@ -134,6 +134,15 @@ describe("the What to do line", () => {
       expect(whatToDoOf(saying("Cancel my appointment and book one for Monday."))).toBe("Call Jordan Ellis back. They asked for changes to their appointments and nothing was done.");
     });
 
+    it("says the assistant couldn't when the agent refused", () => {
+      const report = real();
+      const refused = (quote: string): CallReport => ({ ...report, detections: [{ seq: 5, cls: "refusal", quote, source: "code" }] });
+      expect(whatToDoOf(refused("I can't book that"))).toBe("Call Jordan Ellis back. They asked to book a cleaning and the assistant couldn’t book it.");
+      expect(whatToDoOf(refused("I'm not able to do that"))).toBe("Call Jordan Ellis back. They asked to book a cleaning and the assistant couldn’t book it.");
+      expect(whatToDoOf({ ...refused("I can't cancel that"), evidence: saying("I need to cancel my appointment.").evidence })).toBe("Call Jordan Ellis back. They asked to cancel their appointment and the assistant couldn’t cancel it.");
+      expect(whatToDoOf({ ...refused("I can't cancel that"), evidence: saying("Can I move my appointment?").evidence })).toBe("Call Jordan Ellis back. They asked to move their appointment and nothing was moved.");
+    });
+
     it("says the patient when the record has no name", () => {
       const noName = withArgs(real(), "verify_patient", {});
       const noResultName = { ...noName, evidence: { ...noName.evidence, items: noName.evidence.items.map((it) => (it.kind === "tool_result" ? { ...it, payload: { verified: true } } : it)) } };

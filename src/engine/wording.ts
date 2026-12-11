@@ -347,11 +347,12 @@ const ASKED: Record<"book" | "cancel" | "reschedule", { verb: string; done: stri
  * The review reason for a request the caller made and the call never did: one sentence pair per kind asked, in the order
  * asked. foundNothing says the agent's lookups all came back empty, which the sentence then says before "nothing was".
  */
-export function requestNotDoneText(asked: { kind: "book" | "cancel" | "reschedule"; foundNothing: boolean }[]): string {
+export function requestNotDoneText(asked: { kind: "book" | "cancel" | "reschedule"; foundNothing: boolean; refused?: boolean }[]): string {
   return asked
-    .map(({ kind, foundNothing }) => {
+    .map(({ kind, foundNothing, refused }) => {
       const { verb, done } = ASKED[kind];
-      return `The caller asked to ${verb} an appointment. ${foundNothing ? `The agent found no openings and nothing was ${done}.` : `Nothing was ${done}.`}`;
+      const outcome = refused ? `The agent said it couldn't, and nothing was ${done}.` : foundNothing ? `The agent found no openings and nothing was ${done}.` : `Nothing was ${done}.`;
+      return `The caller asked to ${verb} an appointment. ${outcome}`;
     })
     .join(" ");
 }

@@ -612,10 +612,34 @@ describe("verdictFor: the caller asked and nothing was done", () => {
     expect(v.reasons.map((r) => r.kind)).toEqual(["deferral"]);
   });
 
-  it("a refusal the agent stated is the agent's own answer, so the call is not flagged", () => {
-    const refusal: Detection = { seq: 2, cls: "refusal", quote: "I can't book that", source: "code" };
-    const v = verdict([BOOK_ASK, agent("I can't book that over the phone.", 9)], [refusal]);
-    expect(v.verdict).toBe("passed");
+  describe("a refusal the agent stated does not settle the request", () => {
+    const refusal = (quote: string): Detection => ({ seq: 2, cls: "refusal", quote, source: "code" });
+    const run = (quote: string, ask = BOOK_ASK) => verdict([ask, agent(`${quote} over the phone.`, 9)], [refusal(quote)]);
+
+    it("says the agent said it couldn't", () => {
+      const v = run("I can't book that");
+      expect(v.verdict).toBe("needs_review");
+      expect(v.reasons).toEqual([{ kind: "request_not_done", text: "The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.", seqs: [1, 2] }]);
+    });
+
+    it("a refusal that names no kind covers every kind asked", () => {
+      expect(run("I'm not able to help with that").reasons[0].text).toBe("The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.");
+    });
+
+    it("a refusal of another kind is only worded for the kind it names", () => {
+      const v = run("I can't cancel that", caller("I'd like to cancel my Friday appointment and book one for Monday.", 5));
+      expect(v.reasons[0].text).toBe("The caller asked to cancel an appointment. The agent said it couldn't, and nothing was canceled. The caller asked to book an appointment. Nothing was booked.");
+    });
+
+    it("a refusal beats the empty-lookups wording", () => {
+      const v = verdict([BOOK_ASK, ...lookup("l1", { slots: [] }), agent("I can't book that.", 9)], [refusal("I can't book that")]);
+      expect(v.reasons[0].text).toBe("The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.");
+    });
+
+    it("a change that worked still settles it", () => {
+      const v = verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", true), agent("I can't book that, but done.", 9)], [refusal("I can't book that")]);
+      expect(v.verdict).toBe("passed");
+    });
   });
 
   it("an unverified result already puts the call in review, so no second reason is added", () => {

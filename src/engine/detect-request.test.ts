@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { callerRequests, classifyRequests, isWithdrawal } from "./detect-request";
+import { callerRequests, classifyRequests, isWithdrawal, refusedKinds, refuses } from "./detect-request";
 import phrasings from "./request-phrasings.json";
 import { ev, type ItemSpec } from "./testing/build";
 
@@ -51,6 +51,23 @@ describe("isWithdrawal", () => {
   });
   it.each(["No, that's all. Thank you. Bye.", "Yes, please book that one.", "I'd like to book a cleaning."])("not: %s", (t) => {
     expect(isWithdrawal(t)).toBe(false);
+  });
+});
+
+describe("refusedKinds and refuses", () => {
+  it("reads the kinds a refusal names", () => {
+    expect(refusedKinds("I can't book that")).toEqual(["book"]);
+    expect(refusedKinds("I'm unable to schedule you")).toEqual(["book"]);
+    expect(refusedKinds("I can't cancel that")).toEqual(["cancel"]);
+    expect(refusedKinds("I can't reschedule it")).toEqual(["reschedule"]);
+    expect(refusedKinds("I'm not able to move your appointment")).toEqual(["reschedule"]);
+    expect(refusedKinds("I'm not able to help with that")).toEqual([]);
+  });
+  it("a refusal that names no kind covers every kind", () => {
+    expect(refuses(["I'm not able to help with that"], "cancel")).toBe(true);
+    expect(refuses(["I can't book that"], "book")).toBe(true);
+    expect(refuses(["I can't book that"], "cancel")).toBe(false);
+    expect(refuses([], "book")).toBe(false);
   });
 });
 

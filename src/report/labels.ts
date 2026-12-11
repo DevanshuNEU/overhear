@@ -643,9 +643,10 @@ export const TODO = {
   errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",
   unanswered: "The caller asked for something the agent neither did nor refused.",
   /** What the caller asked for and did not get. A kind of visit is said only when the caller said it. */
-  askedBook: (visit?: string): string => `They asked to book ${visit ? `${/^[aeiou]|^x-ray/i.test(visit) ? "an" : "a"} ${visit}` : "an appointment"} and nothing was booked.`,
-  askedCancel: "They asked to cancel their appointment and nothing was canceled.",
-  askedMove: "They asked to move their appointment and nothing was moved.",
+  askedBook: (visit?: string, refused = false): string =>
+    `They asked to book ${visit ? `${/^[aeiou]|^x-ray/i.test(visit) ? "an" : "a"} ${visit}` : "an appointment"} and ${refused ? "the assistant couldn’t book it" : "nothing was booked"}.`,
+  askedCancel: (refused = false): string => `They asked to cancel their appointment and ${refused ? "the assistant couldn’t cancel it" : "nothing was canceled"}.`,
+  askedMove: (refused = false): string => `They asked to move their appointment and ${refused ? "the assistant couldn’t move it" : "nothing was moved"}.`,
   askedMany: "They asked for changes to their appointments and nothing was done.",
   heard: "The caller had a poor call, though no rule was broken. Listen to the call.",
 };
