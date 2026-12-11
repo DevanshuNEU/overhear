@@ -68,6 +68,8 @@ To change a locked case's verdict on purpose, edit `expect.verdict` in the same 
 
 The three sample cases (`sample-*`) are made from the scrubbed samples in `src/report/samples/` by `src/engine/testing/sample-cases.ts`. After a sample changes, run `npm run eval:engine -- --write-sample-cases`. The needs-review sample expects `passed` for now: it needs review only because a model found an unanswered request, and M1 has no request source. It changes to `needs_review` when request sources land.
 
+`real-od-booked-on-schedule` is a real call to the hosted demo clinic on 2026-12-11, with a made-up patient, whose booking (Open Dental appointment 69) was read back from the public test database after the call. It is the home page's Passed example, so the demo sample list runs it with its `schedule` block. What was scrubbed: recording and log links, the access token, network details, cost, latency and token usage, the agent's dynamic variables, the production uuids (now `00000000-0000-4000-8000-...`), the tool call ids (now `tc_n`) and the real call and agent ids (the record carries the eval demo agent id, so the demo preset applies). The read keeps only the fields the engine uses, with no note. The test database resets, so the read cannot be taken again; the case file is the copy.
+
 ## Mutations
 
 A mutation is a deliberate breakage of a sample call with the verdict it must produce: delete the booking before "you're booked", flip its result to a failure, change the spoken time by an hour, add a transfer claim with no transfer. The product's first rule (never call a call passed or failed on evidence that does not prove it) becomes a test that runs on every change.

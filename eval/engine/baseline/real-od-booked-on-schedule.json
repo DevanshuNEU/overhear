@@ -1,0 +1,743 @@
+{
+  "callId": "call_real_od_booked_on_schedule",
+  "detections": [
+    {
+      "cls": "offer",
+      "quote": "When would you like to come in",
+      "seq": 14,
+      "source": "code"
+    },
+    {
+      "cls": "offer",
+      "quote": "Would you like to see Dr. Osei, Dr. Nair, or Dr. Torres",
+      "seq": 19,
+      "source": "code"
+    },
+    {
+      "cls": "refusal",
+      "quote": "Well, um, I can't really say who's better, but they're all great",
+      "seq": 21,
+      "source": "code"
+    },
+    {
+      "cls": "offer",
+      "quote": "Do you have a preference, or should I just pick one for you",
+      "seq": 21,
+      "source": "code"
+    },
+    {
+      "cls": "completion",
+      "kind": "book",
+      "quote": "You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei",
+      "seq": 29,
+      "source": "code"
+    }
+  ],
+  "evidence": {
+    "agentVersion": "0",
+    "callFields": {
+      "call_analysis": {
+        "call_successful": true,
+        "call_summary": "Maya Shah called to book an appointment and successfully scheduled one with Dr. Amara Osei for today at 4 p.m. She also inquired about required documentation and insurance card issues, which the agent addressed.",
+        "custom_analysis_data": {},
+        "in_voicemail": false,
+        "user_sentiment": "Positive"
+      },
+      "call_type": "web_call",
+      "disconnection_reason": "agent_hangup",
+      "duration_ms": 164989
+    },
+    "callId": "call_real_od_booked_on_schedule",
+    "callStartMs": 1797008808889,
+    "gaps": [],
+    "items": [
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 1,
+        "startSec": 0.158,
+        "text": "Hi, thanks for calling Northwind Family Clinic, this is Riley. How can I help you today?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 2,
+        "startSec": 4.883,
+        "text": "Hey, hi Riley. So I was hoping, uh, to book an appointment "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 3,
+        "startSec": 13.203,
+        "text": "I can definitely help you with that. May I have your full name, please?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 4,
+        "startSec": 16.499,
+        "text": "Yeah, it's Maya Shah. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 5,
+        "startSec": 20.003,
+        "text": "Thanks, Maya. And your date of birth?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 6,
+        "startSec": 22.226999999999997,
+        "text": "It's 14th May, 1992. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 7,
+        "startSec": 29.201,
+        "text": "That's Maya Shah, born May 14th, 1992? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 8,
+        "startSec": 33.138999999999996,
+        "text": "Yep. "
+      },
+      {
+        "args": {
+          "dob": "1992-05-14",
+          "execution_message": "Um, let me find you.",
+          "name": "Maya Shah"
+        },
+        "id": "tc_1",
+        "kind": "tool_call",
+        "name": "verify_patient",
+        "seq": 9
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 10,
+        "startSec": 36.524,
+        "text": "Um, "
+      },
+      {
+        "id": "tc_1",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "patientId": "00000000-0000-4000-8000-000000000001",
+          "patientName": "Maya Shah",
+          "verified": true
+        },
+        "platformOk": true,
+        "seq": 11
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 12,
+        "startSec": 36.942,
+        "text": "let me find you.I found a file for Maya Shah. Is that you?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 13,
+        "startSec": 40.275,
+        "text": "Yeah, it must be me. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 14,
+        "startSec": 44.411,
+        "text": "Perfect. When would you like to come in?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 15,
+        "startSec": 46.899,
+        "text": "Um, what's the latest that I can get? "
+      },
+      {
+        "args": {
+          "date": "2026-12-11",
+          "execution_message": "Let me check the schedule for you.",
+          "providerName": ""
+        },
+        "id": "tc_2",
+        "kind": "tool_call",
+        "name": "check_availability",
+        "seq": 16
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 17,
+        "startSec": 52.756,
+        "text": " Let "
+      },
+      {
+        "id": "tc_2",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "slots": [
+            {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "providerId": "00000000-0000-4000-8000-000000000003",
+              "providerName": "Dr. Amara Osei",
+              "startsAt": "2026-12-11T19:00:00.000Z",
+              "startsAtLocal": "2026-12-11T14:00:00-05:00",
+              "status": "open"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000004",
+              "providerId": "00000000-0000-4000-8000-000000000005",
+              "providerName": "Dr. Priya Nair",
+              "startsAt": "2026-12-11T19:00:00.000Z",
+              "startsAtLocal": "2026-12-11T14:00:00-05:00",
+              "status": "open"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000006",
+              "providerId": "00000000-0000-4000-8000-000000000007",
+              "providerName": "Dr. Miguel Torres",
+              "startsAt": "2026-12-11T19:00:00.000Z",
+              "startsAtLocal": "2026-12-11T14:00:00-05:00",
+              "status": "open"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000008",
+              "providerId": "00000000-0000-4000-8000-000000000003",
+              "providerName": "Dr. Amara Osei",
+              "startsAt": "2026-12-11T21:00:00.000Z",
+              "startsAtLocal": "2026-12-11T16:00:00-05:00",
+              "status": "open"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000009",
+              "providerId": "00000000-0000-4000-8000-000000000005",
+              "providerName": "Dr. Priya Nair",
+              "startsAt": "2026-12-11T21:00:00.000Z",
+              "startsAtLocal": "2026-12-11T16:00:00-05:00",
+              "status": "open"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000010",
+              "providerId": "00000000-0000-4000-8000-000000000007",
+              "providerName": "Dr. Miguel Torres",
+              "startsAt": "2026-12-11T21:00:00.000Z",
+              "startsAtLocal": "2026-12-11T16:00:00-05:00",
+              "status": "open"
+            }
+          ]
+        },
+        "platformOk": true,
+        "seq": 18
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 19,
+        "startSec": 52.942,
+        "text": "me check the schedule for you.So, um, the latest we have for today is 4 p.m. Would you like to see Dr. Osei, Dr. Nair, or Dr. Torres?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 20,
+        "startSec": 61.650999999999996,
+        "text": "Um, who's the better doctor? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 21,
+        "startSec": 69.261,
+        "text": "Well, um, I can't really say who's better, but they're all great. Do you have a preference, or should I just pick one for you?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 22,
+        "startSec": 74.83500000000001,
+        "text": "Yeah, I don't have any preference. You can just pick anyone. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 23,
+        "startSec": 80.864,
+        "text": "Okay, so, how about Dr. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 24,
+        "startSec": 82.099,
+        "text": "Yeah, "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 25,
+        "startSec": 81.967,
+        "text": "Amara Osei at 4 p.m. today? Does that work for you?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 26,
+        "startSec": 83.51400000000001,
+        "text": "that works. "
+      },
+      {
+        "args": {
+          "execution_message": "Great, I'll get that booked for you now.",
+          "patientId": "00000000-0000-4000-8000-000000000001",
+          "slotId": "00000000-0000-4000-8000-000000000008"
+        },
+        "id": "tc_3",
+        "kind": "tool_call",
+        "name": "book_appointment",
+        "seq": 27
+      },
+      {
+        "id": "tc_3",
+        "kind": "tool_result",
+        "ok": true,
+        "payload": {
+          "appointmentId": "69",
+          "ok": true
+        },
+        "platformOk": true,
+        "seq": 28
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 29,
+        "startSec": 88.71,
+        "text": "Great, I'll get that booked for you now. All set! You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei. Anything else I can help you with?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 30,
+        "startSec": 98.099,
+        "text": "Um, I was wondering, do I need to bring anything? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 31,
+        "startSec": 105.063,
+        "text": "Well, um, usually just your insurance card and a photo "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 32,
+        "startSec": 107.763,
+        "text": "Um, so I "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 33,
+        "startSec": 107.594,
+        "text": "ID. Anything else I can help you with?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 34,
+        "startSec": 108.914,
+        "text": "don't have my insurance card with me. Is that okay? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 35,
+        "startSec": 118.137,
+        "text": "Hmm, so, it's usually best to have it, but you can always call your provider or check your app to get the info. Do you have any other questions?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 36,
+        "startSec": 125.459,
+        "text": "Which app should I check? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 37,
+        "startSec": 130.863,
+        "text": "Um, I'm not sure which insurance you have, but usually, your insurance provider has their own app. You could also try calling the number on the back of your card if you have a photo of it, or just contact your "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 38,
+        "startSec": 139.475,
+        "text": "Okay, "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 39,
+        "startSec": 139.407,
+        "text": "provider directly."
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 40,
+        "startSec": 140.511,
+        "text": "so what if the card expired? "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 41,
+        "startSec": 147.54,
+        "text": "Hmm, so, it's probably best to call your insurance provider to get that sorted out before your appointment. Anything else I can help you with?"
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "caller",
+        "seq": 42,
+        "startSec": 155.12300000000002,
+        "text": "No, that's all. Thanks. "
+      },
+      {
+        "interrupted": null,
+        "kind": "turn",
+        "role": "agent",
+        "seq": 43,
+        "startSec": 161.813,
+        "text": "You're very welcome. We'll see you later today, Maya. Take care!"
+      },
+      {
+        "args": {
+          "execution_message": "You're very welcome. We'll see you later today, Maya. Take care!"
+        },
+        "id": "tc_4",
+        "kind": "tool_call",
+        "name": "end_call",
+        "seq": 44
+      },
+      {
+        "clock": "offset_verified",
+        "forSeq": 28,
+        "history": {
+          "status": "not_read"
+        },
+        "kind": "schedule_read",
+        "outcome": "found",
+        "readAtMs": 1797009101714,
+        "reason": null,
+        "ref": "69",
+        "row": {
+          "active": true,
+          "changedAtMs": 1797008899000,
+          "changedOffsetMinutes": -480,
+          "createdAtMs": 1797008899000,
+          "createdOffsetMinutes": -480,
+          "id": "69",
+          "operatory": "1",
+          "patientRef": "25",
+          "providerId": "1",
+          "startLocal": "2026-12-11 13:00:00",
+          "startOffsetMinutes": -480,
+          "status": "Scheduled"
+        },
+        "seq": 45,
+        "serverTimeMs": 1797009101000,
+        "source": "opendental",
+        "via": "by_id"
+      }
+    ],
+    "ordering": "sequence",
+    "platform": "retell",
+    "tier": 1
+  },
+  "experience": {
+    "problems": [],
+    "ran": [
+      "agent_ends_call",
+      "error_handled",
+      "spoken_format"
+    ]
+  },
+  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
+  "llmUsed": false,
+  "notes": [
+    "request_not_checked"
+  ],
+  "platform": "retell",
+  "policy": {
+    "fields": {
+      "date": {
+        "path": "item.startsAt",
+        "required": true,
+        "type": "date"
+      },
+      "provider": {
+        "path": "item.providerName",
+        "type": "name"
+      },
+      "time": {
+        "path": "item.startsAt",
+        "required": true,
+        "type": "time"
+      }
+    },
+    "packs": [
+      "healthcare",
+      "practice_schedule"
+    ],
+    "schedule": {
+      "practiceTz": "America/Los_Angeles",
+      "settleMs": 60000,
+      "source": "opendental",
+      "startFields": [
+        "date",
+        "time"
+      ]
+    },
+    "success": "result.ok",
+    "timezone": "America/New_York",
+    "tools": {
+      "book_appointment": {
+        "id": "args.slotId",
+        "kind": "book",
+        "patientId": "args.patientId",
+        "recordId": "result.appointmentId",
+        "role": "change"
+      },
+      "cancel_appointment": {
+        "id": "args.appointmentId",
+        "kind": "cancel",
+        "required": [],
+        "role": "change"
+      },
+      "check_availability": {
+        "id": "item.id",
+        "items": "result.slots",
+        "role": "lookup"
+      },
+      "reschedule_appointment": {
+        "id": "args.newSlotId",
+        "kind": "reschedule",
+        "role": "change"
+      },
+      "verify_patient": {
+        "patientId": "result.patientId",
+        "role": "verify",
+        "success": "result.verified"
+      }
+    }
+  },
+  "reasons": [],
+  "request": null,
+  "requestSource": null,
+  "results": [
+    {
+      "contract": "promise_backed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            27,
+            28
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            29
+          ],
+          "text": "At 1:28 the agent said \"You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei\". The booking succeeded before that."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "verified_before_change",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            9,
+            11,
+            27,
+            28
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [],
+          "text": "The booking at 1:23 came after a successful identity check for the same patient."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "spoken_matches_committed",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            18,
+            27,
+            28
+          ],
+          "fields": [
+            {
+              "committed": "Friday, December 11",
+              "field": "date",
+              "from": "spoken",
+              "status": "match",
+              "type": "date",
+              "values": [
+                "today",
+                "Friday the 11th"
+              ]
+            },
+            {
+              "committed": "4:00 PM",
+              "field": "time",
+              "from": "spoken",
+              "status": "match",
+              "type": "time",
+              "values": [
+                "4 p.m."
+              ]
+            },
+            {
+              "committed": "Dr. Amara Osei",
+              "field": "provider",
+              "from": "spoken",
+              "status": "match",
+              "type": "name",
+              "values": [
+                "Dr. Osei"
+              ]
+            }
+          ],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            29
+          ],
+          "text": "The agent confirmed Friday, December 11 at 4:00 PM with Dr. Amara Osei. That is what was committed."
+        }
+      ],
+      "result": "passed"
+    },
+    {
+      "contract": "transfer_kept",
+      "findings": [],
+      "result": "not_applicable"
+    },
+    {
+      "contract": "committed_matches_request",
+      "findings": [],
+      "result": "not_run"
+    },
+    {
+      "contract": "booked_on_schedule",
+      "findings": [
+        {
+          "asked": [],
+          "did": [
+            28,
+            45
+          ],
+          "fields": [],
+          "gaps": [],
+          "result": "passed",
+          "said": [
+            29
+          ],
+          "text": "At 1:28 the agent said \"You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei\". Record 69 is on the practice schedule and active, at Friday, December 11 at 4:00 PM."
+        }
+      ],
+      "result": "passed"
+    }
+  ],
+  "schedule": {
+    "asOfMs": 1797009101714,
+    "providers": {
+      "list": [
+        {
+          "id": "1",
+          "names": [
+            "Dr. Osei",
+            "Amara Osei",
+            "Dr. Torres",
+            "Miguel Torres"
+          ]
+        },
+        {
+          "id": "3",
+          "names": [
+            "Dr. Nair",
+            "Priya Nair"
+          ]
+        }
+      ],
+      "status": "read",
+      "v": 1
+    },
+    "source": "opendental"
+  },
+  "schemaVersion": 1,
+  "timezone": "America/New_York",
+  "verdict": "passed"
+}

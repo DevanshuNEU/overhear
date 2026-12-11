@@ -120,12 +120,12 @@ describe("the sample list", () => {
     const cards = exampleCards();
     expect(cards.map((c) => [c.callId, c.title, c.tag])).toEqual([
       ["call_mut_spoken_time_one_hour_off", "Wrong time confirmed", "Edited test case"],
-      ["call_sample_passed", "Booking matched", "Real call"],
+      ["call_real_od_booked_on_schedule", "Booking found on the schedule", "Real call"],
       ["call_sample_failed", "Transfer promised, none made", "Real call"],
     ]);
     render(<SampleListScreen rows={rows} examples={cards} />);
     expect(screen.getByRole("heading", { level: 2, name: "More sample calls." })).toBeInTheDocument();
-    expect(screen.getByText("One is a real call edited so the time is wrong. One is a real call where every promise was kept but the agent never hung up. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.")).toBeInTheDocument();
+    expect(screen.getByText("One is a real call edited so the time is wrong. One is a real call where the booking is on the Open Dental schedule. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Example calls" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -162,12 +162,10 @@ describe("the sample list", () => {
       if (n > 0) expect(items[i]).toHaveTextContent(experienceLineFor(n, c.verdict, c.notes));
       else expect(items[i]).not.toHaveTextContent("Call experience");
     });
-    const passed = cards.find((c) => c.callId === "call_sample_passed")!;
-    // The agent never hung up, so the call needs review, and the card says "Call experience" like the report does.
-    expect(passed.verdict).toBe("needs_review");
-    expect(passed.experienceProblems).toBe(2);
-    expect(items[1]).toHaveTextContent("Call experience: 2 problems");
-    expect(items[1]).toHaveTextContent("Needs review");
+    const passed = cards.find((c) => c.callId === "call_real_od_booked_on_schedule")!;
+    // The real Open Dental booking is Passed, and its card says so.
+    expect(passed.verdict).toBe("passed");
+    expect(items[1]).toHaveTextContent("Passed");
   });
 
   it("says how it decides, in three numbered steps with a link to the policy file", () => {

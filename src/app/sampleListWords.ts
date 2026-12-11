@@ -13,7 +13,7 @@ export const RUN_COMMANDS = ["git clone https://github.com/DevanshuNEU/overhear.
 /** The three example cards: which sample calls they show and the title each one gets. Everything else on a card (the quote, the time, the Did line, the badge, the tag) is read from the sample's own report. */
 export const EXAMPLE_CARDS = [
   { id: "call_mut_spoken_time_one_hour_off", title: "Wrong time confirmed" },
-  { id: "call_sample_passed", title: "Booking matched" },
+  { id: "call_real_od_booked_on_schedule", title: "Booking found on the schedule" },
   { id: "call_sample_failed", title: "Transfer promised, none made" },
 ] as const;
 
@@ -50,7 +50,7 @@ export const SAMPLE_WORDS = {
 
   // The three example cards.
   examplesHeading: "More sample calls.",
-  examplesSub: "One is a real call edited so the time is wrong. One is a real call where every promise was kept but the agent never hung up. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.",
+  examplesSub: "One is a real call edited so the time is wrong. One is a real call where the booking is on the Open Dental schedule. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.",
   examplesLabel: "Example calls",
   provenance: { real: "Real call", edit: "Edited test case" },
   openReport: "Open the report",

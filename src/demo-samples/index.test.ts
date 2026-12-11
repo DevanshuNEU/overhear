@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SAMPLE_CASES, demoSamples, firstSentence, sampleEdit, sampleReport, sampleRows } from "./index";
 
 describe("the demo samples", () => {
-  it("lists the nine cases in order", () => {
+  it("lists the ten cases in order", () => {
     expect(SAMPLE_CASES.map((c) => c.id)).toEqual([
       "sample-failed",
       "mut-booking-result-failed",
@@ -10,6 +10,7 @@ describe("the demo samples", () => {
       "mut-transfer-claim-caller-kept-asking-then-left",
       "sample-needs-review",
       "mut-transfer-claim-caller-hung-up-during",
+      "real-od-booked-on-schedule",
       "sample-passed",
       "mut-transfer-added-and-worked",
       "mut-short-empty-call",
@@ -20,6 +21,13 @@ describe("the demo samples", () => {
     const sample = demoSamples().find((s) => s.id === id);
     expect(sample?.report.verdict).toBe(c.expect.verdict);
     expect(sample?.row.verdict).toBe(c.expect.verdict);
+  });
+
+  it("reads the real Open Dental booking against its schedule read, so it is Passed with the schedule check", () => {
+    const sample = demoSamples().find((s) => s.id === "real-od-booked-on-schedule")!;
+    expect(sample.report.verdict).toBe("passed");
+    expect(sample.report.results.find((r) => r.contract === "booked_on_schedule")?.result).toBe("passed");
+    expect(sample.report.evidence.items.some((i) => i.kind === "schedule_read" && i.ref === "69" && i.outcome === "found")).toBe(true);
   });
 
   it("is checked once and kept", () => {
