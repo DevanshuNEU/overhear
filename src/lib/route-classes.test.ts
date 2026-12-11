@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
-import { ROUTE_CLASSES, type RouteClass } from "./route-classes";
+import { isUnknownPathFor, ROUTE_CLASSES, type RouteClass } from "./route-classes";
 
 // Every page and API route under src/app, found by walking the tree. A route the table does not name fails here, so a
 // new page cannot become public (or private) by accident: whoever adds it has to say which class it is.
@@ -84,5 +84,18 @@ describe("route classification", () => {
       expect(res.status, path).toBe(401);
       expect(res.headers.get("www-authenticate"), path).toContain("Basic");
     }
+  });
+});
+
+describe("isUnknownPathFor fails closed", () => {
+  const base = ROUTE_CLASSES.map((r) => r.route);
+
+  it("calls an unmapped address unknown for the real routes", () => {
+    expect(isUnknownPathFor(base, "/nope")).toBe(true);
+    expect(isUnknownPathFor(base, "/owner")).toBe(false);
+  });
+
+  it.each(["/[slug]", "/[...slug]", "/[[...slug]]", "/(group)/x", "/[slug]/edit"])("treats nothing as unknown once a route like %s exists", (route) => {
+    for (const path of ["/nope", "/pricing", "/a/b/c"]) expect(isUnknownPathFor([...base, route], path), path).toBe(false);
   });
 });

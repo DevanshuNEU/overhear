@@ -50,8 +50,8 @@ export const HOSTED_REDIRECTS: Readonly<Record<string, string>> = {
   "/files": "/",
 };
 
-// First path segment of every route above, plus the old demo links and Next's own files.
-const KNOWN_ROOTS = new Set([...ROUTE_CLASSES.map((r) => r.route.split("/")[1]), "demo", "calls", "_next", "favicon.ico"].map((s) => s.toLowerCase()));
+// Always known besides the first segment of every route above: the old demo links and Next's own files.
+const ALWAYS_KNOWN = ["demo", "calls", "_next", "favicon.ico"];
 
 function firstSegment(path: string): string | null {
   return path.toLowerCase().replace(/\\/g, "/").split("/").find((s) => s !== "") ?? null;
@@ -64,6 +64,20 @@ function firstSegment(path: string): string | null {
  * handling (the password).
  */
 export function isUnknownPath(pathname: string): boolean {
+  return isUnknownPathFor(ROUTE_CLASSES.map((r) => r.route), pathname);
+}
+
+/**
+ * `isUnknownPath` over any route list. It fails closed: a route whose first segment is dynamic (`[slug]`,
+ * `[...slug]`) or a route group (`(x)`) could answer any path, so then nothing is unknown.
+ */
+export function isUnknownPathFor(routes: readonly string[], pathname: string): boolean {
+  const roots = new Set(ALWAYS_KNOWN);
+  for (const route of routes) {
+    const first = route.split("/")[1] ?? "";
+    if (first.startsWith("[") || first.startsWith("(")) return false;
+    roots.add(first.toLowerCase());
+  }
   let decoded: string;
   try {
     decoded = decodeURIComponent(pathname);
@@ -73,7 +87,7 @@ export function isUnknownPath(pathname: string): boolean {
   for (const path of [pathname, decoded]) {
     const seg = firstSegment(path);
     if (seg === null) return false;
-    for (const root of KNOWN_ROOTS) if (seg === root || seg.startsWith(root + ".")) return false;
+    for (const root of roots) if (seg === root || seg.startsWith(root + ".")) return false;
   }
   return true;
 }
