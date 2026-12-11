@@ -1,8 +1,11 @@
 // The page for an address that is not a page: the same nav as the rest of the product, one sentence and the way back.
 import Link from "next/link";
 import { isLocalMode } from "@/pull/local";
+import { PAGE_NAME } from "@/report/labels";
 import { ProductNav } from "./ProductNav";
 import { SAMPLE_WORDS } from "./sampleListWords";
+
+export const metadata = { title: `Page not found - ${PAGE_NAME}` };
 
 export default function NotFound() {
   const local = isLocalMode();
