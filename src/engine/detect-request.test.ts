@@ -116,6 +116,10 @@ describe("callerRequests", () => {
     expect(callerRequests(ev([caller("I'd like to book a cleaning, never mind.")]))).toEqual([]);
     expect(callerRequests(ev([caller("I'd like to book a cleaning; forget it.")]))).toEqual([]);
     expect(callerRequests(ev([caller("Never mind, I'd like to book a cleaning.")])).map((r) => r.kind)).toEqual(["book"]);
+    // No punctuation between them.
+    expect(callerRequests(ev([caller("I'd like to book a cleaning but never mind")]))).toEqual([]);
+    expect(callerRequests(ev([caller("I'd like to book a cleaning and I'll call back later")]))).toEqual([]);
+    expect(callerRequests(ev([caller("I'd like to book a cleaning but never mind I'd like to cancel my Friday visit")])).map((r) => r.kind)).toEqual(["cancel"]);
     expect(callerRequests(ev([caller("I'd like to book a cleaning, never mind, please book that one.")])).map((r) => r.kind)).toEqual(["book"]);
   });
 
