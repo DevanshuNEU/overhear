@@ -58,10 +58,12 @@ describe("the Did line on an example card says the decisive fact", () => {
 
   it("gives the three example cards these lines, and leaves the hero card's line alone", () => {
     expect(exampleCards().map((c) => c.claim.did)).toEqual([
-      "book_appointment failed: “slot_taken”.",
       "Booked 2:00 PM.",
       "book_appointment succeeded, for the same date, time and doctor.",
+      "No transfer tool was called after 2:01.",
     ]);
+    const lead = report("call_mut_booking_result_failed");
+    expect(claimView(lead, firstBrokenFinding(lead)!)!.did).toBe("book_appointment failed");
     const hero = report("call_sample_failed");
     expect(claimView(hero, firstBrokenFinding(hero)!)!.did).toBe("No transfer tool was called after 2:01.");
   });

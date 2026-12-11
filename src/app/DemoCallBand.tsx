@@ -416,13 +416,13 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
             </li>
           ))}
         </ol>
-        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button type="button" onClick={() => void start()} disabled={stage.kind === "asking"} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
-            <Mic aria-hidden className="size-[18px]" />
-            {stage.kind === "asking" ? WORDS.asking : WORDS.call}
-          </button>
-          <span className="text-[13px] text-report-muted">{WORDS.usesMic}</span>
-        </div>
+        <button type="button" onClick={() => void start()} disabled={stage.kind === "asking"} className={`${PRIMARY} mt-6 min-h-12 w-full px-5 text-[15px] sm:w-auto`}>
+          <Mic aria-hidden className="size-[18px]" />
+          {stage.kind === "asking" ? WORDS.asking : WORDS.call}
+        </button>
+        <p className="mt-3 max-w-[52ch] text-[15px] text-report-ink-2">
+          {WORDS.usesMic} {WORDS.recorded}
+        </p>
         <details className="group mt-3 max-w-[60ch] text-[13px] text-report-muted">
           <summary className={`inline-flex min-h-11 cursor-pointer items-center rounded-md text-report-ink-2 ${FOCUS}`}><ChevronRight aria-hidden className="mr-1 size-4 shrink-0 motion-safe:transition-transform group-open:rotate-90" />{WORDS.privacySummary}</summary>
           <p className="pb-2">{WORDS.privacy}</p>

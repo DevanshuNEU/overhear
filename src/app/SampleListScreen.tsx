@@ -9,7 +9,6 @@ import type { PullRow } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { VERDICT_LABEL } from "@/report/labels";
 import type { Verdict } from "@/report/schema";
-import { PAGE_NAME } from "@/report/labels";
 import { BrokenPromiseCard } from "./BrokenPromiseCard";
 import { BUTTON, PRIMARY } from "./callClient";
 import { CallRow } from "./CallRow";
@@ -22,8 +21,8 @@ import { countRows, filterRows, parseFilter, splitRows, type Filter } from "./ca
 import { LIST_WORDS } from "./callListWords";
 import { DEMO_CALL_WORDS } from "./demoCallWords";
 import { DemoCallBand } from "./DemoCallBand";
-import { ProductNav, WordmarkMark } from "./ProductNav";
-import { REPO_URL, SAMPLE_WORDS } from "./sampleListWords";
+import { ProductNav } from "./ProductNav";
+import { SAMPLE_WORDS } from "./sampleListWords";
 
 type Props = {
   /** The sample calls, as the server checked them. */
@@ -44,6 +43,15 @@ type Props = {
 
 const noop = () => {};
 
+/** The first stop for a keyboard: jumps past the nav to the main part of the page. */
+function SkipLink() {
+  return (
+    <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded-md focus:bg-report-surface focus:px-3 focus:py-2 focus:text-sm focus:outline-2 focus:outline-report-accent">
+      {SAMPLE_WORDS.skipToMain}
+    </a>
+  );
+}
+
 export function SampleListScreen({ rows, ownerSignedIn = false, sources, featured, kinds, examples = [], heroTransfer = false }: Props) {
   const router = useRouter();
   const filter = parseFilter(useSearchParams()?.get("show"));
@@ -58,9 +66,10 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
 
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-report-ink">
-      <div className="mx-auto max-w-[1224px] px-4 pb-24 pt-6 sm:px-6">
+      <SkipLink />
+      <div className="mx-auto max-w-[1224px] px-4 pb-16 pt-6 sm:px-6">
         <ProductNav current="calls" hosted home />
-        <main>
+        <main id="main" tabIndex={-1} className="outline-none">
           <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
             <div>
               <h1 className="max-w-[16ch] font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] sm:max-w-[18ch] lg:text-[46px]">{SAMPLE_WORDS.headline}</h1>
@@ -76,9 +85,10 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
                   {SAMPLE_WORDS.callDemo}
                 </a>
               </div>
-              <p className="mt-5 max-w-[52ch] text-sm text-report-muted">{SAMPLE_WORDS.heroNote}</p>
+              <p className="mt-5 max-w-[52ch] text-[15px] text-report-ink-2">{SAMPLE_WORDS.madeUp}</p>
+              <p className="mt-2 max-w-[52ch] text-sm text-report-muted">{SAMPLE_WORDS.heroNote}</p>
             </div>
-            {featured ? <BrokenPromiseCard report={featured} /> : null}
+            {featured ? <BrokenPromiseCard report={featured} edited={kinds?.[featured.callId] === "edit"} /> : null}
           </div>
 
           <HowItDecides />
@@ -148,18 +158,6 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
 
           <RunSection />
         </main>
-        <footer className="mt-16 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-report-line pt-6 text-sm text-report-muted sm:mt-20">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-2 font-display text-[16px] font-semibold text-report-ink">
-              <WordmarkMark />
-              {PAGE_NAME}
-            </span>
-            <p>{SAMPLE_WORDS.footerLicense}</p>
-          </div>
-          <a href={REPO_URL} className="inline-flex min-h-11 items-center rounded-md text-report-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
-            {SAMPLE_WORDS.github}
-          </a>
-        </footer>
       </div>
     </div>
   );

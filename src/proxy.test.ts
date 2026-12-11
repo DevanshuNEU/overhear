@@ -99,8 +99,8 @@ describe("proxy", () => {
   });
 
   describe("public sample calls (OVERHEAR_PUBLIC_SAMPLES)", () => {
-    const PUBLIC = ["/", "/reports/call_sample_failed", "/reports/call_nope"];
-    const STILL_GATED = ["/owner", "/reports", "/api/unknown"];
+    const PUBLIC = ["/", "/privacy", "/reports/call_sample_failed", "/reports/call_nope"];
+    const STILL_GATED = ["/owner", "/reports", "/privacy/x", "/api/unknown"];
 
     it("is off by default: every page stays behind the password", async () => {
       vi.stubEnv("OVERHEAR_LOCAL", "");

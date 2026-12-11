@@ -11,7 +11,8 @@ export const DEMO_CALL_WORDS = {
     { bold: "Hang up.", rest: " Your report appears here a few seconds later." },
   ],
   call: "Call the demo agent",
-  usesMic: "Uses your microphone. Retell records demo calls, so use the test patient.",
+  usesMic: "Works in Safari and Chrome on a phone. Your browser will ask to use the microphone.",
+  recorded: "Retell records demo calls, so use the test patient.",
   privacySummary: "What happens to your call",
   privacy: "The demo clinic logs each request for a day. Overhear keeps your call in memory for an hour and shows it only to you.",
 

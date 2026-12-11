@@ -12,19 +12,24 @@ export const RUN_COMMANDS = ["git clone https://github.com/DevanshuNEU/overhear.
 
 /** The three example cards: which sample calls they show and the title each one gets. Everything else on a card (the quote, the time, the Did line, the badge, the tag) is read from the sample's own report. */
 export const EXAMPLE_CARDS = [
-  { id: "call_mut_booking_result_failed", title: "Booking failed" },
   { id: "call_mut_spoken_time_one_hour_off", title: "Wrong time confirmed" },
   { id: "call_sample_passed", title: "Booking matched" },
+  { id: "call_sample_failed", title: "Transfer promised, none made" },
 ] as const;
 
 /** The page that says what a policy file is. */
+/** Where a reader sends a question or a problem: the repository's new-issue page. */
+export const CONTACT_URL = "https://github.com/DevanshuNEU/overhear/issues/new";
+
 export const POLICY_URL = "https://github.com/DevanshuNEU/overhear/blob/master/docs/policy.md";
 
 export const SAMPLE_WORDS = {
   // The hero: the problem, then what Overhear does about it, then the way in.
-  headline: "Catch the promises your voice agent breaks.",
-  sub: "Overhear checks what your agent told each caller against what its tools did. Code decides the verdict, not an AI model.",
+  headline: "Check every appointment your AI assistant books.",
+  sub: "For clinics whose AI phone assistant books appointments. Overhear checks that what it told the patient is on the Open Dental schedule, and lists the calls to follow up on.",
   heroNote: "Works with Retell and LiveKit Agents. Runs on your computer, so your calls stay there.",
+  /** Said near every group of samples: whose calls these are. */
+  madeUp: "The sample calls on this page are to a made-up clinic, with made-up patients.",
   seeReport: "See the full report",
   callDemo: "Call the demo agent",
   listLabel: "Sample calls",
@@ -33,7 +38,8 @@ export const SAMPLE_WORDS = {
   previewDescription: "A sample report from Overhear.",
 
   // The card beside the headline: one real broken promise.
-  cardLabel: "A real call to our demo clinic agent",
+  cardLabel: "A real call to our demo clinic assistant",
+  cardLabelEdited: "A real call to our demo clinic assistant, edited so the booking fails",
   said: "Said",
   /** How the decisive Did line starts, by the kind of change the call made; "Saved" when the policy doesn't say. */
   committed: { book: "Booked", cancel: "Cancelled", reschedule: "Moved to", update: "Changed to", unknown: "Saved" },
@@ -43,28 +49,28 @@ export const SAMPLE_WORDS = {
   did: "Did",
 
   // The three example cards.
-  examplesHeading: "It checks bookings too.",
-  examplesSub: "Two are real calls edited to break one rule, from the test suite. The last is a real call where every promise was kept.",
+  examplesHeading: "More sample calls.",
+  examplesSub: "One is a real call edited so the time is wrong. One is a real call where every promise was kept. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.",
   examplesLabel: "Example calls",
   provenance: { real: "Real call", edit: "Edited test case" },
   openReport: "Open the report",
 
   // "How it decides": three steps, then how the tools are found.
-  decidesHeading: "How it decides",
-  decidesLabel: "How Overhear decides",
+  decidesHeading: "How it works",
+  decidesLabel: "How Overhear works",
   decidesSteps: [
-    { bold: "Reads the call record.", rest: " The agent’s words, and every tool call and result, from Retell or a LiveKit session report." },
-    { bold: "Finds the promises.", rest: " Phrase rules, not a model, find what the agent said it did: booked, cancelled, moved, transferred, notified." },
-    { bold: "Checks each one against the tools.", rest: " Code matches each promise to the tool that should back it. When the record can’t show it either way, the rule reads Couldn’t check." },
+    { bold: "Reads the call.", rest: " What the assistant said, and what it did in your systems, from Retell or a LiveKit session report." },
+    { bold: "Finds what it promised.", rest: " Phrase rules, not an AI model, find what the assistant said it did: booked, cancelled, moved, transferred." },
+    { bold: "Checks it against what happened.", rest: " For a booking on the demo, that is the schedule in Open Dental. When the call can’t show it either way, the result reads Couldn’t check." },
   ],
-  decidesToolsBefore: "It reads your tools from their names, or a ",
-  decidesPolicyLink: "policy file",
-  decidesToolsAfter: " names them exactly.",
+  decidesToolsBefore: "It works out what your assistant can do from the names it uses, or you can list them in a ",
+  decidesPolicyLink: "setup file",
+  decidesToolsAfter: ".",
 
   // The dashboard section: the count, then which calls are real and which are edits.
   dashboardHeading: (total: number) => `The dashboard, on ${total} sample ${total === 1 ? "call" : "calls"}.`,
   dashboardSub: (real: number, edited: number) =>
-    `What you see on your own calls, with the ones that broke a promise first. ${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent and ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them.`,
+    `What you see on your own calls, with the ones that broke a promise first. The clinic is made up. ${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent and ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them.`,
 
   // After the length on each row of the list.
   kind: { real: "Real call", edit: "Edited test case" },
@@ -104,6 +110,11 @@ export const SAMPLE_WORDS = {
   // The footer.
   footerLicense: "Open source under Apache 2.0.",
   github: "GitHub",
+  skipToMain: "Skip to the main content",
+  footerLabel: "About Overhear",
+  footerPrivacy: "Privacy",
+  footerHow: "How it works",
+  footerContact: "Contact",
 
   // The page for an address that is not a page.
   notFound: "There’s no page here.",
