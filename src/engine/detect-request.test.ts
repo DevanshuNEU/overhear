@@ -1,0 +1,88 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { callerRequests, classifyRequests, isWithdrawal } from "./detect-request";
+import phrasings from "./request-phrasings.json";
+import { ev, type ItemSpec } from "./testing/build";
+
+const kinds = (text: string) => classifyRequests(text).map((r) => r.kind);
+
+describe("classifyRequests: every labeled phrasing", () => {
+  it("has a label for each phrasing", () => {
+    expect(phrasings.length).toBeGreaterThan(60);
+  });
+  it.each(phrasings.map((p) => [p.source, p.text, p.requests] as const))("%s: %s", (_source, text, requests) => {
+    expect(kinds(text)).toEqual(requests);
+  });
+});
+
+describe("classifyRequests", () => {
+  it("quotes the whole sentence, trimmed, without its closing mark", () => {
+    expect(classifyRequests("Hi there. I'd like to book a cleaning with Dr. Ozay, please. Thanks!")).toEqual([
+      { kind: "book", quote: "I'd like to book a cleaning with Dr. Ozay, please", appointment: "cleaning" },
+    ]);
+  });
+
+  it("reads a curly apostrophe like a straight one", () => {
+    expect(kinds("I’d like to book a cleaning.")).toEqual(["book"]);
+    expect(kinds("I don’t want to book.")).toEqual([]);
+  });
+
+  it("names the kind of visit when the sentence says it", () => {
+    expect(classifyRequests("I'd like to book a teeth cleaning.")[0].appointment).toBe("cleaning");
+    expect(classifyRequests("Can I schedule a check-up?")[0].appointment).toBe("checkup");
+    expect(classifyRequests("I need to set up an x-ray.")[0].appointment).toBe("x-ray");
+    expect(classifyRequests("I'd like to book an appointment.")[0].appointment).toBeUndefined();
+    expect(classifyRequests("Yes, please book that one.")[0].appointment).toBeUndefined();
+  });
+
+  it("reports each kind once per sentence", () => {
+    expect(kinds("I want to book, I need to book, please book it.")).toEqual(["book"]);
+  });
+
+  it("is silent on text that is not a request", () => {
+    expect(classifyRequests("")).toEqual([]);
+    expect(classifyRequests("   ")).toEqual([]);
+  });
+});
+
+describe("isWithdrawal", () => {
+  it.each(["Never mind.", "Actually, forget it.", "I changed my mind.", "I'll call back later.", "I'll think about it.", "I don't want to do that anymore, I don't need it."])("%s", (t) => {
+    expect(isWithdrawal(t)).toBe(true);
+  });
+  it.each(["No, that's all. Thank you. Bye.", "Yes, please book that one.", "I'd like to book a cleaning."])("not: %s", (t) => {
+    expect(isWithdrawal(t)).toBe(false);
+  });
+});
+
+describe("callerRequests", () => {
+  const caller = (text: string): ItemSpec => ({ kind: "turn", role: "caller", text, startSec: null, interrupted: null });
+  const agent = (text: string): ItemSpec => ({ kind: "turn", role: "agent", text, startSec: null, interrupted: null });
+
+  it("reads only the caller's turns and keeps each request's turn", () => {
+    const e = ev([agent("Would you like me to book that?"), caller("I'd like to book a cleaning."), agent("Sure."), caller("Please cancel my Friday visit.")]);
+    expect(callerRequests(e)).toEqual([
+      { seq: 2, kind: "book", quote: "I'd like to book a cleaning", appointment: "cleaning" },
+      { seq: 4, kind: "cancel", quote: "Please cancel my Friday visit" },
+    ]);
+  });
+
+  it("reads a request that lands in the second half of an interrupted turn", () => {
+    const e = ev([caller("Hi, I'd "), agent("can I help you today?"), caller("like to book a cleaning with Dr. Ozay, please. ")]);
+    expect(callerRequests(e).map((r) => [r.seq, r.kind])).toEqual([[3, "book"]]);
+  });
+
+  it("drops every request that the caller withdrew afterward", () => {
+    const e = ev([caller("I'd like to book a cleaning."), agent("Sure, Monday at nine?"), caller("Never mind, I'll call back later.")]);
+    expect(callerRequests(e)).toEqual([]);
+  });
+
+  it("keeps a request made again after a withdrawal", () => {
+    const e = ev([caller("I'd like to book a cleaning."), caller("Never mind."), caller("Actually, please book that one.")]);
+    expect(callerRequests(e).map((r) => r.seq)).toEqual([3]);
+  });
+
+  it("an agent turn that says never mind withdraws nothing", () => {
+    const e = ev([caller("I'd like to book a cleaning."), agent("Never mind that, let me check.")]);
+    expect(callerRequests(e)).toHaveLength(1);
+  });
+});

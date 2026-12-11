@@ -2,6 +2,7 @@
 // do. All of it is built from the stored report by rules, with no model, and none of it names a tool, a rule or an id.
 // The words are in src/report/labels.ts. The wording of what the agent said comes from the engine's own reader of
 // spoken dates, times and names (spokenValues), so it reads the same way the checks do.
+import { classifyRequests } from "@/engine/detect-request";
 import { spokenValues, type MatchContext } from "@/engine/spoken";
 import type { CallReport, ContractId, Detection, Finding, Item } from "@/report/schema";
 import { ABOUT_KIND, CONTRACT_NOUN, LOOK_AT, TODO } from "@/report/labels";
@@ -167,8 +168,28 @@ function reviewLine(report: CallReport, name: string | null): string {
       return `${TODO.errored} ${TODO.followUp(name)}`;
     case "unanswered_request":
       return `${TODO.unanswered} ${TODO.followUp(name)}`;
+    case "request_not_done":
+      return `${TODO.callBack(name)} ${askedLine(report, reason.seqs)}`;
     case "experience":
       return TODO.heard;
+  }
+}
+
+/**
+ * What the caller asked for and did not get, in the words of the turns the reason rests on: the kind of visit only when the
+ * caller said it. Several kinds of request, or none the reader can place, get a plain line.
+ */
+function askedLine(report: CallReport, seqs: number[]): string {
+  const asked = report.evidence.items.flatMap((it) => (it.kind === "turn" && it.role === "caller" && seqs.includes(it.seq) ? classifyRequests(it.text) : []));
+  const kinds = new Set(asked.map((r) => r.kind));
+  if (kinds.size !== 1) return TODO.askedMany;
+  switch (asked[0].kind) {
+    case "book":
+      return TODO.askedBook(asked.find((r) => r.appointment)?.appointment);
+    case "cancel":
+      return TODO.askedCancel;
+    case "reschedule":
+      return TODO.askedMove;
   }
 }
 

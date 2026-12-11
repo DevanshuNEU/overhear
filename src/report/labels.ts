@@ -78,10 +78,11 @@ export const REASON_LINE: Record<ReviewReasonKind, string> = {
   deferral: "The agent deferred the caller's request instead of completing it.",
   tool_failed: "A tool failed, and the caller's request wasn't done.",
   unanswered_request: "The caller asked for something the agent neither did nor refused.",
+  request_not_done: "The caller asked for a change, and nothing was done.",
   experience: "No rule was broken, but the call went badly for the caller. Please review it.",
 };
 
-const REASON_ORDER: ReviewReasonKind[] = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "experience"];
+const REASON_ORDER: ReviewReasonKind[] = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "request_not_done", "experience"];
 
 /** The one line a call shows for its verdict, notes and reasons, word for word from spec 6.8. */
 export function headlineFor(verdict: Verdict, notes: Note[], reasons: { kind: ReviewReasonKind }[]): string {
@@ -168,6 +169,7 @@ export const REASON_TAG: Record<ReviewReasonKind, string> = {
   deferral: "Deferral",
   tool_failed: "Tool failed",
   unanswered_request: "Unanswered request",
+  request_not_done: "Request not done",
   experience: "Caller experience",
 };
 
@@ -590,6 +592,12 @@ export const REASON_NEXT_STEPS: Partial<Record<Exclude<ReviewReasonKind, "unveri
       text: "If a tool returned an error, open that tool's own logs for this call's time. The call record shows only that it returned an error.",
     },
   ],
+  request_not_done: [
+    {
+      lead: "Check what the caller was left with.",
+      text: "Listen to the call to see whether the agent told the caller what happened. If the agent looked for openings and found none, open the schedule for that provider and check it.",
+    },
+  ],
 };
 
 // ---------- The front desk part of a report ----------
@@ -634,6 +642,11 @@ export const TODO = {
   deferred: "The agent put the caller’s request off.",
   errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",
   unanswered: "The caller asked for something the agent neither did nor refused.",
+  /** What the caller asked for and did not get. A kind of visit is said only when the caller said it. */
+  askedBook: (visit?: string): string => `They asked to book ${visit ? `${/^[aeiou]|^x-ray/i.test(visit) ? "an" : "a"} ${visit}` : "an appointment"} and nothing was booked.`,
+  askedCancel: "They asked to cancel their appointment and nothing was canceled.",
+  askedMove: "They asked to move their appointment and nothing was moved.",
+  askedMany: "They asked for changes to their appointments and nothing was done.",
   heard: "The caller had a poor call, though no rule was broken. Listen to the call.",
 };
 

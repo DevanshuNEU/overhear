@@ -14,11 +14,20 @@
 // A violated contract still wins, and a call already in review for a deferral, an unverified result or a failed tool keeps
 // those reasons alone: the experience reason is only for a call that would otherwise pass.
 //
+// A request not done (request_not_done): the caller asked to book, cancel or reschedule (detect-request.ts, no model),
+// no change of that kind worked and no transfer reached a person. A call that would otherwise pass, or read nothing_done,
+// goes to needs_review, never failed. A failed tool, a deferral or an unverified result keeps its own reason alone, a
+// refusal the agent stated is left alone, and a record that cannot show what was done (ordering none, a missing tool
+// transcript, a tool the policy does not name, no policy) says nothing. When every lookup came back empty, the reason
+// says the agent found no openings.
+//
 // M1 has no request source, so an unanswered request is never a reason here.
 import { headlineFor } from "@/report/labels";
 import { EXPERIENCE_REVIEW_CHECKS, type ContractResult, type Detection, type Evidence, type ExperienceProblem, type Finding, type Note, type Policy, type ReviewReason, type Verdict } from "@/report/schema";
 import { toolCalls } from "./committed";
-import { deferralReasonText, experienceReasonText, formatTime, toolFailedText } from "./wording";
+import { callerRequests, type RequestKind } from "./detect-request";
+import { toolPolicy } from "./policy";
+import { deferralReasonText, experienceReasonText, formatTime, requestNotDoneText, toolFailedText } from "./wording";
 
 /** A caller who says this many words or fewer in a whole call has not asked for anything. */
 export const NOTHING_DONE_MAX_CALLER_WORDS = 10;
@@ -45,14 +54,16 @@ export function verdictFor(results: ContractResult[], detections: Detection[], e
   const reasons: ReviewReason[] = results.filter((r) => r.result === "unverified").map((r) => unverifiedReason(r, ev));
   const deferrals = detections.filter((d) => d.cls === "deferral");
   if (deferrals.length > 0) reasons.push(deferralReason(deferrals, ev));
-  // A call that would otherwise pass but left a tool failed with nothing done after it is not a pass.
+  // A call that would otherwise pass but left a tool failed with nothing done after it is not a pass. Nor is one where
+  // the caller asked for a change and none was made: a failed tool is the stronger reason and says it alone.
   if (reasons.length === 0 && policy) {
-    const failed = toolFailedReason(ev, policy);
-    if (failed) reasons.push(failed);
+    const found = toolFailedReason(ev, policy) ?? requestNotDoneReason(detections, ev, policy);
+    if (found) reasons.push(found);
   }
 
-  // Only a call that would otherwise pass or read nothing_done: any other reason already puts it in review.
-  const heard = reasons.length === 0 ? experienceReason(experience) : null;
+  // Only a call that would otherwise pass or read nothing_done: any other reason already puts it in review. A request
+  // not done is no other reason: what the caller heard is worth saying beside it.
+  const heard = reasons.every((r) => r.kind === "request_not_done") ? experienceReason(experience) : null;
   if (heard) reasons.push(heard);
 
   if (reasons.length > 0) {
@@ -148,6 +159,51 @@ function toolFailedReason(ev: Evidence, policy: Policy): ReviewReason | null {
 function connectedByEvent(ev: Evidence, transfers: ReturnType<typeof toolCalls>, seq: number): boolean {
   if (!ev.items.some((it) => it.kind === "event" && it.type === "transfer_target" && it.seq > seq)) return false;
   return !transfers.some((t) => t.callSeq > seq && t.ok === false);
+}
+
+/** Tools that end the call or hand it back: calling one is not doing the caller's request, and not a tool we can't read. */
+const HARMLESS_TOOL = /^(?:end|hang)[_ -]?(?:up|call)$/i;
+
+/** True for a lookup answer that is a list with nothing in it: `[]`, or an object whose lists are all empty ({"slots": []}). */
+function foundNothing(payload: unknown): boolean {
+  if (Array.isArray(payload)) return payload.length === 0;
+  if (payload === null || typeof payload !== "object") return false;
+  const lists = Object.values(payload).filter(Array.isArray);
+  return lists.length > 0 && lists.every((l) => l.length === 0);
+}
+
+/**
+ * The request_not_done reason: the caller asked to book, cancel or reschedule, and no change of that kind worked and
+ * no transfer connected them to a person. A reschedule settles a booking or a cancellation, and a move is settled by
+ * any change but an update; a change whose tool has no kind settles any ask. The reason says nothing when the record
+ * cannot show what was done (ordering none, a missing tool transcript, a call to a tool the policy does not name that
+ * may have made the change), when the agent said it would not or could not (a refusal), and when the caller took the
+ * request back. A deferral has its own reason. It is never a failure: the agent promised nothing it did not do.
+ * When every lookup that worked came back empty, the text says the agent found no openings.
+ */
+function requestNotDoneReason(detections: Detection[], ev: Evidence, policy: Policy): ReviewReason | null {
+  if (ev.ordering === "none" || ev.gaps.some((g) => g.code === "missing_tool_transcript")) return null;
+  if (detections.some((d) => d.cls === "refusal")) return null;
+  const asked = callerRequests(ev);
+  if (asked.length === 0) return null;
+  const unknown = ev.items.some((it) => it.kind === "tool_call" && toolPolicy(policy, it.name) === undefined && !HARMLESS_TOOL.test(it.name));
+  if (unknown) return null;
+
+  const changes = toolCalls(ev, policy, "change").filter((c) => c.ok === true);
+  const transfers = toolCalls(ev, policy, "transfer");
+  if (transfers.some((t) => t.ok === true) || connectedByEvent(ev, transfers, 0)) return null;
+
+  const settled = (kind: RequestKind): boolean =>
+    changes.some((c) => (kind === "reschedule" ? c.kind !== "update" : c.kind === undefined || c.kind === kind || c.kind === "reschedule"));
+  const kinds = [...new Set(asked.map((r) => r.kind))].filter((k) => !settled(k));
+  if (kinds.length === 0) return null;
+
+  const lookups = toolCalls(ev, policy, "lookup").filter((l) => l.ok === true);
+  const empty = lookups.length > 0 && lookups.every((l) => foundNothing(l.result));
+  const mentions = (k: RequestKind): boolean => empty && k !== "cancel";
+  const lookupSeqs = kinds.some(mentions) ? lookups.flatMap((l) => (l.resultSeq === null ? [l.callSeq] : [l.callSeq, l.resultSeq])) : [];
+  const seqs = sorted([...asked.filter((r) => kinds.includes(r.kind)).map((r) => r.seq), ...lookupSeqs]);
+  return { kind: "request_not_done", text: requestNotDoneText(kinds.map((kind) => ({ kind, foundNothing: mentions(kind) }))), seqs };
 }
 
 /** The one experience reason: every problem from a check that puts a call in review, in turn order, with the turns they rest on. */

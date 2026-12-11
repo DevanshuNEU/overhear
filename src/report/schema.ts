@@ -92,7 +92,7 @@ export const SPEECH_CLASSES = ["completion", "transfer", "intention", "offer", "
 // The call experience checks: how the call sounded to the caller, apart from the contracts. A check that ran and
 // found nothing is listed in experience.ran with no problem.
 export const EXPERIENCE_CHECKS = ["agent_ends_call", "error_handled", "spoken_format"] as const;
-export const REVIEW_REASON_KINDS = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "experience"] as const;
+export const REVIEW_REASON_KINDS = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "request_not_done", "experience"] as const;
 // The experience checks whose problems put a call in review (reason kind "experience"). The rest only say what a caller would notice.
 export const EXPERIENCE_REVIEW_CHECKS: readonly (typeof EXPERIENCE_CHECKS)[number][] = ["agent_ends_call", "error_handled"];
 
@@ -708,6 +708,14 @@ export const CallReportSchema = z
       if (reason.kind === "experience" && !r.experience.problems.some((p) => EXPERIENCE_REVIEW_CHECKS.includes(p.check))) {
         bad(["reasons", i], "an experience reason rests on a problem from agent_ends_call or error_handled");
       }
+    });
+    r.reasons.forEach((reason, i) => {
+      if (reason.kind !== "request_not_done") return;
+      const asked = reason.seqs.some((s) => {
+        const it = bySeq.get(s);
+        return it?.kind === "turn" && it.role === "caller";
+      });
+      if (!asked) bad(["reasons", i, "seqs"], "a request_not_done reason points at the caller turn that made the request");
     });
     if (r.requestSource === null && r.reasons.some((x) => x.kind === "unanswered_request")) bad(["reasons"], "unanswered_request needs a request source");
 
