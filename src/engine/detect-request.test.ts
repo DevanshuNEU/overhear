@@ -123,6 +123,16 @@ describe("callerRequests", () => {
     expect(callerRequests(ev([caller("I'd like to book a cleaning, never mind, please book that one.")])).map((r) => r.kind)).toEqual(["book"]);
   });
 
+  it("a withdrawal in one turn does not hide the request that follows it in the next", () => {
+    const e = ev([caller("I'd like to book a cleaning."), caller("Never mind I'd like to cancel my Friday visit.")]);
+    expect(callerRequests(e).map((r) => [r.seq, r.kind])).toEqual([[2, "cancel"]]);
+  });
+
+  it("side by side withdrawals act together and the kind they name can follow", () => {
+    const e = ev([caller("I'd like to book a cleaning."), caller("I'd also like to cancel my Friday visit."), caller("Never mind, forget that cancellation.")]);
+    expect(callerRequests(e).map((r) => r.kind)).toEqual(["book"]);
+  });
+
   it("a withdrawal that names a kind takes back only that kind", () => {
     const e = ev([caller("I'd like to book a cleaning."), caller("I'd also like to cancel my Friday visit."), caller("Never mind, forget that cancellation.")]);
     expect(callerRequests(e).map((r) => r.kind)).toEqual(["book"]);

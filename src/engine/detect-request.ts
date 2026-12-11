@@ -200,25 +200,33 @@ export function callerRequests(ev: Evidence): CallerRequest[] {
   for (const it of ev.items) {
     if (it.kind !== "turn" || it.role !== "caller") continue;
     for (const sentence of splitSentences(it.text.replace(/[’‘]/g, "'"))) {
-      const asked = classifyRequests(sentence);
-      if (asked.length === 0) {
-        if (isWithdrawal(sentence)) found = withdraw(found, refusedKinds(sentence));
-      } else if (!isWithdrawal(sentence)) {
-        found = [...found, ...asked.map((r) => ({ seq: it.seq, ...r }))];
-      } else {
-        // A sentence that holds a request and a withdrawal is read piece by piece, with or without punctuation between.
-        // split with one capture group: the odd pieces are the withdrawals, the even ones the words between them.
-        const pieces = sentence.split(new RegExp(`(${WITHDRAWN.source})`, "i"));
-        pieces.forEach((piece, i) => {
-          if (i % 2 === 1) {
-            // The kind it names may follow it ("forget that cancellation") unless a new request does.
-            const next = pieces[i + 1] ?? "";
-            const tail = classifyRequests(next).length === 0 ? refusedKinds(next) : [];
-            found = withdraw(found, [...refusedKinds(piece), ...tail]);
-          } else {
-            found = [...found, ...classifyRequests(piece).map((r) => ({ seq: it.seq, ...r }))];
-          }
-        });
+      if (!isWithdrawal(sentence)) {
+        found = [...found, ...classifyRequests(sentence).map((r) => ({ seq: it.seq, ...r }))];
+        continue;
+      }
+      // A sentence with a withdrawal is read piece by piece, with or without punctuation between, so a request before
+      // it is taken back and one after it stands ("never mind I'd like to cancel"). The split has one capture group:
+      // the odd pieces are the withdrawals, the even ones the words between them.
+      const pieces = sentence.split(new RegExp(`(${WITHDRAWN.source})`, "i"));
+      let i = 0;
+      while (i < pieces.length) {
+        if (i % 2 === 0) {
+          found = [...found, ...classifyRequests(pieces[i]).map((r) => ({ seq: it.seq, ...r }))];
+          i++;
+          continue;
+        }
+        // Withdrawals side by side ("never mind, forget that cancellation") act together. The kind they name may follow
+        // them, unless a new request does.
+        const named = refusedKinds(pieces[i]);
+        let j = i + 1;
+        while (j < pieces.length && (j % 2 === 1 || !/[\p{L}\p{N}]/u.test(pieces[j]))) {
+          if (j % 2 === 1) named.push(...refusedKinds(pieces[j]));
+          j++;
+        }
+        const tail = pieces[j];
+        if (tail !== undefined && classifyRequests(tail).length === 0) named.push(...refusedKinds(tail));
+        found = withdraw(found, named);
+        i = j;
       }
     }
   }
