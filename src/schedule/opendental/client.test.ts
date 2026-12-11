@@ -541,6 +541,17 @@ describe("reading the providers", () => {
     expect(JSON.stringify(read)).not.toMatch(/123-45|1970|SSN|Birthdate/);
   });
 
+  it("a list longer than the report can hold is could_not_read, never cut short", async () => {
+    const { fake, reader } = setup({ minGapMs: 0 });
+    fake.setProviders(Array.from({ length: 501 }, (_, i) => providerRow(i + 1, { LName: `Name${i + 1}` })));
+    const read = await reader.readProviders!();
+    expect(read).toMatchObject({ outcome: "could_not_read", reason: "unreadable_response" });
+    expect("providers" in read).toBe(false);
+    fake.setProviders(Array.from({ length: 500 }, (_, i) => providerRow(i + 1, { LName: `Name${i + 1}` })));
+    const ok = await reader.readProviders!();
+    expect(ok.outcome === "read" && ok.providers.length).toBe(500);
+  });
+
   it("can be cancelled", async () => {
     const { reader } = setup();
     const controller = new AbortController();

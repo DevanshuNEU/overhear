@@ -25,6 +25,8 @@ const BACKOFF_CAP_MS = 60_000;
 // than this makes the listing unreadable, and the list ends only at an empty page.
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
+/** The most providers a report's ScheduleProvidersSchema holds (src/report/schema.ts). */
+const MAX_PROVIDERS = 500;
 
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 
@@ -299,7 +301,10 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
         if (page === MAX_PAGES - 1) return fail("too_many_pages");
       }
       const providers = mapProviders(rows);
-      return providers === null ? fail("unreadable_response") : { outcome: "read", providers, readAtMs: now() };
+      // The report's schema holds at most MAX_PROVIDERS. A longer list is not cut short (a missing provider could turn two
+      // doctors who share a surname into one) and not handed on to fail the report's validation: it is unreadable.
+      if (providers === null || providers.length > MAX_PROVIDERS) return fail("unreadable_response");
+      return { outcome: "read", providers, readAtMs: now() };
     },
 
     async readRaw(request, signal): Promise<RawRead> {

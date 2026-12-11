@@ -540,3 +540,32 @@ describe("the provider the agent named, on the hosted demo", () => {
     ).toEqual({ v: 1, status: "not_read" });
   });
 });
+
+describe("providersFor under concurrent polls", () => {
+  it("shares one read per source: two polls at once read once, and a later failure never erases a good list", async () => {
+    const { providersFor } = await import("./schedule");
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow: HostedScheduleReader = {
+      source: "opendental",
+      readById: async () => { throw new Error("unused"); },
+      listDay: async () => { throw new Error("unused"); },
+      readProviders: async () => {
+        calls += 1;
+        await gate;
+        return calls === 1 ? { outcome: "read", providers: [{ id: "1", names: ["Dr. Osei"] }], readAtMs: clock } : { outcome: "could_not_read", reason: "network", readAtMs: clock };
+      },
+    };
+    const a = providersFor(Promise.resolve(slow), "src-x", clock);
+    const b = providersFor(Promise.resolve(slow), "src-x", clock);
+    release();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect(calls).toBe(1);
+    expect(ra.providers.status).toBe("read");
+    expect(rb.providers).toEqual(ra.providers);
+    // A refresh that fails after the good list keeps it.
+    const later = await providersFor(Promise.resolve(slow), "src-x", clock + PROVIDERS_TTL_MS + 1);
+    expect(later.providers.status).toBe("read");
+  });
+});

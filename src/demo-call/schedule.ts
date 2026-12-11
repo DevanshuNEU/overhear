@@ -226,6 +226,7 @@ const providersCache = new Map<string, ProvidersEntry>();
 /** Forgets the cached provider lists. For tests, which move their own clock. */
 export function resetProvidersCacheForTests(): void {
   providersCache.clear();
+  providersInFlight.clear();
 }
 
 const providersOf = (e: ProvidersEntry): ScheduleProviders => (e.result.status === "read" ? e.result : (e.good ?? e.result));
@@ -236,12 +237,24 @@ const providersOf = (e: ProvidersEntry): ScheduleProviders => (e.result.status =
  * be tried again, retry is true so the page asks again. A refresh that fails after a good read keeps the good list. A reader that
  * cannot list providers gives not_read. Never throws.
  */
-async function providersFor(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<{ providers: ScheduleProviders; retry: boolean }> {
+type ProvidersAnswer = { providers: ScheduleProviders; retry: boolean };
+/** The read in flight per source: a poll that arrives meanwhile waits for it instead of starting another. */
+const providersInFlight = new Map<string, Promise<ProvidersAnswer>>();
+
+export async function providersFor(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
   const cached = providersCache.get(key);
   if (cached !== undefined) {
     const ttl = cached.result.status !== "could_not_read" || cached.failures >= MAX_SETTLED_ATTEMPTS ? PROVIDERS_TTL_MS : MIN_READ_GAP_MS;
     if (now - cached.at < ttl) return { providers: providersOf(cached), retry: cached.result.status === "could_not_read" && cached.failures < MAX_SETTLED_ATTEMPTS && cached.good === undefined };
   }
+  const running = providersInFlight.get(key);
+  if (running !== undefined) return running;
+  const started = readProvidersOnce(reader, key, now).finally(() => providersInFlight.delete(key));
+  providersInFlight.set(key, started);
+  return started;
+}
+
+async function readProvidersOnce(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
   const fail = (reason: CouldNotReadReason): ScheduleProviders => ({ v: 1, status: "could_not_read", reason });
   let result: ScheduleProviders;
   try {
@@ -255,8 +268,10 @@ async function providersFor(reader: Promise<HostedScheduleReader>, key: string, 
   } catch {
     result = fail("network");
   }
-  const failures = result.status === "could_not_read" ? (cached?.failures ?? 0) + 1 : 0;
-  const entry: ProvidersEntry = { at: now, result, good: result.status === "read" ? result : cached?.good, failures };
+  // The entry as it stands now, not as it stood when this read began: a good list stored meanwhile is never erased by a failure.
+  const prev = providersCache.get(key);
+  const failures = result.status === "could_not_read" ? (prev?.failures ?? 0) + 1 : 0;
+  const entry: ProvidersEntry = { at: now, result, good: result.status === "read" ? result : prev?.good, failures };
   providersCache.set(key, entry);
   return { providers: providersOf(entry), retry: result.status === "could_not_read" && failures < MAX_SETTLED_ATTEMPTS && entry.good === undefined };
 }

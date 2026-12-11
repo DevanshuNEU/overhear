@@ -1022,29 +1022,76 @@ export interface NamedProviders {
   unmapped: string[];
 }
 
+/** A name ends where no letter, digit or hyphen-and-letter follows: "Osei" is not the start of "Osei-Smith". A possessive is fine. */
+const NAME_END = "(?!-?[\\p{L}\\p{N}])";
+/** A name starts where no letter, digit, hyphen or apostrophe comes before it. */
+const NAME_START = "(?<![\\p{L}\\p{N}'’-])";
+const DOCTOR_TITLE = "(?:dr|doctor)\\.?";
+const words = (s: string) => s.trim().split(/\s+/).map(escape).join("\\s+");
+
 /**
- * Which of a practice's providers a sentence names (booked_on_schedule rule 14a). A provider is named when the words hold
- * one of its names as a title and surname ("Dr. Osei"), a title with first and surname, or a first and surname ("Amara
- * Osei"). A surname alone is never enough, so "you may" is never Dr. May, and an abbreviation is never spoken. A title other
- * than Dr or Doctor is not a provider: "Mr. Ellis" is the patient. A doctor named with a title who fits no provider is
- * reported in unmapped, so the caller can tell naming nobody apart from naming someone the list cannot place.
+ * The ways a provider can be named in speech, as patterns. Only a doctor's title ("Dr", "Doctor") with the whole surname, or
+ * a first name with the whole surname, names a provider: a patient's title ("Mr", "Mrs", "Ms", "Nurse") never does, and a
+ * surname alone never does. The surname is the whole text after "Dr." in a title alias ("de la Cruz", "Van Dyke", "O'Neil",
+ * "Osei-Smith"); a first name is what a full-name alias holds before that surname. Abbreviations are never spoken.
+ */
+function providerPatterns(names: string[]): RegExp[] {
+  const surnames = names.flatMap((n) => {
+    const m = /^(?:dr|doctor)\.?\s+(.+)$/i.exec(n.trim());
+    return m ? [m[1].trim()] : [];
+  });
+  const out: RegExp[] = [];
+  const make = (src: string) => out.push(new RegExp(`${NAME_START}(?:${src})${NAME_END}`, "iu"));
+  for (const sur of surnames) {
+    make(`${DOCTOR_TITLE}\\s+${words(sur)}`);
+    for (const n of names) {
+      const full = n.trim();
+      const tail = ` ${sur.toLowerCase()}`;
+      if (/^(?:dr|doctor)\b/i.test(full) || !full.toLowerCase().endsWith(tail)) continue;
+      const first = full.slice(0, full.length - tail.length).trim();
+      if (first) {
+        make(`${DOCTOR_TITLE}\\s+${words(first)}\\s+${words(sur)}`);
+        make(`${words(first)}\\s+${words(sur)}`);
+      }
+    }
+  }
+  return out;
+}
+
+const PARTICLE = "(?:de|la|del|di|da|van|von|der|den|bin|al|le|du|st)";
+/** A doctor named with a title in the words: "Dr. Reyes", "Doctor Van Dyke", "Dr. Amara Osei", as said. */
+const DOCTOR_MENTION = new RegExp(
+  `${NAME_START}(?:[Dd]r|[Dd]octor|DR|DOCTOR)\\.?\\s+(?:${PARTICLE}\\s+)*\\p{Lu}[\\p{L}'’-]*(?:\\s+(?:${PARTICLE}\\s+)*\\p{Lu}[\\p{L}'’-]*)?`,
+  "gu",
+);
+
+/**
+ * Which of a practice's providers a sentence names (booked_on_schedule rule 14a), by providerPatterns. A doctor named with
+ * a title who fits no listed provider is reported in unmapped, so the caller can tell naming nobody apart from naming someone
+ * the list cannot place: "Dr. Cruz" is not "Dr. de la Cruz", and "Dr. Osei-Smith" is not "Dr. Osei".
  */
 export function providersNamed(text: string, providers: { id: string; names: string[] }[]): NamedProviders {
-  const forms = (p: { names: string[] }) => p.names.flatMap((n) => { const parts = nameParts(n); return parts ? [parts] : []; });
+  const patterns = providers.map((p) => ({ id: p.id, patterns: providerPatterns(p.names) }));
   const ids: string[] = [];
   const said: string[] = [];
-  for (const p of providers) {
-    for (const parts of forms(p)) {
-      const hit = findFullName(text, parts);
+  for (const p of patterns) {
+    for (const re of p.patterns) {
+      const hit = re.exec(text);
       if (hit) {
         ids.push(p.id);
-        said.push(hit);
+        said.push(hit[0]);
         break;
       }
     }
   }
-  const doctors = spokenValues("name", text, { callStartMs: null, tz: "UTC", policyTz: false, otherNames: [] }).filter((m) => /^(?:dr|doctor)\b/i.test(m));
-  const unmapped = doctors.filter((m) => !providers.some((p) => forms(p).some((parts) => findFullName(m, parts) !== null)));
+  const unmapped: string[] = [];
+  for (const m of text.matchAll(DOCTOR_MENTION)) {
+    let mention = m[0].replace(/['’]s$/, "");
+    const parts = mention.split(/\s+/);
+    // "Dr. Osei Friday": a weekday or month after the name is not part of it.
+    if (parts.length > 2 && CALENDAR_WORDS.has(parts[parts.length - 1].toLowerCase())) mention = parts.slice(0, -1).join(" ");
+    if (!patterns.some((p) => p.patterns.some((re) => re.test(mention)))) unmapped.push(mention);
+  }
   return { ids, said, unmapped };
 }
 

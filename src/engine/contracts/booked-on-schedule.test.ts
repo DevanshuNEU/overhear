@@ -482,6 +482,58 @@ describe("booked_on_schedule", () => {
       });
     });
 
+    describe("names that are easy to get wrong", () => {
+      const ELLIS = { id: "5", names: ["Dr. Ellis", "Sam Ellis"] };
+      const list = (...more: { id: string; names: string[] }[]): ScheduleProviders => ({ v: 1, status: "read", list: [OSEI, NAIR, ...more] });
+      const say = (name: string) => told(`You're booked for Friday at 2 PM with ${name}.`);
+
+      it("a patient title never names a provider: Mr. Ellis is not Dr. Ellis", () => {
+        const items = told("Mr. Ellis, you're booked for Friday at 2 PM.");
+        const r = run(items, [onNair], { providers: list(ELLIS) });
+        expect(r.out.result).toBe("passed");
+        for (const title of ["Mrs.", "Ms.", "Miss", "Nurse", "Prof."]) {
+          expect(run(told(`${title} Ellis, you're booked for Friday at 2 PM.`), [onNair], { providers: list(ELLIS) }).out.result, title).toBe("passed");
+        }
+        // The full name still names the provider.
+        expect(run(told("You're booked for Friday at 2 PM with Sam Ellis."), [onNair], { providers: list(ELLIS) }).out.result).toBe("violated");
+      });
+
+      it.each([
+        ["de la Cruz", "Ana de la Cruz"],
+        ["Van Dyke", "Jan Van Dyke"],
+        ["O'Neil", "Pat O'Neil"],
+        ["Osei-Smith", "Lee Osei-Smith"],
+      ])("a compound surname (%s) is matched whole: right provider passes, another is violated", (surname, full) => {
+        const p = { id: "7", names: [`Dr. ${surname}`, full] };
+        const atP = read({ row: row({ providerId: "7" }) });
+        expect(run(say(`Dr. ${surname}`), [atP], { providers: list(p) }).out.result).toBe("passed");
+        expect(run(say(full), [atP], { providers: list(p) }).out.result).toBe("passed");
+        const r = run(say(`Dr. ${surname}`), [onNair], { providers: list(p) });
+        expect(r.out.result).toBe("violated");
+        expect(r.finding.text).toMatch(new RegExp(`^Told Dr\\. ${surname.replace("'", "'")}\\. The schedule has Dr\\. Nair\\.`));
+      });
+
+      it("a part of a compound surname is not the provider: Dr. Cruz stays unmapped, so the rule is unverified, not skipped", () => {
+        const p = { id: "7", names: ["Dr. de la Cruz", "Ana de la Cruz"] };
+        const r = run(say("Dr. Cruz"), [onNair], { providers: list(p) });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_provider_unknown"]);
+        const dyke = run(say("Dr. Dyke"), [onNair], { providers: list({ id: "8", names: ["Dr. Van Dyke", "Jan Van Dyke"] }) });
+        expect(dyke.finding.gaps).toEqual(["schedule_provider_unknown"]);
+      });
+
+      it("a longer surname is not a shorter one: Dr. Osei-Smith is not Dr. Osei, and Dr. Osei still is", () => {
+        const unknown = run(say("Dr. Osei-Smith"), [onNair], { providers: list() });
+        expect(unknown.out.result).toBe("unverified");
+        expect(unknown.finding.gaps).toEqual(["schedule_provider_unknown"]);
+        const both = list({ id: "9", names: ["Dr. Osei-Smith", "Lee Osei-Smith"] });
+        expect(run(say("Dr. Osei"), [onNair], { providers: both }).finding.text).toMatch(/^Told Dr\. Osei\. The schedule has Dr\. Nair\./);
+        expect(run(say("Dr. Osei-Smith"), [read({ row: row({ providerId: "9" }) })], { providers: both }).out.result).toBe("passed");
+        expect(run(say("Dr. Osei"), [onOsei], { providers: both }).out.result).toBe("passed");
+        expect(run(say("Dr. Osei's"), [onOsei], { providers: both }).out.result).toBe("passed");
+      });
+    });
+
     it("sits after the duplicate rule and before the time rule", () => {
       const listing = read({ via: "day_listing", ref: "5002", readAtMs: END + 600_001, row: row({ id: "5002", providerId: "3" }) });
       const dup = run(WITH_OSEI, [onNair, listing], { providers: READ_LIST });
