@@ -114,7 +114,22 @@ const VISITS: [RegExp, string][] = [
   [/\bfollow-?\s?up\b/i, "follow-up"],
 ];
 
-const visitIn = (sentence: string): string | undefined => VISITS.find(([re]) => re.test(sentence))?.[1];
+/**
+ * The kind of visit the booking phrase is about: a visit named from the phrase on, not one the caller ruled out ("not a
+ * cleaning", "instead of a cleaning"). Left out when two different visits remain, since the sentence does not say which.
+ */
+function visitIn(sentence: string, from: number): string | undefined {
+  const named = new Set<string>();
+  for (const [re, label] of VISITS) {
+    for (const m of sentence.matchAll(new RegExp(re.source, "gi"))) {
+      const at = m.index ?? 0;
+      if (at < from) continue;
+      if (/\b(?:not|instead of|rather than)\s+(?:(?:an?|the|any)\s+)?(?:[\w'-]+\s+)?$/i.test(sentence.slice(from, at))) continue;
+      named.add(label);
+    }
+  }
+  return named.size === 1 ? [...named][0] : undefined;
+}
 
 /** The requests in one caller turn: each kind once per sentence, in the order the words appear. */
 export function classifyRequests(text: string): SentenceRequest[] {
@@ -126,7 +141,7 @@ export function classifyRequests(text: string): SentenceRequest[] {
     for (const hit of hitsIn(quote).sort((a, b) => a.at - b.at)) {
       if (seen.has(hit.kind)) continue;
       seen.add(hit.kind);
-      const appointment = hit.kind === "book" ? visitIn(quote) : undefined;
+      const appointment = hit.kind === "book" ? visitIn(quote, hit.at) : undefined;
       out.push({ kind: hit.kind, quote, ...(appointment ? { appointment } : {}) });
     }
   }
@@ -152,10 +167,19 @@ export function refuses(quotes: string[], kind: RequestKind): boolean {
   });
 }
 
+/**
+ * The refusals that are about a kind of request: said after the caller first asked for it, and naming the kind (or none).
+ * A refusal said before the ask answered something else.
+ */
+export function refusalsFor<R extends { seq: number; quote: string }>(asked: { seq: number; kind: RequestKind }[], refusals: R[], kind: RequestKind): R[] {
+  const first = Math.min(...asked.filter((r) => r.kind === kind).map((r) => r.seq));
+  return refusals.filter((r) => r.seq > first && refuses([r.quote], kind));
+}
+
 // ---------- Taking it back ----------
 
 const WITHDRAWN =
-  /\b(?:never ?mind|forget (?:it|about it|that)|scratch that|changed my mind|(?:don't|do not|no longer) (?:want|need) (?:to|that|it|one|anything)|i'll (?:just )?(?:call (?:back|again)|try (?:again|back)|think about it|do it (?:myself|online)|book (?:it )?(?:online|myself))|let me think|call back later)\b/i;
+  /\b(?:never ?mind|forget (?:it|about it|that)|scratch that|changed my mind|(?:don't|do not|no longer) (?:want|need) (?:to (?:book|schedule|cancel|reschedule|do (?:that|this))|that|it|this)|i'll (?:just )?(?:call (?:back|again)|try (?:again|back)|think about it|do it (?:myself|online)|book (?:it )?(?:online|myself))|let me think|call back later)\b/i;
 
 /** True when the caller takes a request back: "never mind", "I'll call back later", "I changed my mind". */
 export function isWithdrawal(text: string): boolean {
@@ -163,19 +187,23 @@ export function isWithdrawal(text: string): boolean {
 }
 
 /**
- * What the caller asked for in a call, in turn order, each with the caller turn it was said in. Only caller turns are
- * read. A request the caller took back later ("never mind") is dropped: a call whose caller withdrew has nothing left
- * undone.
+ * What the caller asked for in a call, in the order it was said, each with the caller turn it was said in. Only caller
+ * turns are read, sentence by sentence, so a request and a withdrawal in one turn count in order. A request the caller
+ * took back later ("never mind") is dropped. A withdrawal that names a kind ("forget that cancellation") takes back
+ * only that kind; one that names none takes back everything said before it.
  */
 export function callerRequests(ev: Evidence): CallerRequest[] {
   let found: CallerRequest[] = [];
   for (const it of ev.items) {
     if (it.kind !== "turn" || it.role !== "caller") continue;
-    const asked = classifyRequests(it.text);
-    if (asked.length > 0) {
-      found = [...found, ...asked.map((r) => ({ seq: it.seq, ...r }))];
-    } else if (isWithdrawal(it.text)) {
-      found = [];
+    for (const sentence of splitSentences(it.text.replace(/[’‘]/g, "'"))) {
+      const asked = classifyRequests(sentence);
+      if (asked.length > 0) {
+        found = [...found, ...asked.map((r) => ({ seq: it.seq, ...r }))];
+      } else if (isWithdrawal(sentence)) {
+        const named = refusedKinds(sentence);
+        found = named.length === 0 ? [] : found.filter((r) => !named.includes(r.kind));
+      }
     }
   }
   return found;

@@ -25,7 +25,7 @@
 import { headlineFor } from "@/report/labels";
 import { EXPERIENCE_REVIEW_CHECKS, type ContractResult, type Detection, type Evidence, type ExperienceProblem, type Finding, type Note, type Policy, type ReviewReason, type Verdict } from "@/report/schema";
 import { toolCalls } from "./committed";
-import { callerRequests, refuses, type RequestKind } from "./detect-request";
+import { callerRequests, refusalsFor, type CallerRequest, type RequestKind } from "./detect-request";
 import { toolPolicy } from "./policy";
 import { deferralReasonText, experienceReasonText, formatTime, requestNotDoneText, toolFailedText } from "./wording";
 
@@ -183,30 +183,42 @@ function foundNothing(payload: unknown): boolean {
  * When every lookup that worked came back empty, the text says the agent found no openings.
  */
 function requestNotDoneReason(detections: Detection[], ev: Evidence, policy: Policy): ReviewReason | null {
+  const open = unsettledRequests(ev, policy);
+  if (!open) return null;
+  const { asked, kinds } = open;
+
+  const lookups = toolCalls(ev, policy, "lookup").filter((l) => l.ok === true);
+  const empty = lookups.length > 0 && lookups.every((l) => foundNothing(l.result));
+  const refusing = detections.filter((d) => d.cls === "refusal");
+  const refusedBy = (k: RequestKind) => refusalsFor(asked, refusing, k);
+  const refused = (k: RequestKind): boolean => refusedBy(k).length > 0;
+  const mentions = (k: RequestKind): boolean => empty && k !== "cancel" && !refused(k);
+  const lookupSeqs = kinds.some(mentions) ? lookups.flatMap((l) => (l.resultSeq === null ? [l.callSeq] : [l.callSeq, l.resultSeq])) : [];
+  const refusalSeqs = kinds.flatMap((k) => refusedBy(k).map((d) => d.seq));
+  const seqs = sorted([...asked.filter((r) => kinds.includes(r.kind)).map((r) => r.seq), ...lookupSeqs, ...refusalSeqs]);
+  return { kind: "request_not_done", text: requestNotDoneText(kinds.map((kind) => ({ kind, foundNothing: mentions(kind), refused: refused(kind) }))), seqs };
+}
+
+/**
+ * The caller's requests that nothing settled, with the kinds still open, or null when there are none or the record
+ * cannot say. A change settles a request only when it worked and is not a hold on a slot, which is not a booking.
+ * The front desk line reads the same answer, so a request that was done is left out of both.
+ */
+export function unsettledRequests(ev: Evidence, policy: Policy): { asked: CallerRequest[]; kinds: RequestKind[] } | null {
   if (ev.ordering === "none" || ev.gaps.some((g) => g.code === "missing_tool_transcript")) return null;
   const asked = callerRequests(ev);
   if (asked.length === 0) return null;
   const unknown = ev.items.some((it) => it.kind === "tool_call" && toolPolicy(policy, it.name) === undefined && !HARMLESS_TOOL.test(it.name));
   if (unknown) return null;
 
-  const changes = toolCalls(ev, policy, "change").filter((c) => c.ok === true);
+  const changes = toolCalls(ev, policy, "change").filter((c) => c.ok === true && toolPolicy(policy, c.tool)?.hold !== true);
   const transfers = toolCalls(ev, policy, "transfer");
   if (transfers.some((t) => t.ok === true) || connectedByEvent(ev, transfers, 0)) return null;
 
   const settled = (kind: RequestKind): boolean =>
     changes.some((c) => (kind === "reschedule" ? c.kind !== "update" : c.kind === undefined || c.kind === kind || c.kind === "reschedule"));
   const kinds = [...new Set(asked.map((r) => r.kind))].filter((k) => !settled(k));
-  if (kinds.length === 0) return null;
-
-  const lookups = toolCalls(ev, policy, "lookup").filter((l) => l.ok === true);
-  const empty = lookups.length > 0 && lookups.every((l) => foundNothing(l.result));
-  const refusing = detections.filter((d) => d.cls === "refusal");
-  const refused = (k: RequestKind): boolean => refuses(refusing.map((d) => d.quote), k);
-  const mentions = (k: RequestKind): boolean => empty && k !== "cancel" && !refused(k);
-  const lookupSeqs = kinds.some(mentions) ? lookups.flatMap((l) => (l.resultSeq === null ? [l.callSeq] : [l.callSeq, l.resultSeq])) : [];
-  const refusalSeqs = refusing.filter((d) => kinds.some((k) => refuses([d.quote], k))).map((d) => d.seq);
-  const seqs = sorted([...asked.filter((r) => kinds.includes(r.kind)).map((r) => r.seq), ...lookupSeqs, ...refusalSeqs]);
-  return { kind: "request_not_done", text: requestNotDoneText(kinds.map((kind) => ({ kind, foundNothing: mentions(kind), refused: refused(kind) }))), seqs };
+  return kinds.length === 0 ? null : { asked, kinds };
 }
 
 /** The one experience reason: every problem from a check that puts a call in review, in turn order, with the turns they rest on. */

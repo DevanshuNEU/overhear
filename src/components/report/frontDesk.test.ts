@@ -143,6 +143,24 @@ describe("the What to do line", () => {
       expect(whatToDoOf({ ...refused("I can't cancel that"), evidence: saying("Can I move my appointment?").evidence })).toBe("Call Jordan Ellis back. They asked to move their appointment and nothing was moved.");
     });
 
+    it("leaves out a request that was done, even when it shares a turn with one that was not", () => {
+      const report = saying("Cancel my appointment and book one for Monday.");
+      const top = Math.max(...report.evidence.items.map((it) => it.seq));
+      const done: CallReport = {
+        ...report,
+        policy: { ...report.policy, tools: { ...report.policy.tools, cancel_appointment: { role: "change", kind: "cancel" } } },
+        evidence: {
+          ...report.evidence,
+          items: [
+            ...report.evidence.items,
+            { kind: "tool_call", seq: top + 1, id: "c1", name: "cancel_appointment", args: {} },
+            { kind: "tool_result", seq: top + 2, id: "c1", ok: true, platformOk: true, payload: {} },
+          ],
+        },
+      };
+      expect(whatToDoOf(done)).toBe("Call Jordan Ellis back. They asked to book an appointment and nothing was booked.");
+    });
+
     it("says the patient when the record has no name", () => {
       const noName = withArgs(real(), "verify_patient", {});
       const noResultName = { ...noName, evidence: { ...noName.evidence, items: noName.evidence.items.map((it) => (it.kind === "tool_result" ? { ...it, payload: { verified: true } } : it)) } };

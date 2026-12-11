@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { callerRequests, classifyRequests, isWithdrawal, refusedKinds, refuses } from "./detect-request";
+import { callerRequests, classifyRequests, isWithdrawal, refusalsFor, refusedKinds, refuses } from "./detect-request";
 import phrasings from "./request-phrasings.json";
 import { ev, type ItemSpec } from "./testing/build";
 
@@ -35,6 +35,15 @@ describe("classifyRequests", () => {
     expect(classifyRequests("Yes, please book that one.")[0].appointment).toBeUndefined();
   });
 
+  it("takes the visit from the booking phrase, not from a visit the caller ruled out", () => {
+    expect(classifyRequests("I'd like to book an exam, not a cleaning.")[0].appointment).toBe("exam");
+    expect(classifyRequests("I'd like to book an exam instead of a cleaning.")[0].appointment).toBe("exam");
+  });
+
+  it("leaves the visit out when two are named and it is unclear which is meant", () => {
+    expect(classifyRequests("I'd like to book a cleaning and an exam.")[0].appointment).toBeUndefined();
+  });
+
   it("reports each kind once per sentence", () => {
     expect(kinds("I want to book, I need to book, please book it.")).toEqual(["book"]);
   });
@@ -49,7 +58,7 @@ describe("isWithdrawal", () => {
   it.each(["Never mind.", "Actually, forget it.", "I changed my mind.", "I'll call back later.", "I'll think about it.", "I don't want to do that anymore, I don't need it."])("%s", (t) => {
     expect(isWithdrawal(t)).toBe(true);
   });
-  it.each(["No, that's all. Thank you. Bye.", "Yes, please book that one.", "I'd like to book a cleaning."])("not: %s", (t) => {
+  it.each(["No, I don't need anything else.", "No, I don't want anything else.", "No, that's all. Thank you. Bye.", "Yes, please book that one.", "I'd like to book a cleaning."])("not: %s", (t) => {
     expect(isWithdrawal(t)).toBe(false);
   });
 });
@@ -98,8 +107,36 @@ describe("callerRequests", () => {
     expect(callerRequests(e).map((r) => r.seq)).toEqual([3]);
   });
 
+  it("reads a request and a withdrawal in one turn in the order they were said", () => {
+    expect(callerRequests(ev([caller("I'd like to book a cleaning. Never mind, I'll call back later.")]))).toEqual([]);
+    expect(callerRequests(ev([caller("Never mind. Actually, please book that one.")])).map((r) => r.kind)).toEqual(["book"]);
+  });
+
+  it("a withdrawal that names a kind takes back only that kind", () => {
+    const e = ev([caller("I'd like to book a cleaning."), caller("I'd also like to cancel my Friday visit."), caller("Never mind, forget that cancellation.")]);
+    expect(callerRequests(e).map((r) => r.kind)).toEqual(["book"]);
+  });
+
+  it("a withdrawal that names no kind takes back every request", () => {
+    const e = ev([caller("I'd like to book a cleaning."), caller("I'd also like to cancel my Friday visit."), caller("Forget it.")]);
+    expect(callerRequests(e)).toEqual([]);
+  });
+
   it("an agent turn that says never mind withdraws nothing", () => {
     const e = ev([caller("I'd like to book a cleaning."), agent("Never mind that, let me check.")]);
     expect(callerRequests(e)).toHaveLength(1);
+  });
+});
+
+describe("refusalsFor", () => {
+  const asked = [{ seq: 4, kind: "book" as const, quote: "I'd like to book" }];
+  const refusal = (seq: number, quote: string) => ({ seq, quote });
+  it("counts a refusal said after the request, scoped to the kind", () => {
+    expect(refusalsFor(asked, [refusal(6, "I can't book that")], "book")).toHaveLength(1);
+    expect(refusalsFor(asked, [refusal(6, "I can't cancel that")], "book")).toHaveLength(0);
+    expect(refusalsFor(asked, [refusal(6, "I'm not able to help with that")], "book")).toHaveLength(1);
+  });
+  it("ignores a refusal said before the request", () => {
+    expect(refusalsFor(asked, [refusal(2, "I'm not able to help with billing")], "book")).toEqual([]);
   });
 });

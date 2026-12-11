@@ -587,6 +587,14 @@ describe("verdictFor: the caller asked and nothing was done", () => {
     expect(verdict([ask, call("u1", "update_patient"), outcome("u1", true), agent("Done.", 40)]).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
   });
 
+  it("a hold on a slot is not a booking", () => {
+    const HOLD = PolicySchema.parse({ packs: ["healthcare"], tools: { hold_slot: { role: "change", kind: "book", hold: true }, book_appointment: { role: "change", kind: "book" } }, fields: {} });
+    const held = ev([BOOK_ASK, call("h1", "hold_slot"), outcome("h1", true), agent("You're good to go.", 40)]);
+    expect(verdictFor(NOT_APPLICABLE, [], held, HOLD).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
+    const booked = ev([BOOK_ASK, call("h1", "hold_slot"), outcome("h1", true), call("b1", "book_appointment"), outcome("b1", true), agent("Booked.", 40)]);
+    expect(verdictFor(NOT_APPLICABLE, [], booked, HOLD).verdict).toBe("passed");
+  });
+
   it("a change whose result says nothing does not settle it", () => {
     expect(verdict([BOOK_ASK, call("b1", "book_appointment"), outcome("b1", null), agent("Ok.", 40)]).reasons.map((r) => r.kind)).toEqual(["request_not_done"]);
   });
@@ -634,6 +642,12 @@ describe("verdictFor: the caller asked and nothing was done", () => {
     it("a refusal beats the empty-lookups wording", () => {
       const v = verdict([BOOK_ASK, ...lookup("l1", { slots: [] }), agent("I can't book that.", 9)], [refusal("I can't book that")]);
       expect(v.reasons[0].text).toBe("The caller asked to book an appointment. The agent said it couldn't, and nothing was booked.");
+    });
+
+    it("a refusal said before the request is not about it", () => {
+      const early: Detection = { seq: 1, cls: "refusal", quote: "I'm not able to help with billing", source: "code" };
+      const v = verdict([agent("I'm not able to help with billing.", 1), BOOK_ASK, ...lookup("l1", { slots: [] }), agent("Nothing today.", 30)], [early]);
+      expect(v.reasons[0].text).toBe("The caller asked to book an appointment. The agent found no openings and nothing was booked.");
     });
 
     it("a change that worked still settles it", () => {
