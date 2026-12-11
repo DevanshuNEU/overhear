@@ -100,7 +100,7 @@ describe("proxy", () => {
 
   describe("public sample calls (OVERHEAR_PUBLIC_SAMPLES)", () => {
     const PUBLIC = ["/", "/reports/call_sample_failed", "/reports/call_nope"];
-    const STILL_GATED = ["/test-call", "/reportsx", "/anything-else"];
+    const STILL_GATED = ["/owner", "/reports", "/api/unknown"];
 
     it("is off by default: every page stays behind the password", async () => {
       vi.stubEnv("OVERHEAR_LOCAL", "");
@@ -116,6 +116,59 @@ describe("proxy", () => {
       for (const path of PUBLIC) expect((await proxy(reqOf(path))).status, path).toBe(200);
       for (const path of STILL_GATED) expect((await proxy(reqOf(path))).status, path).toBe(401);
       expect((await proxy(reqOf("/_next/static/chunks/app.js"))).status).toBe(200);
+    });
+
+    describe("an address that is not a page", () => {
+      const publicHosted = () => {
+        vi.stubEnv("OVERHEAR_LOCAL", "");
+        vi.stubEnv("OVERHEAR_PUBLIC_SAMPLES", "1");
+        process.env.DASHBOARD_PASSWORD = "secret";
+      };
+
+      it("goes on to Next's not-found page, with no password prompt", async () => {
+        publicHosted();
+        for (const path of ["/nope", "/pricing", "/reportsx", "/anything-else", "/a/b/c"]) {
+          const res = await proxy(reqOf(path));
+          expect(res.status, path).toBe(200);
+          expect(res.headers.get("www-authenticate"), path).toBeNull();
+          expect(res.headers.get("x-middleware-next"), path).toBe("1");
+        }
+      });
+
+      it("sends /test-call to the live call section and /files to the home page, with a 307", async () => {
+        publicHosted();
+        for (const path of ["/test-call", "/test-call/"]) {
+          const res = await proxy(reqOf(path));
+          expect(res.status, path).toBe(307);
+          expect(res.headers.get("location"), path).toBe("http://localhost/#call");
+          expect(res.headers.get("www-authenticate"), path).toBeNull();
+        }
+        for (const path of ["/files", "/files/"]) {
+          const res = await proxy(reqOf(path));
+          expect(res.status, path).toBe(307);
+          expect(res.headers.get("location"), path).toBe("http://localhost/");
+        }
+      });
+
+      it("keeps /owner behind the password, a product API at 404 and a demo call API public", async () => {
+        publicHosted();
+        const owner = await proxy(reqOf("/owner"));
+        expect(owner.status).toBe(401);
+        expect(owner.headers.get("www-authenticate")).toContain("Basic");
+        expect((await proxy(reqOf("/api/connect"))).status).toBe(404);
+        expect((await proxy(reqOf("/api/demo-calls"))).status).toBe(200);
+      });
+
+      it("changes nothing with the flag off or in local mode", async () => {
+        vi.stubEnv("OVERHEAR_LOCAL", "");
+        vi.stubEnv("OVERHEAR_PUBLIC_SAMPLES", "");
+        process.env.DASHBOARD_PASSWORD = "secret";
+        for (const path of ["/nope", "/test-call", "/files"]) {
+          const res = await proxy(reqOf(path));
+          expect(res.status, path).toBe(401);
+          expect(res.headers.get("www-authenticate"), path).toContain("Basic");
+        }
+      });
     });
 
     it("any other value leaves the gate as it was", async () => {
