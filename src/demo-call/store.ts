@@ -22,6 +22,7 @@ import { policyFor } from "@/engine/policy";
 import type { EngineOptions, Outcome } from "@/engine/types";
 import { clinicBackendSettings, env } from "@/lib/env";
 import { createOpenDentalReader } from "@/schedule/opendental/client";
+import { bookingSummary } from "./booking";
 import { hostedSchedule, type HostedSchedule, type HostedScheduleReader, type PendingRead } from "./schedule";
 import { rowFor, type PullRow } from "@/pull/pull";
 import { EMPTY_TRANSCRIPT_GRACE_MS, RESULT_TIMEOUT_MS } from "@/pull/test-call";
@@ -36,6 +37,8 @@ export const MIN_ASK_MS = 2000;
 /** How many outcomes are kept, and for how long. */
 export const MAX_READY = 50;
 export const READY_TTL_MS = 60 * 60 * 1000;
+/** How long a call may wait on the practice schedule before its page shows the verdict it has. The same five minutes the card on the sample list waits. */
+export const SCHEDULE_WAIT_MAX_MS = 5 * 60 * 1000;
 /** How many calls' last answers and end times are remembered, so a stream of ids cannot grow the maps. */
 const MAX_TRACKED = 200;
 
@@ -44,11 +47,12 @@ export type DemoResult =
   | { status: "did_not_connect" }
   | { status: "timeout" }
   // scheduleReads is there only while a read of the practice schedule is still to come: the seconds until each is due.
-  | { status: "ready"; row: PullRow; scheduleReads?: PendingRead[] };
+  // booking is the booking the call made in words, sent with scheduleReads so the card can say what it is waiting to confirm.
+  | { status: "ready"; row: PullRow; scheduleReads?: PendingRead[]; booking?: string };
 export type DemoAnswer = { ok: true; result: DemoResult } | { ok: false; code: DemoCallErrorCode };
 
 // pending: schedule reads still to come. While there are any, the answer is not final and is made again on the next poll.
-type Ready = { row: PullRow; report: CallReport | null; at: number; pending: PendingRead[] };
+type Ready = { row: PullRow; report: CallReport | null; at: number; pending: PendingRead[]; booking?: string; waitingSince: number };
 type Last = { at: number; answer: DemoAnswer };
 type State = { ready: Map<string, Ready>; last: Map<string, Last>; endedAt: Map<string, number>; inflight: Map<string, Promise<DemoAnswer>> };
 
@@ -91,6 +95,14 @@ function liveReady(id: string, now: number): Ready | undefined {
     return undefined;
   }
   return hit;
+}
+
+/** A call still waiting on a schedule read, as of `now`: the seconds until the soonest read is due, and the booking in words. Undefined when none is waiting or the call is not kept. */
+export function demoCallWaiting(callId: string, now: number = Date.now()): { dueInSec: number; booking?: string } | undefined {
+  const hit = liveReady(callId, now);
+  if (!hit || hit.pending.length === 0 || now - hit.waitingSince > SCHEDULE_WAIT_MAX_MS) return undefined;
+  const dueInSec = Math.max(0, Math.ceil(Math.min(...hit.pending.map((p) => p.dueInSec)) - (now - hit.at) / 1000));
+  return { dueInSec, ...(hit.booking ? { booking: hit.booking } : {}) };
 }
 
 /** The report of a call this server checked, while it is kept. */
@@ -212,9 +224,14 @@ async function ask(callId: string, deps: Deps, now: number): Promise<DemoAnswer>
         else outcome = { kind: "error", callId, message: "Could not check this call." };
       }
       const row = rowFor(meta, report ? { kind: "report", report } : outcome);
-      s.ready.set(callId, { row, report, at: now, pending: hosted.pending });
+      const waiting = hosted.pending.length > 0;
+      const booking = waiting ? bookingSummary(report) : undefined;
+      // When the wait began: the first answer that had a read to come. Kept across asks, so the report page can give up at the same five minutes the card does.
+      const earlier = s.ready.get(callId);
+      const waitingSince = earlier && earlier.pending.length > 0 ? earlier.waitingSince : now;
+      s.ready.set(callId, { row, report, at: now, pending: hosted.pending, waitingSince, ...(booking ? { booking } : {}) });
       trim(s.ready, MAX_READY);
-      return { ok: true, result: { status: "ready", row, ...(hosted.pending.length > 0 ? { scheduleReads: hosted.pending } : {}) } };
+      return { ok: true, result: { status: "ready", row, ...(waiting ? { scheduleReads: hosted.pending, ...(booking ? { booking } : {}) } : {}) } };
     }
     if (now - endedAt >= RESULT_TIMEOUT_MS) return { ok: true, result: { status: "timeout" } };
     return { ok: true, result: { status: "processing" } };

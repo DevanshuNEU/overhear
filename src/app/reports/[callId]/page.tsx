@@ -15,6 +15,7 @@ import type { CallReport } from "@/report/schema";
 import { SAMPLE_REPORTS } from "@/report/samples";
 import { sampleEdit, sampleKind, sampleReport } from "@/demo-samples";
 import { getReport, readyDelay } from "@/report/store";
+import { ReportChecking } from "@/components/report/ReportChecking";
 
 type Props = { params: Promise<{ callId: string }> };
 
@@ -51,6 +52,13 @@ export default async function ReportPage({ params }: Props) {
   if (found.status === "unreadable") return <UnreadableView callId={found.callId} problems={found.problems} />;
   // "Keep as a test" is for a real Retell call on this computer: never the hosted demo, never one of the built-in
   // samples, and never a call read from a file (keeping one reads the call from Retell again).
+  // A visitor's own demo call that still waits on a read of the clinic's schedule has no verdict yet: it says so, and the page fills in when the read lands.
+  const isSample = SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) || sampleReport(found.report.callId) !== undefined;
+  if (!isLocalMode() && !isSample) {
+    const { demoCallWaitingFor } = await import("@/demo-call/report-source");
+    const waiting = await demoCallWaitingFor(callId);
+    if (waiting) return <ReportChecking callId={callId} dueInSec={waiting.dueInSec} booking={waiting.booking} />;
+  }
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
   // On a hosted copy the verdict says where the call came from: the built-in samples are real calls or edits of them.
   const kind = isLocalMode() ? undefined : sampleKind(found.report.callId);

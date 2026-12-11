@@ -44,7 +44,12 @@ export const DEMO_CALL_WORDS = {
   yourCall: "Your call",
   callAgain: "Call again",
   openYourReport: "Open your report",
-  scheduleWait: (seconds: number) => `The clinic’s schedule is checked again in ${seconds} ${seconds === 1 ? "second" : "seconds"}. This card updates.`,
+  // While the practice schedule has not been read yet. A normal wait, so no verdict words and no review colours.
+  checkingStatus: "Checking",
+  checkingBooked: (booking: string) => `Booked for ${booking}. Checking the clinic’s schedule.`,
+  checkingUnknown: "Checking the clinic’s schedule.",
+  scheduleWait: (seconds: number, what: "card" | "page" = "card") => `The clinic’s schedule is checked in ${seconds} ${seconds === 1 ? "second" : "seconds"}. This ${what} updates.`,
+  scheduleNow: "Checking the clinic’s schedule now.",
   noPromiseNudge: "Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.",
 
   didNotConnect: "The call did not connect, so there is nothing to check.",

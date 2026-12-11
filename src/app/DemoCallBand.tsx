@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { RetellWebClient } from "retell-client-js-sdk";
 import type { PullRow } from "@/pull/pull";
 import { BUTTON, DEFAULT_POLL_MS, isRec, MIN_POLL_MS, PRIMARY, requestMicrophone } from "./callClient";
+import { CheckingState } from "@/components/report/CheckingState";
 import { VerdictBadge } from "@/components/report/StatusBadge";
 import { rowSentence } from "./CallRow";
 import { LIST_WORDS } from "./callListWords";
@@ -44,6 +45,9 @@ function browserZone(): string {
   }
 }
 
+/** A schedule read still to come: the seconds until it is due, when the browser was told, and the booking in words when the server knows it. */
+type Wait = { sec: number; at: number; booking?: string };
+
 type Problem = "did_not_connect" | "timeout" | "error";
 type Stage =
   | { kind: "idle" }
@@ -52,7 +56,7 @@ type Stage =
   | { kind: "connecting" }
   | { kind: "live" }
   | { kind: "checking" }
-  | { kind: "ready"; row: PullRow; waitSec?: number }
+  | { kind: "ready"; row: PullRow; wait?: Wait }
   | { kind: "problem"; problem: Problem }
   | { kind: "busy"; minutes: number };
 
@@ -92,7 +96,7 @@ function makeClient(): Client {
 }
 
 /** The checked call, as a card like the one at the top of the page: the verdict, the one sentence, then the way to the report. Built only from what the ready row carries. */
-function ResultCard({ row, onAgain, waitSec }: { row: PullRow; onAgain: () => void; waitSec?: number }) {
+function ResultCard({ row, onAgain, wait }: { row: PullRow; onAgain: () => void; wait?: Wait }) {
   // A row with no report still says what happened: no transcript, or a call Overhear could not check.
   const sentence = rowSentence(row) ?? (row.state === "no_content" ? LIST_WORDS.noTranscript : row.state === "error" ? LIST_WORDS.couldntCheck : undefined);
   // A call where nothing was confirmed has no promise to check. Say so, and how to get one checked.
@@ -100,21 +104,27 @@ function ResultCard({ row, onAgain, waitSec }: { row: PullRow; onAgain: () => vo
   return (
     <section
       data-call-id={row.callId}
-      data-state={row.state === "report" ? row.verdict : row.state}
+      data-state={wait ? "checking" : row.state === "report" ? row.verdict : row.state}
       aria-label={WORDS.yourCall}
       className="mt-3 max-w-[640px] rounded-md border border-report-line-strong bg-report-surface p-5 sm:p-6"
     >
-      {row.state === "report" && row.verdict ? (
-        <div className="mb-4">
-          <VerdictBadge verdict={row.verdict} />
-        </div>
-      ) : null}
-      {sentence ? <p className="text-lg font-semibold leading-snug">{sentence}</p> : null}
-      {noPromise ? <p className="mt-3 text-sm text-report-muted">{WORDS.noPromiseNudge}</p> : null}
-      {waitSec !== undefined ? <p className="mt-3 text-sm text-report-muted">{WORDS.scheduleWait(waitSec)}</p> : null}
+      {wait ? (
+        // A read of the clinic's schedule is still to come. The verdict so far rests on a schedule nobody has read, so it is not shown.
+        <CheckingState booking={wait.booking} dueInSec={wait.sec} receivedAt={wait.at} />
+      ) : (
+        <>
+          {row.state === "report" && row.verdict ? (
+            <div className="mb-4">
+              <VerdictBadge verdict={row.verdict} />
+            </div>
+          ) : null}
+          {sentence ? <p className="text-lg font-semibold leading-snug">{sentence}</p> : null}
+          {noPromise ? <p className="mt-3 text-sm text-report-muted">{WORDS.noPromiseNudge}</p> : null}
+        </>
+      )}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
         {/* Not while a schedule read is still to come: the link stops the card's polling, and the report would be stale. */}
-        {row.state === "report" && waitSec === undefined ? (
+        {row.state === "report" && !wait ? (
           <a href={`/reports/${encodeURIComponent(row.callId)}`} className={`${PRIMARY} min-h-12 px-5 text-[15px]`}>
             {WORDS.openYourReport}
           </a>
@@ -238,7 +248,8 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
             // A schedule read is still to come: show the card now, and keep asking (same pace) until it is in or the hard stop.
             const waitSec = scheduleWaitSec(body.scheduleReads);
             if (waitSec !== undefined && Date.now() - began < SCHEDULE_WAIT_MAX_MS) {
-              setStage({ kind: "ready", row, waitSec });
+              const booking = typeof body.booking === "string" && body.booking.trim() !== "" ? body.booking : undefined;
+              setStage({ kind: "ready", row, wait: { sec: waitSec, at: Date.now(), booking } });
               timer = setTimeout(ask, interval);
               return;
             }
@@ -470,7 +481,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
         <h2 id="demo-call-lead" className="text-base font-semibold">
           {WORDS.yourCall}
         </h2>
-        <ResultCard row={stage.row} onAgain={again} waitSec={stage.waitSec} />
+        <ResultCard row={stage.row} onAgain={again} wait={stage.wait} />
       </motion.div>
     );
   } else {

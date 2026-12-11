@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import { isLocalMode } from "@/pull/local";
 import type { CallReport } from "@/report/schema";
 import { DEMO_COOKIE, verifyDemoCookie } from "./cookie";
-import { cachedDemoReport } from "./store";
+import { cachedDemoReport, demoCallWaiting } from "./store";
 
 /** The ids of this visitor's own demo calls: none outside a request, in local mode, or for a missing or bad cookie. */
 export async function yourDemoCallIds(): Promise<string[]> {
@@ -21,4 +21,10 @@ export async function yourDemoCallIds(): Promise<string[]> {
 export async function demoCallReport(callId: string): Promise<CallReport | undefined> {
   if (!(await yourDemoCallIds()).includes(callId)) return undefined;
   return cachedDemoReport(callId);
+}
+
+/** One of this visitor's own demo calls that still waits on a read of the clinic's schedule: the seconds until it is due and the booking in words. Undefined for any other call. */
+export async function demoCallWaitingFor(callId: string): Promise<{ dueInSec: number; booking?: string } | undefined> {
+  if (!(await yourDemoCallIds()).includes(callId)) return undefined;
+  return demoCallWaiting(callId);
 }

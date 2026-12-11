@@ -27,7 +27,7 @@ vi.mock("@/engine/policy", async (original) => {
   };
 });
 
-import { cachedDemoReport, demoCallResult, MIN_ASK_MS, resetDemoCalls } from "./store";
+import { cachedDemoReport, demoCallResult, demoCallWaiting, SCHEDULE_WAIT_MAX_MS, MIN_ASK_MS, resetDemoCalls } from "./store";
 import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, PROVIDERS_TTL_MS, resetProvidersCacheForTests, type HostedScheduleReader } from "./schedule";
 import { purge } from "@/demo/ensure";
 
@@ -135,11 +135,25 @@ describe("the read is due only after the call ends and the booking has settled",
     found();
     clock = DUE - 5_000;
     const answer = await poll();
-    expect(answer).toMatchObject({ ok: true, result: { status: "ready", scheduleReads: [{ ref: REF, dueInSec: 5 }] } });
+    expect(answer).toMatchObject({ ok: true, result: { status: "ready", scheduleReads: [{ ref: REF, dueInSec: 5 }], booking: "Monday, December 14 at 2:00 PM with Dr. Priya Nair" } });
     expect(readerCalls).toBe(0);
     expect(await stored()).toHaveLength(0);
     // The call is judged now, with nothing read: it is not called passed or failed on the schedule.
     expect(verdict()).toBe("unverified");
+  });
+
+  it("the report page's view of the wait: seconds left now, the booking, and none after five minutes of waiting", async () => {
+    found();
+    clock = DUE - 5_000;
+    await poll();
+    expect(demoCallWaiting(CALL, clock)).toEqual({ dueInSec: 5, booking: "Monday, December 14 at 2:00 PM with Dr. Priya Nair" });
+    expect(demoCallWaiting(CALL, clock + 2_000)?.dueInSec).toBe(3);
+    expect(demoCallWaiting(CALL, clock + SCHEDULE_WAIT_MAX_MS + 1_000)).toBeUndefined();
+    expect(demoCallWaiting("call_other", clock)).toBeUndefined();
+    // Once the read is in, nothing waits.
+    clock = DUE + 1_000;
+    await poll();
+    expect(demoCallWaiting(CALL, clock)).toBeUndefined();
   });
 
   it("due: one read, stored with the verified clock, and the booking is found on the schedule", async () => {
@@ -147,6 +161,8 @@ describe("the read is due only after the call ends and the booking has settled",
     const answer = await poll();
     expect(answer).toMatchObject({ ok: true, result: { status: "ready" } });
     expect(answer.ok && "scheduleReads" in answer.result).toBe(false);
+    // Nothing is waiting, so the card shows the verdict and needs no booking line.
+    expect(answer.ok && "booking" in answer.result).toBe(false);
     expect(requestsForRow()).toBe(1);
     const rows = await stored();
     expect(rows).toHaveLength(1);
