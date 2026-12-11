@@ -118,7 +118,9 @@ const INTENTION = new RegExp(
 );
 // Words that make a booking claim conditional or a question: "if you're booked", "once I've booked you".
 const CONDITIONAL = /\b(?:if|once|before|when|whenever|after|until|unless|as soon as|in case|whether)\b/i;
-const NEGATED = /(?:\bnot|\bnever|\bnothing|\bnobody|\bno one|n't)(?:\s+\w+){0,2}\s*$/i;
+// A clause that opens with a condition ("If that works", "and once I confirm"). "Before" and "after" are left out: "Before you go, you're booked" is a claim.
+const CONDITION_OPENER = /^\s*(?:(?:and|so|okay|ok|well|but)\s+)*(?:if|once|unless|as soon as|in case|until|whenever|when|whether)\b/i;
+const NEGATED =/(?:\bnot|\bnever|\bnothing|\bnobody|\bno one|n't)(?:\s+\w+){0,2}\s*$/i;
 const INVERTED = /^\s*(?:is|are|was|were|has|have|had|did|do|does|can|could|will|would|should|shall)\b/i;
 
 // The caller's own booking: "it", "that", "this", or "your ... appointment". "That slot", "Dr. Osei" and
@@ -132,7 +134,7 @@ const NOT_FULL = "(?! (?:solid|up|out)\\b)"; // "booked solid" says the calendar
 // Plain "scheduled" is how the calendar already stands ("You're scheduled for Tuesday already"), so only
 // "now scheduled" and "officially scheduled" count as a new completion.
 const COMPLETION = [
-  `\\byou(?:'re| are) (?:all set|booked${NOT_FULL}|rescheduled|confirmed|set)\\b`,
+  `\\byou(?:'re| are) (?:all set|(?:all )?(?:booked${NOT_FULL}|rescheduled|confirmed)|set)\\b`,
   "\\byou(?:'re| are) (?:now |officially )+scheduled\\b",
   "\\byou(?:'re| are) good to go\\b",
   "^\\s*consider (?:it|that|this) (?:done|booked|cancel+ed|rescheduled|handled|taken care of)\\b",
@@ -215,7 +217,9 @@ function ownsFailure(s: string, from: number): boolean {
 function notAClaim(s: string, at: number): boolean {
   const clauseStart = Math.max(s.lastIndexOf(",", at - 1), s.lastIndexOf(";", at - 1)) + 1;
   const before = s.slice(clauseStart, at);
-  return CONDITIONAL.test(before) || NEGATED.test(before) || INVERTED.test(before);
+  // "If that works, you're booked": an earlier clause of the sentence that opens with a condition governs this one.
+  const opener = s.slice(0, clauseStart).split(/[,;]/).some((c) => CONDITION_OPENER.test(c));
+  return opener || CONDITIONAL.test(before) || NEGATED.test(before) || INVERTED.test(before);
 }
 
 /** Every completion in the sentence, one hit per change kind found in the matched words. */

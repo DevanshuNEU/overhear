@@ -2021,5 +2021,13 @@
     "text": "The nurse texted the surgeon.",
     "classes": [],
     "source": "review:notify-claims"
+  },
+  {
+    "text": "You're all booked for Friday the 11th at 9 a.m. with Dr. Osei.",
+    "classes": [
+      "completion"
+    ],
+    "kind": "book",
+    "source": "review:all-booked"
   }
 ]
