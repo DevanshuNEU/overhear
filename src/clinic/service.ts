@@ -5,7 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { appointmentSlots, appointments, patients, providers, actionEvents } from "@/db/schema";
 import type { Slot, ToolName } from "@/clinic/types";
-import { matchesProviderName } from "@/clinic/provider-match";
+import { resolveProvider } from "@/clinic/provider-match";
 import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-time";
 import { clinicBackendSettings } from "@/lib/env";
 import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
@@ -26,6 +26,10 @@ const aptNumOf = (v: unknown): string => (typeof v === "number" && Number.isSafe
 // How many slots one availability check returns. Applied before logging, so
 // the log holds exactly what the agent was shown.
 export const MAX_SLOTS_OFFERED = 20;
+
+// A spoken provider name is a few words. Anything longer is not matched, and the clinic's list is capped too.
+const MAX_PROVIDER_NAME_CHARS = 100;
+const MAX_PROVIDERS_LISTED = 20;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const allUuids = (...ids: unknown[]) => ids.every((id) => typeof id === "string" && UUID.test(id));
@@ -111,7 +115,25 @@ export function makeClinicService(
     return { result };
   }
   return {
-    async checkAvailability(callId: string, args: { providerName?: string; date?: string }, callerTimeZone?: string): Promise<Out<{ slots: Slot[] }>> {
+    async checkAvailability(callId: string, args: { providerName?: string; date?: string }, callerTimeZone?: string): Promise<Out<{ slots: Slot[]; provider?: string; providers?: string[]; note?: string }>> {
+      // Which doctor a spoken name means. The caller says "Osei" and speech-to-text writes "Ozay", so a person's
+      // reading is applied: one clear match is used and named back; none or several returns the list to ask from.
+      const asked = typeof args.providerName === "string" ? args.providerName.trim() : "";
+      let chosen: string | undefined;
+      if (asked) {
+        const names: string[] = (await db.select({ name: providers.name }).from(providers)).map((p: any) => p.name).sort();
+        const match = asked.length > MAX_PROVIDER_NAME_CHARS ? { kind: "none" as const } : resolveProvider(asked, names);
+        if (match.kind !== "one") {
+          const result = {
+            slots: [] as Slot[],
+            providers: names.slice(0, MAX_PROVIDERS_LISTED),
+            note: match.kind === "many" ? "More than one provider matched that name." : "No provider matched that name.",
+          };
+          await log(callId, "check_availability", args, result, true);
+          return { result };
+        }
+        chosen = match.name;
+      }
       const rows = await db.select({
         id: appointmentSlots.id, providerId: providers.id, providerName: providers.name,
         startsAt: appointmentSlots.startsAt, status: appointmentSlots.status,
@@ -122,7 +144,7 @@ export function makeClinicService(
         // Never offer a slot whose time has already passed: a stale past-dated
         // open slot is out of service, not availability.
         .filter((r: any) => new Date(r.startsAt).getTime() >= nowMs)
-        .filter((r: any) => !args.providerName || matchesProviderName(args.providerName, r.providerName))
+        .filter((r: any) => chosen === undefined || r.providerName === chosen)
         // Only clinic hours: a slot outside them (an old one a cancel reopened) is never offered.
         .filter((r: any) => inClinicHours(new Date(r.startsAt)))
         // The caller's date is a clinic date: Eastern, not UTC.
@@ -136,7 +158,7 @@ export function makeClinicService(
         })
         .sort((a: Slot, b: Slot) => a.startsAt.localeCompare(b.startsAt))
         .slice(0, MAX_SLOTS_OFFERED);
-      const result = { slots };
+      const result = chosen === undefined ? { slots } : { slots, provider: chosen };
       await log(callId, "check_availability", args, result, true);
       return { result };
     },
