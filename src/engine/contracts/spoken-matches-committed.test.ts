@@ -535,6 +535,24 @@ describe("spoken_matches_committed", () => {
       expect(r.finding.text).toBe("Couldn't check the spoken details: the date of the booking isn't in the call.");
     });
 
+    it("\"You're all booked for ...\" after a successful book is compared, not reported as never confirmed", () => {
+      const r = run(
+        ev([
+          ...lookup([slot("s1")]),
+          agent("Great, booking that now.", 15),
+          ...book("tc_1", "s1"),
+          agent("All set! You're all booked for Friday, November 6 at 2 PM with Dr. Nair. Anything else I can help you with?", 20),
+        ]),
+      );
+      expect(r.out.result).toBe("passed");
+      expect(r.finding.text).toBe(PASSED_TEXT);
+    });
+
+    it("\"You're all booked\" with the wrong time is violated", () => {
+      const r = run(ev([...lookup([slot("s1")]), ...book("tc_1", "s1"), agent("You're all booked for Friday, November 6 at 4 PM with Dr. Nair.", 20)]));
+      expect(r.out.result).toBe("violated");
+    });
+
     it("a confirmation with no date in it stays not applicable", () => {
       const r = run(ev([...book("tc_1", "s1", { ok: true }), agent("Your appointment is booked.", 20)]), optionalDate);
       expect(r.out).toEqual({ contract: "spoken_matches_committed", result: "not_applicable", findings: [] });

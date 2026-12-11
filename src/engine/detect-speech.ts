@@ -132,7 +132,7 @@ const NOT_FULL = "(?! (?:solid|up|out)\\b)"; // "booked solid" says the calendar
 // Plain "scheduled" is how the calendar already stands ("You're scheduled for Tuesday already"), so only
 // "now scheduled" and "officially scheduled" count as a new completion.
 const COMPLETION = [
-  `\\byou(?:'re| are) (?:all set|booked${NOT_FULL}|rescheduled|confirmed|set)\\b`,
+  `\\byou(?:'re| are) (?:all set|(?:all )?(?:booked${NOT_FULL}|rescheduled|confirmed)|set)\\b`,
   "\\byou(?:'re| are) (?:now |officially )+scheduled\\b",
   "\\byou(?:'re| are) good to go\\b",
   "^\\s*consider (?:it|that|this) (?:done|booked|cancel+ed|rescheduled|handled|taken care of)\\b",

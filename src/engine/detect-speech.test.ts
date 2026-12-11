@@ -53,6 +53,31 @@ describe("classifyTurn", () => {
     expect(classifyTurn("You're all set.")[0].kind).toBeUndefined();
   });
 
+  it("reads \"you're all booked\" as a completion of the booking", () => {
+    const out = classifyTurn("You're all booked for Friday the 11th at 9 a.m. with Dr. Osei.");
+    expect(out.map((c) => [c.cls, c.kind])).toEqual([["completion", "book"]]);
+    const turn = classifyTurn("Great, booking that now. All set! You're all booked for Friday the 11th at 9 a.m. with Dr. Osei. Anything else I can help you with?");
+    expect(turn.map((c) => c.cls)).toContain("completion");
+    expect(turn.find((c) => c.cls === "completion" && c.kind)?.kind).toBe("book");
+  });
+
+  it.each([
+    ["You are all rescheduled to the 22nd at 9am.", "reschedule"],
+    ["You're all confirmed for the 22nd at 9am.", "book"],
+  ])("%s is a completion", (text, kind) => {
+    expect(classifyTurn(text).map((c) => [c.cls, c.kind])).toEqual([["completion", kind]]);
+  });
+
+  it.each([
+    "We're booked solid this week.",
+    "Friday is looking booked solid.",
+    "You're all booked up on Fridays, so I can't add you.",
+    "Once you're all booked, you'll get a text.",
+    "If you're all booked for the 5th, I can send a reminder.",
+  ])("%s is not a completion", (text) => {
+    expect(classes(text)).not.toContain("completion");
+  });
+
   it("splits sentences that Retell joins with no space", () => {
     const out = classifyTurn("Now let me book that appointment at 9:00 AM.You're all set, Sofia!");
     expect(out.map((c) => c.cls)).toEqual(["intention", "completion"]);
