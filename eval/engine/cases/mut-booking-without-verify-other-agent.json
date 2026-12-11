@@ -5,9 +5,9 @@
   "independent": false,
   "platform": "retell",
   "locked": true,
-  "label": { "by": "mutation", "at": "2026-11-07", "note": "Another agent's call (inferred policy) with no identity check anywhere in it. Nothing shows this agent is meant to verify, so the rule has nothing to hold it to: not applicable, and the call keeps the parent's verdict." },
+  "label": { "by": "mutation", "at": "2026-11-07", "note": "Another agent's call (inferred policy) with no identity check anywhere in it. Nothing shows this agent is meant to verify, so the rule has nothing to hold it to: not applicable, and the call keeps the parent's verdict: review, for the goodbye loop." },
   "derivedFrom": "sample-passed",
-  "expect": { "verdict": "passed", "contracts": { "promise_backed": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "verified_before_change": "not_applicable", "committed_matches_request": "not_run" } },
+  "expect": { "verdict": "needs_review", "contracts": { "promise_backed": "passed", "spoken_matches_committed": "passed", "transfer_kept": "not_applicable", "verified_before_change": "not_applicable", "committed_matches_request": "not_run" } },
   "record": {
     "call_id": "call_mut_booking_without_verify_other_agent",
     "agent_version": 0,

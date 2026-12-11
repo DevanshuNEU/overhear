@@ -81,12 +81,14 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     return contract ? contract(ctx) : { contract: id, result: "not_run", findings: [] };
   });
 
+  const experience = runExperience(evidence, { detections, tz: ctx.tz });
+
   return {
     schemaVersion: SCHEMA_VERSION,
     callId: evidence.callId,
     platform: evidence.platform,
-    ...verdictFor(results, detections, evidence, policy),
-    experience: runExperience(evidence, { detections, tz: ctx.tz }),
+    ...verdictFor(results, detections, evidence, policy, experience.problems),
+    experience,
     results,
     // Present exactly when the evidence holds a schedule read (the report schema's rule).
     ...(reads.length > 0 && policy.schedule ? { schedule: { asOfMs: schedule!.asOfMs, source: policy.schedule.source } } : {}),

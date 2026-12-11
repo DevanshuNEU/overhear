@@ -1,4 +1,4 @@
-// How the call sounded to the caller. It never changes the verdict: a problem here is a sentence the engine wrote and a
+// How the call sounded to the caller. A problem here is a sentence the engine wrote and a
 // link to the first agent turn it rests on, in plain ink with no status colour. With problems the section is open and
 // lists them. With none it is one collapsed row that says what was checked. Only the checks that ran are named. No
 // check ran, nothing shows.

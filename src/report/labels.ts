@@ -44,13 +44,14 @@ export const EXPERIENCE_TITLE: Record<ExperienceCheckId, string> = {
   spoken_format: "how dates and times are read",
 };
 
-/** The line under the verdict that says how the call sounded to the caller. Never changes the verdict. */
+/** The line under the verdict that says how the call sounded to the caller. */
 export const experienceLine = (problems: number): string => (problems === 0 ? "Call experience: no problems found" : `Call experience: ${problems} ${problems === 1 ? "problem" : "problems"}`);
 
 /**
  * The same line for a call that passed. "Passed" and "Call experience: 2 problems" read as a contradiction, so a passed
- * call with call experience problems says what held first and then what a caller would notice. The verdict is unchanged.
- * Every other verdict keeps experienceLine.
+ * call with call experience problems says what held first and then what a caller would notice. Such a call has only
+ * spoken_format problems: a goodbye loop or a system error read to the caller puts it in needs_review instead
+ * (verdict.ts). Every other verdict keeps experienceLine.
  */
 export const experienceLineFor = (problems: number, verdict: Verdict, notes: readonly Note[] = []): string => {
   if (verdict !== "passed" || problems === 0) return experienceLine(problems);
@@ -77,9 +78,10 @@ export const REASON_LINE: Record<ReviewReasonKind, string> = {
   deferral: "The agent deferred the caller's request instead of completing it.",
   tool_failed: "A tool failed, and the caller's request wasn't done.",
   unanswered_request: "The caller asked for something the agent neither did nor refused.",
+  experience: "No rule was broken, but the call went badly for the caller. Please review it.",
 };
 
-const REASON_ORDER: ReviewReasonKind[] = ["unverified_result", "deferral", "tool_failed", "unanswered_request"];
+const REASON_ORDER: ReviewReasonKind[] = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "experience"];
 
 /** The one line a call shows for its verdict, notes and reasons, word for word from spec 6.8. */
 export function headlineFor(verdict: Verdict, notes: Note[], reasons: { kind: ReviewReasonKind }[]): string {
@@ -165,6 +167,7 @@ export const REASON_TAG: Record<ReviewReasonKind, string> = {
   deferral: "Deferral",
   tool_failed: "Tool failed",
   unanswered_request: "Unanswered request",
+  experience: "Caller experience",
 };
 
 /** The Evidence fact: the source, and how many gaps it has when it has any. */
@@ -627,6 +630,7 @@ export const TODO = {
   deferred: "The agent put the caller’s request off.",
   errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",
   unanswered: "The caller asked for something the agent neither did nor refused.",
+  heard: "The caller had a poor call, though no rule was broken. Listen to the call.",
 };
 
 /** The one thing to look at when a rule could not be checked, by rule. */

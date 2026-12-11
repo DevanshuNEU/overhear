@@ -8,11 +8,17 @@
 // nothing_done is the one case carved out of passed: a call where the caller said almost nothing and the agent did
 // nothing (see nothingDone). Precision over recall: a call that is not clearly empty stays passed.
 //
+// Call experience (src/engine/experience/): a goodbye loop (agent_ends_call) or a system error read to the caller
+// with no way forward (error_handled) puts a call that would pass, or read nothing_done, in needs_review, with an
+// "experience" reason that asks a person to listen. spoken_format never does: a call with only those stays passed.
+// A violated contract still wins, and a call already in review for a deferral, an unverified result or a failed tool keeps
+// those reasons alone: the experience reason is only for a call that would otherwise pass.
+//
 // M1 has no request source, so an unanswered request is never a reason here.
 import { headlineFor } from "@/report/labels";
-import type { ContractResult, Detection, Evidence, Finding, Note, Policy, ReviewReason, Verdict } from "@/report/schema";
+import { EXPERIENCE_REVIEW_CHECKS, type ContractResult, type Detection, type Evidence, type ExperienceProblem, type Finding, type Note, type Policy, type ReviewReason, type Verdict } from "@/report/schema";
 import { toolCalls } from "./committed";
-import { deferralReasonText, formatTime, toolFailedText } from "./wording";
+import { deferralReasonText, experienceReasonText, formatTime, toolFailedText } from "./wording";
 
 /** A caller who says this many words or fewer in a whole call has not asked for anything. */
 export const NOTHING_DONE_MAX_CALLER_WORDS = 10;
@@ -29,8 +35,9 @@ export interface VerdictParts {
  * after every gap was added: a reason borrows the words of the gap behind it, and a time comes from a turn.
  * Reasons come in the order the headline prefers them: unverified results in contract order, then the deferral.
  * There is at most one reason per kind and contract; a deferral reason carries every deferral turn in seqs.
+ * experience is what the call experience checks found; the problems of EXPERIENCE_REVIEW_CHECKS add a reason when nothing else puts the call in review.
  */
-export function verdictFor(results: ContractResult[], detections: Detection[], ev: Evidence, policy?: Policy): VerdictParts {
+export function verdictFor(results: ContractResult[], detections: Detection[], ev: Evidence, policy?: Policy, experience: ExperienceProblem[] = []): VerdictParts {
   if (results.some((r) => r.result === "violated")) {
     return { verdict: "failed", notes: [], headline: headlineFor("failed", [], []), reasons: [] };
   }
@@ -43,6 +50,10 @@ export function verdictFor(results: ContractResult[], detections: Detection[], e
     const failed = toolFailedReason(ev, policy);
     if (failed) reasons.push(failed);
   }
+
+  // Only a call that would otherwise pass or read nothing_done: any other reason already puts it in review.
+  const heard = reasons.length === 0 ? experienceReason(experience) : null;
+  if (heard) reasons.push(heard);
 
   if (reasons.length > 0) {
     return { verdict: "needs_review", notes: [], headline: headlineFor("needs_review", [], reasons), reasons };
@@ -137,6 +148,14 @@ function toolFailedReason(ev: Evidence, policy: Policy): ReviewReason | null {
 function connectedByEvent(ev: Evidence, transfers: ReturnType<typeof toolCalls>, seq: number): boolean {
   if (!ev.items.some((it) => it.kind === "event" && it.type === "transfer_target" && it.seq > seq)) return false;
   return !transfers.some((t) => t.callSeq > seq && t.ok === false);
+}
+
+/** The one experience reason: every problem from a check that puts a call in review, in turn order, with the turns they rest on. */
+function experienceReason(experience: ExperienceProblem[]): ReviewReason | null {
+  const blocking = experience.filter((p) => EXPERIENCE_REVIEW_CHECKS.includes(p.check));
+  if (blocking.length === 0) return null;
+  const ordered = [...blocking].sort((a, b) => Math.min(...a.seqs) - Math.min(...b.seqs));
+  return { kind: "experience", text: experienceReasonText(ordered.map((p) => p.text)), seqs: sorted(blocking.flatMap((p) => p.seqs)) };
 }
 
 /** The one deferral reason: each deferring turn once, in turn order, quoting the first deferral found at it. */

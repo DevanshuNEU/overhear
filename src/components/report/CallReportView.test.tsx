@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { CallReportView } from "./CallReportView";
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample, passedSample } from "@/report/samples";
 import { nothingDoneSample, unverifiedSample } from "@/report/demo-states";
 import { CONTRACT_TITLE, capitalize } from "@/report/labels";
 import { ABSENCE_VARIANTS, resultBeforeCall } from "@/report/samples/variants.fixture";
@@ -262,7 +262,7 @@ describe("CallReportView on variants the schema allows", () => {
 describe("CallReportView call experience", () => {
   it("with problems, is an open section after the rules and before the call", () => {
     render(<CallReportView report={passedSample} />);
-    const line = screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." });
+    const line = screen.getByRole("region", { name: "Promises kept. 1 thing a caller would notice." });
     expect(line.closest("details")).toBeNull();
     const kept = screen.getByRole("region", { name: "Other rules" });
     expect(kept.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy();
@@ -311,5 +311,14 @@ describe("CallReportView on a Nothing done call", () => {
     render(<CallReportView report={withProblem} />);
     expect(screen.getByRole("region", { name: "Call experience: 1 problem" })).toBeInTheDocument();
     expect(screen.getByText("Nothing done")).toBeInTheDocument();
+  });
+});
+
+describe("CallReportView for a call that needs review for what the caller went through", () => {
+  it("asks for a person to look, in the headline and in the reason", () => {
+    render(<CallReportView report={goodbyeLoopSample} />);
+    expect(screen.getByText("Needs review")).toBeInTheDocument();
+    expect(screen.getAllByText(/Listen to the call\./).length).toBeGreaterThan(0);
+    expect(screen.getByText(/The agent said goodbye 5 times/, { selector: "h1, h1 *" })).toBeInTheDocument();
   });
 });

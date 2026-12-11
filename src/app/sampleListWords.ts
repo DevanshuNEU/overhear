@@ -50,7 +50,7 @@ export const SAMPLE_WORDS = {
 
   // The three example cards.
   examplesHeading: "More sample calls.",
-  examplesSub: "One is a real call edited so the time is wrong. One is a real call where every promise was kept. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.",
+  examplesSub: "One is a real call edited so the time is wrong. One is a real call where every promise was kept but the agent never hung up. One is a real call where the assistant promised a nurse transfer and never made one. All are to a made-up clinic.",
   examplesLabel: "Example calls",
   provenance: { real: "Real call", edit: "Edited test case" },
   openReport: "Open the report",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample } from "@/report/samples";
 import type { Item } from "@/report/schema";
 import { fromRetell } from "../adapters/retell";
 import { EvalCaseSchema } from "../eval/case";
@@ -12,7 +12,7 @@ const byId = Object.fromEntries(sampleCases().map((c) => [c.id, c]));
 const SAMPLES = [
   ["sample-failed", failedSample],
   ["sample-needs-review", needsReviewSample],
-  ["sample-passed", passedSample],
+  ["sample-passed", goodbyeLoopSample],
 ] as const;
 
 describe("sampleCases", () => {
@@ -30,7 +30,7 @@ describe("sampleCases", () => {
 
   it("builds each record from the sample's evidence with toRetell", () => {
     expect(byId["sample-failed"].record).toEqual(toRetell(failedSample.evidence));
-    expect(byId["sample-passed"].record).toEqual(toRetell(passedSample.evidence));
+    expect(byId["sample-passed"].record).toEqual(toRetell(goodbyeLoopSample.evidence));
     expect(byId["sample-needs-review"].record).toEqual(toRetell(needsReviewSample.evidence));
   });
 
@@ -49,9 +49,9 @@ describe("sampleCases", () => {
     });
   });
 
-  it("expects the passed sample's M1 verdict and results", () => {
+  it("expects the passed sample's M1 results, and needs_review for the goodbye loop that ends the call", () => {
     expect(byId["sample-passed"].expect).toEqual({
-      verdict: "passed",
+      verdict: "needs_review",
       contracts: { promise_backed: "passed", spoken_matches_committed: "passed", transfer_kept: "not_applicable", committed_matches_request: "not_run" },
     });
   });
@@ -80,6 +80,6 @@ describe("sampleCases", () => {
 
   it("follows m1View for the samples M1 can reproduce", () => {
     expect(byId["sample-failed"].expect.verdict).toBe(m1View(failedSample).verdict);
-    expect(byId["sample-passed"].expect.verdict).toBe(m1View(passedSample).verdict);
+    expect(byId["sample-passed"].expect.verdict).toBe(m1View(goodbyeLoopSample).verdict);
   });
 });

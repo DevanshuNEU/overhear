@@ -3,7 +3,7 @@
 // checked or the agent deferred, passed otherwise, with the notes and the headline that go with it.
 import { describe, expect, it } from "vitest";
 import { REASON_LINE, headlineFor } from "@/report/labels";
-import { PolicySchema, type ContractId, type ContractResult, type Detection, type Finding, type Gap, type Result } from "@/report/schema";
+import { PolicySchema, type ContractId, type ContractResult, type Detection, type ExperienceProblem, type Finding, type Gap, type Result } from "@/report/schema";
 import { ev, type ItemSpec } from "./testing/build";
 import { NOTHING_DONE_MAX_CALLER_WORDS, verdictFor } from "./verdict";
 
@@ -417,5 +417,84 @@ describe("verdictFor: a tool failed and nothing was done after it (OVE-74)", () 
     const v = verdict([agent("Trying.", 4), call("l1", "check_availability"), outcome("l1", false), agent("Again.", 9), call("b1", "book_appointment"), outcome("b1", false)]);
     expect(v.reasons[0].text).toBe("A tool failed at 0:04 and the caller's request wasn't done (check_availability and book_appointment).");
     expect(v.reasons[0].seqs).toEqual([2, 3, 5, 6]);
+  });
+});
+
+describe("verdictFor: call experience", () => {
+  const loop: ExperienceProblem = { check: "agent_ends_call", text: "The agent said goodbye 3 times (at 0:05, 0:37 and 0:50) and didn't end the call.", seqs: [1, 4, 5] };
+  const leak: ExperienceProblem = { check: "error_handled", text: 'At 0:05 the agent read system details to the caller: "null".', seqs: [1] };
+  const noWay: ExperienceProblem = { check: "error_handled", text: "A tool failed at 0:05, and the agent offered no way forward: no callback, no person to talk to, no time to try again.", seqs: [4] };
+  const format: ExperienceProblem = { check: "spoken_format", text: "The agent read a date in computer format.", seqs: [4] };
+  const run = (experience: ExperienceProblem[], results = NOT_APPLICABLE, detections: Detection[] = [], e = evidence()) => verdictFor(results, detections, e, undefined, experience);
+
+  it("a goodbye loop on a call that would pass needs review, with the problem's words and a prompt to listen", () => {
+    const v = run([loop]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.notes).toEqual([]);
+    expect(v.reasons).toEqual([{ kind: "experience", text: `${loop.text} Listen to the call.`, seqs: [1, 4, 5] }]);
+    expect(v.headline).toBe(REASON_LINE.experience);
+  });
+
+  it("a system error read to the caller needs review", () => {
+    const v = run([leak]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons).toEqual([{ kind: "experience", text: `${leak.text} Listen to the call.`, seqs: [1] }]);
+  });
+
+  it("no way forward after a failed tool needs review", () => {
+    const v = run([noWay]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons[0].text).toBe(`${noWay.text} Listen to the call.`);
+  });
+
+  it("two checks give one reason that says every problem once and asks to listen once, with the turns in order", () => {
+    const v = run([loop, noWay]);
+    expect(v.reasons).toHaveLength(1);
+    expect(v.reasons[0].text).toBe(`${loop.text} ${noWay.text} Listen to the call.`);
+    expect(v.reasons[0].seqs).toEqual([1, 4, 5]);
+  });
+
+  it("spoken_format alone leaves a passed call Passed", () => {
+    const v = run([format]);
+    expect(v.verdict).toBe("passed");
+    expect(v.reasons).toEqual([]);
+  });
+
+  it("spoken_format beside a blocking problem is not in the reason", () => {
+    const v = run([format, leak]);
+    expect(v.reasons[0].text).toBe(`${leak.text} Listen to the call.`);
+    expect(v.reasons[0].seqs).toEqual([1]);
+  });
+
+  it("a violated contract still wins: failed, with no reasons", () => {
+    const v = run([loop, leak], withResult("transfer_kept", contract("transfer_kept", "violated", [finding("violated")])));
+    expect(v).toEqual({ verdict: "failed", notes: [], headline: headlineFor("failed", [], []), reasons: [] });
+  });
+
+  it("a call already in review for a deferral keeps that reason alone", () => {
+    const v = run([leak], NOT_APPLICABLE, [deferral(4)]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.reasons.map((r) => r.kind)).toEqual(["deferral"]);
+    expect(v.headline).toBe(REASON_LINE.deferral);
+  });
+
+  it("a call already in review for an unverified result keeps that reason alone", () => {
+    const results = withResult("promise_backed", contract("promise_backed", "unverified", [finding("unverified")]));
+    const v = run([loop], results);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["unverified_result"]);
+    expect(v.headline).toBe(REASON_LINE.unverified_result);
+  });
+
+  it("a call that would read Nothing done needs review instead", () => {
+    const quiet = ev([agent("Hello, this is Riley. How may I help?", 0), caller("Hello!", 4), agent("Goodbye.", 8)]);
+    expect(verdictFor(NOT_APPLICABLE, [], quiet).verdict).toBe("nothing_done");
+    const v = verdictFor(NOT_APPLICABLE, [], quiet, undefined, [{ ...loop, seqs: [3] }]);
+    expect(v.verdict).toBe("needs_review");
+    expect(v.notes).toEqual([]);
+    expect(v.reasons.map((r) => r.kind)).toEqual(["experience"]);
+  });
+
+  it("no problems changes nothing", () => {
+    expect(run([])).toEqual(verdictFor(NOT_APPLICABLE, [], evidence()));
   });
 });

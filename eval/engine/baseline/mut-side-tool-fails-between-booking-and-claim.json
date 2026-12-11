@@ -667,11 +667,9 @@
       "spoken_format"
     ]
   },
-  "headline": "Every promise that applied was kept. The caller's request wasn't checked.",
+  "headline": "No rule was broken, but the call went badly for the caller. Please review it.",
   "llmUsed": false,
-  "notes": [
-    "request_not_checked"
-  ],
+  "notes": [],
   "platform": "retell",
   "policy": {
     "fields": {
@@ -710,7 +708,19 @@
       }
     }
   },
-  "reasons": [],
+  "reasons": [
+    {
+      "kind": "experience",
+      "seqs": [
+        42,
+        44,
+        46,
+        48,
+        50
+      ],
+      "text": "The agent said goodbye 5 times (at 2:14, 2:17, 2:20, 2:23 and 2:26) and didn't end the call. Listen to the call."
+    }
+  ],
   "request": null,
   "requestSource": null,
   "results": [
@@ -819,5 +829,5 @@
   ],
   "schemaVersion": 1,
   "timezone": "UTC",
-  "verdict": "passed"
+  "verdict": "needs_review"
 }

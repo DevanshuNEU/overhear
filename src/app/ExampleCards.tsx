@@ -2,7 +2,7 @@
 // link to that call's report. Everything on a card but its title is read from the sample (see exampleCardData.ts).
 import { Badge, VERDICT_TONE } from "@/components/report/StatusBadge";
 import { markQuotesReadable } from "@/components/report/highlight";
-import { experienceLine, VERDICT_LABEL } from "@/report/labels";
+import { experienceLineFor, VERDICT_LABEL } from "@/report/labels";
 import { CardPart } from "./BrokenPromiseCard";
 import type { ExampleCard } from "./exampleCardData";
 import { SAMPLE_WORDS } from "./sampleListWords";
@@ -33,7 +33,7 @@ export function ExampleCards({ cards }: { cards: ExampleCard[] }) {
                 </CardPart>
                 <CardPart label={SAMPLE_WORDS.did}>{c.claim.did}</CardPart>
               </div>
-              {c.experienceProblems > 0 ? <span className="mt-auto pt-5 text-[13px] text-report-muted">{experienceLine(c.experienceProblems)}</span> : null}
+              {c.experienceProblems > 0 ? <span className="mt-auto pt-5 text-[13px] text-report-muted">{experienceLineFor(c.experienceProblems, c.verdict, c.notes)}</span> : null}
               <span className={`${c.experienceProblems > 0 ? "mt-1.5" : "mt-auto pt-5"} text-sm font-medium text-report-accent`}>{SAMPLE_WORDS.openReport}</span>
             </a>
           </li>

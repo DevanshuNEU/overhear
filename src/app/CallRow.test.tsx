@@ -30,4 +30,10 @@ describe("CallRow", () => {
     show({ ...row, verdict: "failed", lead: "The booking failed.", experienceProblems: 1 });
     expect(screen.getByText("Call experience: 1 problem")).toBeInTheDocument();
   });
+
+  it("a call that needs review for the caller's experience says so, and keeps the plain count", () => {
+    show({ ...row, verdict: "needs_review", headline: "h", lead: "The agent read a system error to the caller. Listen to the call.", experienceProblems: 1 });
+    expect(screen.getByText("The agent read a system error to the caller. Listen to the call.")).toBeInTheDocument();
+    expect(screen.getByText("Call experience: 1 problem")).toBeInTheDocument();
+  });
 });

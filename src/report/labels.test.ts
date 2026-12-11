@@ -12,6 +12,9 @@ import {
   showTimeInCall,
   STEP_LABEL,
   PROVENANCE,
+  REASON_LINE,
+  REASON_TAG,
+  headlineFor,
   PLATFORM_LABEL,
   RESULT_LABEL,
   TIER_LABEL,
@@ -97,6 +100,22 @@ describe("the call experience line", () => {
   it("keeps the plain line for every other case, so only a passed call with problems changes", () => {
     expect(experienceLineFor(0, "passed")).toBe(experienceLine(0));
     for (const v of ["failed", "needs_review", "nothing_done"] as const) expect(experienceLineFor(3, v)).toBe(experienceLine(3));
+  });
+
+  it("a passed call with only things a caller would notice never says problem", () => {
+    for (const n of [1, 2, 5]) expect(experienceLineFor(n, "passed", ["request_not_checked"])).toMatch(/^Promises kept\. \d+ things? a caller would notice\.$/);
+  });
+
+  it("asks for a person to look when the call needs review for what the caller went through", () => {
+    expect(headlineFor("needs_review", [], [{ kind: "experience" }])).toBe("No rule was broken, but the call went badly for the caller. Please review it.");
+    expect(REASON_LINE.experience).toBe(headlineFor("needs_review", [], [{ kind: "experience" }]));
+    expect(REASON_TAG.experience).toBe("Caller experience");
+  });
+
+  it("prefers every other reason's line over the experience line", () => {
+    for (const kind of ["unverified_result", "deferral", "tool_failed", "unanswered_request"] as const) {
+      expect(headlineFor("needs_review", [], [{ kind: "experience" }, { kind }])).toBe(REASON_LINE[kind]);
+    }
   });
 
   it("names the checks that ran, in a sentence", () => {

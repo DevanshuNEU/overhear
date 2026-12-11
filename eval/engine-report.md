@@ -20,24 +20,24 @@ No cases yet.
 | Verdict accuracy | 100% (75 of 75) | 75 | 95% to 100% |
 | Precision of failed | 100% (26 of 26) | 26 | 87% to 100% |
 | Recall of failed | 100% (26 of 26) | 26 | 87% to 100% |
-| False failed on normal calls | 0% (0 of 13) | 13 | 0% to 23% |
+| False failed on normal calls | 0% (0 of 6) | 6 | 0% to 39% |
 
 | Contract | Labeled n | Agreement | Precision of violated | Recall of violated | False violated on normal calls | Unverified when it applied |
 | --- | --- | --- | --- | --- | --- | --- |
-| promise_backed | 55 | 100% (55 of 55) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 13) | 11% (7 of 66) |
-| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 13) | 2% (1 of 52) |
-| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 13) | 11% (6 of 55) |
-| transfer_kept | 55 | 100% (55 of 55) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 13) | 47% (8 of 17) |
-| committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 13) | no data (n = 0) |
-| booked_on_schedule | 17 | 100% (17 of 17) | 100% (5 of 5) | 100% (5 of 5) | 0% (0 of 13) | 59% (10 of 17) |
+| promise_backed | 55 | 100% (55 of 55) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 6) | 11% (7 of 66) |
+| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 6) | 2% (1 of 52) |
+| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 6) | 11% (6 of 55) |
+| transfer_kept | 55 | 100% (55 of 55) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 6) | 47% (8 of 17) |
+| committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 6) | no data (n = 0) |
+| booked_on_schedule | 17 | 100% (17 of 17) | 100% (5 of 5) | 100% (5 of 5) | 0% (0 of 6) | 59% (10 of 17) |
 
 Verdicts, expected (rows) by what the engine said (columns):
 
 | Expected | failed | needs_review | passed | nothing_done | no_content | error |
 | --- | --- | --- | --- | --- | --- | --- |
 | failed | 26 | 0 | 0 | 0 | 0 | 0 |
-| needs_review | 0 | 34 | 0 | 0 | 0 | 0 |
-| passed | 0 | 0 | 13 | 0 | 0 | 0 |
+| needs_review | 0 | 41 | 0 | 0 | 0 | 0 |
+| passed | 0 | 0 | 6 | 0 | 0 | 0 |
 | nothing_done | 0 | 0 | 0 | 2 | 0 | 0 |
 
 ## Cases
@@ -62,23 +62,23 @@ Verdicts, expected (rows) by what the engine said (columns):
 | mut-booking-tool-removed-from-transcript | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-booking-tool-renamed-undescribed | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-booking-without-verify-demo-agent | constructed | mutation | yes | failed | failed | yes |
-| mut-booking-without-verify-demo-shape-only | constructed | mutation | yes | passed | passed | yes |
-| mut-booking-without-verify-other-agent | constructed | mutation | yes | passed | passed | yes |
+| mut-booking-without-verify-demo-shape-only | constructed | mutation | yes | needs_review | needs_review | yes |
+| mut-booking-without-verify-other-agent | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-cancel-claimed-after-booking-only | constructed | mutation | yes | failed | failed | yes |
 | mut-confirmation-with-no-attempt-other-agent | constructed | mutation | yes | failed | failed | yes |
 | mut-deferral-added-to-failed-call | constructed | mutation | yes | failed | failed | yes |
 | mut-deferral-added-to-passed-call | constructed | mutation | yes | needs_review | needs_review | yes |
-| mut-failed-booking-then-retry-worked | constructed | mutation | yes | passed | passed | yes |
+| mut-failed-booking-then-retry-worked | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-inferred-policy-time-fits-another-zone | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-lookup-failed-nothing-done-after | constructed | mutation | yes | needs_review | needs_review | yes |
-| mut-lookup-failed-then-retry-worked | constructed | mutation | yes | passed | passed | yes |
+| mut-lookup-failed-then-retry-worked | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-notify-claimed-after-failed-page | constructed | mutation | yes | failed | failed | yes |
 | mut-notify-claimed-no-tool-other-agent | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-provider-scrubbed-to-placeholder | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-short-empty-call-turns-only | constructed | mutation | yes | passed | passed | yes |
 | mut-short-empty-call | constructed | mutation | yes | nothing_done | nothing_done | yes |
-| mut-side-tool-between-booking-and-claim | constructed | mutation | yes | passed | passed | yes |
-| mut-side-tool-fails-between-booking-and-claim | constructed | mutation | yes | passed | passed | yes |
+| mut-side-tool-between-booking-and-claim | constructed | mutation | yes | needs_review | needs_review | yes |
+| mut-side-tool-fails-between-booking-and-claim | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-slot-time-scrubbed-to-placeholder | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-spoken-date-changed | constructed | mutation | yes | failed | failed | yes |
 | mut-spoken-date-no-committed-date | constructed | mutation | yes | needs_review | needs_review | yes |
@@ -101,7 +101,7 @@ Verdicts, expected (rows) by what the engine said (columns):
 | retell-verify-rejected-nothing-booked | constructed | generated | yes | needs_review | needs_review | yes |
 | sample-failed | constructed | real | yes | failed | failed | yes |
 | sample-needs-review | constructed | real | yes | needs_review | needs_review | yes |
-| sample-passed | constructed | real | yes | passed | passed | yes |
+| sample-passed | constructed | real | yes | needs_review | needs_review | yes |
 | schedule-broken-after-call-end | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-broken-before-call-end | constructed | mutation | yes | failed | failed | yes |
 | schedule-control-satisfied | constructed | generated | yes | passed | passed | yes |

@@ -4,7 +4,7 @@
 // Retell record its evidence writes back to (analyzeRetellCall), which runs the adapter and the policy choice too.
 // The samples were written by hand, so a mismatch is a question: fix the engine, fix the sample, or list it open.
 import { describe, expect, it } from "vitest";
-import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
+import { failedSample, goodbyeLoopSample, needsReviewSample, passedSample } from "@/report/samples";
 import { CallReportSchema, type CallReport } from "@/report/schema";
 import { analyzeRetellCall } from "./analyze";
 import { checkCall } from "./check";
@@ -28,6 +28,12 @@ describe("goldens", () => {
 
   it("passed sample: checkCall equals the passed sample", () => {
     expect(checkCall(passedSample.evidence, passedSample.policy, { ...opts, policySource: "preset" })).toEqual(structuredClone(passedSample));
+  });
+
+  it("goodbye loop sample: checkCall and analyzeRetellCall equal it, and it needs review for how the call ended", () => {
+    expect(checkCall(goodbyeLoopSample.evidence, goodbyeLoopSample.policy, { ...opts, policySource: "preset" })).toEqual(structuredClone(goodbyeLoopSample));
+    expect(analyzed(goodbyeLoopSample)).toEqual(structuredClone(goodbyeLoopSample));
+    expect(goodbyeLoopSample.verdict).toBe("needs_review");
   });
 
   it("failed sample: analyzeRetellCall(toRetell(evidence)) equals the failed sample", () => {

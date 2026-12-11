@@ -8,7 +8,7 @@ Why Overhear works the way it does, and what each choice costs. One rule sits un
   - The cost: a promise phrased in a way the rules don't know goes unnoticed.
   - A model may one day suggest claims for a person to confirm, but it will never mark a call Failed on its own.
 - **"Couldn't check" over guessing.** When the record can't decide a rule, that rule reads Couldn't check and the call reads Needs review. It never reads Passed. The cost: more calls for a person to look at.
-- **How the call sounded never changes the verdict.** Goodbye loops, system errors read aloud and robotic dates get their own "Call experience" line. The cost: a call that kept every promise but felt bad still reads Passed. The line is how you find out.
+- **A call that kept its promises but went badly needs review.** A goodbye loop (the agent never ends the call) or a system error read to the caller with no way forward turns a call that would pass, or read Nothing done, into Needs review, with a reason that says what the caller went through and asks a person to listen. A broken rule still reads Failed. Robotic dates and times only get their "Call experience" line: a call with just those stays Passed. The cost: a call that sounds bad in a way the checks don't know still reads Passed.
 - **Nothing done is narrow.** It needs a caller who said 10 words or fewer, no tool call and no promise. The cost: a short question the agent handled well can read Nothing done.
 - **A caller who hangs up during a transfer announcement isn't a failed transfer.**
   - If the caller hangs up within 8 seconds of the agent finishing (speech is estimated at 2.5 words a second), the transfer check reads Couldn't check.

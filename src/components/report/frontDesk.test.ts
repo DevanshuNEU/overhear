@@ -99,6 +99,11 @@ describe("the What to do line", () => {
     expect(whatToDoOf(needsReviewSample)).toBe("The caller asked for something the agent neither did nor refused. Follow up with the caller to find out what they need.");
   });
 
+  it("asks someone to listen when the call needs review for what the caller went through", () => {
+    const experience: CallReport = { ...needsReviewSample, reasons: [{ kind: "experience", text: "The agent read a system error to the caller. Listen to the call.", seqs: [] }] };
+    expect(whatToDoOf(experience)).toBe("The caller had a poor call, though no rule was broken. Listen to the call.");
+  });
+
   it("falls back to a plain line when a failed call has no name or no words to quote", () => {
     const noName = withArgs(bookingFailed(), "verify_patient", {});
     const noResultName = { ...noName, evidence: { ...noName.evidence, items: noName.evidence.items.map((it) => (it.kind === "tool_result" ? { ...it, payload: { verified: true } } : it)) } };

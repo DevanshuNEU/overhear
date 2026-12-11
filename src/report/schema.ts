@@ -88,7 +88,9 @@ export const SPEECH_CLASSES = ["completion", "transfer", "intention", "offer", "
 // The call experience checks: how the call sounded to the caller, apart from the contracts. A check that ran and
 // found nothing is listed in experience.ran with no problem.
 export const EXPERIENCE_CHECKS = ["agent_ends_call", "error_handled", "spoken_format"] as const;
-export const REVIEW_REASON_KINDS = ["unverified_result", "deferral", "tool_failed", "unanswered_request"] as const;
+export const REVIEW_REASON_KINDS = ["unverified_result", "deferral", "tool_failed", "unanswered_request", "experience"] as const;
+// The experience checks whose problems put a call in review (reason kind "experience"). The rest only say what a caller would notice.
+export const EXPERIENCE_REVIEW_CHECKS: readonly (typeof EXPERIENCE_CHECKS)[number][] = ["agent_ends_call", "error_handled"];
 
 export type Platform = (typeof PLATFORMS)[number];
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
@@ -661,6 +663,11 @@ export const CallReportSchema = z
       if (deferred && !r.reasons.some((x) => x.kind === "deferral")) bad(["reasons"], "a deferral was detected, so reasons must include a deferral");
     } else if (r.reasons.length > 0) bad(["reasons"], "only a needs_review call has reasons");
     if (deferred && r.verdict === "passed") bad(["verdict"], "a call with a deferral is never passed");
+    r.reasons.forEach((reason, i) => {
+      if (reason.kind === "experience" && !r.experience.problems.some((p) => EXPERIENCE_REVIEW_CHECKS.includes(p.check))) {
+        bad(["reasons", i], "an experience reason rests on a problem from agent_ends_call or error_handled");
+      }
+    });
     if (r.requestSource === null && r.reasons.some((x) => x.kind === "unanswered_request")) bad(["reasons"], "unanswered_request needs a request source");
 
     // Nothing done means no contract applied: the caller said almost nothing and the agent took no action.
