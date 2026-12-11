@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import localFont from "next/font/local";
 import "./globals.css";
+import { SiteFooter } from "./SiteFooter";
 
 // Every font is self-hosted, so `next build` needs no network. Geist and Geist Mono come from the `geist` package
 // (variables --font-geist-sans and --font-geist-mono). The display face is a committed file, the Latin subset Google
@@ -25,8 +26,8 @@ function publicOrigin(): URL {
   }
 }
 
-const TITLE = "Overhear: catch the promises your voice agent breaks";
-const DESCRIPTION = "A voice agent told a caller it was transferring them. No transfer was attempted. Overhear catches it from the call record.";
+const TITLE = "Overhear: check every appointment your AI assistant books";
+const DESCRIPTION = "An AI phone assistant told a patient they were booked. Overhear checks that the appointment is on the Open Dental schedule, and lists the calls to follow up on.";
 
 export const metadata: Metadata = {
   metadataBase: publicOrigin(),
@@ -36,13 +37,18 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
+// The footer reads local mode from the environment, so no build may bake it in.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${GeistSans.variable} ${GeistMono.variable} ${bricolage.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background">{children}</body>
+      <body className="min-h-full flex flex-col bg-background">{children}
+        <SiteFooter />
+      </body>
     </html>
   );
 }

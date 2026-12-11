@@ -79,10 +79,10 @@ describe("/", () => {
     let page: React.ReactNode = null;
     expect(await redirectTarget(async () => (page = await Home()))).toBeNull();
     render(page);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Catch the promises your voice agent breaks\./);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Check every appointment your AI assistant books\./);
     expect(screen.getByRole("heading", { level: 2, name: "The dashboard, on 9 sample calls." })).toBeInTheDocument();
     expect(screen.getByText(/3 are real calls to our demo agent and 6 are edits of them\.$/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "It checks bookings too." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "More sample calls." })).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Example calls" })).getAllByRole("listitem")).toHaveLength(3);
     expect(hasKey).not.toHaveBeenCalled();
   });

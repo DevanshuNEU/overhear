@@ -29,6 +29,13 @@ describe("checkBasicAuth", () => {
 });
 
 describe("isPublicSamplePath", () => {
+  it("includes the privacy page, and not a lookalike or a subpath", () => {
+    expect(isPublicSamplePath("/privacy")).toBe(true);
+    expect(isPublicSamplePath("/privacy/")).toBe(false);
+    expect(isPublicSamplePath("/privacy/x")).toBe(false);
+    expect(isPublicSamplePath("/privacyx")).toBe(false);
+  });
+
   it("includes the link preview image and the tab icon, and not a lookalike", () => {
     expect(isPublicSamplePath("/opengraph-image")).toBe(true);
     expect(isPublicSamplePath("/icon.svg")).toBe(true);

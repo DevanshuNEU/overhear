@@ -74,6 +74,12 @@ export function featuredSample(): DemoSample {
   return sample;
 }
 
+/** The sample that leads the hosted page: a booking the assistant said it made and the schedule does not show. The September transfer call when that sample is missing. */
+export function leadSample(): DemoSample {
+  const at = SAMPLE_CASES.findIndex((c) => c.id === "mut-booking-result-failed");
+  return (at === -1 ? undefined : demoSamples()[at]) ?? featuredSample();
+}
+
 export type SampleKind = "real" | "edit";
 
 /** Whether a sample is a real call or an edit of one, from the case's `source`. Undefined for a call that is not a sample. */

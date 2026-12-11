@@ -4,7 +4,7 @@ import { POLICY_URL, SAMPLE_WORDS as WORDS } from "./sampleListWords";
 
 export function HowItDecides() {
   return (
-    <section aria-labelledby="decides-heading" className="mt-16 sm:mt-20">
+    <section id="how-it-works" aria-labelledby="decides-heading" className="mt-16 scroll-mt-6 sm:mt-20">
       <h2 id="decides-heading" className="font-display text-2xl font-semibold leading-tight tracking-[-0.01em]">
         {WORDS.decidesHeading}
       </h2>

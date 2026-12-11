@@ -131,15 +131,17 @@ describe("the demo call band", () => {
     expect(steps[2].compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("idle: a primary call button with a microphone icon, and the microphone note beside it", () => {
+  it("idle: a primary call button with a microphone icon, full width on a phone, and the microphone note under it", () => {
     fakeServer();
     render(<DemoCallBand />);
     const button = screen.getByRole("button", { name: "Call the demo agent" });
     expect(button).toHaveClass("bg-report-accent");
     expect(button).toBeEnabled();
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    const note = screen.getByText("Uses your microphone. Retell records demo calls, so use the test patient.");
-    expect(note).toHaveClass("text-report-muted");
+    expect(button).toHaveClass("w-full", "sm:w-auto");
+    const note = screen.getByText("Works in Safari and Chrome on a phone. Your browser will ask to use the microphone. Retell records demo calls, so use the test patient.");
+    // Normal-size text, not the small gray fine print.
+    expect(note).not.toHaveClass("text-report-muted", "text-[13px]");
     expect(button.parentElement).toContainElement(note);
   });
 
