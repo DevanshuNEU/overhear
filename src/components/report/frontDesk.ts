@@ -45,7 +45,7 @@ function nameIn(record: unknown): string | undefined {
  * The patient's name, as the call gave it: the arguments of the identity check, then its result, then the arguments of
  * the call that changed a booking. Only the tools the policy gives those roles are read. Undefined when none has one.
  */
-function patientName(report: CallReport): string | undefined {
+export function patientName(report: CallReport): string | undefined {
   const { items } = report.evidence;
   const calls = items.filter((it): it is ToolCall => it.kind === "tool_call");
   const roleOf = (c: ToolCall) => report.policy.tools[c.name]?.role;
@@ -112,7 +112,7 @@ function spokenStyle(value: string): string {
 }
 
 /** The date, time and doctor in the words the agent used, such as "Friday, November 6, 2026, at 2:00 p.m. with Dr. Priya Nair". */
-function toldIn(report: CallReport, claim: Detection | undefined): string | null {
+export function toldIn(report: CallReport, claim: Detection | undefined): string | null {
   if (!claim) return null;
   const ctx: MatchContext = { callStartMs: report.evidence.callStartMs, tz: report.timezone, policyTz: report.policy.timezone !== undefined, otherNames: [] };
   const when = spokenValues("datetime", claim.quote, ctx)[0];
