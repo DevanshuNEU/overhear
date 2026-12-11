@@ -11,7 +11,7 @@ export const PRIVACY_WORDS = {
       items: [
         "The demo clinic uses made-up patients. Its bookings go only into Open Dental’s public test database. Each booking is tagged as a demo booking, and the demo makes only a limited number each day.",
         "The demo never asks for a Retell key or for real patient details. Use the test patient shown beside the call button. If you say your own details on a call anyway, they are logged like the rest.",
-        "Overhear keeps the result of your call in memory for an hour and shows it only to your browser. Overhear does not write your call to disk or to a database.",
+        "Overhear keeps the result of your call in memory and shows it only to your browser. It is dropped once it is an hour old, the next time it is looked up, and a restart forgets it. Overhear does not write your call to disk or to a database.",
         "The demo clinic logs each request its phone assistant makes, including a name and date of birth a caller says. The schedule readings taken after your call are stored too. Both are deleted once they are 24 hours old, and the cleanup runs every hour.",
         "Retell records calls on the demo account. That recording belongs to Retell, not to Overhear.",
       ],

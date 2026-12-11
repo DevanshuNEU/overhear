@@ -26,7 +26,7 @@ describe("/privacy", () => {
     const text = screen.getByRole("main").textContent ?? "";
     expect(text).toContain("made-up patients");
     expect(text).toContain("Open Dental’s public test database");
-    expect(text).toContain("in memory for an hour");
+    expect(text).toContain("once it is an hour old");
     expect(text).toContain("deleted once they are 24 hours old");
     expect(text).toContain("does not train AI models on calls");
     expect(text).toContain("The key goes only to Retell");
