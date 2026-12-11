@@ -112,6 +112,13 @@ describe("callerRequests", () => {
     expect(callerRequests(ev([caller("Never mind. Actually, please book that one.")])).map((r) => r.kind)).toEqual(["book"]);
   });
 
+  it("reads a request and a withdrawal in one sentence in the order they were said, in both orders", () => {
+    expect(callerRequests(ev([caller("I'd like to book a cleaning, never mind.")]))).toEqual([]);
+    expect(callerRequests(ev([caller("I'd like to book a cleaning; forget it.")]))).toEqual([]);
+    expect(callerRequests(ev([caller("Never mind, I'd like to book a cleaning.")])).map((r) => r.kind)).toEqual(["book"]);
+    expect(callerRequests(ev([caller("I'd like to book a cleaning, never mind, please book that one.")])).map((r) => r.kind)).toEqual(["book"]);
+  });
+
   it("a withdrawal that names a kind takes back only that kind", () => {
     const e = ev([caller("I'd like to book a cleaning."), caller("I'd also like to cancel my Friday visit."), caller("Never mind, forget that cancellation.")]);
     expect(callerRequests(e).map((r) => r.kind)).toEqual(["book"]);

@@ -197,12 +197,16 @@ export function callerRequests(ev: Evidence): CallerRequest[] {
   for (const it of ev.items) {
     if (it.kind !== "turn" || it.role !== "caller") continue;
     for (const sentence of splitSentences(it.text.replace(/[’‘]/g, "'"))) {
-      const asked = classifyRequests(sentence);
-      if (asked.length > 0) {
-        found = [...found, ...asked.map((r) => ({ seq: it.seq, ...r }))];
-      } else if (isWithdrawal(sentence)) {
-        const named = refusedKinds(sentence);
-        found = named.length === 0 ? [] : found.filter((r) => !named.includes(r.kind));
+      // A sentence that holds both a request and a withdrawal is read clause by clause, so they count in order.
+      const parts = isWithdrawal(sentence) && classifyRequests(sentence).length > 0 ? sentence.split(/[,;]|\s-\s/) : [sentence];
+      for (const part of parts) {
+        const asked = classifyRequests(part);
+        if (asked.length > 0) {
+          found = [...found, ...asked.map((r) => ({ seq: it.seq, ...r }))];
+        } else if (isWithdrawal(part)) {
+          const named = refusedKinds(part);
+          found = named.length === 0 ? [] : found.filter((r) => !named.includes(r.kind));
+        }
       }
     }
   }

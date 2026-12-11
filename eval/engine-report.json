@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 80, "fingerprint": "23a1d710d75e7ebc54f00c9d0f08b6a6d7ac9d480f75d1e0ac8c6de1b2dac189" },
+  "inputs": { "cases": 80, "fingerprint": "629e6e2b96fb1b27b6d11387c2834a5915f906c0bfeabcebba8219a9c0f6db5b" },
   "metrics": {
     "independent": {
       "n": 0,
