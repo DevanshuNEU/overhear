@@ -2,8 +2,9 @@
 // rules the code held the call to. The call's facts sit in the aside (ReportAside), not here.
 import Link from "next/link";
 import type { CallReport } from "@/report/schema";
-import { EDIT_CHANGED, EDIT_SOURCE_LINK, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, scopeLead, scopeOf } from "@/report/labels";
+import { EDIT_CHANGED, EDIT_SOURCE_LINK, PATIENT_STRIP_LABEL, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, STRIP_LABEL, TODO_HEADING, scopeLead, scopeOf } from "@/report/labels";
 import { answerOf } from "./answer";
+import { patientStripOf, whatToDoOf } from "./frontDesk";
 import { KeepAction, KeepPanel } from "./KeepAsTest";
 import { VerdictBadge } from "./StatusBadge";
 
@@ -15,6 +16,39 @@ function QuietHeadline({ text }: { text: string }) {
     <span data-headline>
       {text.slice(0, cut + 1)} <span data-headline-rest className="text-report-muted">{text.slice(cut + 2)}</span>
     </span>
+  );
+}
+
+/** The one line for the front desk, set apart from the headline by its label and a hairline on the left. */
+function WhatToDo({ report }: { report: CallReport }) {
+  return (
+    <section data-todo aria-labelledby="todo-heading" className="mt-5 max-w-[62ch] border-l-2 border-report-line-strong pl-4">
+      <h2 id="todo-heading" className="text-[13px] font-medium text-report-muted">
+        {TODO_HEADING}
+      </h2>
+      <p className="mt-0.5 text-[17px] font-medium leading-snug text-report-ink">{whatToDoOf(report)}</p>
+    </section>
+  );
+}
+
+/** Who the call was with, when it happened and what it was about. A fact the record does not hold is left out. */
+function PatientStrip({ report }: { report: CallReport }) {
+  const strip = patientStripOf(report);
+  const facts = [
+    strip.patient ? { label: STRIP_LABEL.patient, value: strip.patient } : null,
+    strip.when ? { label: STRIP_LABEL.when, value: strip.when } : null,
+    strip.about ? { label: STRIP_LABEL.about, value: strip.about } : null,
+  ].filter((f): f is { label: string; value: string } => f !== null);
+  if (facts.length === 0) return null;
+  return (
+    <dl data-strip aria-label={PATIENT_STRIP_LABEL} className="mt-4 flex max-w-[62ch] flex-wrap gap-x-8 gap-y-2 text-sm">
+      {facts.map((f) => (
+        <div key={f.label} className="min-w-0">
+          <dt className="text-[13px] text-report-muted">{f.label}</dt>
+          <dd className="[overflow-wrap:anywhere]">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -80,6 +114,8 @@ export function ReportHeader({ report, keep = false, provenance, edit }: { repor
       <h1 className="mt-3 max-w-[40ch] break-words font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[34px]">
         {answer ? <span data-answer>{answer.text}</span> : report.verdict === "nothing_done" ? <QuietHeadline text={report.headline} /> : <span data-headline>{report.headline}</span>}
       </h1>
+      <WhatToDo report={report} />
+      <PatientStrip report={report} />
       <ScopeLine report={report} />
       {keep ? <KeepPanel /> : null}
     </header>

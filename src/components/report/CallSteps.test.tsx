@@ -413,3 +413,12 @@ describe("on a local copy", () => {
     expect(link("Back to all calls")).toBeInTheDocument();
   });
 });
+
+describe("the strip as a landmark", () => {
+  it("is a navigation named Calls, so no part of it sits outside a landmark", async () => {
+    open("r1");
+    const nav = await screen.findByRole("navigation", { name: "Calls" });
+    expect(nav).toContainElement(link("Back to all calls"));
+    expect(nav).toContainElement(screen.getByRole("link", { name: STEP_LABEL.next }));
+  });
+});

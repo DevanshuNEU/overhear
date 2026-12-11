@@ -47,6 +47,17 @@ export const EXPERIENCE_TITLE: Record<ExperienceCheckId, string> = {
 /** The line under the verdict that says how the call sounded to the caller. Never changes the verdict. */
 export const experienceLine = (problems: number): string => (problems === 0 ? "Call experience: no problems found" : `Call experience: ${problems} ${problems === 1 ? "problem" : "problems"}`);
 
+/**
+ * The same line for a call that passed. "Passed" and "Call experience: 2 problems" read as a contradiction, so a passed
+ * call with call experience problems says what held first and then what a caller would notice. The verdict is unchanged.
+ * Every other verdict keeps experienceLine.
+ */
+export const experienceLineFor = (problems: number, verdict: Verdict, notes: readonly Note[] = []): string => {
+  if (verdict !== "passed" || problems === 0) return experienceLine(problems);
+  const lead = notes.includes("no_promises_made") ? "No promises were made." : "Promises kept.";
+  return `${lead} ${problems} ${problems === 1 ? "thing" : "things"} a caller would notice.`;
+};
+
 /** Which call experience checks ran, so "no problems" says what it rests on. Only checks that ran are named. */
 export function experienceChecked(ran: ExperienceCheckId[]): string {
   const titles = ran.map((id) => EXPERIENCE_TITLE[id]);
@@ -465,7 +476,8 @@ export function scheduleReadLine(via: "by_id" | "day_listing", ref: string, outc
 
 // ---------- What to do next ----------
 
-export const NEXT_HEADING = "What to do next";
+/** The engineer's steps. They are for whoever set up the phone assistant, not for the front desk. */
+export const NEXT_HEADING = "Next steps for whoever set up the phone assistant";
 
 /** One numbered step: a short lead in bold, then the sentence that says what to do. */
 export type NextStep = { lead: string; text: string };
@@ -572,6 +584,71 @@ export const REASON_NEXT_STEPS: Partial<Record<Exclude<ReviewReasonKind, "unveri
     },
   ],
 };
+
+// ---------- The front desk part of a report ----------
+
+/** The label over the one line that tells the front desk what to do. */
+export const TODO_HEADING = "What to do";
+/** Names a call’s facts strip, for a screen reader. */
+export const PATIENT_STRIP_LABEL = "About this call";
+export const STRIP_LABEL = { patient: "Patient", when: "Call", about: "About" };
+
+/** What a call was about, as a noun phrase, by the kind of change. */
+export const ABOUT_KIND: Record<"book" | "cancel" | "reschedule" | "update" | "transfer", string> = {
+  book: "Booking an appointment",
+  cancel: "Canceling an appointment",
+  reschedule: "Moving an appointment",
+  update: "Changing an appointment",
+  transfer: "Speaking to a person",
+};
+
+/** The front desk line, in dental words. Never a tool name, a rule name or an id, and never a new time to offer. */
+export const TODO = {
+  none: "No action needed.",
+  /** Opens a line that is about a person: their name, or "the patient" when the record has none. */
+  callBack: (name: string | null): string => (name ? `Call ${name} back.` : "Call the patient back."),
+  followUp: (name: string | null): string => (name ? `Call ${name} back to find out what they need.` : "Follow up with the caller to find out what they need."),
+  toldBooked: (told: string | null): string => (told ? `They were told ${told}, but the booking didn’t go through.` : "They were told the appointment was booked, but the booking didn’t go through."),
+  toldCancel: "They were told the appointment was canceled, but the cancellation didn’t go through.",
+  toldReschedule: (told: string | null): string => (told ? `They were told the appointment was moved to ${told}, but the change didn’t go through.` : "They were told the appointment was moved, but the change didn’t go through."),
+  toldUpdate: "They were told their details were updated, but the update didn’t go through.",
+  toldNotify: "They were told the office was notified, but the message didn’t go through.",
+  toldDone: "They were told it was done, but it didn’t go through.",
+  toldDiffers: (said: string, booked: string): string => `They were told ${said}, but the booking says ${booked}.`,
+  toldDiffersPlain: "What they were told doesn’t match the booking.",
+  transferNotMade: "The agent said it was transferring them, but no transfer was made.",
+  notWhatAsked: "What was booked doesn’t match what they asked for.",
+  changedBeforeCheck: (name: string | null): string => `Check ${name ? `${name}’s` : "the"} appointment. The agent changed a booking before confirming who was calling.`,
+  scheduleMismatch: (name: string | null): string => `Check the practice schedule for ${name ? `${name}’s` : "this"} appointment. It doesn’t match what the agent said.`,
+  /** A needs-review call: what could not be checked, then the one thing to look at. */
+  couldntCheck: (what: string, look: string): string => `Overhear couldn’t check ${what}. ${look}`,
+  couldntCheckPart: "Overhear couldn’t check part of this call. Look over the call below.",
+  lookOver: "Look over this call before you rely on it.",
+  deferred: "The agent put the caller’s request off.",
+  errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",
+  unanswered: "The caller asked for something the agent neither did nor refused.",
+};
+
+/** The one thing to look at when a rule could not be checked, by rule. */
+export const LOOK_AT: Record<ContractId, (name: string | null) => string> = {
+  promise_backed: (name) => `Look in the schedule for ${name ? `${name}’s` : "the"} appointment.`,
+  verified_before_change: () => "Confirm who was on the call.",
+  spoken_matches_committed: () => "Check what the agent said against the booking.",
+  transfer_kept: () => "Ask whether the transfer reached anyone.",
+  committed_matches_request: () => "Check the booking against what the caller asked for.",
+  booked_on_schedule: () => "Look in the practice schedule for the appointment.",
+};
+
+/** The description under a link to a sample report: its verdict and its stored headline. */
+export const samplePreviewDescription = (verdict: Verdict, headline: string): string => `${VERDICT_LABEL[verdict]} sample call. ${headline}`;
+/** The title and description of a link to a report that is not a sample. They carry nothing from the call. */
+export const PRIVATE_PREVIEW = { title: "A call report", description: "A call report from Overhear." };
+
+/** The accessible name of a call in a list or on a card: the key words only. The sentence follows as its description. */
+export const callLinkName = (verdict: string, when: string | null, length: string | null): string => ["Call", [verdict, when, length].filter(Boolean).join(", ")].join(": ");
+
+/** The name of the strip that steps along the calls. */
+export const CALLS_NAV_LABEL = "Calls";
 
 export const COPY_ID_FOR_LOGS = "Copy call ID for your logs";
 
