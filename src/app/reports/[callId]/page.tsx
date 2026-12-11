@@ -8,13 +8,12 @@ import { LoadingView } from "@/components/report/LoadingView";
 import { UnreadableView } from "@/components/report/UnreadableView";
 import { getFileReport } from "@/files/store";
 import { isLocalMode } from "@/pull/local";
-import { PAGE_NAME, PROVENANCE, REPORT_TITLE, reportTabTitle } from "@/report/labels";
+import { PAGE_NAME, PRIVATE_PREVIEW, PROVENANCE, REPORT_TITLE, reportTabTitle, samplePreviewDescription } from "@/report/labels";
 import { previewTitle } from "../previewTitle";
 import { echoableId } from "@/components/report/format";
 import type { CallReport } from "@/report/schema";
 import { SAMPLE_REPORTS } from "@/report/samples";
 import { sampleEdit, sampleKind, sampleReport } from "@/demo-samples";
-import { SAMPLE_WORDS } from "@/app/sampleListWords";
 import { getReport, readyDelay } from "@/report/store";
 
 type Props = { params: Promise<{ callId: string }> };
@@ -27,10 +26,14 @@ export async function generateMetadata({ params }: Props) {
   const id = echoableId(callId) ?? REPORT_TITLE;
   // A found hosted report is titled by its headline, never its id. Local mode has no call text in the title.
   const title = found.status !== "found" ? `${id} - ${PAGE_NAME}` : reportTabTitle(isLocalMode() ? null : previewTitle(answerOf(found.report)?.text ?? found.report.headline));
-  // A link preview carries the report's sentence and nothing else, and never from a local copy, where a report is a real call.
+  // A link preview never comes from a local copy, where a report is a real call.
   if (isLocalMode() || found.status !== "found") return { title };
-  const preview = previewTitle(found.report.headline);
-  return { title, openGraph: { type: "website", siteName: PAGE_NAME, title: preview, description: SAMPLE_WORDS.previewDescription, images: ["/opengraph-image"] }, twitter: { card: "summary_large_image", title: preview, description: SAMPLE_WORDS.previewDescription, images: ["/opengraph-image"] }, description: SAMPLE_WORDS.previewDescription };
+  // A sample's preview is its own headline and verdict. Any other report is a visitor's own call, so its preview carries
+  // nothing from the call: no headline, which can quote the caller, and no patient detail.
+  const isSample = SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) || sampleReport(found.report.callId) !== undefined;
+  const preview = isSample ? previewTitle(answerOf(found.report)?.text ?? found.report.headline) : PRIVATE_PREVIEW.title;
+  const description = isSample ? samplePreviewDescription(found.report.verdict, found.report.headline) : PRIVATE_PREVIEW.description;
+  return { title, openGraph: { type: "website", siteName: PAGE_NAME, title: preview, description, images: ["/opengraph-image"] }, twitter: { card: "summary_large_image", title: preview, description, images: ["/opengraph-image"] }, description };
 }
 
 /** Holds the report back until it is ready. With no wait it shows at once, so a normal load never suspends. */

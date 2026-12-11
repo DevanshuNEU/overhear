@@ -6,8 +6,8 @@ import { failedSample, passedSample } from "@/report/samples";
 describe("ReportAside", () => {
   it("holds what to do next, then the details: platform, length, started, evidence and the call ID", () => {
     const { container } = render(<ReportAside report={failedSample} />);
-    const aside = screen.getByRole("complementary", { name: "What to do next" });
-    expect(within(aside).getByRole("heading", { level: 2, name: "What to do next" })).toBeInTheDocument();
+    const aside = screen.getByRole("complementary", { name: "Next steps for whoever set up the phone assistant" });
+    expect(within(aside).getByRole("heading", { level: 2, name: "Next steps for whoever set up the phone assistant" })).toBeInTheDocument();
     const desktop = container.querySelector("aside > div.hidden") as HTMLElement;
     const labels = Array.from(desktop.querySelectorAll("dt")).map((dt) => dt.textContent);
     expect(labels).toEqual(["Platform", "Length", "Started", "Evidence", "Call ID"]);
@@ -19,7 +19,7 @@ describe("ReportAside", () => {
 
   it("is a column of details alone when there is nothing to do next, named for what it is", () => {
     render(<ReportAside report={passedSample} />);
-    expect(screen.queryByRole("heading", { name: "What to do next" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Next steps for whoever set up the phone assistant" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Call details" })).toBeInTheDocument();
   });
 
@@ -44,7 +44,7 @@ describe("ReportAside", () => {
     expect(details.className).toContain("xl:hidden");
     expect(details.querySelector("summary")!).toHaveClass("min-h-11");
     expect(Array.from(details.querySelectorAll("dt")).map((dt) => dt.textContent)).toEqual(["Platform", "Length", "Started", "Evidence", "Call ID"]);
-    const steps = screen.getByRole("region", { name: "What to do next" });
+    const steps = screen.getByRole("region", { name: "Next steps for whoever set up the phone assistant" });
     expect(steps.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

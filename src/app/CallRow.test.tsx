@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { PullRow } from "@/pull/pull";
+import { CallRow } from "./CallRow";
+
+const row: PullRow = { callId: "call_1", startedAt: Date.UTC(2026, 10, 5, 20, 42), durationMs: 149000, state: "report", verdict: "passed", headline: "h", experienceProblems: 2 };
+const show = (r: PullRow) =>
+  render(
+    <ul>
+      <CallRow row={r} timeZone="UTC" settled retrying={false} retryFailed={false} />
+    </ul>,
+  );
+
+describe("CallRow", () => {
+  it("names its link by the verdict, the time and the length, and describes it with the sentence", () => {
+    show(row);
+    const link = screen.getByRole("link");
+    expect(link.getAttribute("aria-label")).toMatch(/^Call: Passed, .+, 2 min 29 s$/);
+    expect(link.getAttribute("aria-label")!.length).toBeLessThan(60);
+    expect(link).toHaveAccessibleDescription("Every promise was kept.");
+  });
+
+  it("does not say Passed and problems in the same breath", () => {
+    show(row);
+    expect(screen.getByText("Promises kept. 2 things a caller would notice.")).toBeInTheDocument();
+    expect(screen.queryByText(/Call experience/)).toBeNull();
+  });
+
+  it("keeps the plain count for a failed call", () => {
+    show({ ...row, verdict: "failed", lead: "The booking failed.", experienceProblems: 1 });
+    expect(screen.getByText("Call experience: 1 problem")).toBeInTheDocument();
+  });
+});

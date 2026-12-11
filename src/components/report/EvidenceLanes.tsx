@@ -28,6 +28,12 @@ function Lane({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+// The link is a box of at least 24 by 24 (WCAG 2.5.8), and 44 on a coarse pointer. The extra height is taken back with
+// negative margins, and the extra width on a coarse pointer with padding and matching negative margins, so the number
+// sits where it sat and the line around it keeps its height. It looks the same as a link of its own size.
+const TIME_LINK =
+  "mr-2 -my-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded text-[13px] tabular-nums text-report-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent pointer-coarse:-my-3.5 pointer-coarse:-ml-2.5 pointer-coarse:-mr-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5";
+
 /** A turn's time. With `jump` it is the link to that turn in the call, named for the moment it shows. */
 function Time({ sec, seq, jump }: { sec: number | null; seq: number; jump: boolean }) {
   if (sec === null) return null;
@@ -37,7 +43,7 @@ function Time({ sec, seq, jump }: { sec: number | null; seq: number; jump: boole
     <a
       href={`#item-${seq}`}
       aria-label={showTimeInCall(clock)}
-      className="relative mr-2 rounded text-[13px] tabular-nums text-report-accent underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent"
+      className={TIME_LINK}
     >
       {clock}
     </a>

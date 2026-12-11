@@ -289,7 +289,7 @@ describe("when the pull is done", () => {
     fakeServer([done([passedRow(1, 1), failedRow(2), reviewRow(3, 2)])]);
     renderList();
     await findRow("call_1");
-    const hint = within(rowFor(1)).getByText("Call experience: 1 problem");
+    const hint = within(rowFor(1)).getByText("Promises kept. 1 thing a caller would notice.");
     expect(hint).not.toHaveClass("font-medium");
     expect(hint.className).not.toMatch(/critical|warning/);
     expect(within(rowFor(3)).getByText("Call experience: 2 problems")).toBeInTheDocument();
@@ -803,7 +803,8 @@ describe("a Passed row", () => {
     renderList();
     await findRow("call_1");
     expect(rowFor(1)).toHaveTextContent("Every promise was kept.");
-    expect(rowFor(1)).toHaveTextContent("Call experience: 2 problems");
+    expect(rowFor(1)).toHaveTextContent("Promises kept. 2 things a caller would notice.");
+    expect(rowFor(1)).not.toHaveTextContent("Call experience");
   });
 
   it("drops the caller's-request sentence from rows and says it once under the list when a row has the note", async () => {

@@ -3,10 +3,11 @@
 // One call in the list: when it started, how long it ran, the verdict and the one line the report gives. A call
 // with a report links to it. A call without one says why in place and does not link. A call still waiting for its
 // turn shows skeleton bars where the verdict and the line will land, with the real time and length already there.
+import { useId } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { PullRow } from "@/pull/pull";
 import type { Verdict } from "@/report/schema";
-import { experienceLine, formatDuration, PLATFORM_LABEL } from "@/report/labels";
+import { callLinkName, experienceLineFor, formatDuration, PLATFORM_LABEL, VERDICT_LABEL } from "@/report/labels";
 import { Badge, ResultBadge, VerdictBadge } from "@/components/report/StatusBadge";
 import { formatCallTime } from "./callListModel";
 import { LIST_WORDS } from "./callListWords";
@@ -66,7 +67,7 @@ export function rowSentence(row: PullRow): string | undefined {
   return row.lead ?? row.headline;
 }
 
-function Line({ row, settled, retryFailed }: { row: PullRow; settled: boolean; retryFailed: boolean }) {
+function Line({ row, settled, retryFailed, sentenceId }: { row: PullRow; settled: boolean; retryFailed: boolean; sentenceId: string }) {
   if (row.state === "report") {
     // The sentence the call screen leads with says what went wrong; a Nothing done call has none and keeps its short
     // line, in quiet type. A Passed call says only what differs from the others: whether there were promises to check. Call experience problems sit under it in the same quiet type, whatever the verdict,
@@ -75,10 +76,10 @@ function Line({ row, settled, retryFailed }: { row: PullRow; settled: boolean; r
     const text = rowSentence(row);
     return (
       <>
-        <span title={text} className={`line-clamp-2 text-sm leading-snug sm:line-clamp-none sm:block sm:truncate ${quiet ? "text-report-muted" : "font-medium text-report-ink"}`}>
+        <span id={sentenceId} title={text} className={`line-clamp-2 text-sm leading-snug sm:line-clamp-none sm:block sm:truncate ${quiet ? "text-report-muted" : "font-medium text-report-ink"}`}>
           {text}
         </span>
-        {row.experienceProblems ? <span className="mt-0.5 block text-[13px] leading-snug text-report-ink-2">{experienceLine(row.experienceProblems)}</span> : null}
+        {row.experienceProblems && row.verdict ? <span className="mt-0.5 block text-[13px] leading-snug text-report-ink-2">{experienceLineFor(row.experienceProblems, row.verdict, row.notes)}</span> : null}
       </>
     );
   }
@@ -101,6 +102,11 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
   const grid = showTime ? GRID : GRID_NO_TIME;
   const span = showTime ? "col-span-3" : "col-span-2";
   const linked = row.state === "report";
+  const sentenceId = useId();
+  // A linked row's name is its key words: the verdict, when it started and how long it ran. The sentence is its description,
+  // so a screen reader reads a short name first and the long sentence after it, not one name of forty words.
+  const length = row.durationMs === null ? null : formatDuration(row.durationMs);
+  const linkName = row.verdict ? callLinkName(VERDICT_LABEL[row.verdict], showTime ? started : null, length) : undefined;
   const cells = (
     <>
       {showTime ? <span className="text-sm font-medium tabular-nums">{started ?? "Time unknown"}</span> : null}
@@ -113,7 +119,7 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
         <Verdict row={row} settled={settled} />
       </span>
       <span className={`${span} min-w-0 sm:col-span-1`}>
-        <Line row={row} settled={settled} retryFailed={retryFailed} />
+        <Line row={row} settled={settled} retryFailed={retryFailed} sentenceId={sentenceId} />
         {row.file ? <span title={row.file} className="mt-0.5 block truncate text-[13px] leading-snug text-report-muted">{row.file}</span> : null}
       </span>
       {linked ? (
@@ -145,6 +151,8 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
       {linked ? (
         <a
           href={`/reports/${encodeURIComponent(row.callId)}${query ? `?${query}` : ""}`}
+          aria-label={linkName}
+          aria-describedby={linkName ? sentenceId : undefined}
           className={`${grid} -outline-offset-2 hover:bg-report-calm-mark/40 focus-visible:outline-2 focus-visible:outline-report-accent`}
         >
           {cells}

@@ -8,7 +8,7 @@ describe("ExperienceSection", () => {
     render(<ExperienceSection report={passedSample} />);
     const { problems } = passedSample.experience;
     expect(problems).toHaveLength(2);
-    const section = screen.getByRole("region", { name: "Call experience: 2 problems" });
+    const section = screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." });
     const links = within(section).getAllByRole("link", { name: "Show in the call" });
     problems.forEach((problem, i) => {
       expect(within(section).getByText(problem.text)).toBeInTheDocument();
@@ -25,7 +25,7 @@ describe("ExperienceSection", () => {
   it("is open when there are problems, and collapsed when there are none", () => {
     const withProblems = render(<ExperienceSection report={passedSample} />);
     expect(withProblems.container.querySelector("details")).toBeNull();
-    expect(screen.getByRole("region", { name: "Call experience: 2 problems" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." })).toBeVisible();
     withProblems.unmount();
     const none = render(<ExperienceSection report={failedSample} />);
     const details = none.container.querySelector("details")!;
@@ -47,14 +47,19 @@ describe("ExperienceSection", () => {
     expect(screen.getByRole("region")).not.toHaveTextContent("how errors are handled");
   });
 
+  it("keeps the plain problem count on a call that did not pass", () => {
+    render(<ExperienceSection report={{ ...failedSample, experience: passedSample.experience }} />);
+    expect(screen.getByRole("region", { name: "Call experience: 2 problems" })).toBeInTheDocument();
+  });
+
   it("says 1 problem for one, and counts three", () => {
     const [first, second] = passedSample.experience.problems;
     const withProblems = (problems: typeof passedSample.experience.problems) => ({ ...passedSample, experience: { ...passedSample.experience, problems } });
     const one = render(<ExperienceSection report={withProblems([first])} />);
-    expect(screen.getByRole("region", { name: "Call experience: 1 problem" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Promises kept. 1 thing a caller would notice." })).toBeInTheDocument();
     one.unmount();
     render(<ExperienceSection report={withProblems([first, second, { check: "error_handled", text: "At 0:37 the agent read system details to the caller.", seqs: [12] }])} />);
-    expect(screen.getByRole("region", { name: "Call experience: 3 problems" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Promises kept. 3 things a caller would notice." })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Show in the call" })).toHaveLength(3);
   });
 

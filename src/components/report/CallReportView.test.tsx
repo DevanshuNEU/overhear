@@ -253,7 +253,7 @@ describe("CallReportView on variants the schema allows", () => {
       const { unmount } = render(<CallReportView report={report} />);
       expect(screen.getByRole("heading", { level: 1 }), name).not.toHaveTextContent("No transfer was attempted.");
       expect(screen.queryByText(/No transfer tool was called/), name).not.toBeInTheDocument();
-      expect(screen.getByRole("complementary", { name: "What to do next" }), name).not.toHaveTextContent("The record shows");
+      expect(screen.getByRole("complementary", { name: "Next steps for whoever set up the phone assistant" }), name).not.toHaveTextContent("The record shows");
       unmount();
     }
   });
@@ -262,7 +262,7 @@ describe("CallReportView on variants the schema allows", () => {
 describe("CallReportView call experience", () => {
   it("with problems, is an open section after the rules and before the call", () => {
     render(<CallReportView report={passedSample} />);
-    const line = screen.getByRole("region", { name: "Call experience: 2 problems" });
+    const line = screen.getByRole("region", { name: "Promises kept. 2 things a caller would notice." });
     expect(line.closest("details")).toBeNull();
     const kept = screen.getByRole("region", { name: "Other rules" });
     expect(kept.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy();
