@@ -12,32 +12,32 @@ No cases yet.
 
 ## Constructed data
 
-75 cases (real 3, mutation 64, external 0, generated 8). Engine outcomes: 75 reports, 0 with no content, 0 errors.
+79 cases (real 3, mutation 68, external 0, generated 8). Engine outcomes: 79 reports, 0 with no content, 0 errors.
 
 | Measure | Value | n | 95% interval |
 | --- | --- | --- | --- |
-| Cases passing every check | 100% (75 of 75) | 75 | 95% to 100% |
-| Verdict accuracy | 100% (75 of 75) | 75 | 95% to 100% |
-| Precision of failed | 100% (26 of 26) | 26 | 87% to 100% |
-| Recall of failed | 100% (26 of 26) | 26 | 87% to 100% |
-| False failed on normal calls | 0% (0 of 6) | 6 | 0% to 39% |
+| Cases passing every check | 100% (79 of 79) | 79 | 95% to 100% |
+| Verdict accuracy | 100% (79 of 79) | 79 | 95% to 100% |
+| Precision of failed | 100% (27 of 27) | 27 | 88% to 100% |
+| Recall of failed | 100% (27 of 27) | 27 | 88% to 100% |
+| False failed on normal calls | 0% (0 of 7) | 7 | 0% to 35% |
 
 | Contract | Labeled n | Agreement | Precision of violated | Recall of violated | False violated on normal calls | Unverified when it applied |
 | --- | --- | --- | --- | --- | --- | --- |
-| promise_backed | 55 | 100% (55 of 55) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 6) | 11% (7 of 66) |
-| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 6) | 2% (1 of 52) |
-| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 6) | 11% (6 of 55) |
-| transfer_kept | 55 | 100% (55 of 55) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 6) | 47% (8 of 17) |
-| committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 6) | no data (n = 0) |
-| booked_on_schedule | 17 | 100% (17 of 17) | 100% (5 of 5) | 100% (5 of 5) | 0% (0 of 6) | 59% (10 of 17) |
+| promise_backed | 55 | 100% (55 of 55) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 7) | 10% (7 of 70) |
+| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 7) | 2% (1 of 56) |
+| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 7) | 15% (9 of 59) |
+| transfer_kept | 55 | 100% (55 of 55) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 7) | 47% (8 of 17) |
+| committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 7) | no data (n = 0) |
+| booked_on_schedule | 21 | 100% (21 of 21) | 100% (6 of 6) | 100% (6 of 6) | 0% (0 of 7) | 57% (12 of 21) |
 
 Verdicts, expected (rows) by what the engine said (columns):
 
 | Expected | failed | needs_review | passed | nothing_done | no_content | error |
 | --- | --- | --- | --- | --- | --- | --- |
-| failed | 26 | 0 | 0 | 0 | 0 | 0 |
-| needs_review | 0 | 41 | 0 | 0 | 0 | 0 |
-| passed | 0 | 0 | 6 | 0 | 0 | 0 |
+| failed | 27 | 0 | 0 | 0 | 0 | 0 |
+| needs_review | 0 | 43 | 0 | 0 | 0 | 0 |
+| passed | 0 | 0 | 7 | 0 | 0 | 0 |
 | nothing_done | 0 | 0 | 0 | 2 | 0 | 0 |
 
 ## Cases
@@ -110,12 +110,16 @@ Verdicts, expected (rows) by what the engine said (columns):
 | schedule-hold-only | constructed | mutation | yes | failed | failed | yes |
 | schedule-missing-deleted-after-call | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-missing-never-created | constructed | mutation | yes | failed | failed | yes |
+| schedule-no-provider-named | constructed | mutation | yes | passed | passed | yes |
 | schedule-no-record-number | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-offset-mismatch | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-other-patient | constructed | mutation | yes | needs_review | needs_review | yes |
+| schedule-provider-list-not-read | constructed | mutation | yes | needs_review | needs_review | yes |
+| schedule-provider-name-ambiguous | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-read-before-settle | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-read-failed-office-offline | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-record-made-before-call | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-spring-forward-missing-hour | constructed | mutation | yes | needs_review | needs_review | yes |
 | schedule-stranger-same-time-not-linked | constructed | mutation | yes | passed | passed | yes |
 | schedule-time-moved-an-hour | constructed | mutation | yes | failed | failed | yes |
+| schedule-wrong-provider | constructed | mutation | yes | failed | failed | yes |
