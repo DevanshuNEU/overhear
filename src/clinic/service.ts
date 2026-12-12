@@ -10,6 +10,7 @@ import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-ti
 import { clinicBackendSettings } from "@/lib/env";
 import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
 import { resolveOdKeys } from "@/clinic/od-keys";
+import { personaPhoneLast4 } from "@/demo/personas";
 
 type Out<R> = { result: R };
 
@@ -165,7 +166,7 @@ export function makeClinicService(
     // The name comes through speech-to-text and is rarely spelled right, while
     // the date of birth reliably is. So the DOB is the exact key and the name
     // only has to be close to one on file for that DOB.
-    async verifyPatient(callId: string, args: { name: string; dob: string }): Promise<Out<{ verified: boolean; patientId?: string; patientName?: string }>> {
+    async verifyPatient(callId: string, args: { name: string; dob: string }): Promise<Out<{ verified: boolean; patientId?: string; patientName?: string; phoneLast4?: string }>> {
       const candidates = await db.select().from(patients).where(eq(patients.dob, args.dob));
       const close = candidates
         .map((p: any) => ({ p, sim: nameSimilarity(args.name ?? "", p.name) }))
@@ -174,8 +175,10 @@ export function makeClinicService(
       // A misheard name can sit close to two files with the same birth date (Lopes and Lopez). Then only an exact match
       // picks one; otherwise verify fails, and the agent asks the caller to spell their name.
       const best = close.length === 1 || close[0]?.sim === 1 ? close[0] : undefined;
+      // The demo's made-up phone on file, looked up by the matched patient. Only the last four digits leave the service.
+      const last4 = best ? personaPhoneLast4(best.p.name, best.p.dob) : undefined;
       const result = best
-        ? { verified: true, patientId: best.p.id, patientName: best.p.name }
+        ? { verified: true, patientId: best.p.id, patientName: best.p.name, ...(last4 ? { phoneLast4: last4 } : {}) }
         : { verified: false };
       await log(callId, "verify_patient", args, result, true);
       return { result };

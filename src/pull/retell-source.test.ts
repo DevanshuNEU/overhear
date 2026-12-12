@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeKey } from "./key-store";
-import { BASE_URL_REFUSED, checkKey, createWebCall, listAgentsPage, localRetellBase, makeRetell, RETELL_API_BASE, storedRetell } from "./retell-source";
+import { BASE_URL_REFUSED, checkKey, createWebCall, listAgentsPage, localRetellBase, makeRetell, RETELL_API_BASE, storedRetell, toMeta } from "./retell-source";
 
 const KEY = "key_SOURCETEST0123456789abcdef";
 
@@ -258,5 +258,16 @@ describe("createWebCall", () => {
     const { ice_servers: _unused, ...rest } = CALL;
     void _unused;
     expect((await createWebCall(KEY, "agent_1", { fetch: fakeFetch(json(201, rest)).fn })).iceServers).toEqual([]);
+  });
+});
+
+describe("toMeta caller ID", () => {
+  const base = { call_id: "call_1", call_status: "ended", start_timestamp: 1 };
+  it("keeps from_number for a phone call and has no fromNumber for a web call", () => {
+    expect(toMeta({ ...base, from_number: "+14155550142" })?.fromNumber).toBe("+14155550142");
+    const web = toMeta({ ...base, access_token: "tok" });
+    expect(web).not.toBeNull();
+    expect(web).not.toHaveProperty("fromNumber");
+    expect(toMeta({ ...base, from_number: "" })).not.toHaveProperty("fromNumber");
   });
 });

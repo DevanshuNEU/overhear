@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_PERSONAS } from "./personas";
+import { DEMO_PERSONAS, personaPhone, personaPhoneLast4 } from "./personas";
 
 describe("the demo patients", () => {
   it("each have a different birth date, so two close names never share one", () => {
@@ -8,5 +8,19 @@ describe("the demo patients", () => {
 
   it("have plain names with only letters, so the spelling line and speech-to-text stay simple", () => {
     for (const p of DEMO_PERSONAS) expect(p.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  });
+
+  it("each have a different made-up phone, all in the fictional (2xx) 555-01NN range", () => {
+    expect(new Set(DEMO_PERSONAS.map((p) => p.phone)).size).toBe(DEMO_PERSONAS.length);
+    for (const p of DEMO_PERSONAS) expect(p.phone).toMatch(/^\([2-9]\d\d\) 555-01\d\d$/);
+  });
+
+  it("looks a phone up by exact name and birth date, and gives nothing for anyone else", () => {
+    expect(personaPhone("Maya Shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone);
+    expect(personaPhone("maya  shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone);
+    expect(personaPhone("Maya Shah", "1990-01-01")).toBeUndefined();
+    expect(personaPhone("Jordan Ellis", "1985-03-14")).toBeUndefined();
+    expect(personaPhone(undefined, undefined)).toBeUndefined();
+    expect(personaPhoneLast4("Maya Shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone.slice(-4));
   });
 });

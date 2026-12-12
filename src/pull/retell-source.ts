@@ -115,6 +115,8 @@ export type CallMeta = {
   callStatus: string;
   agentId: string | null;
   dataStorageSetting: string | null;
+  /** Caller ID of a phone call (Retell's from_number). Absent for web calls. Only for the call-back list: never written to a report, eval case, check file or log. */
+  fromNumber?: string;
 };
 
 export type Listing = { calls: CallMeta[]; listed: number; skipped: number };
@@ -127,6 +129,7 @@ export function toMeta(item: unknown): CallMeta | null {
   const r = item as Record<string, unknown>;
   const callId = str(r.call_id);
   if (callId === null) return null;
+  const from = str(r.from_number);
   return {
     callId,
     startedAt: num(r.start_timestamp) ?? 0,
@@ -134,6 +137,7 @@ export function toMeta(item: unknown): CallMeta | null {
     callStatus: str(r.call_status) ?? "unknown",
     agentId: str(r.agent_id),
     dataStorageSetting: str(r.data_storage_setting),
+    ...(from ? { fromNumber: from } : {}),
   };
 }
 
