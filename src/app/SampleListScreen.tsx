@@ -101,6 +101,11 @@ export function SampleListScreen({ rows, ownerSignedIn = false, sources, feature
             {SAMPLE_WORDS.dashboardHeading(counts.total)}
           </h2>
           {sources ? <p className="mt-3 max-w-[62ch] text-report-muted">{SAMPLE_WORDS.dashboardSub(sources.real, sources.edited)}</p> : null}
+          <p className="mt-2">
+            <Link href="/callbacks" className="inline-flex min-h-11 items-center rounded-md text-sm text-report-ink-2 underline underline-offset-2 hover:text-report-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
+              {SAMPLE_WORDS.callbackListLink}
+            </Link>
+          </p>
 
           <nav aria-label={LIST_WORDS.summaryLabel} className="mt-4 flex flex-wrap gap-x-5 whitespace-nowrap text-sm sm:gap-x-6">
             <FilterLink label={LIST_WORDS.all} n={counts.total} filter="all" active={filter === "all"} onSelect={select} />

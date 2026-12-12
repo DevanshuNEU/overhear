@@ -1,0 +1,138 @@
+// The "Patients to call back" page, read-only. One headline that answers the question, one status line, the rows to call
+// soonest visit first, then the bookings that could not be checked yet. Each row is a told / schedule pair on one spine.
+// The right of a row is a slot for the actions column (a later change fills it); with none given, the row uses the full width.
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { PAGE_WORDS, type CallbackView, type ViewCouldnt, type ViewRow } from "@/callbacks/view";
+import { URGENCY_WORDS } from "@/callbacks/words";
+import { ProductNav, type NavView } from "../ProductNav";
+
+const LINK_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
+
+type RowActions = (row: { key: string; callId: string; patient?: string }) => ReactNode;
+
+function Clock() {
+  return (
+    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M6 3.2V6l1.8 1.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Warn() {
+  return (
+    <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
+      <path d="M8 1.8 15 14H1L8 1.8Z" fill="#fff1d0" stroke="#7a4100" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M8 6.2v3.4" stroke="#7a4100" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="8" cy="11.8" r=".9" fill="#7a4100" />
+    </svg>
+  );
+}
+
+function Pair({ told, schedule }: { told?: string; schedule: string }) {
+  return (
+    <dl className="mt-2">
+      {told ? (
+        <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-0.5 sm:grid-cols-[76px_minmax(0,1fr)]">
+          <dt className="text-[13px] leading-[21px] text-report-muted">{PAGE_WORDS.told}</dt>
+          <dd className="[overflow-wrap:anywhere]">{told}</dd>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-0.5 sm:grid-cols-[76px_minmax(0,1fr)]">
+        <dt className="text-[13px] leading-[21px] text-report-muted">{PAGE_WORDS.schedule}</dt>
+        <dd className="font-medium [overflow-wrap:anywhere]">{schedule}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function RowShell({ r, children, actions, badge }: { r: ViewRow | ViewCouldnt; children: ReactNode; actions?: RowActions; badge?: ReactNode }) {
+  const slot = actions?.({ key: r.key, callId: r.callId, ...(r.patient ? { patient: r.patient } : {}) });
+  return (
+    <li className={`grid gap-4 border-b border-report-line py-6 ${slot ? "md:grid-cols-[minmax(0,1fr)_232px] md:gap-8" : ""}`}>
+      <div>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{r.patient ?? PAGE_WORDS.noName}</h3>
+          {r.phone ? (
+            <a href={`tel:${r.phone.replace(/[^+\d]/g, "")}`} className={`inline-flex min-h-11 items-center text-base font-medium hover:underline sm:min-h-0 ${LINK_FOCUS}`}>
+              {r.phone}
+            </a>
+          ) : null}
+          {badge}
+          {r.sample ? <span className="self-center text-xs text-report-muted">{PAGE_WORDS.sampleTag}</span> : null}
+        </div>
+        {children}
+        <p className="mt-2 pl-[76px] text-[13px] text-report-muted sm:pl-[88px]">
+          {r.calledText ? `Called ${r.calledText}. ` : ""}
+          <Link href={`/reports/${encodeURIComponent(r.callId)}`} aria-label={r.patient ? `${PAGE_WORDS.openCall} with ${r.patient}` : `${PAGE_WORDS.openCall} for this booking`} className={`inline-flex min-h-11 items-center rounded-sm text-report-ink-2 underline underline-offset-2 sm:min-h-0 ${LINK_FOCUS}`}>
+            {PAGE_WORDS.openCall}
+          </Link>
+        </p>
+      </div>
+      {slot ? <div>{slot}</div> : null}
+    </li>
+  );
+}
+
+function Badge({ urgency }: { urgency: NonNullable<ViewRow["urgency"]> }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 self-center rounded-full bg-report-critical-tint py-0 pl-1.5 pr-2 text-xs font-semibold leading-5 text-report-critical">
+      <Clock />
+      {URGENCY_WORDS[urgency]}
+    </span>
+  );
+}
+
+export function CallbackScreen({ view, actions, hosted = true, navView }: { view: CallbackView; actions?: RowActions; hosted?: boolean; navView?: NavView }) {
+  const { rows, couldntCheck } = view;
+  return (
+    <div className="report min-h-screen bg-report-canvas font-sans text-[14px] leading-normal text-report-ink">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded-md focus:bg-report-surface focus:px-3 focus:py-2 focus:text-sm focus:outline-2 focus:outline-report-accent">
+        {PAGE_WORDS.skipToMain}
+      </a>
+      <div className="mx-auto max-w-[1104px] px-6 pb-16 pt-6 sm:px-8">
+        {hosted ? <ProductNav hosted /> : <ProductNav view={navView} />}
+        <main id="main" tabIndex={-1} className="outline-none">
+          <h1 className="max-w-[30em] text-balance font-display text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[32px] sm:leading-[1.2]">
+            {view.headline}
+            {view.more ? <span className="font-medium text-report-muted">{view.more}</span> : null}
+          </h1>
+          {view.status ? <p className="mt-4 max-w-[46em] text-sm text-report-ink-2 sm:text-base">{view.status}</p> : null}
+          {view.hasSamples ? <p className="mt-2 max-w-[46em] text-[13px] text-report-muted">{PAGE_WORDS.madeUp}</p> : null}
+
+          {rows.length > 0 ? (
+            <section aria-labelledby="rows-h" className="mt-8 sm:mt-10">
+              <h2 id="rows-h" className="sr-only">
+                {PAGE_WORDS.listHeading}
+              </h2>
+              <ul className="border-t border-report-line">
+                {rows.map((r) => (
+                  <RowShell key={r.key} r={r} actions={actions} badge={r.urgency ? <Badge urgency={r.urgency} /> : undefined}>
+                    <Pair told={r.told} schedule={r.schedule} />
+                  </RowShell>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {couldntCheck.length > 0 ? (
+            <section aria-labelledby="cc-h" className="mt-12">
+              <h2 id="cc-h" className="flex items-center gap-2 text-base font-semibold">
+                <Warn />
+                {PAGE_WORDS.couldntCheckHeading} <span className="font-normal text-report-muted">{couldntCheck.length}</span>
+              </h2>
+              <ul className="mt-2 border-t border-report-line">
+                {couldntCheck.map((r) => (
+                  <RowShell key={r.key} r={r} actions={actions}>
+                    <Pair told={r.told} schedule={r.reason} />
+                  </RowShell>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </main>
+      </div>
+    </div>
+  );
+}

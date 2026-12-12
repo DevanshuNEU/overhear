@@ -35,7 +35,7 @@
 // 3-. Old demo links (`/demo`, `/demo/calls/{id}`, `/calls/{id}`) redirect permanently to `/`. This runs before the
 //    password: the redirect reveals nothing, and `/` then asks for whatever it asks for.
 // 3a. A change (POST) to the demo call routes needs a same-origin Origin, with or without the password.
-// 3b. Hosted copy with OVERHEAR_PUBLIC_SAMPLES=1: `/`, `/privacy`, `/reports/*` and the demo call routes (`/api/demo-calls`,
+// 3b. Hosted copy with OVERHEAR_PUBLIC_SAMPLES=1: `/`, `/privacy`, `/callbacks`, `/reports/*` and the demo call routes (`/api/demo-calls`,
 //    `/api/demo-calls/*`) pass without the password. Unset means this
 //    step does not exist.
 // 3c. Hosted copy with no password (and not `next dev`): every path that reached this step answers 503, "This copy has

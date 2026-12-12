@@ -72,6 +72,9 @@ export const SAMPLE_WORDS = {
   dashboardSub: (real: number, edited: number) =>
     `What you see on your own calls, with the ones that broke a promise first. The clinic is made up. ${real} ${real === 1 ? "is a real call" : "are real calls"} to our demo agent and ${edited} ${edited === 1 ? "is an edit" : "are edits"} of them.`,
 
+  /** A quiet link under the dashboard heading to the call-back list. */
+  callbackListLink: "See the morning call-back list",
+
   // After the length on each row of the list.
   kind: { real: "Real call", edit: "Edited test case" },
 
