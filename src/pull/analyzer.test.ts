@@ -120,3 +120,12 @@ describe("analyzeCall", () => {
     expect(analyzeCall(42).kind).toBe("error");
   });
 });
+
+describe("caller ID", () => {
+  it("never reaches a report", () => {
+    const raw = { ...(toRetell(failedSample.evidence) as object), from_number: "+14155550199" };
+    const out = analyzeCall(raw);
+    expect(out.kind).toBe("report");
+    expect(JSON.stringify(out)).not.toContain("4155550199");
+  });
+});

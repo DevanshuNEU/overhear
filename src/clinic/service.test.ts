@@ -3,6 +3,7 @@ import { createTestDb, type TestDB } from "@/db/testing";
 import { providers, appointmentSlots, patients, appointments, actionEvents } from "@/db/schema";
 import { makeClinicService, MAX_SLOTS_OFFERED } from "./service";
 import { eq } from "drizzle-orm";
+import { DEMO_PERSONAS } from "@/demo/personas";
 
 let ctx: Awaited<ReturnType<typeof createTestDb>>;
 afterEach(() => ctx?.close());
@@ -197,7 +198,7 @@ describe("ClinicService", () => {
     const [pat] = await ctx.db.insert(patients).values({ name: "Devanshu Chicholikar", dob: "1994-07-14" }).returning();
     const svc = makeClinicService(ctx.db);
     const v = await svc.verifyPatient("call_1", { name: "Divanshu Chulikar", dob: "1994-07-14" });
-    expect(v.result).toEqual({ verified: true, patientId: pat.id, patientName: "Devanshu Chicholikar" });
+    expect(v.result).toEqual({ verified: true, patientId: pat.id, patientName: "Devanshu Chicholikar", phoneLast4: DEMO_PERSONAS[0].phone.slice(-4) });
   });
 
   it("does not verify a different person who shares the date of birth", async () => {
@@ -486,5 +487,30 @@ describe("checkAvailability provider filter", () => {
     await twoDoctors(ctx.db);
     const svc = makeClinicService(ctx.db, clock);
     expect((await svc.checkAvailability("c", {})).result.slots).toHaveLength(2);
+  });
+});
+
+describe("verifyPatient phone on file", () => {
+  it("returns only the last four digits of a demo persona's phone, never the full number", async () => {
+    ctx = await createTestDb();
+    const persona = DEMO_PERSONAS[1];
+    await ctx.db.insert(patients).values({ name: persona.name, dob: persona.dob });
+    const svc = makeClinicService(ctx.db);
+    const v = await svc.verifyPatient("call_p", { name: persona.name, dob: persona.dob });
+    expect(v.result.verified).toBe(true);
+    expect(v.result.phoneLast4).toBe(persona.phone.slice(-4));
+    const text = JSON.stringify(v.result);
+    expect(text).not.toContain(persona.phone);
+    expect(text).not.toContain("555-01");
+    const events = await ctx.db.select().from(actionEvents).where(eq(actionEvents.callId, "call_p"));
+    expect(JSON.stringify(events)).not.toContain(persona.phone);
+  });
+
+  it("gives no phoneLast4 for a patient who is not a demo persona", async () => {
+    ctx = await createTestDb();
+    await fixture(ctx.db);
+    const v = await makeClinicService(ctx.db).verifyPatient("call_q", { name: "Alex Kim", dob: "1990-04-02" });
+    expect(v.result.verified).toBe(true);
+    expect(v.result).not.toHaveProperty("phoneLast4");
   });
 });

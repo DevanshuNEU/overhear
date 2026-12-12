@@ -8,16 +8,32 @@
 export interface Persona {
   name: string;
   dob: string; // YYYY-MM-DD
+  phone: string; // made up, always (2xx) 555-01NN. Callers confirm the last four; the full number is never read aloud or shown on the page.
 }
 
 export const DEMO_PERSONAS: Persona[] = [
-  { name: "Devanshu Chicholikar", dob: "1994-07-14" },
-  { name: "Maya Shah", dob: "1992-05-14" }, // India
-  { name: "Emily Carter", dob: "1997-01-30" }, // United States
-  { name: "Oliver Hughes", dob: "1982-11-11" }, // United Kingdom
-  { name: "Diego Hernandez", dob: "1989-03-21" }, // Mexico
-  { name: "Kofi Mensah", dob: "1984-12-03" }, // Ghana
-  { name: "Zara Okafor", dob: "1993-02-26" }, // Nigeria
-  { name: "Luca Rossi", dob: "1990-09-12" }, // Italy
-  { name: "Lena Fischer", dob: "1986-06-19" }, // Germany
+  { name: "Devanshu Chicholikar", dob: "1994-07-14", phone: "(415) 555-0142" },
+  { name: "Maya Shah", dob: "1992-05-14", phone: "(212) 555-0117" }, // India
+  { name: "Emily Carter", dob: "1997-01-30", phone: "(617) 555-0163" }, // United States
+  { name: "Oliver Hughes", dob: "1982-11-11", phone: "(206) 555-0128" }, // United Kingdom
+  { name: "Diego Hernandez", dob: "1989-03-21", phone: "(312) 555-0175" }, // Mexico
+  { name: "Kofi Mensah", dob: "1984-12-03", phone: "(404) 555-0136" }, // Ghana
+  { name: "Zara Okafor", dob: "1993-02-26", phone: "(512) 555-0191" }, // Nigeria
+  { name: "Luca Rossi", dob: "1990-09-12", phone: "(303) 555-0104" }, // Italy
+  { name: "Lena Fischer", dob: "1986-06-19", phone: "(718) 555-0158" }, // Germany
 ];
+
+const digits = (v: string) => v.replace(/\D/g, "");
+
+/** The made-up phone on file for a demo persona, found by exact name (any case) and birth date. Undefined for anyone else. */
+export function personaPhone(name: string | undefined, dob: string | undefined): string | undefined {
+  if (!name || !dob) return undefined;
+  const n = name.trim().replace(/\s+/g, " ").toLowerCase();
+  return DEMO_PERSONAS.find((p) => p.name.toLowerCase() === n && p.dob === dob.trim())?.phone;
+}
+
+/** The last four digits of the phone on file for a demo persona, or undefined. */
+export function personaPhoneLast4(name: string | undefined, dob: string | undefined): string | undefined {
+  const phone = personaPhone(name, dob);
+  return phone ? digits(phone).slice(-4) : undefined;
+}

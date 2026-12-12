@@ -78,7 +78,7 @@ const TOOL_SPECS: Array<{
     name: "verify_patient",
     kebab: "verify-patient",
     filler: 'Something short like "Okay, let me find you." or "One moment while I pull up your file."',
-    description: "Verify a caller's identity by their full name and date of birth. Must succeed before booking, rescheduling, or cancelling any appointment.",
+    description: "Verify a caller's identity by their full name and date of birth. On success it returns patientId, patientName and, when a phone is on file, phoneLast4 (the last four digits only). Must succeed before booking, rescheduling, or cancelling any appointment.",
     properties: {
       name: { type: "string", description: "The patient's full legal name as given by the caller." },
       dob: { type: "string", description: "The patient's date of birth in YYYY-MM-DD format." },
@@ -164,6 +164,7 @@ export function buildLlmConfig(appUrl: string): RetellLlmConfig {
     "- Don't ask the caller to spell their name up front. Ask for the spelling only when verify_patient returns verified: false, when the caller says the name on file isn't them, or when they correct the name and you're still unsure of it.",
     "- Only call verify_patient once the caller confirms the name and date of birth are right. Pass the name exactly as confirmed and the date as YYYY-MM-DD.",
     "- When verify_patient succeeds, it returns patientName, the name on file. Say it to the caller and ask them to confirm it is them, e.g. \"I found a file for Maria Lopez. Is that you?\" Only go on once they say yes. If they say no, do not use that file: ask them to spell their name again and call verify_patient again. If it finds the same file and they say no again, stop: never use that file, tell them kindly you can't find their file, and suggest they call the front desk. Use the name on file from then on.",
+    "- When verify_patient also returns phoneLast4, right after they confirm the file, ask once and naturally, e.g. \"Is the number ending in 0142 still the best way to reach you?\" Say only those four digits and never the full number. If they say yes, move on. If they say no, say the front desk will update it, and move on. This is a demo: never ask for, accept, or repeat a new phone number, even if the caller offers one.",
     "- Whenever the caller gives new or spelled-out details, call verify_patient again with them. Never tell the caller you couldn't verify them unless verify_patient just returned verified: false for exactly those details.",
     "- If verify_patient returns verified: false, do not ask the same question again. Say you might have misheard, ask them to spell their first and last name letter by letter, read the spelling back, re-check the date of birth, and call verify_patient again with the spelled name. Give it one more try; if it still fails, explain kindly that you can't find their file and suggest they call back or come by the front desk.",
     "",

@@ -47,6 +47,16 @@ describe("buildLlmConfig", () => {
     expect(prompt).toMatch(/patientName/);
   });
 
+  it("confirms the number ending once, never reads it whole, and never collects a new one", async () => {
+    const { buildLlmConfig } = await import("./agent-config");
+    const prompt = buildLlmConfig("https://app.example").general_prompt;
+    expect(prompt).toMatch(/phoneLast4/);
+    expect(prompt).toMatch(/Is the number ending in 0142 still the best way to reach you\?/);
+    expect(prompt).toMatch(/never the full number/i);
+    expect(prompt).toMatch(/front desk will update it/i);
+    expect(prompt).toMatch(/never ask for, accept, or repeat a new phone number/i);
+  });
+
   it("opens with a short, human greeting", async () => {
     const { buildLlmConfig } = await import("./agent-config");
     const cfg = buildLlmConfig("https://app.example");

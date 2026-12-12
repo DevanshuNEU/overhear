@@ -3,7 +3,7 @@
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
 import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
-import { callbackList, type CallbackCounts, type CallbackRow, type CouldntCheck, type DeskView, type Visit } from "./rows";
+import { callbackList, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -126,10 +126,10 @@ function checkedWords(ms: number, tz: string, nowMs: number): string {
  * visit" (their dates are long past); `own` are this visitor's own calls (or, in local mode, the calls pulled from Retell),
  * for which urgency and the first visit use the real clock.
  */
-export function callbackView({ samples, own, nowMs, desk }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView }): CallbackView {
+export function callbackView({ samples, own, nowMs, desk, meta }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView; meta?: Readonly<Record<string, CallMeta | undefined>> }): CallbackView {
   const sampleIds = new Set(samples.map((r) => r.callId));
   const reports = [...own, ...samples.filter((r) => !own.some((o) => o.callId === r.callId))];
-  const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}) });
+  const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}) });
   const tzOf = new Map(reports.map((r) => [r.callId, practiceTz(r)] as const));
   const tzFor = (callId: string) => tzOf.get(callId) ?? "UTC";
   const called = (ms: number | null, callId: string) => (ms === null ? {} : { calledText: calledWords(ms, tzFor(callId), nowMs) });

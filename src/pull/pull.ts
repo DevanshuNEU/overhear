@@ -251,6 +251,13 @@ export function pulledReports(): CallReport[] {
   return out.sort((a, b) => (b.evidence.callStartMs ?? 0) - (a.evidence.callStartMs ?? 0));
 }
 
+/** Caller ID by call id, for the call-back list only (local mode). Held in memory with the pull and never written anywhere. */
+export function pulledCallerIds(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const entry of getStore().calls.values()) if (entry.meta.fromNumber) out[entry.meta.callId] = entry.meta.fromNumber;
+  return out;
+}
+
 /**
  * Stops every pull that is running, then drops all pulls and the calls they kept (reports and the rows that point at
  * them). Used by Disconnect: the key and what it fetched leave memory together. A request already in flight finishes,
