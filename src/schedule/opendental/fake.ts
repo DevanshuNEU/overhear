@@ -98,7 +98,9 @@ export function createFakeOpenDental(options: { now?: () => number; developerKey
         if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return json(400, `${name} format must be yyyy-MM-dd.`);
       }
       const offset = Number(url.searchParams.get("Offset") ?? "0");
+      const patNum = url.searchParams.get("PatNum");
       const inRange = [...rows.values()].filter((r): r is Row => r !== null)
+        .filter((r) => patNum === null || String(r.PatNum) === patNum)
         .filter((r) => dayOf(r) >= start! && dayOf(r) <= end!)
         .sort((a, b) => Number(a.AptNum) - Number(b.AptNum));
       return json(200, inRange.slice(offset, offset + PAGE_SIZE).map((r) => render(r, withOffset, serverNow)));

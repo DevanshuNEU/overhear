@@ -97,3 +97,52 @@ describe("stored events", () => {
     expect(parseStoredEvents(Array.from({ length: 80 }, (_, i) => ({ type: "claimed", atMs: i + 1 })))).toHaveLength(50);
   });
 });
+
+describe("the schedule recheck", () => {
+  const VISIT = "Monday, December 14 at 9:00 AM with Dr. Nair";
+  const rebooked = [ev("claimed", 1), ev("rebooked", 2)];
+  const after = (...more: DeskEvent[]) => deskRow(deskState([...rebooked, ...more]), K);
+  const found = (atMs: number, visit: string | null = VISIT) => ({ ...ev("recheck_found", atMs), ...(visit ? { visit } : {}) }) as DeskEvent;
+
+  it("closes a rebooked row with its visit when the recheck found it, and the close time stays the Rebooked click", () => {
+    expect(after(found(9))).toMatchObject({ status: "rebooked_found", foundVisit: VISIT, closedAtMs: 2 });
+  });
+
+  it("never finds a row that was not rebooked, and never finds without a visit", () => {
+    expect(deskRow(deskState([ev("claimed", 1), found(2)]), K).status).toBe("claimed");
+    expect(deskRow(deskState([found(2)]), K).status).toBe("open");
+    expect(after(found(9, null)).status).toBe("rebooked_checking");
+    expect(after(found(9, "bad <script>")).status).toBe("rebooked_checking");
+  });
+
+  it("goes checking, missing, checking again, then found", () => {
+    expect(after(ev("recheck_missing", 5)).status).toBe("rebooked_missing");
+    expect(after(ev("recheck_missing", 5), ev("recheck_again", 6)).status).toBe("rebooked_checking");
+    expect(after(ev("recheck_missing", 5), ev("recheck_again", 6), found(7)).status).toBe("rebooked_found");
+    expect(after(ev("recheck_missing", 5), found(7)).status).toBe("rebooked_found");
+    expect(after(ev("recheck_again", 6)).status).toBe("rebooked_checking");
+  });
+
+  it("reopens a rebooked row, missing or not, back to open and unclaimed, ready to be claimed again", () => {
+    for (const r of [after(ev("reopened", 5)), after(ev("recheck_missing", 5), ev("reopened", 6))]) {
+      expect(r).toEqual({ status: "open" });
+    }
+    expect(deskRow(deskState([...rebooked, ev("reopened", 5), ev("claimed", 6)]), K)).toMatchObject({ status: "claimed", claimedAtMs: 6 });
+  });
+
+  it("leaves a found row closed for good, and a row that was never rebooked alone", () => {
+    const done = deskState([...rebooked, found(5)]);
+    for (const t of ["reopened", "recheck_missing", "recheck_again", "claimed"]) expect(deskState([...rebooked, found(5), ev(t, 9)])).toEqual(done);
+    expect(deskRow(deskState([ev("claimed", 1), ev("reopened", 2)]), K).status).toBe("claimed");
+    expect(deskRow(deskState([ev("false_alarm", 1), ev("reopened", 2)]), K).status).toBe("false_alarm");
+  });
+
+  it("counts a missing row as closed for the list, and keeps a visit only on a found event", () => {
+    expect(deskView(deskState([...rebooked, ev("recheck_missing", 3)])).isClosed?.(K)).toBe(true);
+    expect(deskView(deskState([...rebooked, ev("reopened", 3)])).isClosed?.(K)).toBe(false);
+    expect(parseStoredEvent({ type: "recheck_found", atMs: 5, visit: VISIT })).toEqual({ type: "recheck_found", atMs: 5, visit: VISIT });
+    expect(parseStoredEvent({ type: "recheck_found", atMs: 5 })).toBeNull();
+    expect(parseStoredEvent({ type: "recheck_found", atMs: 5, visit: "<b>x</b>" })).toBeNull();
+    expect(parseStoredEvent({ type: "claimed", atMs: 5, visit: VISIT })).toEqual({ type: "claimed", atMs: 5 });
+  });
+});

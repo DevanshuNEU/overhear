@@ -2,7 +2,7 @@
 // each row's call time. Pure: the clock and the sample ids come in. The page itself (src/app/callbacks) only lays this out.
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
-import { deskRow, isClosedStatus, type DeskState } from "./desk";
+import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
 import { callbackList, type CallbackCounts, type CallbackRow, type CouldntCheck, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -59,7 +59,14 @@ export type CallbackView = {
 };
 
 /** A row that left the list because the front desk closed it. */
-export type ClosedRow = { row: ViewRow; how: "rebooked_checking" | "false_alarm"; atMs: number; vendorAtMs?: number };
+export type ClosedRow = {
+  row: ViewRow;
+  how: "rebooked_checking" | "rebooked_missing" | "rebooked_found" | "false_alarm";
+  atMs: number;
+  vendorAtMs?: number;
+  /** The visit the recheck found, in words. Only for rebooked_found. */
+  foundVisit?: string;
+};
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -168,22 +175,23 @@ function statusOf(checkedText: string | undefined, counts: CallbackCounts, reboo
 /**
  * The view with what the front desk did: rows they closed leave the list and the count (and are listed in `closed`, newest
  * first), and the headline and status line follow. Only the "list" state has rows, so any other state is returned as it is.
- * A rebooked row is "being checked" and counted so; a row marked already on the schedule is not counted anywhere, because
+ * A rebooked row Overhear looks for on the schedule (`isChecked`, default every row that is not a sample) is "being checked" and counted so; a row marked already on the schedule is not counted anywhere, because
  * Overhear has not seen it on the schedule.
  */
-export function applyDesk(view: CallbackView, desk: DeskState): CallbackView {
+export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: ViewRow) => boolean = (row) => !row.sample): CallbackView {
   if (view.state !== "list") return view;
   const closed: ClosedRow[] = [];
   const rows: ViewRow[] = [];
   for (const r of view.rows) {
     const d = deskRow(desk, r.key);
     if (isClosedStatus(d.status) && d.closedAtMs !== undefined) {
-      closed.push({ row: r, how: d.status as ClosedRow["how"], atMs: d.closedAtMs, ...(d.vendorAtMs !== undefined ? { vendorAtMs: d.vendorAtMs } : {}) });
+      closed.push({ row: r, how: d.status as ClosedRow["how"], atMs: d.closedAtMs, ...(d.vendorAtMs !== undefined ? { vendorAtMs: d.vendorAtMs } : {}), ...(d.foundVisit !== undefined ? { foundVisit: d.foundVisit } : {}) });
     } else rows.push(r);
   }
   closed.sort((a, b) => b.atMs - a.atMs);
   const need = rows.length;
-  const rebooked = closed.filter((c) => c.how === "rebooked_checking").length;
+  // Only a row Overhear really looks for on the schedule is "waiting": a sample, or a copy that does not read the schedule, never is.
+  const rebooked = closed.filter((c) => isWaitingStatus(c.how as RowStatus) && isChecked(c.row)).length;
   const when = rows.find((r) => r.whenText)?.whenText;
   const cc = view.counts.couldntCheck;
   let headline: string;

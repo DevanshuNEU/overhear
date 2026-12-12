@@ -38,7 +38,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const open = (own: CallReport[], samples: CallReport[] = []) => render(<CallbackDesk view={viewOf(own, samples)} mode="session" />);
+/** A recheck that never answers: these tests are about the desk, not the schedule (see CallbackRecheck.test.tsx). */
+const NO_ANSWER = () => new Promise<never>(() => undefined);
+const open = (own: CallReport[], samples: CallReport[] = []) => render(<CallbackDesk view={viewOf(own, samples)} mode="session" recheck={NO_ANSWER} />);
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const list = () => screen.getByRole("region", { name: "Patients to call back" });
 const rows = () => within(list()).getAllByRole("listitem");
