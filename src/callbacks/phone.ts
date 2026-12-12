@@ -16,6 +16,8 @@ const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 /** The persona phone for the patient a successful verify call found in this report, or undefined. */
 export function demoPersonaPhone(report: CallReport): string | undefined {
   const { items } = report.evidence;
+  // The latest successful verify wins: a caller who said the first file wasn't them is verified again under the right one.
+  let found: string | undefined;
   for (const c of items) {
     if (c.kind !== "tool_call" || report.policy.tools[c.name]?.role !== "verify") continue;
     const res = items.find((it) => it.kind === "tool_result" && it.id === c.id);
@@ -24,9 +26,9 @@ export function demoPersonaPhone(report: CallReport): string | undefined {
     const payload = (res.payload ?? {}) as Record<string, unknown>;
     if (payload.verified === false) continue;
     const phone = personaPhone(str(payload.patientName) ?? str(args.name), str(args.dob));
-    if (phone) return phone;
+    if (phone) found = phone;
   }
-  return undefined;
+  return found;
 }
 
 /** Per call id phone for the list: caller ID wins; the persona fallback applies only when `demoFallback` is set. */

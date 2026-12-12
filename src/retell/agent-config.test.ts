@@ -51,10 +51,12 @@ describe("buildLlmConfig", () => {
     const { buildLlmConfig } = await import("./agent-config");
     const prompt = buildLlmConfig("https://app.example").general_prompt;
     expect(prompt).toMatch(/phoneLast4/);
-    expect(prompt).toMatch(/Is the number ending in 0142 still the best way to reach you\?/);
+    expect(prompt).toMatch(/Is the number ending in \[those four digits\] still the best way to reach you\?/);
+    expect(prompt).toMatch(/never ask for, accept, write down, or repeat a phone number/);
+    expect(prompt).not.toMatch(/0142/);
     expect(prompt).toMatch(/never the full number/i);
     expect(prompt).toMatch(/front desk will update it/i);
-    expect(prompt).toMatch(/never ask for, accept, or repeat a new phone number/i);
+    expect(prompt).toMatch(/never ask for, accept, write down, or repeat a phone number/i);
   });
 
   it("opens with a short, human greeting", async () => {
