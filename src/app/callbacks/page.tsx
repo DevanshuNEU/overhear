@@ -4,6 +4,7 @@
 import type { Metadata } from "next";
 import { loadCallbackView } from "@/callbacks/load";
 import { isLocalMode } from "@/pull/local";
+import { navView } from "@/app/navView";
 import { PAGE_WORDS } from "@/callbacks/view";
 import { CallbackScreen } from "./CallbackScreen";
 
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: `${PAGE_WORDS.title} - Overhear`, robots: { index: false } };
 
 export default async function CallbacksPage() {
-  // The local copy gets the local nav, the same as its other pages.
-  return <CallbackScreen view={await loadCallbackView()} hosted={!isLocalMode()} />;
+  // The local copy gets the local nav with the same view its other pages resolve (Retell, files or both).
+  const local = isLocalMode();
+  return <CallbackScreen view={await loadCallbackView()} hosted={!local} navView={local ? await navView() : undefined} />;
 }

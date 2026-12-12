@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_WORDS, type CallbackView, type ViewCouldnt, type ViewRow } from "@/callbacks/view";
 import { URGENCY_WORDS } from "@/callbacks/words";
-import { ProductNav } from "../ProductNav";
+import { ProductNav, type NavView } from "../ProductNav";
 
 const LINK_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
 
@@ -84,7 +84,7 @@ function Badge({ urgency }: { urgency: NonNullable<ViewRow["urgency"]> }) {
   );
 }
 
-export function CallbackScreen({ view, actions, hosted = true }: { view: CallbackView; actions?: RowActions; hosted?: boolean }) {
+export function CallbackScreen({ view, actions, hosted = true, navView }: { view: CallbackView; actions?: RowActions; hosted?: boolean; navView?: NavView }) {
   const { rows, couldntCheck } = view;
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-[14px] leading-normal text-report-ink">
@@ -92,7 +92,7 @@ export function CallbackScreen({ view, actions, hosted = true }: { view: Callbac
         {PAGE_WORDS.skipToMain}
       </a>
       <div className="mx-auto max-w-[1104px] px-6 pb-16 pt-6 sm:px-8">
-        <ProductNav hosted={hosted} />
+        {hosted ? <ProductNav hosted /> : <ProductNav view={navView} />}
         <main id="main" tabIndex={-1} className="outline-none">
           <h1 className="max-w-[30em] text-balance font-display text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[32px] sm:leading-[1.2]">
             {view.headline}

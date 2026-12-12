@@ -138,7 +138,12 @@ export function callbackView({ samples, own, nowMs }: { samples: readonly CallRe
   if (counts.needCallback === 0) return { ...base, state: "list", headline: PAGE_WORDS.noOneHead, more: PAGE_WORDS.couldntMore(counts.couldntCheck) };
 
   // The first visit counts only calls that are not samples: a sample's visit is long past and says nothing about today.
-  const first = rows.find((r) => !r.sample && r.visit);
-  const when = first?.visit ? visitWords(first.visit, nowMs, tzFor(first.callId)) : null;
+  // Past visits sort first in the list, so skip any whose time has gone and take the soonest still to come.
+  let when: string | null = null;
+  for (const r of rows) {
+    if (r.sample || !r.visit) continue;
+    when = visitWords(r.visit, nowMs, tzFor(r.callId));
+    if (when) break;
+  }
   return { ...base, state: "list", headline: PAGE_WORDS.needHead(counts.needCallback), more: when ? PAGE_WORDS.firstVisit(when) : "" };
 }
