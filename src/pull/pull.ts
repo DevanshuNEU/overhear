@@ -244,6 +244,13 @@ export function getOutcome(callId: string): { meta: CallMeta; outcome: Outcome |
   return { meta: { ...entry.meta }, outcome: entry.outcome ?? { kind: "pending" } };
 }
 
+/** The checked reports the pulls hold, newest call first. Local mode only: the list of patients to call back reads these. */
+export function pulledReports(): CallReport[] {
+  const out: CallReport[] = [];
+  for (const entry of getStore().calls.values()) if (entry.outcome?.kind === "report") out.push(entry.outcome.report);
+  return out.sort((a, b) => (b.evidence.callStartMs ?? 0) - (a.evidence.callStartMs ?? 0));
+}
+
 /**
  * Stops every pull that is running, then drops all pulls and the calls they kept (reports and the rows that point at
  * them). Used by Disconnect: the key and what it fetched leave memory together. A request already in flight finishes,

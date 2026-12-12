@@ -29,7 +29,7 @@ export function isExcludedPath(pathname: string): boolean {
  * already excluded above.
  */
 export function isPublicSamplePath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/privacy" || pathname.startsWith("/reports/") || isDemoCallPath(pathname) || pathname === "/icon.svg" || pathname === "/opengraph-image";
+  return pathname === "/" || pathname === "/privacy" || pathname === "/callbacks" || pathname.startsWith("/reports/") || isDemoCallPath(pathname) || pathname === "/icon.svg" || pathname === "/opengraph-image";
 }
 
 /** The routes of the live demo call: "/api/demo-calls" and "/api/demo-calls/{id}". They skip the password only with the same flag as the samples. */

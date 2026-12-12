@@ -29,6 +29,13 @@ describe("checkBasicAuth", () => {
 });
 
 describe("isPublicSamplePath", () => {
+  it("includes the call-back list, and not a lookalike or a subpath", () => {
+    expect(isPublicSamplePath("/callbacks")).toBe(true);
+    expect(isPublicSamplePath("/callbacks/")).toBe(false);
+    expect(isPublicSamplePath("/callbacks/x")).toBe(false);
+    expect(isPublicSamplePath("/callbacksx")).toBe(false);
+  });
+
   it("includes the privacy page, and not a lookalike or a subpath", () => {
     expect(isPublicSamplePath("/privacy")).toBe(true);
     expect(isPublicSamplePath("/privacy/")).toBe(false);

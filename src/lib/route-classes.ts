@@ -15,6 +15,7 @@ export type RouteClass = "public-sample" | "demo-call-api" | "machine" | "privat
 export const ROUTE_CLASSES: ReadonlyArray<{ route: string; class: RouteClass }> = [
   { route: "/", class: "public-sample" },
   { route: "/privacy", class: "public-sample" },
+  { route: "/callbacks", class: "public-sample" },
   { route: "/reports/[callId]", class: "public-sample" },
   { route: "/icon.svg", class: "public-sample" },
   { route: "/opengraph-image", class: "public-sample" },

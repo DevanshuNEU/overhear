@@ -1,0 +1,174 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { callbackView } from "@/callbacks/view";
+import { checkSample } from "@/demo-samples";
+import type { CallReport } from "@/report/schema";
+import { CallbackScreen } from "./CallbackScreen";
+
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), ...(await import("@/test-utils/fakeNavigation")).navigationMock }));
+
+afterEach(cleanup);
+
+/** A real eval case, run through the engine as the demo samples are. */
+const report = (id: string): CallReport => checkSample(JSON.parse(readFileSync(`eval/engine/cases/${id}.json`, "utf8"))).report;
+
+const NEVER = report("schedule-missing-never-created");
+const DUPLICATE = report("schedule-duplicate-active");
+const MOVED = report("schedule-time-moved-an-hour");
+const PROVIDER = report("schedule-wrong-provider");
+const FAILED_READ = report("schedule-read-failed-office-offline");
+const PASSED = report("real-od-booked-on-schedule");
+
+/** The practice is in Los Angeles; the visit in NEVER is Friday, February 19, 2027 at 11:00 AM. It is Thursday 2:00 PM there, after the call (Thursday 10:00 AM). */
+const NOW = Date.UTC(2027, 1, 18, 22, 0, 0);
+
+const view = (own: CallReport[], samples: CallReport[] = []) => callbackView({ own, samples, nowMs: NOW });
+const screenOf = (own: CallReport[], samples: CallReport[] = []) => render(<CallbackScreen view={view(own, samples)} />);
+
+describe("the call-back list: main", () => {
+  const rendered = () => screenOf([NEVER, DUPLICATE, MOVED, PROVIDER, FAILED_READ, PASSED]);
+
+  it("has one headline that counts the rows and names the first visit, and a status line that does not repeat the count", () => {
+    rendered();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+    expect(h1).toMatch(/^4 patients need a call back\. The first visit is tomorrow at 11:00 AM\.$/);
+    const status = screen.getByText(/^Checked /);
+    expect(status.textContent).toMatch(/bookings? from these calls (is|are) on the schedule\. 1 couldn't be checked yet\.$/);
+    expect(status.textContent).not.toMatch(/need a call back/);
+  });
+
+  it("lists each patient to call in a list, with the told and schedule lines, a badge and a link to the call", () => {
+    rendered();
+    const list = screen.getByRole("region", { name: "Patients to call back" }).querySelector("ul") as HTMLElement;
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    const first = items[0];
+    expect(within(first).getByRole("heading", { level: 3 })).toHaveTextContent("Jordan Ellis");
+    expect(first.textContent).toContain("Visit tomorrow");
+    expect(within(first).getByText("Told").nextElementSibling).toHaveTextContent("Friday at 2 p.m.");
+    expect(within(first).getByText("Schedule").nextElementSibling).toHaveTextContent("Nothing at that time. The booking was never made.");
+    const link = within(first).getByRole("link", { name: "Open call with Jordan Ellis" });
+    expect(link).toHaveAttribute("href", `/reports/${NEVER.callId}`);
+    expect(first.textContent).toMatch(/Called \w{3} \d{1,2}:\d{2} [AP]M\. Open call/);
+    // The reasons in the other kinds, in the words of the list.
+    const all = list.textContent ?? "";
+    expect(all).toContain("Booked twice");
+    expect(all).toContain("instead");
+  });
+
+  it("puts the bookings it could not check in their own group, with the reason", () => {
+    rendered();
+    const group = screen.getByRole("region", { name: /Couldn't check yet/ });
+    expect(within(group).getByRole("heading", { level: 2 })).toHaveTextContent("Couldn't check yet 1");
+    expect(within(group).getByText("Open Dental didn't answer.")).toBeInTheDocument();
+  });
+
+  it("has no buttons and no actions column: it is read-only", () => {
+    rendered();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    for (const word of ["I'll call", "Hand back", "Already on the schedule", "Send to your vendor"]) expect(document.body.textContent).not.toContain(word);
+  });
+
+  it("gives the actions slot a place when a later change passes one", () => {
+    render(<CallbackScreen view={view([NEVER])} actions={(row) => <button type="button">Act on {row.patient}</button>} />);
+    expect(screen.getByRole("button", { name: "Act on Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("shows no number when the call has none, and no placeholder for it", () => {
+    rendered();
+    expect(screen.queryByRole("link", { name: /^\(?\+?\d/ })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/no number/i);
+  });
+});
+
+describe("the call-back list: one row", () => {
+  it("says patient in the singular and shows one row", () => {
+    screenOf([NEVER]);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back. The first visit is tomorrow at 11:00 AM.");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: /Couldn't check yet/ })).toBeNull();
+  });
+});
+
+describe("the call-back list: all good", () => {
+  it("says every booking is on the schedule and shows no rows", () => {
+    screenOf([PASSED]);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("All 1 booking from these calls is on the schedule.");
+    expect(screen.getByText(/^Checked /)).toBeInTheDocument();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+});
+
+describe("the call-back list: no calls", () => {
+  it("says there are no calls, with a single h1 and nothing else to read", () => {
+    screenOf([]);
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("No calls yet. Overhear checks new bookings as soon as the assistant takes a call.");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+});
+
+describe("the call-back list: no phone", () => {
+  it("shows the name, the pair and the call link with nothing where the number goes", () => {
+    screenOf([NEVER]);
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByRole("heading", { level: 3 })).toHaveTextContent("Jordan Ellis");
+    expect(within(item).queryAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([`/reports/${NEVER.callId}`]);
+  });
+
+  it("shows a number as a call link when one is known", () => {
+    const withPhone = callbackView({ own: [NEVER], samples: [], nowMs: NOW });
+    withPhone.rows[0] = { ...withPhone.rows[0], phone: "(555) 010-2231" };
+    render(<CallbackScreen view={withPhone} />);
+    expect(screen.getByRole("link", { name: "(555) 010-2231" })).toHaveAttribute("href", "tel:5550102231");
+  });
+});
+
+describe("the call-back list: samples", () => {
+  it("tags a sample row, gives it no urgency badge and keeps it out of the first visit", () => {
+    // A sample's call is old by the clock: its row says the real date, not a weekday.
+    render(<CallbackScreen view={callbackView({ own: [], samples: [NEVER], nowMs: NOW + 90 * 86_400_000 })} />);
+    const item = screen.getByRole("listitem");
+    expect(item.textContent).toContain("Sample call");
+    expect(item.textContent).not.toContain("Visit tomorrow");
+    expect(item.textContent).toMatch(/Called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
+    expect(screen.getByText(/made-up clinic/)).toBeInTheDocument();
+  });
+
+  it("gives a sample no badge even when its visit falls on the clock's tomorrow", () => {
+    screenOf([], [NEVER]);
+    expect(screen.getByRole("listitem").textContent).not.toContain("Visit tomorrow");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
+  });
+
+  it("does not show the made-up clinic line when there are no sample calls", () => {
+    screenOf([NEVER]);
+    expect(screen.queryByText(/made-up clinic/)).toBeNull();
+  });
+
+  it("lists a visitor's own call once even when it is also a sample", () => {
+    screenOf([NEVER], [NEVER]);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+});
+
+describe("the call-back list: the checked time", () => {
+  it("leaves out the checked time when every call shown is a sample", () => {
+    screenOf([], [NEVER, PASSED]);
+    const status = screen.getByText(/bookings? from these calls/);
+    expect(status.textContent).not.toMatch(/Checked/);
+  });
+
+  it("says the day when the latest read was not today", () => {
+    render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 12, 20) })} />);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked Dec 11, \d{1,2}:\d{2} [AP]M\./);
+  });
+
+  it("gives only the time when the read was today", () => {
+    render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 11, 23) })} />);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M\./);
+  });
+});
