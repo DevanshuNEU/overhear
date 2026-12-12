@@ -1,12 +1,13 @@
-// /callbacks: the list of patients to call back, read-only. On a hosted copy it is the built-in sample calls plus this
-// visitor's own demo calls (cookie-gated, as on the report page). In local mode it is whatever calls the pull holds
-// (src/callbacks/load.ts). Rendered per request: the clock and the cookie decide what shows.
+// /callbacks: the list of patients to call back. On a hosted copy it is the built-in sample calls plus this visitor's own demo
+// calls (cookie-gated, as on the report page). In local mode it is whatever calls the pull holds (src/callbacks/load.ts).
+// The front desk can claim a row and note what happened (CallbackDesk): kept in the browser on a hosted copy, in a local
+// file in local mode, and never on the hosted server. Rendered per request: the clock and the cookie decide what shows.
 import type { Metadata } from "next";
 import { loadCallbackView } from "@/callbacks/load";
 import { isLocalMode } from "@/pull/local";
 import { navView } from "@/app/navView";
 import { PAGE_WORDS } from "@/callbacks/view";
-import { CallbackScreen } from "./CallbackScreen";
+import { CallbackDesk } from "./CallbackDesk";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: `${PAGE_WORDS.title} - Overhear`, robots: { index: false } };
@@ -14,5 +15,5 @@ export const metadata: Metadata = { title: `${PAGE_WORDS.title} - Overhear`, rob
 export default async function CallbacksPage() {
   // The local copy gets the local nav with the same view its other pages resolve (Retell, files or both).
   const local = isLocalMode();
-  return <CallbackScreen view={await loadCallbackView()} hosted={!local} navView={local ? await navView() : undefined} />;
+  return <CallbackDesk view={await loadCallbackView()} mode={local ? "local" : "session"} hosted={!local} navView={local ? await navView() : undefined} />;
 }

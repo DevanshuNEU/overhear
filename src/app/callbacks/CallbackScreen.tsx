@@ -1,6 +1,8 @@
 // The "Patients to call back" page, read-only. One headline that answers the question, one status line, the rows to call
 // soonest visit first, then the bookings that could not be checked yet. Each row is a told / schedule pair on one spine.
-// The right of a row is a slot for the actions column (a later change fills it); with none given, the row uses the full width.
+// The right of a row is a slot for the actions column (CallbackDesk fills it); with none given, the row uses the full width.
+// `below` is a slot under a row's "Called ..." line (notes, suggested words), `notice` sits under the status line and `after`
+// closes the page (the Done today group).
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_WORDS, type CallbackView, type ViewCouldnt, type ViewRow } from "@/callbacks/view";
@@ -9,7 +11,8 @@ import { ProductNav, type NavView } from "../ProductNav";
 
 const LINK_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
 
-type RowActions = (row: { key: string; callId: string; patient?: string }) => ReactNode;
+export type RowInfo = { key: string; callId: string; patient?: string; sample: boolean; couldnt: boolean };
+type RowSlot = (row: RowInfo) => ReactNode;
 
 function Clock() {
   return (
@@ -47,10 +50,11 @@ function Pair({ told, schedule }: { told?: string; schedule: string }) {
   );
 }
 
-function RowShell({ r, children, actions, badge }: { r: ViewRow | ViewCouldnt; children: ReactNode; actions?: RowActions; badge?: ReactNode }) {
-  const slot = actions?.({ key: r.key, callId: r.callId, ...(r.patient ? { patient: r.patient } : {}) });
+function RowShell({ r, children, actions, below, badge, couldnt = false }: { r: ViewRow | ViewCouldnt; children: ReactNode; actions?: RowSlot; below?: RowSlot; badge?: ReactNode; couldnt?: boolean }) {
+  const info: RowInfo = { key: r.key, callId: r.callId, ...(r.patient ? { patient: r.patient } : {}), sample: r.sample, couldnt };
+  const slot = actions?.(info);
   return (
-    <li className={`grid gap-4 border-b border-report-line py-6 ${slot ? "md:grid-cols-[minmax(0,1fr)_232px] md:gap-8" : ""}`}>
+    <li data-row={r.key} className={`grid gap-4 border-b border-report-line py-6 ${slot ? "md:grid-cols-[minmax(0,1fr)_232px] md:gap-8" : ""}`}>
       <div>
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h3 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{r.patient ?? PAGE_WORDS.noName}</h3>
@@ -69,6 +73,7 @@ function RowShell({ r, children, actions, badge }: { r: ViewRow | ViewCouldnt; c
             {PAGE_WORDS.openCall}
           </Link>
         </p>
+        {below?.(info)}
       </div>
       {slot ? <div>{slot}</div> : null}
     </li>
@@ -84,7 +89,23 @@ function Badge({ urgency }: { urgency: NonNullable<ViewRow["urgency"]> }) {
   );
 }
 
-export function CallbackScreen({ view, actions, hosted = true, navView }: { view: CallbackView; actions?: RowActions; hosted?: boolean; navView?: NavView }) {
+export function CallbackScreen({
+  view,
+  actions,
+  below,
+  notice,
+  after,
+  hosted = true,
+  navView,
+}: {
+  view: CallbackView;
+  actions?: RowSlot;
+  below?: RowSlot;
+  notice?: ReactNode;
+  after?: ReactNode;
+  hosted?: boolean;
+  navView?: NavView;
+}) {
   const { rows, couldntCheck } = view;
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-[14px] leading-normal text-report-ink">
@@ -100,6 +121,7 @@ export function CallbackScreen({ view, actions, hosted = true, navView }: { view
           </h1>
           {view.status ? <p className="mt-4 max-w-[46em] text-sm text-report-ink-2 sm:text-base">{view.status}</p> : null}
           {view.hasSamples ? <p className="mt-2 max-w-[46em] text-[13px] text-report-muted">{PAGE_WORDS.madeUp}</p> : null}
+          {notice}
 
           {rows.length > 0 ? (
             <section aria-labelledby="rows-h" className="mt-8 sm:mt-10">
@@ -108,7 +130,7 @@ export function CallbackScreen({ view, actions, hosted = true, navView }: { view
               </h2>
               <ul className="border-t border-report-line">
                 {rows.map((r) => (
-                  <RowShell key={r.key} r={r} actions={actions} badge={r.urgency ? <Badge urgency={r.urgency} /> : undefined}>
+                  <RowShell key={r.key} r={r} actions={actions} below={below} badge={r.urgency ? <Badge urgency={r.urgency} /> : undefined}>
                     <Pair told={r.told} schedule={r.schedule} />
                   </RowShell>
                 ))}
@@ -124,13 +146,14 @@ export function CallbackScreen({ view, actions, hosted = true, navView }: { view
               </h2>
               <ul className="mt-2 border-t border-report-line">
                 {couldntCheck.map((r) => (
-                  <RowShell key={r.key} r={r} actions={actions}>
+                  <RowShell key={r.key} r={r} actions={actions} below={below} couldnt>
                     <Pair told={r.told} schedule={r.reason} />
                   </RowShell>
                 ))}
               </ul>
             </section>
           ) : null}
+          {after}
         </main>
       </div>
     </div>
