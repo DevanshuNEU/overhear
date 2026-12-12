@@ -14,6 +14,8 @@ export const DESK_WORDS = {
   linkCopied: "Link copied",
   copyFailed: "Couldn't copy the link. Open the call and copy its address instead.",
   saveFailed: "That didn't save. It shows here, but it won't be here after you reload.",
+  checkAgain: "Check again",
+  reopen: "Reopen",
   doneToday: "Done today",
   words: {
     summary: "Suggested words",
@@ -31,9 +33,16 @@ export const DESK_WORDS = {
   },
   done: {
     rebooked: "Rebooked.",
-    /** An own call: the schedule recheck is not built yet, and the line says what is meant to happen. */
+    /** An own demo call: Overhear is reading the schedule for the new visit. */
     checking: "Checking the schedule. Overhear closes this row when the new visit shows up.",
     sampleNoRecheck: "On a sample, Overhear doesn't re-read the schedule.",
+    /** A copy on the clinic's own computer does not read the schedule yet. No checking is shown. */
+    localNoRecheck: "This copy doesn't read the schedule yet, so check it in Open Dental.",
+    found: (visit: string) => `Found on the schedule: ${visit}.`,
+    notYet: "Not on the schedule yet.",
+    readFailed: "Couldn't check the schedule. Try again.",
+    cantCheck: "Overhear can't tell which patient this booking was for, so check it in Open Dental.",
+
     falseAlarm: "Marked already on the schedule.",
     sentToVendor: "Sent to your vendor.",
   },
@@ -41,6 +50,8 @@ export const DESK_WORDS = {
     claimed: (who: string) => `You're calling ${who}.`,
     handedBack: (who: string) => `Handed back ${who}.`,
     closed: (who: string) => `${who} moved to Done today.`,
+    found: (who: string, visit: string) => `${who} is on the schedule: ${visit}.`,
+    reopened: (who: string) => `${who} is back on the list.`,
   },
 } as const;
 

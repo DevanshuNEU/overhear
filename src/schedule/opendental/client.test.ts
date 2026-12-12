@@ -559,3 +559,61 @@ describe("reading the providers", () => {
     expect(await reader.readProviders!(controller.signal)).toMatchObject({ outcome: "could_not_read", reason: "aborted" });
   });
 });
+
+describe("listRange", () => {
+  it("lists every appointment between two days, paged, with only GET requests", async () => {
+    const { fake, reader } = setup({ minGapMs: 0 });
+    for (let i = 0; i < PAGE_SIZE + 5; i++) fake.upsert(appointmentRow(300 + i, { AptDateTime: "2026-12-20 10:00:00 -08:00" }));
+    fake.upsert(appointmentRow(1, { AptDateTime: "2026-12-10 10:00:00 -08:00" }));
+    fake.upsert(appointmentRow(2, { AptDateTime: "2027-03-02 10:00:00 -08:00" }));
+    const listing = await reader.listRange!("2026-12-12", "2027-02-10");
+    expect(listing.outcome === "listed" && listing.reads.length).toBe(PAGE_SIZE + 5);
+    expect(new Set(fake.requests.map((r) => r.method))).toEqual(new Set(["GET"]));
+    const first = new URL(fake.requests[0].url).searchParams;
+    expect([first.get("dateStart"), first.get("dateEnd")]).toEqual(["2026-12-12", "2027-02-10"]);
+  });
+
+  it("is could_not_read, never an empty list, when the office is off or the key is wrong", async () => {
+    const { fake, reader } = setup({ minGapMs: 0, maxAttempts: 1 });
+    fake.setOfficeOffline(true);
+    expect(await reader.listRange!("2026-12-12", "2027-02-10")).toMatchObject({ outcome: "could_not_read", reason: "office_unreachable" });
+    fake.setOfficeOffline(false);
+    fake.script({ status: 401, body: '"Unauthorized."' });
+    expect(await reader.listRange!("2026-12-12", "2027-02-10")).toMatchObject({ outcome: "could_not_read", reason: "unauthorized" });
+  });
+
+  it("with a patient asks only for that patient's rows and stops at a short or empty page", async () => {
+    const { fake, reader } = setup({ minGapMs: 0 });
+    fake.upsert(appointmentRow(401, { PatNum: 7 }));
+    fake.upsert(appointmentRow(402, { PatNum: 8 }));
+    fake.upsert(appointmentRow(403, { PatNum: 7 }));
+    const listing = await reader.listRange!("2026-12-12", "2027-01-11", undefined, "7");
+    expect(listing.outcome === "listed" && listing.reads.map((r) => r.recordId)).toEqual(["401", "403"]);
+    const asked = fake.requests.map((r) => new URL(r.url).searchParams);
+    expect(asked.every((q) => q.get("PatNum") === "7")).toBe(true);
+    expect(asked.length).toBeLessThanOrEqual(2);
+  });
+
+  it("reads at most 3 pages for one patient, then says too many rather than guessing", async () => {
+    const { fake, reader } = setup({ minGapMs: 0 });
+    for (let i = 0; i < PAGE_SIZE * 3 + 1; i++) fake.upsert(appointmentRow(1000 + i, { PatNum: 7, AptDateTime: "2026-12-20 10:00:00 -08:00" }));
+    expect(await reader.listRange!("2026-12-12", "2027-01-11", undefined, "7")).toMatchObject({ outcome: "could_not_read", reason: "too_many_pages" });
+    expect(fake.requests).toHaveLength(3);
+  });
+
+  it("will not send a patient number that is not a number", async () => {
+    const { fake, reader } = setup();
+    for (const bad of ["", "7&x=1", "0", "-1", "abc"]) {
+      expect(await reader.listRange!("2026-12-12", "2027-01-11", undefined, bad)).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
+    }
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  it("will not send a request for a bad or backwards range", async () => {
+    const { fake, reader } = setup();
+    for (const [a, b] of [["12/12/2026", "2027-02-10"], ["2026-12-12", "soon"], ["2027-02-10", "2026-12-12"]]) {
+      expect(await reader.listRange!(a, b)).toMatchObject({ outcome: "could_not_read", reason: "od_bad_request" });
+    }
+    expect(fake.requests).toHaveLength(0);
+  });
+});

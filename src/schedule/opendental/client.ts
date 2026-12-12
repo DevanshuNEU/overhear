@@ -25,6 +25,8 @@ const BACKOFF_CAP_MS = 60_000;
 // than this makes the listing unreadable, and the list ends only at an empty page.
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
+/** One patient's window of days fits one page; a third is slack. */
+const PATIENT_MAX_PAGES = 3;
 /** The most providers a report's ScheduleProvidersSchema holds (src/report/schema.ts). */
 const MAX_PROVIDERS = 500;
 
@@ -224,12 +226,18 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
 
   const fmt = `DateTimeFormatString=${encodeURIComponent(OD_TIME_FORMAT)}`;
 
-  /** Every row of GET /appointments between two days, paged. Never throws. */
-  async function pageRows(start: string, end: string, signal?: AbortSignal): Promise<{ ok: true; rows: unknown[] } | { ok: false; reason: CouldNotReadReason }> {
+  /**
+   * Every row of GET /appointments between two days, paged. With `patNum` only that patient's rows are asked for (the
+   * documented PatNum filter, Open Dental 21.4), the list also ends at a page shorter than the one before it, and at most
+   * `maxPages` pages are read. Never throws.
+   */
+  async function pageRows(start: string, end: string, signal?: AbortSignal, opts: { patNum?: string; maxPages?: number } = {}): Promise<{ ok: true; rows: unknown[] } | { ok: false; reason: CouldNotReadReason }> {
     const rows: unknown[] = [];
     let offset = 0;
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const answer = await get(`/appointments?dateStart=${start}&dateEnd=${end}&Offset=${offset}&${fmt}`, signal);
+    let previous = 0;
+    const filter = opts.patNum === undefined ? "" : `PatNum=${opts.patNum}&`;
+    for (let page = 0; page < (opts.maxPages ?? MAX_PAGES); page++) {
+      const answer = await get(`/appointments?${filter}dateStart=${start}&dateEnd=${end}&Offset=${offset}&${fmt}`, signal);
       if (answer.ok === "absent") return { ok: false, reason: "unreadable_response" };
       if (!answer.ok) return { ok: false, reason: answer.reason };
       const json = parseJson(answer.text);
@@ -240,6 +248,9 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
       if (json.length === 0) return { ok: true, rows };
       for (const row of json) rows.push(row);
       offset += json.length;
+      // A patient's own list: a page shorter than the last one is the end, so a short first answer costs one more ask, not many.
+      if (opts.patNum !== undefined && page > 0 && json.length < previous) return { ok: true, rows };
+      previous = json.length;
     }
     return { ok: false, reason: "too_many_pages" };
   }
@@ -274,6 +285,15 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
     async listDay(date, signal): Promise<DayListing> {
       if (!DATE.test(date)) return failed("od_bad_request", now());
       const paged = await pageRows(date, date, signal);
+      if (!paged.ok) return failed(paged.reason, now());
+      const readAtMs = now();
+      return { outcome: "listed", reads: dedupe(paged.rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };
+    },
+
+    async listRange(start, end, signal, patNum): Promise<DayListing> {
+      if (!DATE.test(start) || !DATE.test(end) || start > end) return failed("od_bad_request", now());
+      if (patNum !== undefined && !/^[1-9]\d{0,9}$/.test(patNum)) return failed("od_bad_request", now());
+      const paged = await pageRows(start, end, signal, patNum === undefined ? {} : { patNum, maxPages: PATIENT_MAX_PAGES });
       if (!paged.ok) return failed(paged.reason, now());
       const readAtMs = now();
       return { outcome: "listed", reads: dedupe(paged.rows.map((r) => mapAppointment(r, readAtMs))), readAtMs };

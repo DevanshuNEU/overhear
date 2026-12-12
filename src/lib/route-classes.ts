@@ -21,6 +21,7 @@ export const ROUTE_CLASSES: ReadonlyArray<{ route: string; class: RouteClass }> 
   { route: "/opengraph-image", class: "public-sample" },
   { route: "/api/demo-calls", class: "demo-call-api" },
   { route: "/api/demo-calls/[callId]", class: "demo-call-api" },
+  { route: "/api/demo-calls/[callId]/recheck", class: "demo-call-api" },
   { route: "/api/health", class: "machine" },
   { route: "/api/webhooks/retell", class: "machine" },
   { route: "/api/tools/book-appointment", class: "machine" },

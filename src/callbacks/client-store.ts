@@ -17,7 +17,7 @@ export type DeskStorage = {
 const PREFIX = "overhear:callbacks:";
 
 function tag(key: string, events: StoredEvent[]): DeskEvent[] {
-  return events.map((e) => ({ type: e.type as DeskEventType, key, atMs: e.atMs }));
+  return events.map((e) => ({ type: e.type as DeskEventType, key, atMs: e.atMs, ...(e.visit ? { visit: e.visit } : {}) }));
 }
 
 /** The storage for the hosted copy. `storage` is injectable for tests; without one, the window's sessionStorage. */
