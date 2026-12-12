@@ -2,7 +2,8 @@
 // each row's call time. Pure: the clock and the sample ids come in. The page itself (src/app/callbacks) only lays this out.
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
-import { callbackList, type CallbackRow, type CouldntCheck, type Visit } from "./rows";
+import { deskRow, isClosedStatus, type DeskState } from "./desk";
+import { callbackList, type CallbackCounts, type CallbackRow, type CouldntCheck, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -30,9 +31,14 @@ export const PAGE_WORDS = {
   checked: (when: string) => `Checked ${when}.`,
   onSchedule: (on: number, total: number) => `${on} of ${total} ${plural(total, "booking", "bookings")} from these calls ${plural(on, "is", "are")} on the schedule.`,
   couldntStatus: (n: number) => `${n} couldn't be checked yet.`,
+  /** Everyone left on the list has been dealt with; some rows are closed. */
+  noOneElseHead: "No one else needs a call back.",
+  rebookingsWaiting: (n: number) => ` ${n} ${plural(n, "rebooking is", "rebookings are")} waiting for the schedule.`,
+  rebookedStatus: (n: number) => `${n} ${plural(n, "is", "are")} rebooked and being checked.`,
 } as const;
 
-export type ViewRow = CallbackRow & { sample: boolean; calledText?: string };
+/** `whenText` is the visit in words ("today at 9:00 AM") for a row of the visitor's own calls whose visit is still to come. */
+export type ViewRow = CallbackRow & { sample: boolean; calledText?: string; whenText?: string };
 export type ViewCouldnt = CouldntCheck & { sample: boolean; calledText?: string };
 
 export type CallbackView = {
@@ -45,7 +51,15 @@ export type CallbackView = {
   couldntCheck: ViewCouldnt[];
   /** Built-in sample calls are part of the list, so the page says whose calls these are. */
   hasSamples: boolean;
+  /** "Checked 7:02 AM." when the status line says so; the front desk's actions rebuild the status line from it. */
+  checkedText?: string;
+  counts: CallbackCounts;
+  /** Rows the front desk closed, newest first. Empty until `applyDesk` runs. */
+  closed: ClosedRow[];
 };
+
+/** A row that left the list because the front desk closed it. */
+export type ClosedRow = { row: ViewRow; how: "rebooked_checking" | "false_alarm"; atMs: number; vendorAtMs?: number };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -105,10 +119,10 @@ function checkedWords(ms: number, tz: string, nowMs: number): string {
  * visit" (their dates are long past); `own` are this visitor's own calls (or, in local mode, the calls pulled from Retell),
  * for which urgency and the first visit use the real clock.
  */
-export function callbackView({ samples, own, nowMs }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number }): CallbackView {
+export function callbackView({ samples, own, nowMs, desk }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView }): CallbackView {
   const sampleIds = new Set(samples.map((r) => r.callId));
   const reports = [...own, ...samples.filter((r) => !own.some((o) => o.callId === r.callId))];
-  const list = callbackList({ reports, nowMs });
+  const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}) });
   const tzOf = new Map(reports.map((r) => [r.callId, practiceTz(r)] as const));
   const tzFor = (callId: string) => tzOf.get(callId) ?? "UTC";
   const called = (ms: number | null, callId: string) => (ms === null ? {} : { calledText: calledWords(ms, tzFor(callId), nowMs) });
@@ -116,7 +130,8 @@ export function callbackView({ samples, own, nowMs }: { samples: readonly CallRe
   const rows: ViewRow[] = list.rows.map((r) => {
     const sample = sampleIds.has(r.callId);
     const { urgency, ...rest } = r;
-    return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...called(r.calledAtMs, r.callId) };
+    const when = !sample && r.visit ? visitWords(r.visit, nowMs, tzFor(r.callId)) : null;
+    return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
   });
   const couldntCheck: ViewCouldnt[] = list.couldntCheck.map((r) => ({ ...r, sample: sampleIds.has(r.callId), ...called(r.calledAtMs, r.callId) }));
 
@@ -125,12 +140,9 @@ export function callbackView({ samples, own, nowMs }: { samples: readonly CallRe
   const newest = reports.reduce<CallReport | undefined>((a, b) => (a === undefined || (b.evidence.callStartMs ?? 0) > (a.evidence.callStartMs ?? 0) ? b : a), undefined);
   const statusTz = newest ? practiceTz(newest) : "UTC";
 
-  const parts: string[] = [];
   // With only sample calls shown, a read time says nothing about this clinic's morning: keep the counts only.
-  if (list.checkedAtMs !== null && own.length > 0) parts.push(PAGE_WORDS.checked(checkedWords(list.checkedAtMs, statusTz, nowMs)));
-  if (counts.checked > 0) parts.push(PAGE_WORDS.onSchedule(counts.onSchedule, counts.checked));
-  if (counts.couldntCheck > 0) parts.push(PAGE_WORDS.couldntStatus(counts.couldntCheck));
-  const base = { rows, couldntCheck, status: parts.join(" "), hasSamples: sampleIds.size > 0 };
+  const checkedText = list.checkedAtMs !== null && own.length > 0 ? PAGE_WORDS.checked(checkedWords(list.checkedAtMs, statusTz, nowMs)) : undefined;
+  const base = { rows, couldntCheck, status: statusOf(checkedText, counts, 0), hasSamples: sampleIds.size > 0, counts, closed: [], ...(checkedText ? { checkedText } : {}) };
 
   if (reports.length === 0) return { ...base, state: "no_calls", headline: PAGE_WORDS.noCallsHead, more: PAGE_WORDS.noCallsMore };
   if (counts.checked === 0) return { ...base, state: "no_bookings", headline: PAGE_WORDS.noBookingsHead, more: "", status: "" };
@@ -139,11 +151,52 @@ export function callbackView({ samples, own, nowMs }: { samples: readonly CallRe
 
   // The first visit counts only calls that are not samples: a sample's visit is long past and says nothing about today.
   // Past visits sort first in the list, so skip any whose time has gone and take the soonest still to come.
-  let when: string | null = null;
-  for (const r of rows) {
-    if (r.sample || !r.visit) continue;
-    when = visitWords(r.visit, nowMs, tzFor(r.callId));
-    if (when) break;
-  }
+  const when = rows.find((r) => r.whenText)?.whenText;
   return { ...base, state: "list", headline: PAGE_WORDS.needHead(counts.needCallback), more: when ? PAGE_WORDS.firstVisit(when) : "" };
+}
+
+/** The status line: when it was checked, how many are on the schedule, how many are rebooked and being checked, how many could not be. */
+function statusOf(checkedText: string | undefined, counts: CallbackCounts, rebooked: number): string {
+  const parts: string[] = [];
+  if (checkedText) parts.push(checkedText);
+  if (counts.checked > 0) parts.push(PAGE_WORDS.onSchedule(counts.onSchedule, counts.checked));
+  if (rebooked > 0) parts.push(PAGE_WORDS.rebookedStatus(rebooked));
+  if (counts.couldntCheck > 0) parts.push(PAGE_WORDS.couldntStatus(counts.couldntCheck));
+  return parts.join(" ");
+}
+
+/**
+ * The view with what the front desk did: rows they closed leave the list and the count (and are listed in `closed`, newest
+ * first), and the headline and status line follow. Only the "list" state has rows, so any other state is returned as it is.
+ * A rebooked row is "being checked" and counted so; a row marked already on the schedule is not counted anywhere, because
+ * Overhear has not seen it on the schedule.
+ */
+export function applyDesk(view: CallbackView, desk: DeskState): CallbackView {
+  if (view.state !== "list") return view;
+  const closed: ClosedRow[] = [];
+  const rows: ViewRow[] = [];
+  for (const r of view.rows) {
+    const d = deskRow(desk, r.key);
+    if (isClosedStatus(d.status) && d.closedAtMs !== undefined) {
+      closed.push({ row: r, how: d.status as ClosedRow["how"], atMs: d.closedAtMs, ...(d.vendorAtMs !== undefined ? { vendorAtMs: d.vendorAtMs } : {}) });
+    } else rows.push(r);
+  }
+  closed.sort((a, b) => b.atMs - a.atMs);
+  const need = rows.length;
+  const rebooked = closed.filter((c) => c.how === "rebooked_checking").length;
+  const when = rows.find((r) => r.whenText)?.whenText;
+  const cc = view.counts.couldntCheck;
+  let headline: string;
+  let more: string;
+  if (need > 0) {
+    headline = PAGE_WORDS.needHead(need);
+    more = when ? PAGE_WORDS.firstVisit(when) : "";
+  } else if (closed.length > 0) {
+    headline = PAGE_WORDS.noOneElseHead;
+    more = `${rebooked > 0 ? PAGE_WORDS.rebookingsWaiting(rebooked) : ""}${cc > 0 ? PAGE_WORDS.couldntMore(cc) : ""}`;
+  } else {
+    headline = PAGE_WORDS.noOneHead;
+    more = cc > 0 ? PAGE_WORDS.couldntMore(cc) : "";
+  }
+  return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked) };
 }

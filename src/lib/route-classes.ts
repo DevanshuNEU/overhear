@@ -32,6 +32,7 @@ export const ROUTE_CLASSES: ReadonlyArray<{ route: string; class: RouteClass }> 
   { route: "/files", class: "hosted-redirect" },
   { route: "/test-call", class: "hosted-redirect" },
   { route: "/api/agents", class: "hosted-404" },
+  { route: "/api/callbacks/[id]", class: "hosted-404" },
   { route: "/api/calls/[id]/refetch", class: "hosted-404" },
   { route: "/api/connect", class: "hosted-404" },
   { route: "/api/files", class: "hosted-404" },

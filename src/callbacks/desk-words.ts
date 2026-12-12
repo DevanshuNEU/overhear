@@ -1,0 +1,50 @@
+// What the row actions on the "Patients to call back" list say. No accounts exist yet, so nothing names a person who called:
+// "You're calling", "Left a message at 8:05 AM". No dashes of any width.
+
+export const DESK_WORDS = {
+  call: "I'll call",
+  callAgain: "I'll call again",
+  youCalling: "You're calling",
+  rebooked: "Rebooked",
+  leftMessage: "Left a message",
+  couldntReach: "Couldn't reach",
+  handBack: "Hand back",
+  alreadyOn: "Already on the schedule",
+  vendor: "Send to your vendor",
+  linkCopied: "Link copied",
+  copyFailed: "Couldn't copy the link. Open the call and copy its address instead.",
+  saveFailed: "That didn't save. It shows here, but it won't be here after you reload.",
+  doneToday: "Done today",
+  words: {
+    summary: "Suggested words",
+    answer: "If they answer",
+    voicemail: "If it goes to voicemail",
+    /** Generic, and never a time: the person calling picks one with the patient. */
+    answerText: (name: string | undefined) =>
+      `Hi, may I speak with ${name ?? "the patient"}? I'm calling from the clinic about the visit you asked for on the phone. I want to make sure it's on our schedule. Do you have a minute to go over times?`,
+    voicemailText: "Hi, this is the clinic. Please call us back when you have a moment. Thank you.",
+  },
+  notes: {
+    leftMessage: (time: string) => `Left a message at ${time}.`,
+    couldntReach: (first: string | undefined, time: string) => `Couldn't reach ${first ?? "them"} at ${time}.`,
+    sentToVendor: (time: string) => `Sent to your vendor at ${time}.`,
+  },
+  done: {
+    rebooked: "Rebooked.",
+    /** An own call: the schedule recheck is not built yet, and the line says what is meant to happen. */
+    checking: "Checking the schedule. Overhear closes this row when the new visit shows up.",
+    sampleNoRecheck: "On a sample, Overhear doesn't re-read the schedule.",
+    falseAlarm: "Marked already on the schedule.",
+    sentToVendor: "Sent to your vendor.",
+  },
+  announce: {
+    claimed: (who: string) => `You're calling ${who}.`,
+    handedBack: (who: string) => `Handed back ${who}.`,
+    closed: (who: string) => `${who} moved to Done today.`,
+  },
+} as const;
+
+/** "8:05 AM" in the browser's own zone: the front desk's clock. */
+export function clockWords(ms: number): string {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms);
+}

@@ -61,8 +61,8 @@ export type CallbackCounts = {
 export type CallMeta = { phone?: string };
 
 /**
- * The hook for the desk's state (PR 3). It says only whether a row is closed already; the reducer behind it does not exist
- * yet. A closed row leaves the list and the counts of rows to call.
+ * The hook for the desk's state (deskView in desk.ts). It says only whether a row is closed already. A closed row leaves the
+ * list and the counts of rows to call.
  */
 export type DeskView = { isClosed?: (key: string) => boolean };
 
