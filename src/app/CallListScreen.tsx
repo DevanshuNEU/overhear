@@ -18,6 +18,7 @@ import { RESULT_LABEL, VERDICT_LABEL } from "@/report/labels";
 import type { Verdict } from "@/report/schema";
 import { CallRow } from "./CallRow";
 import { ConnectionBar } from "./ConnectionBar";
+import { OpenDentalLine } from "./OpenDentalLine";
 import { CONNECT_WORDS } from "./ConnectScreen";
 import { LIST_WORDS } from "./callListWords";
 import { countRows, filterRows, parseFilter, secondsLeft, splitRows, type Counts, type Filter } from "./callListModel";
@@ -41,6 +42,8 @@ type Props = {
   now?: () => number;
   /** Session report files are open too, so the nav also links to them. */
   filesOpen?: boolean;
+  /** Open Dental keys are saved: shows the quiet Open Dental line under the nav. Unset: no line. */
+  openDental?: boolean;
 };
 
 const PHASES = new Set(["listing", "fetching", "done", "cancelled", "failed"]);
@@ -128,7 +131,7 @@ export function FilterLink({ label, n, tone, filter, active, onSelect, base }: {
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-report-line-strong bg-report-surface px-4 text-sm font-semibold enabled:hover:bg-report-calm-mark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent disabled:cursor-default disabled:text-report-ink-2";
 
-export function CallListScreen({ location, onDisconnected: handOff, timeZone, pollMs = 1000, now: clockFn = Date.now, filesOpen = false }: Props) {
+export function CallListScreen({ location, onDisconnected: handOff, timeZone, pollMs = 1000, now: clockFn = Date.now, filesOpen = false, openDental }: Props) {
   const [progress, setProgress] = useState<PullProgress | null>(null);
   const [pullId, setPullId] = useState<string | null>(null);
   const [count, setCount] = useState<number>(DEFAULT_COUNT);
@@ -361,6 +364,7 @@ export function CallListScreen({ location, onDisconnected: handOff, timeZone, po
           view={filesOpen ? "both" : "retell"}
           right={<ConnectionBar location={location} beforeDisconnect={beforeDisconnect} onDisconnected={() => onDisconnected(undefined)} />}
         />
+        {openDental === undefined ? null : <OpenDentalLine connected={openDental} />}
         <main>
           <h1 className="max-w-[760px] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[32px] sm:tracking-[-0.02em]">
             {say.lead}

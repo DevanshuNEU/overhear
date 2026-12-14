@@ -32,6 +32,7 @@ export const ROUTE_CLASSES: ReadonlyArray<{ route: string; class: RouteClass }> 
   { route: "/owner", class: "private" },
   { route: "/files", class: "hosted-redirect" },
   { route: "/test-call", class: "hosted-redirect" },
+  { route: "/settings/open-dental", class: "hosted-404" },
   { route: "/api/agents", class: "hosted-404" },
   { route: "/api/callbacks/[id]", class: "hosted-404" },
   { route: "/api/calls/[id]/refetch", class: "hosted-404" },

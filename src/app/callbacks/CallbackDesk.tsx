@@ -166,7 +166,7 @@ function DoneToday({ closed, open, onToggle, kit }: { closed: ClosedRow[]; open:
   );
 }
 
-export function CallbackDesk({ view, mode, storage, hosted = true, navView, recheck = recheckOverHttp }: { view: CallbackView; mode: DeskStorageMode; storage?: DeskStorage; hosted?: boolean; navView?: NavView; recheck?: RecheckFn }) {
+export function CallbackDesk({ view, mode, storage, hosted = true, navView, openDental, recheck = recheckOverHttp }: { view: CallbackView; mode: DeskStorageMode; storage?: DeskStorage; hosted?: boolean; navView?: NavView; openDental?: boolean; recheck?: RecheckFn }) {
   const store = useMemo(() => storage ?? deskStorageFor(mode), [storage, mode]);
   const [events, setEvents] = useState<DeskEvent[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -490,6 +490,7 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
       view={shown}
       hosted={hosted}
       navView={navView}
+      openDental={openDental}
       actions={actions}
       below={below}
       notice={

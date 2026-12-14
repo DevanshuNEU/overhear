@@ -89,7 +89,7 @@ describe("isSameOrigin", () => {
 
 describe("isProductApiPath", () => {
   it("covers the key, pull and call routes on a path boundary", () => {
-    for (const path of ["/api/connect", "/api/connect/", "/api/schedule-keys", "/api/schedule-keys/", "/api/pulls", "/api/pulls/p1", "/api/pulls/p1/cancel", "/api/calls/c1/refetch"]) {
+    for (const path of ["/api/connect", "/api/connect/", "/api/schedule-keys", "/api/schedule-keys/", "/settings/open-dental", "/api/pulls", "/api/pulls/p1", "/api/pulls/p1/cancel", "/api/calls/c1/refetch"]) {
       expect(isProductApiPath(path), path).toBe(true);
     }
     for (const path of ["/api/agents", "/api/agents/", "/api/test-calls", "/api/test-calls/c1/result"]) {
