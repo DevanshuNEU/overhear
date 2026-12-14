@@ -230,7 +230,7 @@ describe("the reads the engine gets", () => {
     row: null,
     history: { status: "read" as const, events: 0, deletedAtMs: null },
   });
-  const check = (reads: ReturnType<typeof absent>[]): CheckFile =>
+  const check = (reads: object[]): CheckFile =>
     ({ version: 1, callId: CALL, forSeq: 3, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", createdAtMs: END, state: "pending", reads, lastReadAtMs: null, absentSamples: [], morningAtMs: null, recheckUntilMs: null, retry: null, failures: 0, startLocal: null, moves: [], history: [] }) as CheckFile;
 
   it("holds back the latest read's history while it is the only sample of an absence", () => {
