@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OpenDentalKeysError, openDentalKeysPath, readOpenDentalKeys, readOpenDentalKeysStatus, removeOpenDentalKeys, writeOpenDentalKeys } from "./keys";
+import { OpenDentalKeysError, openDentalKeysPath, readOpenDentalKeys, readOpenDentalKeysStatus, forgetOpenDentalKeys, writeOpenDentalKeys } from "./keys";
 
 let home: string;
 let env: Record<string, string | undefined>;
@@ -102,10 +102,10 @@ describe("opendental keys status and removal", () => {
 
   it("removes the file, and is fine when there is none or no folder", async () => {
     await writeOpenDentalKeys(KEYS, env);
-    await removeOpenDentalKeys(env);
+    await forgetOpenDentalKeys(env);
     expect(fs.existsSync(openDentalKeysPath(env))).toBe(false);
-    await removeOpenDentalKeys(env);
-    await removeOpenDentalKeys({ OVERHEAR_HOME: path.join(home, "missing") });
+    await forgetOpenDentalKeys(env);
+    await forgetOpenDentalKeys({ OVERHEAR_HOME: path.join(home, "missing") });
   });
 
   it("will not delete through a symlinked folder", async () => {
@@ -113,7 +113,7 @@ describe("opendental keys status and removal", () => {
     const link = path.join(os.tmpdir(), `overhear-od-link-${process.pid}`);
     fs.symlinkSync(home, link);
     try {
-      await expect(removeOpenDentalKeys({ OVERHEAR_HOME: link })).rejects.toBeInstanceOf(OpenDentalKeysError);
+      await expect(forgetOpenDentalKeys({ OVERHEAR_HOME: link })).rejects.toBeInstanceOf(OpenDentalKeysError);
       expect(fs.existsSync(openDentalKeysPath(env))).toBe(true);
     } finally {
       fs.unlinkSync(link);

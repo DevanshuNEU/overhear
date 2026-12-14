@@ -10,7 +10,7 @@ import { logSafe, safeError } from "@/pull/redact";
 import { checkOpenDentalKeys } from "@/schedule/opendental/check-keys";
 import { SCHEDULE_KEYS_MESSAGE, type ScheduleKeysResult } from "@/schedule/opendental/key-words";
 import { forgetGatesFor } from "@/schedule/opendental/client";
-import { isOpenDentalKeyShaped, OpenDentalKeysError, readOpenDentalKeys, readOpenDentalKeysStatus, removeOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
+import { isOpenDentalKeyShaped, OpenDentalKeysError, readOpenDentalKeys, readOpenDentalKeysStatus, forgetOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 
 export const dynamic = "force-dynamic";
 
@@ -139,7 +139,7 @@ export async function DELETE(request: Request): Promise<Response> {
     // The pacing entry for the stored pair goes with the keys. Best effort: an unreadable file has nothing to forget.
     const stored = await readOpenDentalKeys().catch(() => null);
     if (stored) forgetGatesFor(stored);
-    await removeOpenDentalKeys();
+    await forgetOpenDentalKeys();
     return json({ stored: false, checkedAtMs: null });
   } catch (err) {
     logFailure("schedule_keys.remove_failed", err);

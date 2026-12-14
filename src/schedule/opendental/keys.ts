@@ -84,10 +84,10 @@ export async function readOpenDentalKeysStatus(env: Record<string, string | unde
 }
 
 /**
- * Deletes the keys file and any temp file a crashed write left behind. Fine when there is none, or no folder. Checks the
- * folder first, so a symlinked OVERHEAR_HOME cannot point the delete at another folder.
+ * Forgets the keys: removes the file and any temp file a crashed write left behind. Fine when there is none, or no folder. Checks the
+ * folder first, so a symlinked OVERHEAR_HOME cannot point the removal at another folder.
  */
-export async function removeOpenDentalKeys(env: Record<string, string | undefined> = process.env): Promise<void> {
+export async function forgetOpenDentalKeys(env: Record<string, string | undefined> = process.env): Promise<void> {
   const dir = overhearHome(env);
   try {
     await checkDirIdentity(dir);
