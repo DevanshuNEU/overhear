@@ -13,7 +13,7 @@ import { appointmentRow, createFakeOpenDental, fakeClock } from "@/schedule/open
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { checksDir, listChecks, loadCheck, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
-import { MIN_TICK_GAP_MS, resetTickForTests, scheduleTick, type TickDeps } from "./tick";
+import { kickScheduleTick, MIN_TICK_GAP_MS, resetTickForTests, scheduleTick, type TickDeps } from "./tick";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
 // Monday 14 December 2026, 07:00 Pacific. The call lasts one minute and the policy settles for one minute.
@@ -115,6 +115,44 @@ describe("enrollChecks", () => {
     const result = await enrollChecks(localCheckStore, [report], clock.now());
     expect(result.enrolled).toBe(0);
     expect(fs.readFileSync(file(), "utf8")).toBe("not json");
+  });
+});
+
+describe("enrol and a corrupt file with a long name", () => {
+  it("never overwrites a corrupt check whose call id is 100 characters", async () => {
+    const long = structuredClone(report);
+    long.callId = "c".repeat(100);
+    await enrollChecks(localCheckStore, [long], clock.now());
+    const name = fs.readdirSync(checksDir())[0];
+    expect(name.length).toBeGreaterThan(100);
+    fs.writeFileSync(path.join(checksDir(), name), "not json", { mode: 0o600 });
+    const result = await enrollChecks(localCheckStore, [long], clock.now());
+    expect(result.enrolled).toBe(0);
+    expect(fs.readFileSync(path.join(checksDir(), name), "utf8")).toBe("not json");
+  });
+});
+
+describe("a kick refused inside the 15 s wait", () => {
+  it("leaves one deferred tick, so a pull that finished late is still enrolled", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: DUE + 1_000 });
+    try {
+      let reports: CallReport[] = [];
+      const d = deps({ now: () => Date.now(), reports: () => reports });
+      expect((await scheduleTick(d)).ran).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      reports = [report];
+      kickScheduleTick(d);
+      kickScheduleTick(d);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fs.existsSync(checksDir())).toBe(false);
+      await vi.advanceTimersByTimeAsync(MIN_TICK_GAP_MS);
+      for (let i = 0; i < 200 && !(fs.existsSync(checksDir()) && fs.readdirSync(checksDir()).length > 0); i++) await new Promise((r) => setImmediate(r));
+      expect(fs.readdirSync(checksDir())).toHaveLength(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -227,7 +265,7 @@ describe("scheduleTick", () => {
     const slow = deps({ now: clock.now, keys: async () => (await gate, KEYS) });
     const first = scheduleTick(slow);
     const second = await scheduleTick(slow);
-    expect(second).toEqual({ ran: false, why: "busy" });
+    expect(second).toEqual({ ran: false, why: "busy", inMs: MIN_TICK_GAP_MS });
     release();
     expect((await first).ran).toBe(true);
   });
@@ -237,7 +275,7 @@ describe("scheduleTick", () => {
     clock = fakeClock(DUE + 1_000);
     expect((await scheduleTick(deps({ now: clock.now }))).ran).toBe(true);
     clock.advance(MIN_TICK_GAP_MS - 1);
-    expect(await scheduleTick(deps({ now: clock.now }))).toEqual({ ran: false, why: "too_soon" });
+    expect(await scheduleTick(deps({ now: clock.now }))).toEqual({ ran: false, why: "too_soon", inMs: 1 });
     clock.advance(1);
     expect((await scheduleTick(deps({ now: clock.now }))).ran).toBe(true);
   });

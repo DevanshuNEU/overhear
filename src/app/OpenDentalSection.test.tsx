@@ -145,10 +145,13 @@ describe("saving the keys", () => {
     };
     paste();
     fireEvent.click(save());
-    await screen.findByText(OPEN_DENTAL_WORDS.serverDown);
+    await screen.findByText(OPEN_DENTAL_WORDS.serverDown, {}, { timeout: 5000 });
+    // The button is disabled while a save is in flight: wait for it before saving again.
+    await waitFor(() => expect(save()).toBeEnabled(), { timeout: 5000 });
     handler = () => new Response("Overhear only answers requests from this computer.", { status: 403 });
     fireEvent.click(save());
-    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2), { timeout: 5000 });
+    await waitFor(() => expect(save()).toBeEnabled(), { timeout: 5000 });
     expect(screen.getByText(OPEN_DENTAL_WORDS.serverDown)).toBeInTheDocument();
   });
 });

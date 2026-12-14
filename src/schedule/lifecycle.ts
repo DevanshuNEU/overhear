@@ -146,6 +146,21 @@ function moveTo(file: CheckFile, to: CheckState, why: string, nowMs: number): Ch
   return { ...file, state: to, history: [...file.history, { atMs: nowMs, from: file.state, to, why }] };
 }
 
+/** True once the practice-local day is past the day of the visit. False when the visit day is unknown. */
+function visitDayOver(file: CheckFile, nowMs: number): boolean {
+  const today = visitDateOf(nowMs, file.practiceTz);
+  return file.visitDate !== null && today !== null && today > file.visitDate;
+}
+
+/**
+ * A check that is waiting to retry a failed read, after its visit day ended: the same check with no retry, left in
+ * "read_failed" (could not check, never Failed). Null when it is not that case. Run before a read is dispatched.
+ */
+export function expireRetry(file: CheckFile, nowMs: number): CheckFile | null {
+  if (file.retry === null || !visitDayOver(file, nowMs)) return null;
+  return moveTo({ ...file, retry: null }, "read_failed", "visit_day_over", nowMs);
+}
+
 type Verdict = { to: CheckState; why: string; sample?: boolean };
 
 /** What one read says about a booking that has not had its first answer yet (awaiting_settle or pending). */
@@ -206,8 +221,7 @@ export function next(file: CheckFile, event: Event, nowMs: number): { file: Chec
     // A ghost stays a ghost while a recheck fails: it is still on the list, and the next recheck comes on its own clock.
     if (isBroken(from)) return { file: { ...f, retry: null }, due: dueOf({ ...f, retry: null }) };
     // Give up for good after too many failures in a row, or once the visit day is over: nothing more to learn by asking.
-    const today = visitDateOf(nowMs, file.practiceTz);
-    const over = attempts >= MAX_RETRY_ATTEMPTS || (file.visitDate !== null && today !== null && today > file.visitDate);
+    const over = attempts >= MAX_RETRY_ATTEMPTS || visitDayOver(file, nowMs);
     f = { ...f, retry: over ? null : { attempts, nextAtMs: nowMs + wait, kind: slot, resume: from } };
     f = moveTo(f, "read_failed", `read_failed_${ev.outcome === "could_not_read" ? ev.reason : "history"}`.slice(0, 80), nowMs);
     return { file: f, due: dueOf(f) };

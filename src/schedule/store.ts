@@ -44,7 +44,10 @@ export interface CheckStore {
 
 const errno = (err: unknown) => (err as NodeJS.ErrnoException).code;
 const isGone = (err: unknown) => errno(err) === "ENOENT" || errno(err) === "ENOTDIR";
-const shown = (name: string): string => name.replace(/[^\x21-\x7e]/g, "?").slice(0, 100);
+/** A file name with anything unprintable replaced. The whole name: it is the file's identity. */
+const plain = (name: string): string => name.replace(/[^\x21-\x7e]/g, "?");
+/** The name cut for a sentence. Only for display: never compare a problem's file with it. */
+const shown = (name: string): string => plain(name).slice(0, 100);
 
 export const fileNameFor = (callId: string, forSeq: number): string => `${callId}-${forSeq}.json`;
 
@@ -176,7 +179,7 @@ export async function listChecks(): Promise<CheckListing> {
     const one = await readOne(dir, name);
     if (one === null) continue;
     if ("file" in one) checks.push(one.file);
-    else problems.push({ file: shown(name), message: `${shown(name)} ${one.problem}.` });
+    else problems.push({ file: plain(name), message: `${shown(name)} ${one.problem}.` });
   }
   return { checks, problems };
 }

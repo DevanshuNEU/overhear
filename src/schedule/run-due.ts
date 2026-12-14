@@ -4,7 +4,7 @@
 // One read per check per call: a second sample 30 s later is the next call's job, not a wait in here.
 import type { CheckFile, CheckState } from "./check-file";
 import { CHECK_STATES } from "./check-file";
-import { dueOf, next } from "./lifecycle";
+import { dueOf, expireRetry, next } from "./lifecycle";
 import type { ScheduleReader } from "./reader";
 import type { CheckProblem, CheckStore } from "./store";
 import { toScheduleEvidence } from "./to-evidence";
@@ -34,18 +34,34 @@ async function readOnce(file: CheckFile, reader: ScheduleReader): Promise<Return
   return toScheduleEvidence(read, { forSeq: file.forSeq, via: "by_id", history, ref: file.ref });
 }
 
-/** Performs the reads that are due at `nowMs`, applies the lifecycle and saves each check. */
-export async function runDue(store: CheckStore, reader: ScheduleReader, nowMs: number): Promise<RunSummary> {
+/**
+ * Performs the reads that are due, applies the lifecycle and saves each check. `now` is a time or a clock: a clock is read
+ * again for each check, so a deadline set late in a long batch counts from the moment it was set, not from the batch's start.
+ * A check whose retry is waiting past the end of its visit day is closed first, without a read.
+ */
+export async function runDue(store: CheckStore, reader: ScheduleReader, now: number | (() => number)): Promise<RunSummary> {
+  const clock = typeof now === "function" ? now : () => now;
   const { checks, problems } = await store.list();
   const summary: RunSummary = { counts: emptyCounts(), read: 0, problems, errors: [] };
   for (const file of checks) {
     let current = file;
+    const expired = expireRetry(file, clock());
+    if (expired !== null) {
+      try {
+        await store.save(expired);
+        current = expired;
+      } catch {
+        summary.errors.push({ callId: file.callId, forSeq: file.forSeq, message: "The read or the save failed, so this check was left as it was." });
+      }
+      summary.counts[current.state] += 1;
+      continue;
+    }
     const due = dueOf(file);
-    if (due !== null && due.atMs <= nowMs) {
+    if (due !== null && due.atMs <= clock()) {
       try {
         const evidence = await readOnce(file, reader);
         summary.read += 1;
-        current = next(file, { type: "read", evidence }, nowMs).file;
+        current = next(file, { type: "read", evidence }, clock()).file;
         await store.save(current);
       } catch {
         // A reader that throws breaks its contract. Say so for this check and carry on with the others.

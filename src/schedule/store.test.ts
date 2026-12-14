@@ -160,3 +160,15 @@ describe("a bad file", () => {
     expect(await failure(() => listChecks())).toBeInstanceOf(Error);
   });
 });
+
+describe("a long file name", () => {
+  it("is named whole in a problem, and cut only in the sentence", async () => {
+    await saveCheck(make("c".repeat(100), 3));
+    const name = `${"c".repeat(100)}-3.json`;
+    fs.writeFileSync(path.join(dir, name), "not json", { mode: 0o600 });
+    const { problems } = await listChecks();
+    expect(problems.map((p) => p.file)).toEqual([name]);
+    expect(problems[0].message.length).toBeLessThan(name.length + 40);
+    expect(problems[0].message).not.toContain(name);
+  });
+});

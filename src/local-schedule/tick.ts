@@ -25,13 +25,13 @@ export type TickDeps = {
   now?: () => number;
 };
 
-export type TickResult = { ran: false; why: "busy" | "too_soon" } | { ran: true; enrolled: EnrollResult; reads: RunSummary | null };
+export type TickResult = { ran: false; why: "busy" | "too_soon"; inMs: number } | { ran: true; enrolled: EnrollResult; reads: RunSummary | null };
 
-type TickState = { running: boolean; lastStartMs: number | null };
+type TickState = { running: boolean; lastStartMs: number | null; timer: ReturnType<typeof setTimeout> | null };
 const KEY = Symbol.for("overhear.localScheduleTick");
 const state = (): TickState => {
   const g = globalThis as unknown as Record<symbol, TickState | undefined>;
-  return (g[KEY] ??= { running: false, lastStartMs: null });
+  return (g[KEY] ??= { running: false, lastStartMs: null, timer: null });
 };
 
 /** Forgets when the last tick ran. For tests. */
@@ -39,17 +39,22 @@ export function resetTickForTests(): void {
   const s = state();
   s.running = false;
   s.lastStartMs = null;
+  if (s.timer !== null) clearTimeout(s.timer);
+  s.timer = null;
 }
 
 /** One tick. Nothing in it throws; a failed read or save is in the summary. */
 export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   const now = deps.now ?? Date.now;
   const s = state();
-  if (s.running) return { ran: false, why: "busy" };
+  if (s.running) return { ran: false, why: "busy", inMs: MIN_TICK_GAP_MS };
   const startedAt = now();
-  if (s.lastStartMs !== null && startedAt - s.lastStartMs < MIN_TICK_GAP_MS) return { ran: false, why: "too_soon" };
+  if (s.lastStartMs !== null && startedAt - s.lastStartMs < MIN_TICK_GAP_MS) return { ran: false, why: "too_soon", inMs: MIN_TICK_GAP_MS - (startedAt - s.lastStartMs) };
   s.running = true;
   s.lastStartMs = startedAt;
+  // This tick does what a waiting one would have done.
+  if (s.timer !== null) clearTimeout(s.timer);
+  s.timer = null;
   try {
     const store = deps.store ?? localCheckStore;
     // Without saved keys nothing can be read, so nothing is enrolled either: no files for a clinic that has not connected.
@@ -61,7 +66,7 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     }
     const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
-    return { ran: true, enrolled, reads: await runDue(store, reader, now()) };
+    return { ran: true, enrolled, reads: await runDue(store, reader, now) };
   } catch {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
   } finally {
@@ -69,11 +74,27 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   }
 }
 
-/** Starts a tick without waiting for it. Does nothing on a hosted copy. Safe to call from a page or a route: it never throws and never blocks. */
-export function kickScheduleTick(): void {
+/**
+ * Starts a tick without waiting for it. Does nothing on a hosted copy. Safe to call from a page or a route: it never throws
+ * and never blocks. A kick that is refused (a tick is running, or the last one began under 15 s ago) leaves one deferred
+ * kick for when the wait ends, so a pull that finishes inside the wait is still enrolled. At most one timer is pending; it
+ * does not keep the process alive.
+ */
+export function kickScheduleTick(deps: TickDeps = {}): void {
   try {
     if (!isLocalMode()) return;
-    void scheduleTick().catch(() => undefined);
+    void scheduleTick(deps)
+      .then((out) => {
+        if (out.ran) return;
+        const s = state();
+        if (s.timer !== null) return;
+        s.timer = setTimeout(() => {
+          s.timer = null;
+          kickScheduleTick(deps);
+        }, out.inMs + 50);
+        s.timer.unref?.();
+      })
+      .catch(() => undefined);
   } catch {
     // A tick that cannot start is not the page's problem.
   }
