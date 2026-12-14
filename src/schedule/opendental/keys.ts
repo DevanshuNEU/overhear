@@ -84,6 +84,20 @@ export async function readOpenDentalKeysStatus(env: Record<string, string | unde
 }
 
 /**
+ * A short stamp of the stored keys file (its change time and file number), or null when there is none. Anything kept because of
+ * one pair of keys, such as the practice's provider list, carries it, and is not trusted once the stamp differs. It is made from
+ * the file's metadata only: no key, and no hash of a key, is ever read into it. Never throws.
+ */
+export async function readOpenDentalKeysStamp(env: Record<string, string | undefined> = process.env): Promise<string | null> {
+  try {
+    const st = await fs.lstat(openDentalKeysPath(env));
+    return st.isFile() ? `${Math.round(st.mtimeMs)}.${st.ino}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Forgets the keys: removes the file and any temp file a crashed write left behind. Fine when there is none, or no folder. Checks the
  * folder first, so a symlinked OVERHEAR_HOME cannot point the removal at another folder.
  */

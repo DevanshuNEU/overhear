@@ -10,8 +10,12 @@
 import type { EngineOptions } from "@/engine/types";
 import { rejudge, type RejudgeInput } from "@/pull/pull";
 import type { CheckFile } from "@/schedule/check-file";
+import { readOpenDentalKeysStamp } from "@/schedule/opendental/keys";
+import { localProvidersStore, type ProvidersStore, type StoredProviders } from "@/schedule/providers-store";
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
+import { latestProviders, loadStored, providersStamp } from "./providers";
+import type { ScheduleProviders } from "@/report/schema";
 
 type Schedule = NonNullable<EngineOptions["schedule"]>;
 
@@ -30,13 +34,40 @@ function settledAtMs(check: CheckFile): number | null {
 }
 
 /**
+ * When the booking stopped being checked, or null while it is still being checked: the instant of its first answer, else (it gave
+ * up) the last time it moved into read_failed, else its last read.
+ */
+export function stoppedAtMs(check: CheckFile): number | null {
+  if (isChecking(check)) return null;
+  const answered = settledAtMs(check);
+  if (answered !== null) return answered;
+  const failedAt = [...check.history].reverse().find((h) => h.to === "read_failed")?.atMs;
+  return failedAt ?? check.lastReadAtMs ?? check.createdAtMs;
+}
+
+/** True when the call has at least one booking and every one has stopped being checked. */
+export const allStopped = (checks: CheckFile[]): boolean => checks.length > 0 && checks.every((c) => !isChecking(c));
+
+/**
+ * The provider list a call is judged with. Once every booking has stopped being checked, the copy taken by the booking that
+ * stopped last (none when it stopped before the copy existed: rule 14a then does not apply). Nothing about a stopped call reads
+ * the stored list, so a list read, a failed read or a lost file later never changes its verdict. While any booking is still being
+ * checked, the newest stored list.
+ */
+export function providersForCall(checks: CheckFile[], stored: StoredProviders | null): ScheduleProviders | undefined {
+  if (!allStopped(checks)) return stored === null ? undefined : latestProviders(stored);
+  const last = [...checks].sort((a, b) => (stoppedAtMs(a) as number) - (stoppedAtMs(b) as number) || a.forSeq - b.forSeq).at(-1);
+  return last?.providersAtSettle;
+}
+
+/**
  * The engine's schedule input for one call's checks, as of `nowMs` or the newest read it holds. A call is judged for what the
  * agent did at call time, so only the reads up to the one that settled each booking go to the engine. The morning read, the
  * rechecks and any read after them never change a verdict: a visit moved overnight, a failed morning read or a ghost found
  * later leaves Passed or Failed as it was. (A booking still waiting for its first answer has no later reads.) History is held
  * back as the hosted demo does.
  */
-export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
+export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null): Schedule {
   const reads: Schedule["reads"] = [];
   let asOfMs = nowMs;
   for (const check of [...checks].sort((a, b) => a.forSeq - b.forSeq)) {
@@ -45,13 +76,17 @@ export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
     reads.push(...readsForEngine(stored, check.forSeq, check.callEndMs + check.settleMs));
     for (const r of stored) asOfMs = Math.max(asOfMs, r.readAtMs);
   }
-  return { reads, asOfMs };
+  // With no list, `providers` is left out and rule 14a does not apply.
+  const list = providersForCall(checks, providers);
+  return { reads, asOfMs, ...(list ? { providers: list } : {}) };
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
-function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean): string {
+function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}`);
-  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}`;
+  // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
+  const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
+  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}${list}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
@@ -63,6 +98,10 @@ export type JudgeOptions = {
   notConnected?: boolean;
   /** Calls with no check file that are still waiting (no keys, so none will be made): judged with no reads. */
   waiting?: readonly string[];
+  /** Where the provider list is kept. Default: the local store. */
+  providers?: ProvidersStore;
+  /** The stamp of the stored keys the provider list must belong to. Default: read from the keys file. */
+  keysStamp?: string | null;
 };
 
 /**
@@ -73,6 +112,7 @@ export type JudgeOptions = {
 export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
   let judged = 0;
   try {
+    const providers = await loadStored(options.providers ?? localProvidersStore, options.keysStamp !== undefined ? options.keysStamp : await readOpenDentalKeysStamp());
     const { checks } = await store.list();
     const byCall = new Map<string, CheckFile[]>();
     for (const c of checks) if (options.only === undefined || options.only.includes(c.callId)) byCall.set(c.callId, [...(byCall.get(c.callId) ?? []), c]);
@@ -82,7 +122,7 @@ export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: Ju
       const notConnected = options.notConnected === true && unsettled;
       const checking = !options.notConnected && own.some(isChecking);
       try {
-        await judge(callId, { schedule: scheduleFor(own, nowMs), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected) });
+        await judge(callId, { schedule: scheduleFor(own, nowMs, providers), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers) });
         judged += 1;
       } catch {
         // One call that cannot be judged again does not stop the others.

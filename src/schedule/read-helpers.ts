@@ -91,20 +91,21 @@ export async function providersFor(reader: Promise<HostedScheduleReader>, key: s
   return started;
 }
 
-async function readProvidersOnce(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
+/** One read of the provider list through a reader, as the engine takes it. A reader that cannot list gives not_read. Never throws. */
+export async function providersResultFrom(reader: Promise<HostedScheduleReader> | HostedScheduleReader): Promise<ScheduleProviders> {
   const fail = (reason: CouldNotReadReason): ScheduleProviders => ({ v: 1, status: "could_not_read", reason });
-  let result: ScheduleProviders;
   try {
     const r = await reader;
-    if (r.readProviders === undefined) {
-      result = { v: 1, status: "not_read" };
-    } else {
-      const read = await r.readProviders();
-      result = read.outcome === "read" ? { v: 1, status: "read", list: read.providers.map((p) => ({ id: p.id, names: [...p.names] })) } : fail(read.reason);
-    }
+    if (r.readProviders === undefined) return { v: 1, status: "not_read" };
+    const read = await r.readProviders();
+    return read.outcome === "read" ? { v: 1, status: "read", list: read.providers.map((p) => ({ id: p.id, names: [...p.names] })) } : fail(read.reason);
   } catch {
-    result = fail("network");
+    return fail("network");
   }
+}
+
+async function readProvidersOnce(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
+  const result = await providersResultFrom(reader);
   // The entry as it stands now, not as it stood when this read began: a good list stored meanwhile is never erased by a failure.
   const prev = providersCache.get(key);
   const failures = result.status === "could_not_read" ? (prev?.failures ?? 0) + 1 : 0;

@@ -7,6 +7,8 @@ import { createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental
 import { gateCountForTests, resetGatesForTests } from "@/schedule/opendental/client";
 import { openDentalKeysPath, readOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { SCHEDULE_KEYS_MESSAGE } from "@/schedule/opendental/key-words";
+import { loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
+import { checksDir } from "@/schedule/store";
 
 const DEV = "devSECRET0123456789abcdef";
 const CUST = "custSECRET0123456789abcdef";
@@ -282,6 +284,17 @@ describe("DELETE /api/schedule-keys", () => {
 
   it("is fine when nothing is stored", async () => {
     expect((await route.DELETE(del())).status).toBe(200);
+  });
+
+  it("removes the stored doctors' list too, and leaves the checks", async () => {
+    await writeOpenDentalKeys(good);
+    await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "3", names: ["Dr. Nair"] }] }, 1_000));
+    const check = path.join(checksDir(), "call_1-3.json");
+    fs.writeFileSync(check, "{}", { mode: 0o600 });
+    expect((await route.DELETE(del())).status).toBe(200);
+    expect(await loadProviders()).toBeNull();
+    expect(fs.existsSync(path.join(checksDir(), "providers.json"))).toBe(false);
+    expect(fs.existsSync(check)).toBe(true);
   });
 });
 

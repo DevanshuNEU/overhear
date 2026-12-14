@@ -10,6 +10,7 @@ import { logSafe, safeError } from "@/pull/redact";
 import { checkOpenDentalKeys } from "@/schedule/opendental/check-keys";
 import { SCHEDULE_KEYS_MESSAGE, type ScheduleKeysResult } from "@/schedule/opendental/key-words";
 import { forgetGatesFor } from "@/schedule/opendental/client";
+import { forgetProviders } from "@/schedule/providers-store";
 import { isOpenDentalKeyShaped, OpenDentalKeysError, readOpenDentalKeys, readOpenDentalKeysStatus, forgetOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 
 export const dynamic = "force-dynamic";
@@ -140,6 +141,8 @@ export async function DELETE(request: Request): Promise<Response> {
     const stored = await readOpenDentalKeys().catch(() => null);
     if (stored) forgetGatesFor(stored);
     await forgetOpenDentalKeys();
+    // The doctors' list read with those keys goes too. Best effort: the keys are already gone.
+    await forgetProviders().catch((err) => logFailure("schedule_keys.providers_remove_failed", err));
     return json({ stored: false, checkedAtMs: null });
   } catch (err) {
     logFailure("schedule_keys.remove_failed", err);

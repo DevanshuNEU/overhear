@@ -1,11 +1,14 @@
-// The local copy's side of the schedule recheck: the pull store's report, a reader built from the saved Open Dental keys, no doctor
-// list (local mode has no /providers read yet, so an answer carries no doctor name) and a throttle of its own, apart from the hosted
+// The local copy's side of the schedule recheck: the pull store's report, a reader built from the saved Open Dental keys, the doctor
+// list the tick last read (none yet: the answer carries no doctor name) and a throttle of its own, apart from the hosted
 // copy's. The look itself is src/callbacks/recheck-run.ts. Server side, local mode only.
 import { newThrottleState, recheckThrottled, type RecheckResult, type ThrottleState } from "@/callbacks/recheck-run";
 import { getOutcome } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, type OpenDentalReaderOptions } from "@/schedule/opendental/client";
 import type { OpenDentalKeys } from "@/schedule/opendental/keys";
+import { readOpenDentalKeysStamp } from "@/schedule/opendental/keys";
+import { loadProviders } from "@/schedule/providers-store";
+import type { ScheduleProviders } from "@/report/schema";
 
 const g = globalThis as typeof globalThis & { __overhearLocalRechecks?: ThrottleState };
 const state = () => (g.__overhearLocalRechecks ??= newThrottleState());
@@ -27,13 +30,24 @@ export function pulledReport(callId: string): CallReport | undefined {
   return got && got.outcome.kind === "report" ? got.outcome.report : undefined;
 }
 
+/** The last good list of doctors the tick read, so a found visit can say "with Dr. X". With none, not_read: no name. Never throws. */
+async function storedProviders(): Promise<ScheduleProviders> {
+  try {
+    const stored = await loadProviders();
+    // A list kept under other keys (the keys were replaced) is not this practice's.
+    return stored !== null && (stored.keysStamp ?? null) === (await readOpenDentalKeysStamp()) ? (stored.good ?? { v: 1, status: "not_read" }) : { v: 1, status: "not_read" };
+  } catch {
+    return { v: 1, status: "not_read" };
+  }
+}
+
 /** Looks for the new visit of a row of a pulled call. Never throws. */
 export function recheckLocal(callId: string, key: string, keys: OpenDentalKeys, now: () => number = Date.now): Promise<RecheckResult> {
   return recheckThrottled(state(), callId, key, {
     now,
     report: (id) => pulledReport(id),
     reader: async () => createOpenDentalReader({ ...readerTuning, keys, gateName: "recheck" }),
-    providers: "none",
+    providers: storedProviders,
     defaultTz: null,
   });
 }

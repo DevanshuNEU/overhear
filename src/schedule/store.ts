@@ -83,7 +83,7 @@ const refuseInRepo = (start: string): Promise<void> =>
   );
 
 /** The checked folder, or null when reading and there is none yet. Writing creates it. */
-async function openFolder(access: "read" | "write"): Promise<string | null> {
+export async function openFolder(access: "read" | "write"): Promise<string | null> {
   const home = path.resolve(overhearHome());
   const dir = path.join(home, FOLDER);
   await refuseInRepo(dir);

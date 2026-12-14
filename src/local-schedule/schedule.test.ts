@@ -9,7 +9,11 @@ import { analyzeRetellCall } from "@/engine/analyze";
 import { ev, type ItemSpec } from "@/engine/testing/build";
 import { toRetell } from "@/engine/testing/retell";
 import type { CallReport } from "@/report/schema";
-import { appointmentRow, createFakeOpenDental, fakeClock } from "@/schedule/opendental/fake";
+import { appointmentRow, createFakeOpenDental, fakeClock, providerRow } from "@/schedule/opendental/fake";
+import { loadProviders, nextStored, saveProviders, type StoredProviders } from "@/schedule/providers-store";
+import { MIN_READ_GAP_MS, PROVIDERS_TTL_MS } from "@/schedule/read-helpers";
+import type { ScheduleProviders } from "@/report/schema";
+import { providersDue } from "./providers";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { checksDir, listChecks, loadCheck, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
@@ -75,14 +79,17 @@ const deps = (over: TickDeps = {}): TickDeps => ({
   ...over,
 });
 const stateOf = async () => (await loadCheck(CALL, 3))?.state ?? (await listChecks()).checks[0]?.state;
-const file = () => path.join(checksDir(), fs.readdirSync(checksDir())[0]);
+// The provider list sits in the same folder; these tests are about the check files.
+const checkNames = () => fs.readdirSync(checksDir()).filter((n) => n !== "providers.json");
+const appointmentRequests = () => fake.requests.filter((r) => !r.url.includes("/providers"));
+const file = () => path.join(checksDir(), checkNames()[0]);
 const found = () => fake.upsert(appointmentRow(Number(REF), { ProvNum: 3, AptDateTime: "2026-12-14 11:00:00 -08:00", SecDateTEntry: "2026-12-14 07:00:30 -08:00", DateTStamp: "2026-12-14 07:00:30 -08:00" }));
 
 describe("enrollChecks", () => {
   it("makes one check per booking from the call's end, with ids and times only", async () => {
     const result = await enrollChecks(localCheckStore, [report], clock.now());
     expect(result).toEqual({ enrolled: 1, existing: 0, skipped: 0 });
-    const names = fs.readdirSync(checksDir());
+    const names = checkNames();
     expect(names).toHaveLength(1);
     expect(names[0]).toMatch(new RegExp(`^${CALL}-\\d+\\.json$`));
     const f = (await listChecks()).checks[0];
@@ -99,7 +106,7 @@ describe("enrollChecks", () => {
     const again = await enrollChecks(localCheckStore, [report], clock.now() + 60_000);
     expect(again).toEqual({ enrolled: 0, existing: 1, skipped: 0 });
     expect(fs.readFileSync(file(), "utf8")).toBe(before);
-    expect(fs.readdirSync(checksDir())).toHaveLength(1);
+    expect(checkNames()).toHaveLength(1);
   });
 
   it("enrols nothing for a report whose policy has no schedule block", async () => {
@@ -123,7 +130,7 @@ describe("enrol and a corrupt file with a long name", () => {
     const long = structuredClone(report);
     long.callId = "c".repeat(100);
     await enrollChecks(localCheckStore, [long], clock.now());
-    const name = fs.readdirSync(checksDir())[0];
+    const name = checkNames()[0];
     expect(name.length).toBeGreaterThan(100);
     fs.writeFileSync(path.join(checksDir(), name), "not json", { mode: 0o600 });
     const result = await enrollChecks(localCheckStore, [long], clock.now());
@@ -150,7 +157,7 @@ describe("a kick refused inside the 15 s wait", () => {
       // The timer fired a kick; wait for the tick it started to finish (real I/O), then look.
       await new Promise((r) => setImmediate(r));
       await whenTickIdle();
-      expect(fs.existsSync(checksDir()) ? fs.readdirSync(checksDir()) : []).toHaveLength(1);
+      expect(fs.existsSync(checksDir()) ? checkNames() : []).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       resetTickForTests();
@@ -164,7 +171,7 @@ describe("scheduleTick", () => {
     clock = fakeClock(END + 10_000);
     const out = await scheduleTick(deps({ now: clock.now }));
     expect(out).toMatchObject({ ran: true, enrolled: { enrolled: 1 }, reads: { read: 0 } });
-    expect(fake.requests).toHaveLength(0);
+    expect(appointmentRequests()).toHaveLength(0);
     expect(await stateOf()).toBe("awaiting_settle");
   });
 
@@ -175,7 +182,8 @@ describe("scheduleTick", () => {
     const out = await scheduleTick(deps());
     expect(out).toMatchObject({ ran: true, reads: { read: 1 } });
     expect(await stateOf()).toBe("on_schedule");
-    expect(fake.requests.map((r) => r.method)).toEqual(["GET"]);
+    expect(appointmentRequests().map((r) => r.method)).toEqual(["GET"]);
+    expect(fake.requests.every((r) => r.method === "GET")).toBe(true);
     const f = (await listChecks()).checks[0];
     expect(f.reads[0]).toMatchObject({ outcome: "found", ref: REF });
     expect(fs.statSync(file()).mode & 0o777).toBe(0o600);
@@ -286,5 +294,157 @@ describe("scheduleTick", () => {
   it("never throws, even when the store is broken", async () => {
     const broken = { list: async () => Promise.reject(new Error("boom")), save: async () => Promise.reject(new Error("boom")) };
     await expect(scheduleTick(deps({ store: broken }))).resolves.toMatchObject({ ran: true });
+  });
+});
+
+describe("the provider list in a tick", () => {
+  const providerGets = () => fake.requests.filter((r) => r.url.includes("/providers?Offset=0")).length;
+  beforeEach(() => fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" })]));
+
+  it("reads it once while checks are pending, and not again within the TTL", async () => {
+    found();
+    await scheduleTick(deps());
+    expect(providerGets()).toBeGreaterThan(0);
+    const stored = await loadProviders();
+    expect(stored).toMatchObject({ result: { status: "read", list: [{ id: "3", names: expect.arrayContaining(["Dr. Nair"]) }] }, failures: 0 });
+    const reads = providerGets();
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    clock.advance(MIN_TICK_GAP_MS + 1_000);
+    await scheduleTick(deps());
+    expect(providerGets()).toBe(reads);
+    // Past the TTL and a check still pending (the settle time has not come): read again, once.
+    clock = fakeClock(DUE - 30_000 + PROVIDERS_TTL_MS + 1_000);
+    const first = await loadProviders();
+    await localCheckStore.save({ ...(await listChecks()).checks[0], state: "pending", reads: [], retry: null });
+    await scheduleTick(deps({ now: clock.now }));
+    expect(providerGets()).toBe(reads + 1);
+    expect((await loadProviders())!.readAtMs).toBeGreaterThan(first!.readAtMs);
+  });
+
+  it("makes no provider read when no check is pending", async () => {
+    clock = fakeClock(DUE + 1_000);
+    await scheduleTick(deps({ now: clock.now, reports: () => [] }));
+    expect(providerGets()).toBe(0);
+    expect(await loadProviders()).toBeNull();
+    // A settled booking is not pending either.
+    found();
+    await scheduleTick(deps({ now: clock.now }));
+    clock.advance(MIN_TICK_GAP_MS + 1_000);
+    await scheduleTick(deps({ now: clock.now }));
+    expect(await stateOf()).toBe("on_schedule");
+    const before = providerGets();
+    fake.setProviders([providerRow(9)]);
+    clock.advance(PROVIDERS_TTL_MS + 1_000);
+    await scheduleTick(deps({ now: clock.now }));
+    expect(providerGets()).toBe(before);
+  });
+
+  it("still makes the appointment reads when the provider read fails, and backs off", async () => {
+    found();
+    fake.script("network");
+    clock = fakeClock(DUE + 1_000);
+    await scheduleTick(deps({ now: clock.now }));
+    expect(await stateOf()).toBe("on_schedule");
+    expect((await loadProviders())).toMatchObject({ result: { status: "could_not_read" }, failures: 1 });
+    expect(providerGets()).toBe(1);
+    // Inside the 30 s back-off: no new read. After it: tried again, and a good read ends the failures.
+    await localCheckStore.save({ ...(await listChecks()).checks[0], state: "pending", reads: [], retry: null });
+    clock.advance(MIN_TICK_GAP_MS + 1_000);
+    await scheduleTick(deps({ now: clock.now }));
+    expect(providerGets()).toBe(1);
+    clock.advance(MIN_READ_GAP_MS);
+    await scheduleTick(deps({ now: clock.now }));
+    expect(providerGets()).toBe(2);
+    expect(await loadProviders()).toMatchObject({ result: { status: "read" }, failures: 0 });
+  });
+
+  it("never lets a provider store that throws stop the appointment reads", async () => {
+    found();
+    const broken = { load: async () => Promise.reject(new Error("boom")), save: async () => Promise.reject(new Error("boom")) };
+    clock = fakeClock(DUE + 1_000);
+    await scheduleTick(deps({ now: clock.now, providers: broken }));
+    expect(await stateOf()).toBe("on_schedule");
+  });
+});
+
+describe("the provider list and the keys", () => {
+  const providerGets = () => fake.requests.filter((r) => r.url.includes("/providers?Offset=0")).length;
+  beforeEach(() => fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" })]));
+
+  it("does not use a list kept under other keys, reads again, and keeps the new one", async () => {
+    await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "9", names: ["Dr. Old"] }] }, clock.now() - 1_000, "keys-A"));
+    found();
+    await scheduleTick(deps({ keysStamp: async () => "keys-B" }));
+    expect(providerGets()).toBe(1);
+    const stored = await loadProviders();
+    expect(stored?.keysStamp).toBe("keys-B");
+    expect(JSON.stringify(stored)).not.toContain("Dr. Old");
+  });
+
+  it("keeps nothing when the keys were forgotten while the tick was reading", async () => {
+    found();
+    let calls = 0;
+    // The first look is the keys the tick started with; by the time it would save, they are gone (Disconnect ran).
+    const keysStamp = async () => (calls++ === 0 ? "keys-A" : null);
+    await scheduleTick(deps({ keysStamp }));
+    expect(providerGets()).toBe(1);
+    expect(await loadProviders()).toBeNull();
+  });
+
+  it("does not read again every tick when the save keeps failing", async () => {
+    found();
+    const broken = { load: async () => null, save: async () => Promise.reject(new Error("disk")) };
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(1);
+    await localCheckStore.save({ ...(await listChecks()).checks[0], state: "pending", reads: [], retry: null });
+    clock.advance(MIN_TICK_GAP_MS + 1_000);
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(1);
+    clock.advance(MIN_READ_GAP_MS);
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(2);
+  });
+
+  it("copies the list into a booking when it stops being checked, once", async () => {
+    found();
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].providersAtSettle).toBeUndefined();
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    const settled = (await listChecks()).checks[0];
+    expect(settled.state).toBe("on_schedule");
+    expect(settled.providersAtSettle).toMatchObject({ status: "read", list: [{ id: "3" }] });
+    // A later list never replaces it.
+    fake.setProviders([providerRow(8)]);
+    clock.advance(PROVIDERS_TTL_MS + 1_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].providersAtSettle).toEqual(settled.providersAtSettle);
+  });
+
+  it("gives a booking that settled before this existed no copy, and does not give it one later", async () => {
+    found();
+    clock = fakeClock(DUE + 1_000);
+    await enrollChecks(localCheckStore, [report], clock.now());
+    const f = (await listChecks()).checks[0];
+    await localCheckStore.save({ ...f, state: "on_schedule", history: [...f.history, { atMs: DUE, from: "awaiting_settle", to: "on_schedule", why: "found_active" }] });
+    await scheduleTick(deps({ now: clock.now }));
+    expect((await listChecks()).checks[0].providersAtSettle).toBeUndefined();
+  });
+});
+
+describe("providersDue", () => {
+  const read = (id: string): ScheduleProviders => ({ v: 1, status: "read", list: [{ id, names: [`Dr. P${id}`] }] });
+  const failed: ScheduleProviders = { v: 1, status: "could_not_read", reason: "network" };
+  const stored = (over: Partial<StoredProviders>): StoredProviders => ({ v: 1, readAtMs: 100, result: read("1"), good: read("1"), goodAtMs: 100, failures: 0, ...over });
+
+  it("is due when missing, past the TTL, or a failure past its back-off", () => {
+    expect(providersDue(null, 0)).toBe(true);
+    expect(providersDue(stored({}), 100 + PROVIDERS_TTL_MS - 1)).toBe(false);
+    expect(providersDue(stored({}), 100 + PROVIDERS_TTL_MS)).toBe(true);
+    expect(providersDue(stored({ result: failed, failures: 1 }), 100 + MIN_READ_GAP_MS - 1)).toBe(false);
+    expect(providersDue(stored({ result: failed, failures: 1 }), 100 + MIN_READ_GAP_MS)).toBe(true);
+    expect(providersDue(stored({ result: failed, failures: 3 }), 100 + MIN_READ_GAP_MS)).toBe(false);
+    expect(providersDue(stored({}), 50)).toBe(true);
   });
 });
