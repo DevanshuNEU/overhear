@@ -9,7 +9,8 @@ import { resolveProvider } from "@/clinic/provider-match";
 import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-time";
 import { clinicBackendSettings } from "@/lib/env";
 import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
-import { resolveOdKeys } from "@/clinic/od-keys";
+import { resolveWriterOdKeys } from "@/clinic/od-keys";
+import { isLocalMode } from "@/pull/local";
 import { personaPhoneLast4 } from "@/demo/personas";
 
 type Out<R> = { result: R };
@@ -72,11 +73,13 @@ export function makeClinicService(
   const writer = (): Promise<OpenDentalWriter> =>
     (writerPromise ??= opts.writer
       ? Promise.resolve(opts.writer)
-      : resolveOdKeys().then((keys) => createOpenDentalWriter({ db, keys, now, dailyCap: clinicBackendSettings().dailyCap })));
+      : resolveWriterOdKeys().then((keys) => createOpenDentalWriter({ db, keys, now, dailyCap: clinicBackendSettings().dailyCap })));
   const unavailable: Change = { ok: false, error: "schedule_unavailable", message: "The clinic schedule is not reachable right now, so nothing was changed. Tell the caller and offer to try again." };
   const viaWriter = async (run: (w: OpenDentalWriter) => Promise<Change>): Promise<Change> => {
     let w: OpenDentalWriter;
     try {
+      // A local copy only reads the clinic's schedule: no write path runs, whatever writer was handed in.
+      if (isLocalMode()) return unavailable;
       w = await writer();
     } catch {
       return unavailable;

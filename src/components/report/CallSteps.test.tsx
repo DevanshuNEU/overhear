@@ -417,8 +417,10 @@ describe("on a local copy", () => {
 describe("the strip as a landmark", () => {
   it("is a navigation named Calls, so no part of it sits outside a landmark", async () => {
     open("r1");
-    const nav = await screen.findByRole("navigation", { name: "Calls" });
+    // The nav and the way back render at once. "Next call" only appears after the pull is fetched, so wait for it.
+    const next = await screen.findByRole("link", { name: STEP_LABEL.next });
+    const nav = screen.getByRole("navigation", { name: "Calls" });
     expect(nav).toContainElement(link("Back to all calls"));
-    expect(nav).toContainElement(screen.getByRole("link", { name: STEP_LABEL.next }));
+    expect(nav).toContainElement(next);
   });
 });
