@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkSample } from "@/demo-samples";
 import { appointmentRow, createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental/fake";
-import { readOpenDentalKeysStamp, writeOpenDentalKeys } from "@/schedule/opendental/keys";
+import { readOpenDentalKeys, readOpenDentalKeysStamp, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { nextStored, saveProviders } from "@/schedule/providers-store";
 import type { CallReport } from "@/report/schema";
 
@@ -18,7 +18,8 @@ vi.mock("@/pull/pull", async (original) => ({
   getOutcome: (callId: string) => (held.has(callId) ? { meta: {}, outcome: held.get(callId) } : null),
 }));
 
-import { resetLocalRechecks, tuneLocalReaderForTests } from "@/callbacks/local-recheck";
+import { keptLocalRecheck, localRecheckState, recheckLocal, resetLocalRechecks, tuneLocalReaderForTests } from "@/callbacks/local-recheck";
+import { DELETE as disconnect } from "../schedule-keys/route";
 import { POST } from "./[id]/recheck/route";
 
 const NEVER: CallReport = checkSample(JSON.parse(readFileSync("eval/engine/cases/schedule-missing-never-created.json", "utf8"))).report;
@@ -89,7 +90,7 @@ describe("POST /api/callbacks/[id]/recheck: the guards", () => {
   });
 
   it("refuses a bad id with a 400", async () => {
-    for (const id of ["nope", "call_x:other:0", "../etc:booked_on_schedule:0", `${KEY}x`]) {
+    for (const id of ["nope", "call_x:other:0", "../etc:booked_on_schedule:0", `${KEY}x`, `${NEVER.callId}:booked_on_schedule:10000`, `${NEVER.callId}:booked_on_schedule:01`]) {
       const res = await post({ rebookedAtMs: CLICK }, id);
       expect(res.status, id).toBe(400);
     }
@@ -241,6 +242,33 @@ describe("POST /api/callbacks/[id]/recheck: the answers", () => {
     expect(od.requests).toHaveLength(reads);
     vi.setSystemTime(NOW + 31_000);
     expect(await (await post({ rebookedAtMs: CLICK + 31_000 })).json()).toMatchObject({ status: "found" });
+  });
+
+  it("answers a kept answer without reading the keys file, and not_connected once the keys are forgotten", async () => {
+    await saveKeys();
+    od.upsert(visit(5001));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toMatchObject({ status: "found" });
+    // A kept answer is served even when the keys file cannot be read.
+    const keysPath = path.join(home, "opendental.json");
+    fs.chmodSync(keysPath, 0o000);
+    try {
+      expect(await (await post({ rebookedAtMs: CLICK })).json()).toMatchObject({ status: "found" });
+    } finally {
+      fs.chmodSync(keysPath, 0o600);
+    }
+    const gone = await disconnect(new Request(`http://${HOST}/api/schedule-keys`, { method: "DELETE", headers: { host: HOST, origin: ORIGIN } }));
+    expect(gone.status).toBe(200);
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "not_connected" });
+  });
+
+  it("a look that began before a reset writes into the discarded cache, not the new one", async () => {
+    await saveKeys();
+    od.upsert(visit(5001));
+    const cache = localRecheckState();
+    const keys = await readOpenDentalKeys();
+    resetLocalRechecks();
+    expect(await recheckLocal(NEVER.callId, KEY, keys, Date.now, cache)).toMatchObject({ status: "found" });
+    expect(keptLocalRecheck(NEVER.callId, KEY)).toBeUndefined();
   });
 
   it("never puts a key in an answer", async () => {

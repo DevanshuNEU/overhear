@@ -58,6 +58,12 @@ function addDays(date: string, days: number): string {
 const CANT: RecheckResult = { status: "cant_check" };
 const FAILED: RecheckResult = { status: "read_failed" };
 
+/** The answer kept for a row, when it is still fresh. Looks at nothing else and never starts a look. */
+export function keptAnswer(state: ThrottleState, callId: string, key: string, now: number): RecheckResult | undefined {
+  const last = state.last.get(`${callId}|${key}`);
+  return last && now - last.at < MIN_RECHECK_MS ? last.result : undefined;
+}
+
 /**
  * Looks for the new visit, at most once per row every MIN_RECHECK_MS. `key` is the row's key and must belong to `callId`.
  * Never throws.
@@ -65,11 +71,13 @@ const FAILED: RecheckResult = { status: "read_failed" };
 export function recheckThrottled(state: ThrottleState, callId: string, key: string, deps: RunDeps): Promise<RecheckResult> {
   const now = deps.now();
   const slot = `${callId}|${key}`;
-  const last = state.last.get(slot);
-  if (last && now - last.at < MIN_RECHECK_MS) return Promise.resolve(last.result);
+  const kept = keptAnswer(state, callId, key, now);
+  if (kept) return Promise.resolve(kept);
   const running = state.inflight.get(slot);
   if (running) return running;
   const run = look(callId, key, deps, now).then((result) => {
+    // Delete first: Map.set on a key already there keeps its old place, and the oldest place is the one evicted.
+    state.last.delete(slot);
     state.last.set(slot, { at: deps.now(), result });
     for (const old of [...state.last.keys()].slice(0, Math.max(0, state.last.size - MAX_TRACKED))) state.last.delete(old);
     return result;

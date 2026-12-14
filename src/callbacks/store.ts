@@ -8,11 +8,11 @@ import path from "node:path";
 import { overhearHome } from "@/local-store/home";
 import { checkPrivateDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
+import { ROW_KEY } from "./row-key";
 import { EVENT_CAP, parseStoredEvents, type StoredEvent } from "./desk";
 
 const FOLDER = "callbacks";
-/** A row's key: the call id (Retell's charset), the contract the finding is in and the finding's index. */
-const KEY = /^([A-Za-z0-9_-]{1,128}):(booked_on_schedule|promise_backed):(\d{1,4})$/;
+const KEY = ROW_KEY;
 export const MAX_DESK_BYTES = 16 * 1024;
 
 export type DeskStoreErrorCode = "bad_key" | "too_many" | "in_repo";

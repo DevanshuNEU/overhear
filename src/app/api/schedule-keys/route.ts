@@ -4,6 +4,7 @@
 // Local mode only: on a hosted copy every method answers 404 (src/proxy.ts says so too). The keys come only from the JSON
 // body. Local code reads them only through src/schedule/opendental/keys.ts, never from OD_* variables, and imports nothing
 // from src/clinic (the hosted demo's writer).
+import { resetLocalRechecks } from "@/callbacks/local-recheck";
 import { RateLimiter } from "@/lib/rate-limit";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { logSafe, safeError } from "@/pull/redact";
@@ -126,6 +127,8 @@ export async function POST(request: Request): Promise<Response> {
       logFailure("schedule_keys.store_failed", err);
       return failed("store_failed", 500);
     }
+    // Answers kept under the old keys are not this pair's.
+    resetLocalRechecks();
     return json({ stored: true, checkedAtMs, message: SCHEDULE_KEYS_MESSAGE.saved });
   } catch (err) {
     logFailure("schedule_keys.failed", err);
@@ -147,5 +150,8 @@ export async function DELETE(request: Request): Promise<Response> {
   } catch (err) {
     logFailure("schedule_keys.remove_failed", err);
     return failed("store_failed", 500);
+  } finally {
+    // The recheck answers read with the keys go whether or not forgetting worked: an ask after this says not connected, never a kept "found".
+    resetLocalRechecks();
   }
 }
