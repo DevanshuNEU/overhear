@@ -47,6 +47,8 @@ export const LIST_WORDS = {
   stillCouldnt: "It failed again.",
   unknownLength: "Length unknown",
   checking: "Checking",
+  // A call whose booking is still being looked up on the clinic's schedule: a calm wait, not a verdict.
+  checkingSchedule: "Checking the clinic’s schedule.",
 
   // Controls.
   stop: "Stop checking",

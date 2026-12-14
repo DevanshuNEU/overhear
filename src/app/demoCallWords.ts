@@ -50,6 +50,8 @@ export const DEMO_CALL_WORDS = {
   checkingUnknown: "Checking the clinic’s schedule.",
   scheduleWait: (seconds: number, what: "card" | "page" = "card") => `The clinic’s schedule is checked in ${seconds} ${seconds === 1 ? "second" : "seconds"}. This ${what} updates.`,
   scheduleNow: "Checking the clinic’s schedule now.",
+  // When the next read is not soon (a clinic that did not answer is asked again after a while).
+  scheduleLater: "This page updates when the clinic’s schedule has been checked.",
   noPromiseNudge: "Nothing was confirmed on this call, so there was no promise to check. Call again and book an appointment to see one checked.",
 
   didNotConnect: "The call did not connect, so there is nothing to check.",

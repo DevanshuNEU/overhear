@@ -79,6 +79,8 @@ export type FoundRead = Base & {
   lengthMinutes: number | null;
   /** The server's own clock when it answered (serverDateTime), epoch ms. Null when the row did not carry it. */
   serverTimeMs: number | null;
+  /** The offset that came with serverDateTime, in minutes. Absent or null when the row carried no server stamp. */
+  serverOffsetMinutes?: number | null;
 };
 
 export type AbsentRead = Base & { outcome: "absent"; recordId: string };

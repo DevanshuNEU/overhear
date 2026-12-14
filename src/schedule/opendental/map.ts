@@ -116,6 +116,7 @@ export function mapAppointment(raw: unknown, readAtMs: number): ScheduleRead {
     provNum: wholeNumber(raw.ProvNum),
     lengthMinutes: lengthOf(raw.Pattern),
     serverTimeMs: server === null || !isReal(server) ? null : server.epochMs,
+    serverOffsetMinutes: server === null || !isReal(server) ? null : server.offsetMinutes,
     readAtMs,
   };
   return found;

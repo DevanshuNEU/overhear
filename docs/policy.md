@@ -97,6 +97,31 @@ The checks that need to know every tool become strict.
 
 If a policy is incomplete, a call can read Failed when the agent did nothing wrong. That is the cost of the promise. When a Failed call surprises you, look first for a tool the policy does not name.
 
+## Practice schedule
+
+With the `practice_schedule` pack and a `schedule` block, the local dashboard checks each booking against the clinic's Open Dental schedule, not only against what the agent's tools returned. The pack runs the same checks as `scheduling` and adds `booked_on_schedule`: the booking the agent promised must be on the schedule, active, for the right time. Save the clinic's Open Dental keys first, at `/settings/open-dental` in the dashboard. Overhear only reads the schedule. It never writes to it.
+
+`packs` has `practice_schedule` in it. The `healthcare` pack does not include it, so list it too if you want both.
+
+Three optional keys on a tool tell Overhear where to find the booking in the tool's result:
+
+- `recordId` is a path to the Open Dental appointment number (`AptNum`) in the book tool's result, such as `result.appointmentId`. Overhear reads that appointment by number. **The book tool's result must include Open Dental's `AptNum`.** Without it Overhear has nothing to look up, and the booking reads Couldn't check ("the call gave no booking number to look up"), never Failed.
+- `recordPatient` is a path to the patient number (`PatNum`) in the result. When it is set, the schedule row must belong to that patient. Leave it out when your tool's result has no `PatNum`: the patient is then not compared.
+- `hold` is true for a tool that only holds a slot. A hold is not a booking, so an agent that tells a caller "you're booked" after only a hold reads Failed.
+
+The `schedule` block says how to read the schedule:
+
+- `source` is `opendental`, the only source today.
+- `practiceTz` is the practice's IANA time zone, such as `America/Chicago`. It is the zone the clinic's wall clock is in, and it decides the day of the visit.
+- `settleMs` is how long to wait after the call ends before the first read, in milliseconds (at least 1000). It gives the booking time to reach the schedule. 60000 is a good start.
+- `startFields` lists the policy fields (of type `date`, `time` or `datetime`) that hold the booking's start. Only these are compared with the start on the schedule. Leave it out and the start is not compared.
+
+A booking is read once the settle time has passed, and Overhear waits for a second read before it says a booking was never made. While a call is waiting, the call list and the report say "Checking the clinic's schedule" and show no verdict, and the call-back list counts it under "Couldn't check yet". A read that fails is tried again after 1, 5 and then 15 minutes. After 8 failed reads in a row, or once the visit's day has passed, Overhear stops and the call reads Couldn't check, never Failed.
+
+A time is never enough to fail a booking until the clinic's clock is known. Open Dental writes times with the offset of the machine that formats them, which may not be the office's. So a read counts as time-verified only when Open Dental's own `serverDateTime` for that read carries the same offset as `practiceTz` at that moment. Until it does, a difference that rests only on a time (a different start, or a removal stamped close to the call's end) reads Couldn't check, with the reason that the time zone is in doubt. A booking that was never made, found absent by two reads with no history at all, still reads Failed.
+
+`examples/retell-opendental/policy.json` is a complete policy for a Retell clinic agent that books into Open Dental.
+
 ## A worked example
 
 `examples/livekit-clinic/policy.json` is the policy for the LiveKit clinic agent in `examples/livekit-clinic/`. Its README shows the command that uses it.

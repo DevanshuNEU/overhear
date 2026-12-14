@@ -47,6 +47,15 @@ function Skeleton({ className }: { className: string }) {
 }
 
 function Verdict({ row, settled }: { row: PullRow; settled: boolean }) {
+  // The booking is still being checked on the clinic's schedule: the same calm "Checking" as the hosted demo, no verdict colour.
+  if (row.state === "report" && row.checking) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-report-line-strong px-2.5 py-0.5 text-[13px] font-medium text-report-ink-2">
+        <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" strokeWidth={2.5} />
+        {LIST_WORDS.checking}
+      </span>
+    );
+  }
   if (row.state === "report" && row.verdict) return <VerdictBadge verdict={row.verdict} />;
   if (row.state === "no_content") return <ResultBadge result="not_run" />;
   if (row.state === "error") return <Badge tone="warning" label={LIST_WORDS.couldntLoad} />;
@@ -69,6 +78,13 @@ export function rowSentence(row: PullRow): string | undefined {
 }
 
 function Line({ row, settled, retryFailed, sentenceId }: { row: PullRow; settled: boolean; retryFailed: boolean; sentenceId: string }) {
+  if (row.state === "report" && row.checking) {
+    return (
+      <span id={sentenceId} className="text-sm leading-snug text-report-muted">
+        {LIST_WORDS.checkingSchedule}
+      </span>
+    );
+  }
   if (row.state === "report") {
     // The sentence the call screen leads with says what went wrong; a Nothing done call has none and keeps its short
     // line, in quiet type. A Passed call says only what differs from the others: whether there were promises to check. Call experience problems sit under it in the same quiet type, whatever the verdict,
@@ -107,7 +123,7 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
   // A linked row's name is its key words: the verdict, when it started and how long it ran. The sentence is its description,
   // so a screen reader reads a short name first and the long sentence after it, not one name of forty words.
   const length = row.durationMs === null ? null : formatDuration(row.durationMs);
-  const linkName = row.verdict ? callLinkName(VERDICT_LABEL[row.verdict], showTime ? started : null, length) : undefined;
+  const linkName = row.checking ? callLinkName(LIST_WORDS.checking, showTime ? started : null, length) : row.verdict ? callLinkName(VERDICT_LABEL[row.verdict], showTime ? started : null, length) : undefined;
   const cells = (
     <>
       {showTime ? <span className="text-sm font-medium tabular-nums">{started ?? "Time unknown"}</span> : null}
@@ -148,7 +164,7 @@ export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry
   );
 
   return (
-    <li data-call-id={row.callId} data-state={row.state === "report" ? row.verdict : row.state} className="border-b border-report-line last:border-b-0">
+    <li data-call-id={row.callId} data-state={row.state === "report" ? (row.checking ? "checking" : row.verdict) : row.state} className="border-b border-report-line last:border-b-0">
       {linked ? (
         <a
           href={`/reports/${encodeURIComponent(row.callId)}${query ? `?${query}` : ""}`}

@@ -79,6 +79,7 @@ describe("mapAppointment", () => {
       provNum: 1,
       lengthMinutes: 40,
       serverTimeMs: null,
+      serverOffsetMinutes: null,
       readAtMs: READ_AT,
     });
   });

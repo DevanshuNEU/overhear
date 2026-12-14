@@ -3,9 +3,10 @@
 // kicks it, and it runs at most one at a time and at most once every 15 seconds.
 // - No saved keys (or unusable ones): nothing is enrolled and nothing is read, no network.
 // - The reader's own gate spaces its GETs at least 5 s apart and retries; runDue makes one read per due check.
+// - After the reads, every call that has checks is judged again (rejudge.ts): its verdict follows what the clinic's schedule showed.
 // - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
 import { isLocalMode } from "@/pull/local";
-import { pulledReports } from "@/pull/pull";
+import { pulledChecking, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, type OpenDentalKeys } from "@/schedule/opendental/keys";
@@ -13,6 +14,7 @@ import type { ScheduleReader } from "@/schedule/reader";
 import { runDue, type RunSummary } from "@/schedule/run-due";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
 import { enrollChecks, type EnrollResult } from "./enroll";
+import { rejudgeChecked, type JudgeCall } from "./rejudge";
 
 /** The least time between the starts of two ticks. */
 export const MIN_TICK_GAP_MS = 15_000;
@@ -23,6 +25,8 @@ export type TickDeps = {
   keys?: () => Promise<OpenDentalKeys>;
   reader?: (keys: OpenDentalKeys) => ScheduleReader;
   now?: () => number;
+  /** Judges a pulled call again with its checks' reads. The default is the pull store's second pass. */
+  judge?: JudgeCall;
 };
 
 export type TickResult = { ran: false; why: "busy" | "too_soon"; inMs: number } | { ran: true; enrolled: EnrollResult; reads: RunSummary | null };
@@ -69,11 +73,16 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     try {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
+      // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
+      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()] });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
     const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
-    return { ran: true, enrolled, reads: await runDue(store, reader, now) };
+    const reads = await runDue(store, reader, now);
+    // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.
+    await rejudgeChecked(store, now(), deps.judge);
+    return { ran: true, enrolled, reads };
   } catch {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
   } finally {

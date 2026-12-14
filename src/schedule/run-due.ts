@@ -6,6 +6,7 @@ import type { CheckFile, CheckState } from "./check-file";
 import { CHECK_STATES } from "./check-file";
 import { dueOf, expireRetry, next } from "./lifecycle";
 import type { ScheduleReader } from "./reader";
+import { serverClockFor } from "./read-helpers";
 import type { CheckProblem, CheckStore } from "./store";
 import { toScheduleEvidence } from "./to-evidence";
 import type { HistoryRead } from "./types";
@@ -31,7 +32,7 @@ async function readOnce(file: CheckFile, reader: ScheduleReader): Promise<Return
   const read = await reader.readById(file.ref);
   let history: ReturnType<typeof toScheduleEvidence>["history"] = { status: "not_read" };
   if (read.outcome === "absent" && reader.readHistory) history = historyOf(await reader.readHistory(file.ref));
-  return toScheduleEvidence(read, { forSeq: file.forSeq, via: "by_id", history, ref: file.ref });
+  return toScheduleEvidence(read, { forSeq: file.forSeq, via: "by_id", history, ref: file.ref, clock: serverClockFor(read, file.practiceTz) });
 }
 
 /**

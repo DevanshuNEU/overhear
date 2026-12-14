@@ -5,11 +5,10 @@
 // Idempotent: a booking that already has a file is left exactly as it is. Nothing here throws.
 import { committedDetails, toolCalls } from "@/engine/committed";
 import { resolveOk } from "@/engine/resolve-ok";
-import { readsNeeded } from "@/engine/schedule-refs";
 import { toLocal } from "@/engine/spoken";
 import type { CallReport } from "@/report/schema";
 import { newCheck, visitDateOf } from "@/schedule/lifecycle";
-import { callEndMs } from "@/schedule/read-helpers";
+import { checkPlan } from "@/schedule/read-helpers";
 import { fileNameFor, type CheckStore } from "@/schedule/store";
 
 export type EnrollResult = { enrolled: number; existing: number; skipped: number };
@@ -56,8 +55,7 @@ export async function enrollChecks(store: CheckStore, reports: CallReport[], now
     const config = report.policy.schedule;
     if (config === undefined) continue;
     try {
-      const needed = readsNeeded(report.evidence, report.policy);
-      const end = callEndMs(report.evidence);
+      const { needed, end } = checkPlan(report.evidence, report.policy);
       for (const { forSeq, ref } of needed) {
         const name = fileNameFor(report.callId, forSeq);
         if (known.has(name)) {

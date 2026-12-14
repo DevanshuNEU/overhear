@@ -208,7 +208,7 @@ export function CallListScreen({ location, onDisconnected: handOff, timeZone, po
 
   /** Reads one answer for a pull. "active" means ask again; "settled" means the pull is over or this screen moved on. */
   const load = useCallback(
-    async (id: string): Promise<"active" | "settled"> => {
+    async (id: string): Promise<"active" | "checking" | "settled"> => {
       let res: Response;
       try {
         res = await fetch(`/api/pulls/${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -241,7 +241,9 @@ export function CallListScreen({ location, onDisconnected: handOff, timeZone, po
         onDisconnected("bad_key");
         return "settled";
       }
-      return isActive(body) ? "active" : "settled";
+      if (isActive(body)) return "active";
+      // The pull is over, but a booking is still being checked on the clinic's schedule: keep asking, more slowly.
+      return body.rows.some((r) => r.checking === true) ? "checking" : "settled";
     },
     [now, onDisconnected, start],
   );
@@ -269,7 +271,7 @@ export function CallListScreen({ location, onDisconnected: handOff, timeZone, po
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       const next = await load(pullId);
-      if (live && next === "active") timer = setTimeout(tick, pollMs);
+      if (live && next !== "settled") timer = setTimeout(tick, next === "active" ? pollMs : pollMs * 3);
     };
     void tick();
     return () => {

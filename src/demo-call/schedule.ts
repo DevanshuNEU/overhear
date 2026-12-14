@@ -29,7 +29,7 @@ import { providers as providersTable, scheduleReads } from "@/db/schema";
 import { readsNeeded } from "@/engine/schedule-refs";
 import type { ScheduleReadInput } from "@/engine/types";
 import type { Evidence, Policy, ScheduleProviders } from "@/report/schema";
-import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, callEndMs, clockFor, neverMade, providersFor, unsure, type HostedScheduleReader } from "@/schedule/read-helpers";
+import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, callEndMs, clockFor, corroborated, neverMade, providersFor, readsForEngine, unsure, type HostedScheduleReader } from "@/schedule/read-helpers";
 
 export { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, PROVIDERS_TTL_MS, callEndMs, providersFor, resetProvidersCacheForTests, type HostedScheduleReader } from "@/schedule/read-helpers";
 import { toScheduleEvidence, type ScheduleReadEvidence } from "@/schedule/to-evidence";
@@ -68,12 +68,6 @@ type Stored = { readAtMs: number; item: ScheduleReadEvidence };
 
 const sec = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
 
-
-/** Does an earlier settled read say "never made" too, a gap before the latest? */
-function corroborated(settled: Stored[]): boolean {
-  const latest = settled.at(-1);
-  return latest !== undefined && neverMade(latest.item) && settled.slice(0, -1).some((r) => neverMade(r.item) && latest.readAtMs - r.readAtMs >= MIN_READ_GAP_MS);
-}
 
 /**
  * Whether a ref still wants a read, given its settled reads (taken at or after the settle time), oldest first.
@@ -127,12 +121,8 @@ export async function hostedSchedule(o: HostedScheduleOptions): Promise<HostedSc
         }
       }
       for (const r of stored) asOfMs = Math.max(asOfMs, r.readAtMs);
-      // One look at "never made" is not enough for a public Failed. Until a second agrees, its history is held back and the engine says it could not check.
-      const latest = stored.at(-1);
-      for (const r of stored) {
-        const held = r === latest && r.readAtMs >= dueAt && neverMade(r.item) && !corroborated(settled);
-        reads.push({ ...r.item, forSeq, ...(held ? { history: { status: "not_read" as const } } : {}) });
-      }
+      // One look at "never made" is not enough for a public Failed: readsForEngine holds its history back until a second agrees.
+      reads.push(...readsForEngine(stored, forSeq, dueAt));
     }
     // The practice's providers, once per call poll and cached per process, and only when a record was found: only then is
     // there a provider on the schedule to compare with the one the agent named.

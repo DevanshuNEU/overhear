@@ -3,7 +3,7 @@
 // here and handed over. A local user's own agents never get the demo's preset: with neither variable set, no call that
 // carries an agent id does. A valid policy.json in the Overhear folder (docs/policy.md) is the policy for every call.
 import { analyzeRetellCall } from "@/engine/analyze";
-import type { Outcome } from "@/engine/types";
+import type { EngineOptions, Outcome } from "@/engine/types";
 import { loadLocalPolicy } from "@/local-store/policy-file";
 
 export function machineZone(): string {
@@ -23,6 +23,7 @@ function demoAgentId(): string | undefined {
   return undefined;
 }
 
-export function analyzeCall(raw: unknown): Outcome {
-  return analyzeRetellCall(raw, { tz: machineZone(), demoAgentId: demoAgentId(), policy: loadLocalPolicy() });
+/** With `schedule` (what the practice schedule showed, from the local checks) the engine also runs the practice_schedule pack. */
+export function analyzeCall(raw: unknown, schedule?: EngineOptions["schedule"]): Outcome {
+  return analyzeRetellCall(raw, { tz: machineZone(), demoAgentId: demoAgentId(), policy: loadLocalPolicy(), ...(schedule ? { schedule } : {}) });
 }

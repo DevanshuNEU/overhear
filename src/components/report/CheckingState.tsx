@@ -27,10 +27,10 @@ function usePrefersReducedMotion(): boolean {
 type Props = {
   /** The booking in words ("Friday, December 11 at 4:00 PM with Dr. Osei"), when the call made one and its details are known. */
   booking?: string;
-  /** Seconds until the next read was due, when the server said so. */
-  dueInSec: number;
+  /** Seconds until the next read was due, when the server said so. Left out when there is nothing to count down to. */
+  dueInSec?: number;
   /** The browser's clock (ms) when dueInSec was received, so the countdown carries on between answers. */
-  receivedAt: number;
+  receivedAt?: number;
   /** Which screen says "updates": the card on the sample list or the report page. */
   what?: "card" | "page";
 };
@@ -42,7 +42,7 @@ export function CheckingState({ booking, dueInSec, receivedAt, what = "card" }: 
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const left = Math.max(0, Math.ceil(dueInSec - (now - receivedAt) / 1000));
+  const left = dueInSec === undefined ? null : Math.max(0, Math.ceil(dueInSec - (now - (receivedAt ?? now)) / 1000));
   return (
     <div>
       <div role="status" aria-live="polite">
@@ -52,7 +52,7 @@ export function CheckingState({ booking, dueInSec, receivedAt, what = "card" }: 
         </span>
         <p className="mt-4 text-lg font-semibold leading-snug">{booking ? WORDS.checkingBooked(booking) : WORDS.checkingUnknown}</p>
       </div>
-      <p className="mt-3 text-sm text-report-muted">{left > 0 ? WORDS.scheduleWait(left, what) : WORDS.scheduleNow}</p>
+      <p className="mt-3 text-sm text-report-muted">{left === null ? WORDS.scheduleLater : left > 0 ? WORDS.scheduleWait(left, what) : WORDS.scheduleNow}</p>
     </div>
   );
 }
