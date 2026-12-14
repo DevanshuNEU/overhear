@@ -27,11 +27,11 @@ export type TickDeps = {
 
 export type TickResult = { ran: false; why: "busy" | "too_soon"; inMs: number } | { ran: true; enrolled: EnrollResult; reads: RunSummary | null };
 
-type TickState = { running: boolean; lastStartMs: number | null; timer: ReturnType<typeof setTimeout> | null };
+type TickState = { running: boolean; lastStartMs: number | null; timer: ReturnType<typeof setTimeout> | null; inflight: Promise<unknown> | null };
 const KEY = Symbol.for("overhear.localScheduleTick");
 const state = (): TickState => {
   const g = globalThis as unknown as Record<symbol, TickState | undefined>;
-  return (g[KEY] ??= { running: false, lastStartMs: null, timer: null });
+  return (g[KEY] ??= { running: false, lastStartMs: null, timer: null, inflight: null });
 };
 
 /** Forgets when the last tick ran. For tests. */
@@ -43,6 +43,11 @@ export function resetTickForTests(): void {
   s.timer = null;
 }
 
+/** Resolves when no tick is running. For tests. */
+export async function whenTickIdle(): Promise<void> {
+  await state().inflight;
+}
+
 /** One tick. Nothing in it throws; a failed read or save is in the summary. */
 export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   const now = deps.now ?? Date.now;
@@ -52,6 +57,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   if (s.lastStartMs !== null && startedAt - s.lastStartMs < MIN_TICK_GAP_MS) return { ran: false, why: "too_soon", inMs: MIN_TICK_GAP_MS - (startedAt - s.lastStartMs) };
   s.running = true;
   s.lastStartMs = startedAt;
+  let finished: () => void = () => undefined;
+  s.inflight = new Promise<void>((r) => (finished = r));
   // This tick does what a waiting one would have done.
   if (s.timer !== null) clearTimeout(s.timer);
   s.timer = null;
@@ -71,6 +78,7 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
   } finally {
     s.running = false;
+    finished();
   }
 }
 

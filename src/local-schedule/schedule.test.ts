@@ -13,7 +13,7 @@ import { appointmentRow, createFakeOpenDental, fakeClock } from "@/schedule/open
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { checksDir, listChecks, loadCheck, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
-import { kickScheduleTick, MIN_TICK_GAP_MS, resetTickForTests, scheduleTick, type TickDeps } from "./tick";
+import { kickScheduleTick, MIN_TICK_GAP_MS, resetTickForTests, scheduleTick, whenTickIdle, type TickDeps } from "./tick";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
 // Monday 14 December 2026, 07:00 Pacific. The call lasts one minute and the policy settles for one minute.
@@ -147,10 +147,13 @@ describe("a kick refused inside the 15 s wait", () => {
       await vi.advanceTimersByTimeAsync(2_000);
       expect(fs.existsSync(checksDir())).toBe(false);
       await vi.advanceTimersByTimeAsync(MIN_TICK_GAP_MS);
-      for (let i = 0; i < 200 && !(fs.existsSync(checksDir()) && fs.readdirSync(checksDir()).length > 0); i++) await new Promise((r) => setImmediate(r));
-      expect(fs.readdirSync(checksDir())).toHaveLength(1);
+      // The timer fired a kick; wait for the tick it started to finish (real I/O), then look.
+      await new Promise((r) => setImmediate(r));
+      await whenTickIdle();
+      expect(fs.existsSync(checksDir()) ? fs.readdirSync(checksDir()) : []).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
+      resetTickForTests();
       vi.useRealTimers();
     }
   });

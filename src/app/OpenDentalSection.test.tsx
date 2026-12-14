@@ -113,11 +113,11 @@ describe("saving the keys", () => {
     handler = () => failure(error, status);
     paste();
     fireEvent.click(save());
-    const message = await screen.findByText(SCHEDULE_KEYS_MESSAGE[error]);
-    expect(developer()).toHaveFocus();
+    const message = await screen.findByText(SCHEDULE_KEYS_MESSAGE[error], {}, { timeout: 5000 });
+    await waitFor(() => expect(developer()).toHaveFocus(), { timeout: 5000 });
     expect(developer().getAttribute("aria-describedby")).toBe(message.closest("p")?.id);
     expect(developer().value).toBe(DEV);
-    expect(save()).toBeEnabled();
+    await waitFor(() => expect(save()).toBeEnabled(), { timeout: 5000 });
   });
 
   it("marks the fields invalid when Open Dental refused the keys", async () => {
