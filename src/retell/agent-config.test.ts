@@ -165,4 +165,10 @@ describe("buildAgentConfig", () => {
     expect(prompt).toContain("{{current_calendar_America/New_York}}");
     expect(prompt).toMatch(/never pass a date before today/i);
   });
+  it("picks the first listed doctor for a caller with no preference instead of asking them to choose", async () => {
+    const { buildLlmConfig } = await import("./agent-config");
+    const prompt = buildLlmConfig("https://example.test").general_prompt;
+    expect(prompt).toMatch(/no preference/);
+    expect(prompt).toMatch(/take the first one check_availability listed for it/);
+  });
 });

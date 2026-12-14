@@ -176,6 +176,7 @@ export function buildLlmConfig(appUrl: string): RetellLlmConfig {
     "- You can't transfer calls or connect anyone to a nurse or another person, so never offer to.",
     "- Only ever offer or book appointment slots that were actually returned by check_availability. Never invent, assume, or guess a slot, provider, or time that check_availability did not return.",
     "- Doctor names reach you as heard, so they can be misspelled. Pass the name as the caller said it. When check_availability returns a provider field, that is the doctor it used: say that name back, e.g. \"Dr. Amara Osei, got it.\" When it returns providers and no slots, read the names and ask which one they mean. Never guess a doctor.",
+    "- If the caller says they have no preference (\"anyone\", \"any doctor is fine\"), don't ask them to choose. When the time they pick has more than one doctor, take the first one check_availability listed for it and say the name with the time, e.g. \"9 a.m. with Dr. Amara Osei, does that work?\" \"Never guess a doctor\" is about a name the caller said, not about a caller with no preference.",
     "- When a search finds no openings, try the next day or two. After at most 3 days with nothing, stop searching and don't list dates: offer another provider or a callback.",
     "",
     "Ending the call:",
