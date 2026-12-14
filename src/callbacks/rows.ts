@@ -108,7 +108,9 @@ function claimOf(report: CallReport, finding: Finding, contract: "booked_on_sche
  */
 function visitOf(report: CallReport, claim: Detection | undefined): Visit | undefined {
   if (!claim) return undefined;
-  const parsed = parseSpokenDateTimes(claim.quote, report.evidence.callStartMs, report.timezone).find((v) => v.date !== undefined);
+  const dated = parseSpokenDateTimes(claim.quote, report.evidence.callStartMs, report.timezone).filter((v) => v.date !== undefined);
+  // "today, Friday the 11th, at 4 p.m." reads as two values: take the one with the time when it names the same day as the first.
+  const parsed = dated.find((v) => v.date === dated[0]?.date && v.ampm && v.time) ?? dated[0];
   if (!parsed?.date) return undefined;
   if (!parsed.ampm || !parsed.time) return { date: parsed.date };
   const tz = practiceTzOf(report);

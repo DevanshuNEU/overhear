@@ -19,6 +19,17 @@ describe("loadCallbackView", () => {
     expect(view.more).toBe("");
   });
 
+  it("lists the four edited copies of the real call with what was changed, and counts them in the headline", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "");
+    const view = await loadCallbackView(Date.UTC(2026, 11, 13, 15));
+    const edited = view.rows.filter((r) => r.callId.startsWith("call_mut_real_od_"));
+    expect(edited.map((r) => r.kind).sort()).toEqual(["booked_twice", "never_made", "wrong_provider", "wrong_time"]);
+    expect(edited.every((r) => r.sample && r.edit)).toBe(true);
+    expect(view.counts).toMatchObject({ checked: 6, onSchedule: 1, needCallback: 5, couldntCheck: 0 });
+    expect(view.headline).toBe("5 patients need a call back.");
+    expect(view.status).toBe("1 of 6 bookings from these calls is on the schedule.");
+  });
+
   it("in local mode with nothing pulled shows the no-calls state", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
     const view = await loadCallbackView();

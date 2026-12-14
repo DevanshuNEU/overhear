@@ -172,3 +172,55 @@ describe("the call-back list: the checked time", () => {
     expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M\./);
   });
 });
+
+describe("the call-back list: edited copies of the real Open Dental call", () => {
+  const EDITS = {
+    never: report("mut-real-od-never-made"),
+    provider: report("mut-real-od-wrong-provider"),
+    moved: report("mut-real-od-time-moved"),
+    twice: report("mut-real-od-booked-twice"),
+  };
+  const sampleEdits = {
+    [EDITS.never.callId]: "The schedule has no appointment under the number the booking tool returned, as if the booking was never made.",
+    [EDITS.provider.callId]: "The booking is under another doctor than the one the agent named.",
+    [EDITS.moved.callId]: "The booking is on the schedule an hour later than the agent said.",
+    [EDITS.twice.callId]: "The booking is on the schedule twice.",
+  };
+  const samples = [PASSED, EDITS.never, EDITS.provider, EDITS.moved, EDITS.twice];
+  const rendered = () => render(<CallbackScreen view={callbackView({ own: [], samples, nowMs: NOW, sampleEdits })} />);
+
+  it("lists the four edits, counts them honestly and leaves the real call out as on the schedule", () => {
+    rendered();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("4 patients need a call back.");
+    expect(screen.getByText("1 of 5 bookings from these calls is on the schedule.")).toBeInTheDocument();
+  });
+
+  it("tags each row as a sample and says, under the tag, that it is an edited copy of a real call and what was changed", () => {
+    rendered();
+    const items = screen.getAllByRole("listitem");
+    for (const item of items) {
+      expect(item.textContent).toContain("Sample call");
+      expect(item.textContent).toContain("Edited copy of a real call:");
+    }
+    expect(items[0].textContent).toContain("as if the booking was never made");
+    expect(items[1].textContent).toContain("another doctor than the one the agent named");
+    expect(items[2].textContent).toContain("an hour later than the agent said");
+    expect(items[3].textContent).toContain("is on the schedule twice");
+  });
+
+  it("says what each kind found: nothing, another doctor, an hour later, twice", () => {
+    rendered();
+    const [never, provider, moved, twice] = screen.getAllByRole("listitem").map((i) => i.textContent ?? "");
+    for (const text of [never, provider, moved, twice]) expect(text).toContain("Friday the 11th, at 4 p.m. with Dr. Osei");
+    expect(never).toContain("Nothing at that time. The booking was never made.");
+    expect(provider).toContain("With Dr. Nair instead.");
+    expect(moved).toContain("At 2:00 PM instead, one hour later.");
+    expect(twice).toContain("Booked twice at 1:00 PM.");
+  });
+
+  it("adds no edit line to a sample that is not an edit", () => {
+    render(<CallbackScreen view={callbackView({ own: [], samples: [NEVER], nowMs: NOW, sampleEdits: {} })} />);
+    expect(screen.queryByText(/Edited copy of a real call/)).toBeNull();
+  });
+});

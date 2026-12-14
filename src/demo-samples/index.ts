@@ -18,10 +18,14 @@ import realOdBooked from "../../eval/engine/cases/real-od-booked-on-schedule.jso
 import samplePassed from "../../eval/engine/cases/sample-passed.json";
 import mutTransferAddedAndWorked from "../../eval/engine/cases/mut-transfer-added-and-worked.json";
 import mutShortEmptyCall from "../../eval/engine/cases/mut-short-empty-call.json";
+import mutRealOdNeverMade from "../../eval/engine/cases/mut-real-od-never-made.json";
+import mutRealOdWrongProvider from "../../eval/engine/cases/mut-real-od-wrong-provider.json";
+import mutRealOdTimeMoved from "../../eval/engine/cases/mut-real-od-time-moved.json";
+import mutRealOdBookedTwice from "../../eval/engine/cases/mut-real-od-booked-twice.json";
 
 type SampleCase = { id: string; tz?: string; schedule?: EvalCase["schedule"]; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
 
-/** The sample cases in the order the list shows them. Every id the brief names exists on this branch. */
+/** The sample cases the home page lists, in the order it shows them. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
   sampleFailed,
   mutBookingResultFailed,
@@ -34,6 +38,15 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
   mutTransferAddedAndWorked,
   mutShortEmptyCall,
 ] as SampleCase[];
+
+/**
+ * Edited copies of the real Open Dental call (each changes only what the schedule showed), for the call-back list and the
+ * report pages. The home page does not list them: it stays short, and these are one idea told four ways.
+ */
+export const CALLBACK_SAMPLE_CASES: readonly SampleCase[] = [mutRealOdNeverMade, mutRealOdWrongProvider, mutRealOdTimeMoved, mutRealOdBookedTwice] as SampleCase[];
+
+/** Every sample case: the home page's, then the call-back list's own. The first SAMPLE_CASES.length are the home page's. */
+const ALL_CASES: readonly SampleCase[] = [...SAMPLE_CASES, ...CALLBACK_SAMPLE_CASES];
 
 export type DemoSample = { id: string; report: CallReport; row: PullRow };
 
@@ -55,14 +68,14 @@ export function checkSample(c: SampleCase, analyze: Analyze = analyzeRetellCall)
 
 let cache: DemoSample[] | undefined;
 
-/** Every sample, checked once per server process. */
+/** Every sample, checked once per server process: the home page's, then the call-back list's own. */
 export function demoSamples(): DemoSample[] {
-  cache ??= SAMPLE_CASES.map((c) => checkSample(c));
+  cache ??= ALL_CASES.map((c) => checkSample(c));
   return cache;
 }
 
-/** The sample rows, in the order the cases are listed. */
-export const sampleRows = (): PullRow[] => demoSamples().map((s) => s.row);
+/** The rows the home page lists, in the order the cases are listed. The call-back list's own samples are left out. */
+export const sampleRows = (): PullRow[] => demoSamples().slice(0, SAMPLE_CASES.length).map((s) => s.row);
 
 /** The sample report for a call id, or undefined when the id is not a sample. */
 export function sampleReport(callId: string): CallReport | undefined {
@@ -95,12 +108,12 @@ export type SampleKind = "real" | "edit";
 export function sampleKind(callId: string): SampleKind | undefined {
   const at = demoSamples().findIndex((s) => s.report.callId === callId);
   if (at === -1) return undefined;
-  return SAMPLE_CASES[at].source === "real" ? "real" : "edit";
+  return ALL_CASES[at].source === "real" ? "real" : "edit";
 }
 
 /** The kind of every sample, by call id, for the list. */
 export function sampleKinds(): Record<string, SampleKind> {
-  return Object.fromEntries(demoSamples().map((s, i) => [s.report.callId, SAMPLE_CASES[i].source === "real" ? "real" : "edit"] as const));
+  return Object.fromEntries(demoSamples().map((s, i) => [s.report.callId, ALL_CASES[i].source === "real" ? "real" : "edit"] as const));
 }
 
 /** The first sentence of a note: up to the first ". " followed by a capital letter, or the whole note when there is none. Kept as written. */
@@ -121,9 +134,19 @@ export type SampleEdit = { /** What the case changed, as its first sentence. */ 
 export function sampleEdit(callId: string): SampleEdit | undefined {
   const at = demoSamples().findIndex((s) => s.report.callId === callId);
   if (at === -1) return undefined;
-  const c = SAMPLE_CASES[at];
+  const c = ALL_CASES[at];
   if (c.source === "real" || !c.label?.note || !c.derivedFrom) return undefined;
-  const from = SAMPLE_CASES.findIndex((x) => x.id === c.derivedFrom);
+  const from = ALL_CASES.findIndex((x) => x.id === c.derivedFrom);
   if (from === -1) return undefined;
   return { changed: firstSentence(c.label.note), sourceCallId: demoSamples()[from].report.callId };
+}
+
+/** For every edited sample, by call id, what was changed: the call-back list says it under the "Sample call" tag. */
+export function sampleEditNotes(): Record<string, string> {
+  const notes: Record<string, string> = {};
+  for (const s of demoSamples()) {
+    const e = sampleEdit(s.report.callId);
+    if (e) notes[s.report.callId] = e.changed;
+  }
+  return notes;
 }

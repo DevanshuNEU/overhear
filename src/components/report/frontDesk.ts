@@ -115,7 +115,9 @@ function spokenStyle(value: string): string {
 export function toldIn(report: CallReport, claim: Detection | undefined): string | null {
   if (!claim) return null;
   const ctx: MatchContext = { callStartMs: report.evidence.callStartMs, tz: report.timezone, policyTz: report.policy.timezone !== undefined, otherNames: [] };
-  const when = spokenValues("datetime", claim.quote, ctx)[0];
+  const whens = spokenValues("datetime", claim.quote, ctx);
+  // "today, Friday the 11th, at 4 p.m." is two values: say the one that holds the time.
+  const when = whens.find((w) => /\d\s?[ap]\.?m\b/i.test(w)) ?? whens[0];
   const who = spokenValues("name", claim.quote, ctx)[0];
   if (!when) return null;
   return spokenStyle(who ? `${when} with ${who}` : when);

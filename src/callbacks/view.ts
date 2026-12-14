@@ -18,6 +18,8 @@ export const PAGE_WORDS = {
   schedule: "Schedule",
   openCall: "Open call",
   sampleTag: "Sample call",
+  /** Under the tag of a sample that is an edited copy of a real call, before what was changed. */
+  editedFrom: "Edited copy of a real call:",
   noName: "Name not on the call",
   /** Said near the top of the hosted page: whose calls these are. */
   madeUp: "These are sample calls to a made-up clinic, with made-up patients, and any demo calls you made yourself.",
@@ -40,8 +42,9 @@ export const PAGE_WORDS = {
 } as const;
 
 /** `whenText` is the visit in words ("today at 9:00 AM") for a row of the visitor's own calls whose visit is still to come. */
-export type ViewRow = CallbackRow & { sample: boolean; calledText?: string; whenText?: string };
-export type ViewCouldnt = CouldntCheck & { sample: boolean; calledText?: string };
+/** `edit` is, for a sample that is an edited copy of a real call, what was changed in it. */
+export type ViewRow = CallbackRow & { sample: boolean; edit?: string; calledText?: string; whenText?: string };
+export type ViewCouldnt = CouldntCheck & { sample: boolean; edit?: string; calledText?: string };
 
 export type CallbackView = {
   state: "no_calls" | "no_bookings" | "all_good" | "list";
@@ -128,7 +131,7 @@ function checkedWords(ms: number, tz: string, nowMs: number): string {
  * visit" (their dates are long past); `own` are this visitor's own calls (or, in local mode, the calls pulled from Retell),
  * for which urgency and the first visit use the real clock.
  */
-export function callbackView({ samples, own, nowMs, desk, meta }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView; meta?: Readonly<Record<string, CallMeta | undefined>> }): CallbackView {
+export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView; meta?: Readonly<Record<string, CallMeta | undefined>>; sampleEdits?: Readonly<Record<string, string>> }): CallbackView {
   const sampleIds = new Set(samples.map((r) => r.callId));
   const reports = [...own, ...samples.filter((r) => !own.some((o) => o.callId === r.callId))];
   const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}) });
@@ -140,9 +143,10 @@ export function callbackView({ samples, own, nowMs, desk, meta }: { samples: rea
     const sample = sampleIds.has(r.callId);
     const { urgency, ...rest } = r;
     const when = !sample && r.visit ? visitWords(r.visit, nowMs, tzFor(r.callId)) : null;
-    return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
+    const edit = sample ? sampleEdits?.[r.callId] : undefined;
+    return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...(edit ? { edit } : {}), ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
   });
-  const couldntCheck: ViewCouldnt[] = list.couldntCheck.map((r) => ({ ...r, sample: sampleIds.has(r.callId), ...called(r.calledAtMs, r.callId) }));
+  const couldntCheck: ViewCouldnt[] = list.couldntCheck.map((r) => ({ ...r, sample: sampleIds.has(r.callId), ...(sampleIds.has(r.callId) && sampleEdits?.[r.callId] ? { edit: sampleEdits[r.callId] } : {}), ...called(r.calledAtMs, r.callId) }));
 
   const { counts } = list;
   // The status line's zone: the practice of the newest call.

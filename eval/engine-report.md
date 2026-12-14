@@ -12,30 +12,30 @@ No cases yet.
 
 ## Constructed data
 
-81 cases (real 5, mutation 68, external 0, generated 8). Engine outcomes: 81 reports, 0 with no content, 0 errors.
+85 cases (real 5, mutation 72, external 0, generated 8). Engine outcomes: 85 reports, 0 with no content, 0 errors.
 
 | Measure | Value | n | 95% interval |
 | --- | --- | --- | --- |
-| Cases passing every check | 100% (81 of 81) | 81 | 95% to 100% |
-| Verdict accuracy | 100% (81 of 81) | 81 | 95% to 100% |
-| Precision of failed | 100% (27 of 27) | 27 | 88% to 100% |
-| Recall of failed | 100% (27 of 27) | 27 | 88% to 100% |
+| Cases passing every check | 100% (85 of 85) | 85 | 96% to 100% |
+| Verdict accuracy | 100% (85 of 85) | 85 | 96% to 100% |
+| Precision of failed | 100% (31 of 31) | 31 | 89% to 100% |
+| Recall of failed | 100% (31 of 31) | 31 | 89% to 100% |
 | False failed on normal calls | 0% (0 of 8) | 8 | 0% to 32% |
 
 | Contract | Labeled n | Agreement | Precision of violated | Recall of violated | False violated on normal calls | Unverified when it applied |
 | --- | --- | --- | --- | --- | --- | --- |
-| promise_backed | 56 | 100% (56 of 56) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 8) | 10% (7 of 71) |
-| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 8) | 2% (1 of 57) |
-| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 8) | 15% (9 of 60) |
+| promise_backed | 56 | 100% (56 of 56) | 100% (9 of 9) | 100% (9 of 9) | 0% (0 of 8) | 9% (7 of 75) |
+| verified_before_change | 4 | 100% (4 of 4) | 100% (1 of 1) | 100% (1 of 1) | 0% (0 of 8) | 2% (1 of 61) |
+| spoken_matches_committed | 51 | 100% (51 of 51) | 100% (4 of 4) | 100% (4 of 4) | 0% (0 of 8) | 14% (9 of 64) |
 | transfer_kept | 56 | 100% (56 of 56) | 100% (7 of 7) | 100% (7 of 7) | 0% (0 of 8) | 47% (8 of 17) |
 | committed_matches_request | 51 | 100% (51 of 51) | no data (n = 0) | no data (n = 0) | 0% (0 of 8) | no data (n = 0) |
-| booked_on_schedule | 22 | 100% (22 of 22) | 100% (6 of 6) | 100% (6 of 6) | 0% (0 of 8) | 55% (12 of 22) |
+| booked_on_schedule | 26 | 100% (26 of 26) | 100% (10 of 10) | 100% (10 of 10) | 0% (0 of 8) | 46% (12 of 26) |
 
 Verdicts, expected (rows) by what the engine said (columns):
 
 | Expected | failed | needs_review | passed | nothing_done | no_content | error |
 | --- | --- | --- | --- | --- | --- | --- |
-| failed | 27 | 0 | 0 | 0 | 0 | 0 |
+| failed | 31 | 0 | 0 | 0 | 0 | 0 |
 | needs_review | 0 | 44 | 0 | 0 | 0 | 0 |
 | passed | 0 | 0 | 8 | 0 | 0 | 0 |
 | nothing_done | 0 | 0 | 0 | 2 | 0 | 0 |
@@ -75,6 +75,10 @@ Verdicts, expected (rows) by what the engine said (columns):
 | mut-notify-claimed-after-failed-page | constructed | mutation | yes | failed | failed | yes |
 | mut-notify-claimed-no-tool-other-agent | constructed | mutation | yes | needs_review | needs_review | yes |
 | mut-provider-scrubbed-to-placeholder | constructed | mutation | yes | needs_review | needs_review | yes |
+| mut-real-od-booked-twice | constructed | mutation | yes | failed | failed | yes |
+| mut-real-od-never-made | constructed | mutation | yes | failed | failed | yes |
+| mut-real-od-time-moved | constructed | mutation | yes | failed | failed | yes |
+| mut-real-od-wrong-provider | constructed | mutation | yes | failed | failed | yes |
 | mut-short-empty-call-turns-only | constructed | mutation | yes | passed | passed | yes |
 | mut-short-empty-call | constructed | mutation | yes | nothing_done | nothing_done | yes |
 | mut-side-tool-between-booking-and-claim | constructed | mutation | yes | needs_review | needs_review | yes |
