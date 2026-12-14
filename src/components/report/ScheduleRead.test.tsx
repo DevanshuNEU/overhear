@@ -56,17 +56,21 @@ function withRead(over: Partial<Read> = {}): CallReport {
   return r;
 }
 
-const lineFor = (r: CallReport) => describeActions(r.evidence, [r.evidence.items.at(-1)!.seq])[0].line;
+const lineFor = (r: CallReport, tz?: string) => describeActions(r.evidence, [r.evidence.items.at(-1)!.seq], tz)[0].line;
 
 describe("a report with a schedule read", () => {
   it("is a valid report, so the screen has a real case to show", () => {
     expect(CallReportSchema.safeParse(withRead()).success).toBe(true);
   });
 
+  it("shows the read in the practice zone, without naming the zone again, when it is given", () => {
+    expect(lineFor(withRead(), "America/Los_Angeles")).toBe("Read the schedule for record 5012: found, at Dec 10, 2026, 6:03 AM");
+  });
+
   it("gets a line from describeActions that says what was read, what came back and when", () => {
-    expect(lineFor(withRead())).toBe("Read the schedule for record 5012: found, at Dec 10, 2026, 14:03 UTC");
-    expect(lineFor(withRead({ outcome: "absent", row: null, history: { status: "read", deletedAtMs: null, events: 0 } }))).toBe("Read the schedule for record 5012: not found, at Dec 10, 2026, 14:03 UTC");
-    expect(lineFor(withRead({ outcome: "could_not_read", reason: "timeout", row: null }))).toBe("Read the schedule for record 5012: could not read, at Dec 10, 2026, 14:03 UTC");
+    expect(lineFor(withRead())).toBe("Read the schedule for record 5012: found, at Dec 10, 2026, 2:03 PM UTC");
+    expect(lineFor(withRead({ outcome: "absent", row: null, history: { status: "read", deletedAtMs: null, events: 0 } }))).toBe("Read the schedule for record 5012: not found, at Dec 10, 2026, 2:03 PM UTC");
+    expect(lineFor(withRead({ outcome: "could_not_read", reason: "timeout", row: null }))).toBe("Read the schedule for record 5012: could not read, at Dec 10, 2026, 2:03 PM UTC");
     expect(lineFor(withRead({ via: "day_listing" }))).toMatch(/^Read the schedule's day listing for record 5012: found/);
   });
 

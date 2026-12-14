@@ -6,7 +6,7 @@ import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
 import { formatClock } from "@/components/report/format";
-import { NOTHING_DID } from "@/report/labels";
+import { NOTHING_DID, plainError } from "@/report/labels";
 import { SAMPLE_WORDS } from "./sampleListWords";
 
 export type ClaimView = {
@@ -99,7 +99,8 @@ export function decisiveDid(evidence: Evidence, finding: Finding, policy?: Polic
   const failed = results.filter((r) => r.ok === false).at(-1);
   if (failed) {
     const tool = toolNameOf(evidence, failed.id) ?? SAMPLE_WORDS.theTool;
-    const error = errorOf(failed.payload);
+    const raw = errorOf(failed.payload);
+    const error = raw ? plainError(raw) : undefined;
     return error ? `${tool} failed: \u201c${error}\u201d.` : `${tool} failed.`;
   }
   const ok = results.filter((r) => r.ok === true && toolNameOf(evidence, r.id)).at(-1);
@@ -123,7 +124,7 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   // A claim the detections do not name falls back to the turn's own words, so the card still shows what was said.
   const quote = cited?.quote ?? turn.text;
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
-  const last = describeActions(report.evidence, finding.did).at(-1);
+  const last = describeActions(report.evidence, finding.did, report.policy.schedule?.practiceTz).at(-1);
   const did = (opts.decisive ? decisiveDid(report.evidence, finding, report.policy) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
   return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }

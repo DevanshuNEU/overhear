@@ -134,7 +134,7 @@ describe("the schedule recheck", () => {
     const done = deskState([...rebooked, found(5)]);
     for (const t of ["reopened", "recheck_missing", "recheck_again", "claimed"]) expect(deskState([...rebooked, found(5), ev(t, 9)])).toEqual(done);
     expect(deskRow(deskState([ev("claimed", 1), ev("reopened", 2)]), K).status).toBe("claimed");
-    expect(deskRow(deskState([ev("false_alarm", 1), ev("reopened", 2)]), K).status).toBe("false_alarm");
+    expect(deskRow(deskState([ev("false_alarm", 1), ev("reopened", 2)]), K).status).toBe("open");
   });
 
   it("counts a missing row as closed for the list, and keeps a visit only on a found event", () => {

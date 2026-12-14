@@ -30,6 +30,23 @@ function Chevron() {
   );
 }
 
+/** A text box that grows to fit what is in it, so no line is cut off on a narrow screen. */
+function GrowingText({ id, defaultValue, className }: { id: string; defaultValue: string; className: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, []);
+  useLayoutEffect(() => {
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [fit]);
+  return <textarea ref={ref} id={id} rows={4} defaultValue={defaultValue} onInput={fit} className={className} />;
+}
+
 function SuggestedWords({ idBase, patient }: { idBase: string; patient: string | undefined }) {
   const answer = `${idBase}-answer`;
   const voicemail = `${idBase}-voicemail`;
@@ -45,13 +62,13 @@ function SuggestedWords({ idBase, patient }: { idBase: string; patient: string |
           <label htmlFor={answer} className="mb-1 block text-[13px] text-report-muted">
             {DESK_WORDS.words.answer}
           </label>
-          <textarea id={answer} defaultValue={DESK_WORDS.words.answerText(patient)} className={`${area} ${FOCUS}`} />
+          <GrowingText id={answer} defaultValue={DESK_WORDS.words.answerText(patient)} className={`${area} ${FOCUS}`} />
         </div>
         <div>
           <label htmlFor={voicemail} className="mb-1 block text-[13px] text-report-muted">
             {DESK_WORDS.words.voicemail}
           </label>
-          <textarea id={voicemail} defaultValue={DESK_WORDS.words.voicemailText} className={`${area} ${FOCUS}`} />
+          <GrowingText id={voicemail} defaultValue={DESK_WORDS.words.voicemailText} className={`${area} ${FOCUS}`} />
         </div>
       </div>
     </details>
@@ -100,6 +117,13 @@ function DoneText({ c, kit }: { c: ClosedRow; kit: DoneKit }) {
     <>
       <strong className="font-semibold">{who}.</strong> {rebooked ? <>{DESK_WORDS.done.rebooked} {rebooked.text}</> : DESK_WORDS.done.falseAlarm}
       {c.vendorAtMs !== undefined ? ` ${DESK_WORDS.done.sentToVendor}` : ""}
+      {c.how === "false_alarm" ? (
+        <span className="mt-1 flex flex-wrap gap-x-6">
+          <button type="button" className={QUIET} aria-label={`${DESK_WORDS.undo}: ${c.row.patient ?? "this booking"}`} onClick={() => kit.onReopen(c)}>
+            {DESK_WORDS.undo}
+          </button>
+        </span>
+      ) : null}
       {rebooked && (rebooked.again || rebooked.reopen) ? (
         <span className="mt-1 flex flex-wrap gap-x-6">
           {rebooked.again ? (
@@ -146,6 +170,8 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
   const store = useMemo(() => storage ?? deskStorageFor(mode), [storage, mode]);
   const [events, setEvents] = useState<DeskEvent[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [manualLink, setManualLink] = useState<{ key: string; link: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const [doneOpen, setDoneOpen] = useState(false);
@@ -313,8 +339,11 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
         await navigator.clipboard.writeText(link);
       } catch {
         setProblem(DESK_WORDS.copyFailed);
+        setManualLink({ key: row.key, link });
         return;
       }
+      setProblem(null);
+      setManualLink(null);
       if (deskRow(state, row.key).vendorAtMs === undefined) record(row, "sent_to_vendor");
       setCopied(row.key);
       setSaid(DESK_WORDS.linkCopied);
@@ -330,7 +359,19 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
         {DESK_WORDS.vendor}
       </button>
     );
-    const copiedNote = copied === row.key ? <p className="m-0 text-[13px] text-report-muted">{DESK_WORDS.linkCopied}</p> : null;
+    const copiedNote = (
+      <>
+        {copied === row.key ? <p className="m-0 text-[13px] text-report-muted">{DESK_WORDS.linkCopied}</p> : null}
+        {manualLink?.key === row.key ? (
+          <div className="w-full">
+            <label htmlFor={`${uid}-${row.key}-link`} className="mb-1 block text-[13px] text-report-muted">
+              {DESK_WORDS.linkField}
+            </label>
+            <input id={`${uid}-${row.key}-link`} type="text" readOnly value={manualLink.link} onFocus={(e) => e.currentTarget.select()} className={`h-11 w-full rounded-md border border-report-line-strong bg-report-surface px-2 text-[13px] text-report-ink md:h-9 ${FOCUS}`} />
+          </div>
+        ) : null}
+      </>
+    );
     if (row.couldnt) {
       return (
         <div className="flex flex-col items-start gap-1">
@@ -339,8 +380,44 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
         </div>
       );
     }
+    if (confirming === row.key) {
+      return (
+        <div role="group" aria-label={DESK_WORDS.alreadyOn} className="flex flex-col items-stretch gap-2">
+          <p className="m-0 text-sm text-report-ink">{DESK_WORDS.confirmAlready}</p>
+          <button
+            type="button"
+            data-first=""
+            className={PRIMARY}
+            onClick={() => {
+              setConfirming(null);
+              record(row, "false_alarm", true);
+            }}
+          >
+            {DESK_WORDS.confirm}
+          </button>
+          <button
+            type="button"
+            className={OUTCOME}
+            onClick={() => {
+              setConfirming(null);
+              focusNext.current = { key: row.key };
+            }}
+          >
+            {DESK_WORDS.cancel}
+          </button>
+        </div>
+      );
+    }
     const falseAlarm = (
-      <button type="button" className={QUIET} aria-label={`${DESK_WORDS.alreadyOn}: ${who}`} onClick={() => record(row, "false_alarm", true)}>
+      <button
+        type="button"
+        className={QUIET}
+        aria-label={`${DESK_WORDS.alreadyOn}: ${who}`}
+        onClick={() => {
+          focusNext.current = { key: row.key };
+          setConfirming(row.key);
+        }}
+      >
         {DESK_WORDS.alreadyOn}
       </button>
     );
@@ -359,9 +436,12 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, rech
             {DESK_WORDS.couldntReach}
           </button>
           <div className={links}>
-            <button type="button" className={QUIET} onClick={() => record(row, "handed_back")}>
+            <button type="button" className={QUIET} aria-describedby={`${uid}-${row.key}-hand-back`} title={DESK_WORDS.handBackHint} onClick={() => record(row, "handed_back")}>
               {DESK_WORDS.handBack}
             </button>
+            <span id={`${uid}-${row.key}-hand-back`} className="sr-only">
+              {DESK_WORDS.handBackHint}
+            </span>
             {falseAlarm}
             {vendor}
           </div>

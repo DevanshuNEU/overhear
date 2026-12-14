@@ -9,21 +9,25 @@ export function formatClock(sec: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** The zone the report shows times in: the practice's, which the call-back list uses too, else the zone the report was made in. */
+export function reportZone(report: { timezone: string; policy: { schedule?: { practiceTz?: string } } }): string {
+  return report.policy.schedule?.practiceTz ?? report.timezone;
+}
+
 /**
  * When the call started, in the report's own timezone so the server and the browser print the same thing.
  * The schema takes any string and number here, so a value that cannot be printed gives null and the fact is left out.
  */
-export function formatStarted(ms: number, timeZone: string): string | null {
+export function formatStarted(ms: number, timeZone: string, withZone = true): string | null {
   try {
     return new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
-      hour: "2-digit",
+      hour: "numeric",
       minute: "2-digit",
-      hourCycle: "h23",
       timeZone,
-      timeZoneName: "short",
+      ...(withZone ? { timeZoneName: "short" as const } : {}),
     }).format(ms);
   } catch {
     return null;

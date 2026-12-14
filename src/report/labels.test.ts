@@ -18,6 +18,7 @@ import {
   PLATFORM_LABEL,
   RESULT_LABEL,
   TIER_LABEL,
+  evidenceFact,
   capitalize,
   experienceChecked,
   experienceLine,
@@ -31,6 +32,12 @@ describe("labels for the call detail screen", () => {
     for (const p of PLATFORMS) expect(PLATFORM_LABEL[p]).toBeTruthy();
     expect(TIER_LABEL[1]).toBe("Call record only");
     expect(TIER_LABEL[2]).toBe("Call record and backend log");
+  });
+
+  it("says the schedule was checked when the report holds a schedule read", () => {
+    expect(evidenceFact(1, 0)).toBe("Call record only");
+    expect(evidenceFact(1, 0, true)).toBe("Call record and Open Dental schedule");
+    expect(evidenceFact(2, 1, true)).toBe("Call record, backend log and Open Dental schedule, 1 gap");
   });
 
   it("names every result and every field status", () => {

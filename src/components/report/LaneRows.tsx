@@ -16,7 +16,10 @@ export function LaneRows({
   hideWholeTurn = false,
   jump = false,
   didLead,
+  tz,
 }: {
+  /** The zone times are shown in. */
+  tz?: string;
   evidence: Evidence;
   asked: number[];
   said: number[];
@@ -43,7 +46,7 @@ export function LaneRows({
       ) : null}
       <div className={`mt-4 grid gap-6 ${hasSaid ? "md:grid-cols-2 md:gap-0 md:[&>*:first-child]:pr-8 md:[&>*:last-child]:border-l md:[&>*:last-child]:border-report-line md:[&>*:last-child]:pl-8" : ""}`}>
         {hasSaid ? <SaidLane evidence={evidence} seqs={said} detections={detections} markClass={markClass} hideWholeTurn={hideWholeTurn} jump={jump} /> : null}
-        <DidLane evidence={evidence} seqs={did} hideWhenEmpty={!showEmptyDid} absence={absence} lead={didLead} />
+        <DidLane evidence={evidence} seqs={did} hideWhenEmpty={!showEmptyDid} absence={absence} lead={didLead} tz={tz} />
       </div>
     </>
   );

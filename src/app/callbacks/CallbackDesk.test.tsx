@@ -47,6 +47,11 @@ const rows = () => within(list()).getAllByRole("listitem");
 const rowOf = (name: string) => rows().find((li) => within(li).queryByRole("heading", { level: 3, name }))!;
 const click = (el: HTMLElement) => fireEvent.click(el);
 const claim = async (name: string) => click(await screen.findByRole("button", { name: `I'll call ${name}` }));
+/** "Already on the schedule" asks first: this clicks it and then Confirm. */
+const markAlready = async (name: string) => {
+  click(await screen.findByRole("button", { name: `Already on the schedule: ${name}` }));
+  click(screen.getByRole("button", { name: "Confirm" }));
+};
 const doneGroup = () => screen.getByText("Done today").closest("details") as HTMLDetailsElement;
 
 describe("claiming a row", () => {
@@ -55,7 +60,7 @@ describe("claiming a row", () => {
     await claim("Jordan Ellis");
     const row = rowOf("Jordan Ellis");
     expect(within(row).getByText("You're calling")).toBeInTheDocument();
-    for (const name of ["Rebooked", "Left a message", "Couldn't reach", "Hand back", "Already on the schedule: Jordan Ellis", "Send to your vendor for Jordan Ellis"]) {
+    for (const name of ["Rebooked", "Left a message", "Couldn't reach", "Hand back", "Already on the schedule: Jordan Ellis", "Copy link for your vendor for Jordan Ellis"]) {
       expect(within(row).getByRole("button", { name })).toBeInTheDocument();
     }
     expect(within(row).queryByRole("button", { name: /^I'll call/ })).toBeNull();
@@ -182,7 +187,7 @@ describe("rebooked", () => {
 describe("already on the schedule", () => {
   it("closes the row as a false alarm, without claiming it first", async () => {
     open([NEVER, DUPLICATE]);
-    click(await screen.findByRole("button", { name: "Already on the schedule: Jordan Ellis" }));
+    await markAlready("Jordan Ellis");
     expect(headline()).toMatch(/^1 patient needs a call back\./);
     expect(doneGroup().textContent).toContain("Jordan Ellis. Marked already on the schedule.");
     expect(doneGroup().open).toBe(true);
@@ -192,9 +197,42 @@ describe("already on the schedule", () => {
   it("is also there while claimed", async () => {
     open([NEVER]);
     await claim("Jordan Ellis");
-    click(screen.getByRole("button", { name: "Already on the schedule: Jordan Ellis" }));
+    await markAlready("Jordan Ellis");
     expect(doneGroup().textContent).toContain("Marked already on the schedule.");
     expect(headline()).toBe("No one else needs a call back.");
+  });
+
+  it("asks once, inline, before closing, and Cancel leaves the row as it was", async () => {
+    open([NEVER, DUPLICATE]);
+    click(await screen.findByRole("button", { name: "Already on the schedule: Jordan Ellis" }));
+    const row = rowOf("Jordan Ellis");
+    expect(row.textContent).toContain("Mark as already on the schedule? This closes the row.");
+    expect(screen.queryByText("Done today")).toBeNull();
+    expect(headline()).toMatch(/^2 patients need a call back\./);
+    click(within(row).getByRole("button", { name: "Cancel" }));
+    expect(within(rowOf("Jordan Ellis")).getByRole("button", { name: "Already on the schedule: Jordan Ellis" })).toBeInTheDocument();
+    expect(screen.queryByText("Done today")).toBeNull();
+  });
+
+  it("can be undone from Done today: the row comes back and the counts follow", async () => {
+    open([NEVER, DUPLICATE]);
+    await markAlready("Jordan Ellis");
+    expect(headline()).toMatch(/^1 patient needs a call back\./);
+    expect(screen.getByRole("status", { hidden: true }).parentElement?.textContent).toContain("1 marked already on the schedule by the front desk.");
+    click(within(doneGroup()).getByRole("button", { name: "Undo: Jordan Ellis" }));
+    expect(headline()).toMatch(/^2 patients need a call back\./);
+    expect(screen.queryByText("Done today")).toBeNull();
+    expect(document.body.textContent).not.toContain("marked already on the schedule by the front desk");
+    expect(within(rowOf("Jordan Ellis")).getByRole("button", { name: "I'll call Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("keeps Overhear's own count apart from what the front desk marked", async () => {
+    open([NEVER, DUPLICATE]);
+    const before = screen.getByText(/of \d+ bookings? from these calls/).textContent;
+    await markAlready("Jordan Ellis");
+    const after = screen.getByText(/of \d+ bookings? from these calls/).textContent;
+    expect(after).toContain(before!.match(/\d+ of \d+ bookings? from these calls (is|are) on the schedule\./)![0]);
+    expect(after).toContain("1 marked already on the schedule by the front desk.");
   });
 
   it("shows no Done today group while nothing is closed", async () => {
@@ -206,40 +244,56 @@ describe("already on the schedule", () => {
 describe("send to your vendor", () => {
   it("copies the absolute link to the report, says Link copied and notes it on the row", async () => {
     open([NEVER, DUPLICATE]);
-    click(await screen.findByRole("button", { name: "Send to your vendor for Jordan Ellis" }));
+    click(await screen.findByRole("button", { name: "Copy link for your vendor for Jordan Ellis" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/reports/${encodeURIComponent(NEVER.callId)}`);
     const row = rowOf("Jordan Ellis");
     await waitFor(() => expect(row.textContent).toContain("Link copied"));
-    expect(row.textContent).toMatch(/Sent to your vendor at \d{1,2}:\d{2} [AP]M\./);
+    expect(row.textContent).toMatch(/Link copied for your vendor at \d{1,2}:\d{2} [AP]M\./);
     expect(headline()).toMatch(/^2 patients need a call back\./);
   });
 
   it("carries the vendor note into Done today when the row is closed after", async () => {
     open([NEVER]);
-    click(await screen.findByRole("button", { name: "Send to your vendor for Jordan Ellis" }));
-    await waitFor(() => expect(rowOf("Jordan Ellis").textContent).toContain("Sent to your vendor at"));
-    click(screen.getByRole("button", { name: "Already on the schedule: Jordan Ellis" }));
-    expect(doneGroup().textContent).toContain("Marked already on the schedule. Sent to your vendor.");
+    click(await screen.findByRole("button", { name: "Copy link for your vendor for Jordan Ellis" }));
+    await waitFor(() => expect(rowOf("Jordan Ellis").textContent).toContain("Link copied for your vendor at"));
+    await markAlready("Jordan Ellis");
+    expect(doneGroup().textContent).toContain("Marked already on the schedule. Link copied for your vendor.");
   });
 
   it("offers a booking that could not be checked only that action", async () => {
     open([NEVER, FAILED_READ]);
     const group = await screen.findByRole("region", { name: /Couldn't check yet/ });
-    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Send to your vendor"]);
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Copy link for your vendor"]);
     click(within(group).getByRole("button"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`/reports/${encodeURIComponent(FAILED_READ.callId)}`)));
     await waitFor(() => expect(within(group).getByText("Link copied")).toBeInTheDocument());
-    expect(group.textContent).toMatch(/Sent to your vendor at/);
+    expect(group.textContent).toMatch(/Link copied for your vendor at/);
   });
 
   it("says so when the link could not be copied, and notes nothing on the row", async () => {
     writeText.mockRejectedValue(new Error("denied"));
     open([NEVER]);
-    click(await screen.findByRole("button", { name: "Send to your vendor for Jordan Ellis" }));
+    click(await screen.findByRole("button", { name: "Copy link for your vendor for Jordan Ellis" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't copy the link.");
-    expect(rowOf("Jordan Ellis").textContent).not.toContain("Sent to your vendor at");
+    expect(rowOf("Jordan Ellis").textContent).not.toContain("Link copied for your vendor at");
     expect(screen.queryByText("Link copied")).toBeNull();
+  });
+
+  it("shows the link in a read-only field to copy by hand when the clipboard fails", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    open([NEVER]);
+    click(await screen.findByRole("button", { name: "Copy link for your vendor for Jordan Ellis" }));
+    const field = (await within(rowOf("Jordan Ellis")).findByLabelText("Link to the report")) as HTMLInputElement;
+    expect(field).toHaveAttribute("readonly");
+    expect(field.value).toBe(`${window.location.origin}/reports/${encodeURIComponent(NEVER.callId)}`);
+  });
+
+  it("names Hand back for people who use a screen reader", async () => {
+    open([NEVER]);
+    await claim("Jordan Ellis");
+    const hand = within(rowOf("Jordan Ellis")).getByRole("button", { name: "Hand back" });
+    expect(hand).toHaveAccessibleDescription("Let someone else take this call.");
   });
 });
 
@@ -248,7 +302,7 @@ describe("what is kept, hosted copy", () => {
     const first = open([NEVER, DUPLICATE]);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Left a message" }));
-    click(screen.getByRole("button", { name: "Already on the schedule: Daniel Okafor" }));
+    await markAlready("Daniel Okafor");
     first.unmount();
 
     open([NEVER, DUPLICATE]);
@@ -353,8 +407,8 @@ describe("the page around the rows", () => {
 
   it("reads the Done today group in the order they were closed, newest first", async () => {
     open([NEVER, DUPLICATE]);
-    click(await screen.findByRole("button", { name: "Already on the schedule: Daniel Okafor" }));
-    click(screen.getByRole("button", { name: "Already on the schedule: Jordan Ellis" }));
+    await markAlready("Daniel Okafor");
+    await markAlready("Jordan Ellis");
     const items = within(doneGroup()).getAllByRole("listitem");
     expect(items.map((li) => li.textContent?.split(".")[0])).toEqual(["Jordan Ellis", "Daniel Okafor"]);
   });

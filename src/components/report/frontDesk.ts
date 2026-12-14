@@ -8,7 +8,7 @@ import { spokenValues, type MatchContext } from "@/engine/spoken";
 import type { CallReport, ContractId, Detection, Finding, Item } from "@/report/schema";
 import { ABOUT_KIND, CONTRACT_NOUN, LOOK_AT, TODO } from "@/report/labels";
 import { citedClaims } from "./claims";
-import { formatStarted } from "./format";
+import { formatStarted, reportZone } from "./format";
 
 type ToolCall = Extract<Item, { kind: "tool_call" }>;
 type Kind = keyof typeof ABOUT_KIND;
@@ -86,7 +86,7 @@ export function patientStripOf(report: CallReport): PatientStrip {
   const patient = patientName(report);
   if (patient) strip.patient = patient;
   const { callStartMs } = report.evidence;
-  const when = callStartMs === null ? null : formatStarted(callStartMs, report.timezone);
+  const when = callStartMs === null ? null : formatStarted(callStartMs, reportZone(report), false);
   if (when) strip.when = when;
   const kind = aboutKind(report);
   if (kind) strip.about = ABOUT_KIND[kind];

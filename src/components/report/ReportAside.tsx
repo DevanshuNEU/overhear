@@ -5,17 +5,17 @@ import type { CallReport } from "@/report/schema";
 import { DETAILS_LABEL, FACT_LABEL, KEY_FACTS_LABEL, PLATFORM_LABEL, evidenceFact, formatDuration } from "@/report/labels";
 import { CopyId } from "./CopyId";
 import { NextSteps } from "./NextSteps";
-import { formatStarted } from "./format";
+import { formatStarted, reportZone } from "./format";
 import { nextStepsOf } from "./stepsOf";
 
 function details(report: CallReport): { label: string; value: string }[] {
   const { evidence } = report;
-  const started = evidence.callStartMs === null ? null : formatStarted(evidence.callStartMs, report.timezone);
+  const started = evidence.callStartMs === null ? null : formatStarted(evidence.callStartMs, reportZone(report));
   const list = [
     { label: FACT_LABEL.platform, value: PLATFORM_LABEL[report.platform] },
     Number.isFinite(evidence.callFields.duration_ms) && (evidence.callFields.duration_ms ?? -1) >= 0 ? { label: FACT_LABEL.length, value: formatDuration(evidence.callFields.duration_ms ?? 0) } : null,
     started ? { label: FACT_LABEL.started, value: started } : null,
-    { label: FACT_LABEL.evidence, value: evidenceFact(evidence.tier, evidence.gaps.length) },
+    { label: FACT_LABEL.evidence, value: evidenceFact(evidence.tier, evidence.gaps.length, evidence.items.some((i) => i.kind === "schedule_read" && i.outcome !== "could_not_read")) },
   ];
   return list.filter((f): f is { label: string; value: string } => f !== null);
 }

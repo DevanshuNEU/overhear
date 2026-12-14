@@ -10,9 +10,15 @@ export const DESK_WORDS = {
   couldntReach: "Couldn't reach",
   handBack: "Hand back",
   alreadyOn: "Already on the schedule",
-  vendor: "Send to your vendor",
+  vendor: "Copy link for your vendor",
   linkCopied: "Link copied",
-  copyFailed: "Couldn't copy the link. Open the call and copy its address instead.",
+  copyFailed: "Couldn't copy the link. Select it below and copy it by hand.",
+  linkField: "Link to the report",
+  handBackHint: "Let someone else take this call.",
+  confirmAlready: "Mark as already on the schedule? This closes the row.",
+  confirm: "Confirm",
+  cancel: "Cancel",
+  undo: "Undo",
   saveFailed: "That didn't save. It shows here, but it won't be here after you reload.",
   checkAgain: "Check again",
   reopen: "Reopen",
@@ -29,7 +35,7 @@ export const DESK_WORDS = {
   notes: {
     leftMessage: (time: string) => `Left a message at ${time}.`,
     couldntReach: (first: string | undefined, time: string) => `Couldn't reach ${first ?? "them"} at ${time}.`,
-    sentToVendor: (time: string) => `Sent to your vendor at ${time}.`,
+    sentToVendor: (time: string) => `Link copied for your vendor at ${time}.`,
   },
   done: {
     rebooked: "Rebooked.",
@@ -44,7 +50,7 @@ export const DESK_WORDS = {
     cantCheck: "Overhear can't tell which patient this booking was for, so check it in Open Dental.",
 
     falseAlarm: "Marked already on the schedule.",
-    sentToVendor: "Sent to your vendor.",
+    sentToVendor: "Link copied for your vendor.",
   },
   announce: {
     claimed: (who: string) => `You're calling ${who}.`,

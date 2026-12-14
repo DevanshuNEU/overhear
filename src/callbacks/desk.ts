@@ -76,6 +76,8 @@ function step(row: RowDesk, type: DeskEventType, atMs: number, visit?: string): 
         return row;
     }
   }
+  // A row marked already on the schedule can be undone: it reopens.
+  if (row.status === "false_alarm") return type === "reopened" ? reopened(row) : type === "sent_to_vendor" && row.vendorAtMs === undefined ? { ...row, vendorAtMs: atMs } : row;
   if (isClosedStatus(row.status)) return row;
   switch (type) {
     case "claimed":

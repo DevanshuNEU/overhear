@@ -51,7 +51,13 @@ describe("the patient", () => {
 
 describe("the call strip", () => {
   it("says when the call happened, in the report’s own zone", () => {
-    expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 20:42 UTC");
+    expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 8:42 PM");
+  });
+
+  it("uses the practice zone the call-back list uses, and does not name it (the call details do)", () => {
+    const report = bookingFailed();
+    report.policy = { ...report.policy, schedule: { ...(report.policy.schedule ?? {}), practiceTz: "America/Los_Angeles" } } as typeof report.policy;
+    expect(patientStripOf(report).when).toBe("Nov 5, 2026, 12:42 PM");
   });
 
   it("says what the call was about: the request when there is one, else what the agent did", () => {

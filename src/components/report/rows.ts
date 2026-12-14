@@ -8,7 +8,7 @@ type Turn = Extract<Item, { kind: "turn" }>;
 
 export type TimelineRow = { seqs: number[] } & ({ kind: "speech"; role: Turn["role"]; turns: Turn[] } | { kind: "action"; entry: DidEntry });
 
-export function timelineRows(evidence: Evidence): TimelineRow[] {
+export function timelineRows(evidence: Evidence, tz?: string): TimelineRow[] {
   const rows: TimelineRow[] = [];
   const { resultFor, callFor } = pairActions(evidence);
   for (const item of evidence.items) {
@@ -26,7 +26,7 @@ export function timelineRows(evidence: Evidence): TimelineRow[] {
       const entry = call ? describeAction(call, item) : describeRepeatResult(evidence, item);
       rows.push({ kind: "action", entry, seqs: entry.seqs });
     } else {
-      rows.push({ kind: "action", entry: describeActions(evidence, [item.seq])[0], seqs: [item.seq] });
+      rows.push({ kind: "action", entry: describeActions(evidence, [item.seq], tz)[0], seqs: [item.seq] });
     }
   }
   return rows;

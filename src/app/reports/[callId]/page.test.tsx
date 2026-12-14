@@ -108,7 +108,7 @@ describe("/reports/[callId]", () => {
       }
     });
 
-    it("explains each edited case: what was changed and a link to the real call it came from", async () => {
+    it("explains each edited case: what was changed and a link to the original, unedited call", async () => {
       expect(ids("edit")).toHaveLength(6);
       const known = new Set(Object.keys(sampleKinds()));
       for (const id of ids("edit")) {
@@ -116,7 +116,7 @@ describe("/reports/[callId]", () => {
         const note = container.querySelector("[data-edit-note]");
         expect(note, id).not.toBeNull();
         expect(note!.textContent).toMatch(/^What was changed: \S/);
-        const href = screen.getByRole("link", { name: "See the real call it came from" }).getAttribute("href")!;
+        const href = screen.getByRole("link", { name: "See the original, unedited call" }).getAttribute("href")!;
         expect(known.has(href.replace("/reports/", "")), href).toBe(true);
         unmount();
       }

@@ -32,7 +32,7 @@ describe("the Did line on an example card says the decisive fact", () => {
 
   it("b: the tool failed, so it says what the tool answered", () => {
     const r = report("call_mut_booking_result_failed");
-    expect(decisiveDid(r.evidence, firstBrokenFinding(r)!.finding)).toBe("book_appointment failed: “slot_taken”.");
+    expect(decisiveDid(r.evidence, firstBrokenFinding(r)!.finding)).toBe("book_appointment failed: “that time was already taken”.");
   });
 
   it("b: a failed tool that gave no error says only that it failed", () => {
