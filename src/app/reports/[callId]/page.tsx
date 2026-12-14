@@ -7,7 +7,7 @@ import { CallReportView } from "@/components/report/CallReportView";
 import { LoadingView } from "@/components/report/LoadingView";
 import { UnreadableView } from "@/components/report/UnreadableView";
 import { getFileReport } from "@/files/store";
-import { checkingStatus } from "@/local-schedule/status";
+import { reportAfterChecking } from "@/local-schedule/status";
 import { kickScheduleTick } from "@/local-schedule/tick";
 import { isLocalMode } from "@/pull/local";
 import { PAGE_NAME, PRIVATE_PREVIEW, PROVENANCE, REPORT_TITLE, reportTabTitle, samplePreviewDescription } from "@/report/labels";
@@ -56,6 +56,7 @@ export default async function ReportPage({ params }: Props) {
   // "Keep as a test" is for a real Retell call on this computer: never the hosted demo, never one of the built-in
   // samples, and never a call read from a file (keeping one reads the call from Retell again).
   // A visitor's own demo call that still waits on a read of the clinic's schedule has no verdict yet: it says so, and the page fills in when the read lands.
+  let report = found.report;
   const isSample = SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) || sampleReport(found.report.callId) !== undefined;
   if (!isLocalMode() && !isSample) {
     const { demoCallWaitingFor } = await import("@/demo-call/report-source");
@@ -64,8 +65,10 @@ export default async function ReportPage({ params }: Props) {
   }
   // A local call whose booking is still being checked on the clinic's schedule has no verdict yet: the same calm state, and the page renders again every few seconds.
   if (isLocalMode() && !isSample) {
-    const checking = await checkingStatus(callId);
-    if (checking) return <ReportChecking key={String(checking.dueInSec ?? "later")} callId={callId} dueInSec={checking.dueInSec} refreshOnly />;
+    const after = await reportAfterChecking(callId, getReport);
+    if (after.checking) return <ReportChecking key={String(after.checking.dueInSec ?? "later")} callId={callId} dueInSec={after.checking.dueInSec} refreshOnly />;
+    // The report as it stands now: a tick may have finished since the first read above.
+    if (after.fresh.status === "found") report = after.fresh.report;
   }
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
   // On a hosted copy the verdict says where the call came from: the built-in samples are real calls or edits of them.
@@ -74,7 +77,7 @@ export default async function ReportPage({ params }: Props) {
   const edit = edited ? { changed: edited.changed, href: `/reports/${edited.sourceCallId}` } : undefined;
   return (
     <Suspense fallback={<LoadingView />}>
-      <Ready report={found.report} wait={readyDelay(found.report.callId)} keep={keep} provenance={kind ? PROVENANCE[kind] : undefined} edit={edit} />
+      <Ready report={report} wait={readyDelay(found.report.callId)} keep={keep} provenance={kind ? PROVENANCE[kind] : undefined} edit={edit} />
     </Suspense>
   );
 }

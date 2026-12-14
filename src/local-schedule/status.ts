@@ -29,3 +29,18 @@ export async function checkingStatus(callId: string, now: number = Date.now(), s
     return {};
   }
 }
+
+/**
+ * What the report page needs in one go: whether the call is still being checked and, when it is not, the report read again
+ * afterwards. A tick can finish between the page's first read of the report and the flag going down; without the second read
+ * the page would show the first pass's verdict and nothing would ever refresh it.
+ */
+export async function reportAfterChecking<T>(
+  callId: string,
+  read: (callId: string) => Promise<T>,
+  status: (callId: string) => Promise<CheckingStatus | null> = checkingStatus,
+): Promise<{ checking: CheckingStatus; fresh?: undefined } | { checking: null; fresh: T }> {
+  const checking = await status(callId);
+  if (checking) return { checking };
+  return { checking: null, fresh: await read(callId) };
+}

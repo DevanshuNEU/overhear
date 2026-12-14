@@ -17,7 +17,7 @@ import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendenta
 import { listChecks, localCheckStore } from "@/schedule/store";
 import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
-import { checkingStatus } from "./status";
+import { checkingStatus, reportAfterChecking } from "./status";
 import { scheduleFor } from "./rejudge";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
 
@@ -249,6 +249,13 @@ describe("the reads the engine gets", () => {
     expect(s.reads.map((r) => r.history.status)).toEqual(["read", "not_read"]);
   });
 
+  it("holds back the history of the latest read by time, not the last in the array, when a clock stepped back", () => {
+    const failed = { ...absent(DUE + 10_000), outcome: "could_not_read" as const, reason: "network" as const, history: { status: "not_read" as const } };
+    const s = scheduleFor([check([absent(DUE + 40_000), failed])], DUE + 50_000);
+    // The engine judges the read made at DUE + 40 s as the latest: its single absence must not stand as "never made".
+    expect(s.reads.map((r) => [r.readAtMs, r.history.status])).toEqual([[DUE + 10_000, "not_read"], [DUE + 40_000, "not_read"]]);
+  });
+
   it("is judged as of the later of now and the newest read", () => {
     expect(scheduleFor([check([absent(DUE + 90_000)])], DUE).asOfMs).toBe(DUE + 90_000);
   });
@@ -358,6 +365,77 @@ describe("the first pass, a re-pull and a retry", () => {
     await retryCall(CALL, retellTune);
     expect(verdictOf()).toBe("passed");
     expect(row(again)).toMatchObject({ verdict: "passed" });
+  });
+});
+
+describe("a booking with no known call end", () => {
+  it("is not Checking, because no check will be made for it, and keeps its first-pass verdict", async () => {
+    const noEnd = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const rec = { ...record(), duration_ms: undefined, end_timestamp: undefined } as Record<string, unknown>;
+      if (url.pathname === "/v3/list-calls") return json({ items: [{ call_id: CALL, call_status: "ended", start_timestamp: START, agent_id: "agent_demo" }], has_more: false });
+      return json(rec);
+    }) as typeof fetch;
+    const noEndAnalyze: Analyze = (raw, schedule) => {
+      const r = { ...(raw as Record<string, unknown>) };
+      delete (r as { call_fields?: unknown }).call_fields;
+      return analyzer()(r, schedule);
+    };
+    const id = startPull({ n: 1, analyze: noEndAnalyze, ...retellTune, fetch: noEnd });
+    await whenSettled(id);
+    const out = getOutcome(CALL)!.outcome;
+    expect(out.kind).toBe("report");
+    if (out.kind === "report") expect(out.report.evidence.callFields.duration_ms).toBeUndefined();
+    expect(row(id).checking).toBeUndefined();
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(hasRawForTests(CALL)).toBe(false);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks).toEqual([]);
+  });
+});
+
+describe("a stale second pass", () => {
+  it("is dropped when a newer commit landed while it waited for the raw record", async () => {
+    const pullId = await pullOne();
+    dropRawForTests(CALL);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = (async (input: RequestInfo | URL) => {
+      await gate;
+      return retellFetch(input);
+    }) as typeof fetch;
+    const input = { schedule: { reads: [], asOfMs: clock.now() }, checking: false, signature: "old" };
+    const older = rejudge(CALL, input, { ...retellTune, fetch: slow });
+    await new Promise((r) => setImmediate(r));
+    // A newer first pass lands (a Retry): the older second pass must not overwrite it.
+    await retryCall(CALL, retellTune);
+    const newer = getOutcome(CALL)!.outcome;
+    expect(row(pullId).checking).toBe(true);
+    release();
+    expect(await older).toBeNull();
+    expect(getOutcome(CALL)!.outcome).toBe(newer);
+    expect(row(pullId).checking).toBe(true);
+  });
+});
+
+describe("the report page's second read", () => {
+  it("reads the report again once the call is no longer being checked", async () => {
+    const reads: string[] = [];
+    const read = async (id: string) => {
+      reads.push(id);
+      return reads.length === 1 ? "first pass" : "settled";
+    };
+    await read(CALL);
+    const out = await reportAfterChecking(CALL, read, async () => null);
+    expect(out).toEqual({ checking: null, fresh: "settled" });
+    expect(reads).toHaveLength(2);
+  });
+
+  it("does not read the report again while the call is being checked", async () => {
+    const read = vi.fn(async () => "x");
+    const out = await reportAfterChecking(CALL, read, async () => ({ dueInSec: 5 }));
+    expect(out).toEqual({ checking: { dueInSec: 5 } });
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

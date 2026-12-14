@@ -5,10 +5,10 @@
 // pull and held only in a closure: it is never in the store, in a progress answer or in an error.
 // The analyzer is a parameter, so this file does not depend on the engine.
 import { randomUUID } from "node:crypto";
-import { readsNeeded } from "@/engine/schedule-refs";
 import type { EngineOptions, Outcome } from "@/engine/types";
 import { answerOf } from "@/components/report/answer";
 import type { CallReport, Note, Platform, Verdict } from "@/report/schema";
+import { checkPlan, hasCheckableBooking } from "@/schedule/read-helpers";
 import { createLimiter, POOL_SIZE, runPool, type Limiter, type PoolError, type PoolResult } from "./pool";
 import { PULL_ERROR_MESSAGE, type PullErrorCode } from "./labels";
 import { isLocalMode } from "./local";
@@ -75,6 +75,8 @@ type Entry = {
   checking?: boolean;
   /** Open Dental is not connected (no keys), so a booking with no conclusive check could not be looked up. */
   notConnected?: boolean;
+  /** Counts every commit of an outcome (a pull, a retry, a second pass). A second pass that began before the latest commit is stale and is dropped. */
+  gen?: number;
   /** What the last second pass was judged from, so an unchanged check is not judged again. */
   judgedWith?: string;
   /** When a failed refetch of the raw record may be tried again. */
@@ -161,13 +163,17 @@ export const MAX_RAW_KEPT = 60;
 function madeBooking(outcome: Outcome | null): boolean {
   if (outcome?.kind !== "report" || outcome.report.policy.schedule === undefined) return false;
   try {
-    return readsNeeded(outcome.report.evidence, outcome.report.policy).length > 0;
+    return hasCheckableBooking(checkPlan(outcome.report.evidence, outcome.report.policy));
   } catch {
     return false;
   }
 }
 
 /** Keeps a booking call's raw record in memory for the second pass, and drops the oldest kept record past the cap. Never written to disk. */
+const commit = (entry: Entry) => {
+  entry.gen = (entry.gen ?? 0) + 1;
+};
+
 function keepRaw(store: Store, entry: Entry, raw: unknown) {
   if (raw === undefined || !madeBooking(entry.outcome)) {
     delete entry.raw;
@@ -255,6 +261,7 @@ async function run(state: PullState, opts: { n: number; analyze: Analyze; key?: 
     if (entry && entry.pullId !== progress.id) return;
     if (entry) {
       entry.outcome = outcome;
+      commit(entry);
       keepRaw(store, entry, raw);
       // A booking whose place on the schedule is still to be checked has no verdict yet. The checks already stored (a re-pull) judge it again at once.
       entry.checking = madeBooking(outcome);
@@ -379,6 +386,8 @@ export async function rejudge(callId: string, input: RejudgeInput, opts: { key?:
     const entry = store.calls.get(callId);
     if (!entry || entry.outcome?.kind !== "report") return null;
     if (entry.judgedWith === input.signature) return null;
+    // Anything committed to this entry after this point (a pull, a retry, a newer second pass) makes this judgment stale.
+    const gen = entry.gen ?? 0;
     let raw = entry.raw;
     if (raw === undefined) {
       const at = (opts.now ?? Date.now)();
@@ -387,7 +396,7 @@ export async function rejudge(callId: string, input: RejudgeInput, opts: { key?:
       if (key === null) return null;
       const got = await runLimited(() => getCall(key, callId, opts), opts);
       // Disconnect, or a newer pull, took the call while it was fetched: store nothing.
-      if (store.calls.get(callId) !== entry) return null;
+      if (store.calls.get(callId) !== entry || (entry.gen ?? 0) !== gen) return null;
       if (!got.ok) {
         entry.rawRetryAtMs = (opts.now ?? Date.now)() + REFETCH_RETRY_MS;
         return null;
@@ -395,8 +404,9 @@ export async function rejudge(callId: string, input: RejudgeInput, opts: { key?:
       raw = got.value;
     }
     const outcome = safeAnalyze(entry.analyze, raw, callId, input.schedule);
-    if (outcome.kind !== "report" || store.calls.get(callId) !== entry) return null;
+    if (outcome.kind !== "report" || store.calls.get(callId) !== entry || (entry.gen ?? 0) !== gen) return null;
     entry.outcome = outcome;
+    commit(entry);
     entry.checking = input.checking;
     entry.notConnected = input.notConnected === true;
     entry.judgedWith = input.signature;
@@ -471,6 +481,7 @@ export async function retryCall(callId: string, opts: { key?: string } & PullTun
     outcome = res.ok ? res.value : failed(PULL_ERROR_MESSAGE[errorCode((res.error as PoolError).code)]);
   }
   entry.outcome = outcome;
+  commit(entry);
   keepRaw(store, entry, raw);
   entry.checking = madeBooking(outcome);
   delete entry.notConnected;
