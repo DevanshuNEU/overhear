@@ -32,6 +32,15 @@ describe("tool route", () => {
     const res = await checkAvailability(reqOf("bad", { name: "check_availability", call: { call_id: "c1" }, args: {} }));
     expect(res.status).toBe(401);
   });
+  it("serves a text chat with the same agent, which sends chat in place of call", async () => {
+    const res = await checkAvailability(reqOf("good", { name: "check_availability", chat: { chat_id: "chat_1" }, args: {} }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).slots).toHaveLength(1);
+  });
+  it("answers 400, not a crash, when neither a call nor a chat id is sent", async () => {
+    const res = await checkAvailability(reqOf("good", { name: "check_availability", args: {} }));
+    expect(res.status).toBe(400);
+  });
   it("returns open slots on valid signature", async () => {
     const res = await checkAvailability(reqOf("good", { name: "check_availability", call: { call_id: "c1" }, args: {} }));
     expect(res.status).toBe(200);
