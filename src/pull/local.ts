@@ -14,7 +14,7 @@
 // - A call screen (/reports/...) opened by another website as an image, script, frame or fetch is refused: opening
 //   one can cost a Retell request, so a page that loops over made-up ids must not be able to spend them. Only a
 //   top-level navigation (the user following a link) may come from another site. See isCrossSiteSubresource.
-// - A read of the pinned calls (/api/pins), the agent list (/api/agents) or a test call's result (/api/test-calls) from
+// - A read of the Open Dental keys status (/api/schedule-keys), the pinned calls (/api/pins), the agent list (/api/agents) or a test call's result (/api/test-calls) from
 //   another site or another port is refused however it is made, so a page that loops over it cannot make the server run the
 //   full check of every pin or spend Retell requests. See isCrossSitePinRead.
 // - Every answer forbids framing (FRAME_HEADERS), so a page on another site cannot frame the local server to
@@ -80,12 +80,12 @@ export function forbidFraming(headers: Headers): void {
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
-// The routes that hold or use the key: the key itself, pulls, per-call refetches, pinned calls, the agent list and test
-// calls, and the files the person opened (/api/files). Hosted copies answer 404.
-const PRODUCT_API_PREFIXES = ["/api/connect", "/api/pulls", "/api/calls", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
+// The routes that hold or use the key: the key itself, the Open Dental keys, pulls, per-call refetches, pinned calls, the agent list and test
+// calls, and the files the person opened (/api/files), plus the local-only Open Dental settings page. Hosted copies answer 404.
+const PRODUCT_API_PREFIXES = ["/api/connect", "/api/schedule-keys", "/settings/open-dental", "/api/pulls", "/api/calls", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
 
 // The routes whose GET no other site may make: nothing here is meant to be opened from a link.
-const NO_CROSS_SITE_READ = ["/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
+const NO_CROSS_SITE_READ = ["/api/schedule-keys", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
 
 /** True for a path under one of the product API routes, matched on a path boundary. */
 export function isProductApiPath(pathname: string): boolean {

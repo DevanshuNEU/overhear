@@ -179,3 +179,15 @@ describe("key store", () => {
     expect(fs.existsSync(configPath())).toBe(false);
   });
 });
+
+describe("a folder inside a git repository", () => {
+  it("refuses to write the key there, with a fixed sentence, and creates nothing", async () => {
+    fs.mkdirSync(path.join(home, ".git"));
+    const inside = path.join(home, "dot-overhear");
+    const err = await writeKey(KEY).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KeyStoreError);
+    expect((err as KeyStoreError).message).toContain("git repository");
+    expect((err as KeyStoreError).message).not.toContain("STORETEST");
+    expect(fs.existsSync(inside)).toBe(false);
+  });
+});

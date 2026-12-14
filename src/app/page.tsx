@@ -11,6 +11,7 @@ import { displayConfigPath, hasKey, KeyStoreError } from "@/pull/key-store";
 import { isLocalMode } from "@/pull/local";
 import type { ConnectError } from "@/pull/labels";
 import { logSafe, safeError } from "@/pull/redact";
+import { openDentalConnected } from "@/schedule/opendental/connected";
 import { isSeptemberTransfer } from "./claimCard";
 import { exampleCards } from "./exampleCardData";
 import { HomeScreen } from "./HomeScreen";
@@ -43,5 +44,5 @@ export default async function Home({ searchParams }: Props = {}) {
   if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} sources={sampleSourceCounts()} featured={leadSample().report} heroTransfer={isSeptemberTransfer(leadSample().report, leadSample().row.startedAt)} kinds={sampleKinds()} examples={exampleCards()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
 
   const { stored, storeError } = await savedKey();
-  return <HomeScreen stored={stored} location={displayConfigPath()} storeError={storeError} filesOpen={hasFiles()} />;
+  return <HomeScreen stored={stored} location={displayConfigPath()} storeError={storeError} filesOpen={hasFiles()} openDental={await openDentalConnected()} />;
 }

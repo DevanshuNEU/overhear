@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_WORDS, type CallbackView, type ViewCouldnt, type ViewRow } from "@/callbacks/view";
 import { URGENCY_WORDS } from "@/callbacks/words";
+import { OpenDentalLine } from "../OpenDentalLine";
 import { ProductNav, type NavView } from "../ProductNav";
 
 const LINK_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
@@ -102,6 +103,7 @@ export function CallbackScreen({
   after,
   hosted = true,
   navView,
+  openDental,
 }: {
   view: CallbackView;
   actions?: RowSlot;
@@ -110,6 +112,8 @@ export function CallbackScreen({
   after?: ReactNode;
   hosted?: boolean;
   navView?: NavView;
+  /** Local mode: whether Open Dental keys are saved. Shows the quiet Open Dental line. Unset: no line. */
+  openDental?: boolean;
 }) {
   const { rows, couldntCheck } = view;
   return (
@@ -119,6 +123,7 @@ export function CallbackScreen({
       </a>
       <div className="mx-auto max-w-[1104px] px-6 pb-16 pt-6 sm:px-8">
         {hosted ? <ProductNav hosted current="callbacks" /> : <ProductNav view={navView} current="callbacks" />}
+        {!hosted && openDental !== undefined ? <OpenDentalLine connected={openDental} /> : null}
         <main id="main" tabIndex={-1} className="outline-none">
           <h1 className="max-w-[30em] text-balance font-display text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[32px] sm:leading-[1.2]">
             {view.headline}

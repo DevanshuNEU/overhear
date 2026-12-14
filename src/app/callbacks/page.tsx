@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { loadCallbackView } from "@/callbacks/load";
 import { isLocalMode } from "@/pull/local";
 import { navView } from "@/app/navView";
+import { openDentalConnected } from "@/schedule/opendental/connected";
 import { PAGE_WORDS } from "@/callbacks/view";
 import { CallbackDesk } from "./CallbackDesk";
 
@@ -15,5 +16,5 @@ export const metadata: Metadata = { title: `${PAGE_WORDS.title} - Overhear`, rob
 export default async function CallbacksPage() {
   // The local copy gets the local nav with the same view its other pages resolve (Retell, files or both).
   const local = isLocalMode();
-  return <CallbackDesk view={await loadCallbackView()} mode={local ? "local" : "session"} hosted={!local} navView={local ? await navView() : undefined} />;
+  return <CallbackDesk view={await loadCallbackView()} mode={local ? "local" : "session"} hosted={!local} navView={local ? await navView() : undefined} openDental={local ? await openDentalConnected() : undefined} />;
 }

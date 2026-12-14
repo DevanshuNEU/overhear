@@ -20,14 +20,16 @@ type Props = {
   storeError?: ConnectError;
   /** Session report files are open on this computer, so the nav also links to them. */
   filesOpen?: boolean;
+  /** Open Dental keys are saved. Unset: the call list shows no Open Dental line. */
+  openDental?: boolean;
 };
 
-export function HomeScreen({ stored, location, storeError, filesOpen = false }: Props) {
+export function HomeScreen({ stored, location, storeError, filesOpen = false, openDental }: Props) {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>(stored ? { kind: "list" } : { kind: "connect" });
   const connected = useCallback(() => setScreen({ kind: "list" }), []);
   const disconnected = useCallback((notice?: Extract<ConnectError, "bad_key">) => setScreen({ kind: "connect", notice }), []);
 
-  if (screen.kind === "list") return <CallListScreen location={location} onDisconnected={disconnected} filesOpen={filesOpen} />;
+  if (screen.kind === "list") return <CallListScreen location={location} onDisconnected={disconnected} filesOpen={filesOpen} openDental={openDental} />;
   return <ConnectScreen key={screen.notice ?? "plain"} location={location} storeError={storeError} notice={screen.notice} onConnected={connected} onFilesOpened={() => router.push("/files")} />;
 }
