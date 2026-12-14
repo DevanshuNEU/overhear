@@ -113,6 +113,11 @@ describe("/privacy", () => {
     expect(all).not.toMatch(/@/);
   });
 
+  it("backs the telemetry sentence: the local script turns off Next.js usage reports", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts.local).toContain("NEXT_TELEMETRY_DISABLED=1");
+  });
+
   it("links Contact to the new-issue page", () => {
     vi.stubEnv("OVERHEAR_LOCAL", "");
     render(<PrivacyPage />);

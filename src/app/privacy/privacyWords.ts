@@ -104,7 +104,10 @@ const everywhere: PlainSection = {
   id: "everywhere",
   heading: "Everywhere",
   answer: "No AI model reads a call. Overhear’s checks are plain code rules.",
-  points: ["Overhear does not train AI models on calls.", "Its code has no analytics or tracking."],
+  points: [
+    "Overhear does not train AI models on calls.",
+    "Its code has no analytics or tracking. On your own copy, it also turns off the anonymous usage reports of Next.js, the framework it runs on.",
+  ],
   checked: ["src/engine/purity.test.ts", "src/engine/check.ts", "package.json"],
 };
 
@@ -125,18 +128,18 @@ export const PRIVACY_WORDS = {
       remove: "Remove it with Disconnect in Open Dental settings. A copy of the list also sits in each check file.",
     },
     {
-      name: "checks/ one file per booking",
+      name: "checks/ (one file per booking)",
       holds:
         "The call id, the appointment number, the patient number, the status, the start time, the times Open Dental recorded, the provider and room numbers, and each read with its time. No patient name, phone number, appointment note or call text.",
       remove: "Delete the checks folder.",
     },
     {
-      name: "callbacks/ one file per row",
+      name: "callbacks/ (one file per row)",
       holds: "The row’s key and what the front desk did, each with a time. No name, no phone number, no call text.",
       remove: "Delete the callbacks folder.",
     },
     {
-      name: "pinned/ one file per kept test",
+      name: "pinned/ (one file per kept test)",
       holds: "Made only when you press Keep as a test on a call. A trimmed copy of that call: the transcript and the tool arguments and results. That can include a patient’s name, date of birth and health details.",
       remove: "Press Remove beside the kept test, or delete the pinned folder.",
     },
