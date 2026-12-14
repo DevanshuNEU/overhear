@@ -297,6 +297,52 @@ describe("send to your vendor", () => {
   });
 });
 
+describe("send to your vendor, local copy", () => {
+  /** A local desk reads and writes its notes over the local API: an empty list to start, and every write accepted. */
+  const stubLocalApi = () =>
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => (init?.method === "POST" ? new Response("{}", { status: 201 }) : Response.json({ events: [] }))));
+
+  it("offers Copy call id, never a link, and copies only the call id", async () => {
+    stubLocalApi();
+    render(<CallbackDesk view={viewOf([NEVER])} mode="local" recheck={NO_ANSWER} />);
+    click(await screen.findByRole("button", { name: "Copy call id for Jordan Ellis" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(NEVER.callId);
+    expect(screen.queryByRole("button", { name: /Copy link for your vendor/ })).toBeNull();
+    const row = rowOf("Jordan Ellis");
+    await waitFor(() => expect(row.textContent).toContain("Call id copied. Your vendor can find this call in Retell by its id."));
+    expect(row.textContent).toMatch(/Call id copied for your vendor at \d{1,2}:\d{2} [AP]M\./);
+    expect(row.textContent).not.toContain("Link copied");
+  });
+
+  it("offers a booking that could not be checked the same action", async () => {
+    stubLocalApi();
+    render(<CallbackDesk view={viewOf([NEVER, FAILED_READ])} mode="local" recheck={NO_ANSWER} />);
+    const group = await screen.findByRole("region", { name: /Couldn't check yet/ });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Copy call id"]);
+    click(within(group).getByRole("button"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(FAILED_READ.callId));
+  });
+
+  it("shows the id in a read-only field when the clipboard fails", async () => {
+    stubLocalApi();
+    writeText.mockRejectedValue(new Error("denied"));
+    render(<CallbackDesk view={viewOf([NEVER])} mode="local" recheck={NO_ANSWER} />);
+    click(await screen.findByRole("button", { name: "Copy call id for Jordan Ellis" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't copy the id.");
+    const field = (await within(rowOf("Jordan Ellis")).findByLabelText("Retell call id")) as HTMLInputElement;
+    expect(field).toHaveAttribute("readonly");
+    expect(field.value).toBe(NEVER.callId);
+  });
+
+  it("the hosted copy still offers the link, with the old words", async () => {
+    open([NEVER]);
+    expect(await screen.findByRole("button", { name: "Copy link for your vendor for Jordan Ellis" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy call id/ })).toBeNull();
+    expect(document.body.textContent).not.toContain("Retell");
+  });
+});
+
 describe("what is kept, hosted copy", () => {
   it("keeps the desk in sessionStorage and brings it back after a fresh render", async () => {
     const first = open([NEVER, DUPLICATE]);

@@ -84,8 +84,8 @@ const names: PlainSection = {
   points: [
     "Overhear has no login. While it runs, any account signed in to the same computer, including a Remote Desktop user on a shared front-desk PC, can open every page and see every call.",
     "The calls Overhear fetches, and what it found in them, are held in memory only. Stopping Overhear or pressing Disconnect on the call list drops them. Up to 60 booking calls keep their full record in memory for a second look.",
-    "Copy link for your vendor puts an address on your clipboard: your own computer’s address, then /reports/ and the call id. It holds no name.",
-    "That address points at your own computer. Overhear refuses any request that doesn’t come from this computer, so a vendor on another computer cannot open it. It is for you, not a way to share a call.",
+    "Copy call id puts only the Retell call id on your clipboard. It holds no name and no address.",
+    "Overhear refuses any request that doesn’t come from this computer, so a link to your own copy could not be opened by a vendor on another computer. That is why the button copies the id: your vendor can find the call in Retell by it.",
     "Calls from files you open on the Files page are held in memory too. Disconnect does not drop them. Clear on the Files page, or a restart, does.",
     "On the hosted call-back list, what you mark stays in your browser tab. The exception is marking your own demo row Rebooked: your browser then sends that row’s key and a time to the server every 30 seconds for up to 5 minutes, and the server keeps the row key and its answer in memory.",
   ],

@@ -12,6 +12,16 @@ export const DESK_WORDS = {
   alreadyOn: "Already on the schedule",
   vendor: "Copy link for your vendor",
   linkCopied: "Link copied",
+  /** On a copy on the clinic's computer a link would not open for anyone else, so the button copies the Retell call id. */
+  local: {
+    vendor: "Copy call id",
+    copied: "Call id copied",
+    hint: "Your vendor can find this call in Retell by its id.",
+    copyFailed: "Couldn't copy the id. Select it below and copy it by hand.",
+    field: "Retell call id",
+    noteSent: (time: string) => `Call id copied for your vendor at ${time}.`,
+    doneSent: "Call id copied for your vendor.",
+  },
   copyFailed: "Couldn't copy the link. Select it below and copy it by hand.",
   linkField: "Link to the report",
   handBackHint: "Let someone else take this call.",

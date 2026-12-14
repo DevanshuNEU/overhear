@@ -116,7 +116,7 @@ function DoneText({ c, kit }: { c: ClosedRow; kit: DoneKit }) {
   return (
     <>
       <strong className="font-semibold">{who}.</strong> {rebooked ? <>{DESK_WORDS.done.rebooked} {rebooked.text}</> : DESK_WORDS.done.falseAlarm}
-      {c.vendorAtMs !== undefined ? ` ${DESK_WORDS.done.sentToVendor}` : ""}
+      {c.vendorAtMs !== undefined ? ` ${kit.mode === "local" ? DESK_WORDS.local.doneSent : DESK_WORDS.done.sentToVendor}` : ""}
       {c.how === "false_alarm" ? (
         <span className="mt-1 flex flex-wrap gap-x-6">
           <button type="button" className={QUIET} aria-label={`${DESK_WORDS.undo}: ${c.row.patient ?? "this booking"}`} onClick={() => kit.onReopen(c)}>
@@ -335,11 +335,12 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
 
   const sendToVendor = useCallback(
     async (row: RowInfo) => {
-      const link = new URL(`/reports/${encodeURIComponent(row.callId)}`, window.location.origin).href;
+      // A local copy answers only its own computer, so a link would never open for a vendor: copy the Retell call id instead.
+      const link = mode === "local" ? row.callId : new URL(`/reports/${encodeURIComponent(row.callId)}`, window.location.origin).href;
       try {
         await navigator.clipboard.writeText(link);
       } catch {
-        setProblem(DESK_WORDS.copyFailed);
+        setProblem(mode === "local" ? DESK_WORDS.local.copyFailed : DESK_WORDS.copyFailed);
         setManualLink({ key: row.key, link });
         return;
       }
@@ -347,26 +348,29 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
       setManualLink(null);
       if (deskRow(state, row.key).vendorAtMs === undefined) record(row, "sent_to_vendor");
       setCopied(row.key);
-      setSaid(DESK_WORDS.linkCopied);
+      setSaid(mode === "local" ? `${DESK_WORDS.local.copied}. ${DESK_WORDS.local.hint}` : DESK_WORDS.linkCopied);
     },
-    [record, state],
+    [mode, record, state],
   );
 
   const actions = (row: RowInfo): ReactNode => {
     const d = deskRow(state, row.key);
     const who = row.patient ?? "this booking";
+    const vendorLabel = mode === "local" ? DESK_WORDS.local.vendor : DESK_WORDS.vendor;
     const vendor = (
-      <button type="button" className={QUIET} aria-label={`${DESK_WORDS.vendor} for ${who}`} onClick={() => void sendToVendor(row)} {...(row.couldnt ? { "data-first": "" } : {})}>
-        {DESK_WORDS.vendor}
+      <button type="button" className={QUIET} aria-label={`${vendorLabel} for ${who}`} onClick={() => void sendToVendor(row)} {...(row.couldnt ? { "data-first": "" } : {})}>
+        {vendorLabel}
       </button>
     );
     const copiedNote = (
       <>
-        {copied === row.key ? <p className="m-0 text-[13px] text-report-muted">{DESK_WORDS.linkCopied}</p> : null}
+        {copied === row.key ? (
+          <p className="m-0 text-[13px] text-report-muted">{mode === "local" ? `${DESK_WORDS.local.copied}. ${DESK_WORDS.local.hint}` : DESK_WORDS.linkCopied}</p>
+        ) : null}
         {manualLink?.key === row.key ? (
           <div className="w-full">
             <label htmlFor={`${uid}-${row.key}-link`} className="mb-1 block text-[13px] text-report-muted">
-              {DESK_WORDS.linkField}
+              {mode === "local" ? DESK_WORDS.local.field : DESK_WORDS.linkField}
             </label>
             <input id={`${uid}-${row.key}-link`} type="text" readOnly value={manualLink.link} onFocus={(e) => e.currentTarget.select()} className={`h-11 w-full rounded-md border border-report-line-strong bg-report-surface px-2 text-[13px] text-report-ink md:h-9 ${FOCUS}`} />
           </div>
@@ -469,7 +473,7 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
     const notes: string[] = [];
     if (d.outcome?.type === "left_message") notes.push(DESK_WORDS.notes.leftMessage(clockWords(d.outcome.atMs)));
     if (d.outcome?.type === "couldnt_reach") notes.push(DESK_WORDS.notes.couldntReach(firstName(row.patient), clockWords(d.outcome.atMs)));
-    if (d.vendorAtMs !== undefined) notes.push(DESK_WORDS.notes.sentToVendor(clockWords(d.vendorAtMs)));
+    if (d.vendorAtMs !== undefined) notes.push((mode === "local" ? DESK_WORDS.local.noteSent : DESK_WORDS.notes.sentToVendor)(clockWords(d.vendorAtMs)));
     return (
       <>
         {notes.length > 0 ? (

@@ -34,6 +34,7 @@
 // Residual risk: a write still in flight at the server could land after our lookup. Its tagged row then blocks that time
 // for the next booking (the overlap check sees it), and the slot is cleaned up by hand. That is accepted for a demo.
 import { and, count, eq, gte, sql } from "drizzle-orm";
+import { isLocalMode } from "@/pull/local";
 import { demoOdMapping } from "@/demo/providers";
 import { appointmentSlots, appointments, odWriteAttempts, patients, providers } from "@/db/schema";
 import { localDate, toLocalIso, zonedInstant } from "@/lib/clinic-time";
@@ -131,6 +132,8 @@ type Day = { kind: "free" } | { kind: "unavailable" } | { kind: "taken"; recordI
 type Local = { id: string; slotId: string; patientId: string; status: string; odPatNum: number | null; odTag: string | null };
 
 export function createOpenDentalWriter(options: WriterOptions) {
+  // A local copy only reads the clinic's schedule. No writer exists there, however it was set up.
+  if (isLocalMode()) throw new Error("The Open Dental writer is turned off on a local copy.");
   const { db } = options;
   const doFetch = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
@@ -155,6 +158,8 @@ export function createOpenDentalWriter(options: WriterOptions) {
 
   /** One request, with its own timeout and the call's deadline. Never throws, and drops every error text. */
   async function send(method: "GET" | "POST" | "PUT", path: string, signal: AbortSignal, body?: unknown): Promise<Sent> {
+    // Checked on every request, so a copy switched to local mode after this writer was made still sends no write.
+    if (method !== "GET" && isLocalMode()) return { dropped: true, status: 0, text: "" };
     try {
       const res = await doFetch(`${OPEN_DENTAL_BASE}${path}`, {
         method,

@@ -9,7 +9,8 @@ import { resolveProvider } from "@/clinic/provider-match";
 import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-time";
 import { clinicBackendSettings } from "@/lib/env";
 import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
-import { resolveOdKeys } from "@/clinic/od-keys";
+import { resolveWriterOdKeys } from "@/clinic/od-keys";
+import { isLocalMode } from "@/pull/local";
 import { personaPhoneLast4 } from "@/demo/personas";
 
 type Out<R> = { result: R };
@@ -67,16 +68,18 @@ export function makeClinicService(
   // `local` unless asked otherwise. Read from CLINIC_BACKEND alone, so nothing else in the env is needed.
   const useOpenDental = (opts.backend ?? clinicBackendSettings().backend) === "opendental";
   let writerPromise: Promise<OpenDentalWriter> | undefined;
-  // The Open Dental writer, made on first use from the stored keys. No keys is the same to the caller as an
+  // The Open Dental writer, made on first use from the env keys (resolveWriterOdKeys; never the stored keys file). No keys is the same to the caller as an
   // unreachable schedule, and the error text never reaches the agent.
   const writer = (): Promise<OpenDentalWriter> =>
     (writerPromise ??= opts.writer
       ? Promise.resolve(opts.writer)
-      : resolveOdKeys().then((keys) => createOpenDentalWriter({ db, keys, now, dailyCap: clinicBackendSettings().dailyCap })));
+      : resolveWriterOdKeys().then((keys) => createOpenDentalWriter({ db, keys, now, dailyCap: clinicBackendSettings().dailyCap })));
   const unavailable: Change = { ok: false, error: "schedule_unavailable", message: "The clinic schedule is not reachable right now, so nothing was changed. Tell the caller and offer to try again." };
   const viaWriter = async (run: (w: OpenDentalWriter) => Promise<Change>): Promise<Change> => {
     let w: OpenDentalWriter;
     try {
+      // A local copy only reads the clinic's schedule: no write path runs, whatever writer was handed in.
+      if (isLocalMode()) return unavailable;
       w = await writer();
     } catch {
       return unavailable;
