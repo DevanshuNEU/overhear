@@ -9,15 +9,13 @@ export type RowContract = (typeof ROW_CONTRACTS)[number];
 export const ROW_INDEX_DIGITS = 4;
 
 const CONTRACT_PART = ROW_CONTRACTS.join("|");
-const INDEX_PART = `\\d{1,${ROW_INDEX_DIGITS}}`;
+/** No leading zeros: ":1" and ":01" must not be two rows. */
+const INDEX_PART = `(?:0|[1-9]\\d{0,${ROW_INDEX_DIGITS - 1}})`;
 
 /** A row key whose call id is Retell's charset: groups are call id, contract, index. This is the shape the store files it under. */
 export const ROW_KEY = new RegExp(`^([A-Za-z0-9_-]{1,128}):(${CONTRACT_PART}):(${INDEX_PART})$`);
 /** A row key of any call id, for a key that is then checked against a known call id: groups are call id, contract, index. */
 export const ROW_KEY_ANY_CALL = new RegExp(`^(.+):(${CONTRACT_PART}):(${INDEX_PART})$`);
-
-/** True for a string shaped like a row key. */
-export const isRowKeyShape = (key: unknown): key is string => typeof key === "string" && ROW_KEY.test(key);
 
 /** The call id inside a row key, or null when the key is not one. */
 export function callIdOfRowKey(key: string): string | null {

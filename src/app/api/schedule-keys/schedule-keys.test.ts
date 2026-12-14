@@ -55,6 +55,15 @@ const get = (headers: Record<string, string> = {}) => new Request(URL_, { header
 const del = (headers: Record<string, string> = {}) => new Request(URL_, { method: "DELETE", headers: { host: HOST, origin: ORIGIN, ...headers } });
 const good = { developerKey: DEV, customerKey: CUST };
 
+const ROW = "c:booked_on_schedule:0";
+/** Keeps an answer for a row in the local recheck cache, as a recheck would. */
+async function keepAnAnswer() {
+  const { localRecheckState } = await import("@/callbacks/local-recheck");
+  const { recheckThrottled } = await import("@/callbacks/recheck-run");
+  await recheckThrottled(localRecheckState(), "c", ROW, { now: () => Date.now(), report: () => undefined, reader: async () => { throw new Error("none"); }, providers: "none", defaultTz: null });
+}
+const keptAnswerNow = async () => (await import("@/callbacks/local-recheck")).keptLocalRecheck("c", ROW);
+
 const noKeyIn = (text: string) => {
   for (const part of ["SECRET", DEV, CUST]) expect(text).not.toContain(part);
 };
@@ -269,6 +278,30 @@ describe("POST /api/schedule-keys", () => {
     expect((await res.json()).message).toBe(SCHEDULE_KEYS_MESSAGE.rate_limited);
     expect(fake.requests).toHaveLength(sent);
     expect(fs.existsSync(openDentalKeysPath())).toBe(false);
+  });
+});
+
+describe("kept recheck answers and the keys", () => {
+  it("are cleared when new keys are saved", async () => {
+    await keepAnAnswer();
+    expect(await keptAnswerNow()).toBeDefined();
+    expect((await route.POST(post(good))).status).toBe(200);
+    expect(await keptAnswerNow()).toBeUndefined();
+  });
+
+  it("are kept when saving new keys fails", async () => {
+    await keepAnAnswer();
+    expect((await route.POST(post({ developerKey: "wrongSECRET0123456789abcdef", customerKey: CUST }))).status).toBe(422);
+    expect(await keptAnswerNow()).toBeDefined();
+  });
+
+  it("are cleared on Disconnect even when forgetting the keys fails", async () => {
+    await writeOpenDentalKeys(good);
+    fs.rmSync(openDentalKeysPath());
+    fs.mkdirSync(openDentalKeysPath());
+    await keepAnAnswer();
+    expect((await route.DELETE(del())).status).toBe(500);
+    expect(await keptAnswerNow()).toBeUndefined();
   });
 });
 

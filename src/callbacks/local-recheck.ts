@@ -11,6 +11,9 @@ import { loadProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 
 const g = globalThis as typeof globalThis & { __overhearLocalRechecks?: ThrottleState };
+/** The cache now in use. A caller that reads keys first holds this object and hands it to recheckLocal, so a reset in between
+ * (Disconnect, new keys) leaves its answer in the discarded object. */
+export const localRecheckState = (): ThrottleState => state();
 const state = () => (g.__overhearLocalRechecks ??= newThrottleState());
 
 /** The kept answer for a row of a pulled call (under 30 s old), or undefined. Reads no keys. */
@@ -47,8 +50,8 @@ async function storedProviders(): Promise<ScheduleProviders> {
 }
 
 /** Looks for the new visit of a row of a pulled call. Never throws. */
-export function recheckLocal(callId: string, key: string, keys: OpenDentalKeys, now: () => number = Date.now): Promise<RecheckResult> {
-  return recheckThrottled(state(), callId, key, {
+export function recheckLocal(callId: string, key: string, keys: OpenDentalKeys, now: () => number = Date.now, cache: ThrottleState = state()): Promise<RecheckResult> {
+  return recheckThrottled(cache, callId, key, {
     now,
     report: (id) => pulledReport(id),
     reader: async () => createOpenDentalReader({ ...readerTuning, keys, gateName: "recheck" }),

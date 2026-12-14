@@ -572,7 +572,19 @@ describe("the practice's providers (rule 14a)", () => {
     await rejudgeStored([CALL], clock.now());
     expect(verdictOf()).toBe("needs_review");
     const f = (await listChecks()).checks[0];
-    expect(scheduleFor([f], clock.now(), await loadProviders()).providers).toMatchObject({ status: "could_not_read" });
+    expect(scheduleFor([f], clock.now(), await loadProviders()).providers).toMatchObject({ status: "not_read" });
+  });
+
+  it("judges again with the list once a snapshot that was missing at the first pass is saved on the check", async () => {
+    fake.upsert(aptRow({ ProvNum: 4 }));
+    await pullOne();
+    await settle({ providers: noList });
+    expect(verdictOf()).toBe("needs_review");
+    const f = (await listChecks()).checks[0];
+    expect(f.providersAtSettle).toBeUndefined();
+    await localCheckStore.save({ ...f, providersAtSettle: { v: 1, status: "read", list: [{ id: "3", names: ["Dr. Nair", "Priya Nair"] }, { id: "4", names: ["Dr. Osei"] }] } });
+    await rejudgeStored([CALL], clock.now());
+    expect(verdictOf()).toBe("failed");
   });
 
   it("is unverified, not Failed, when the list could not be read before settle", async () => {
@@ -671,8 +683,8 @@ describe("providersForCall for a stopped call", () => {
   });
   const LIST: ScheduleProviders = { v: 1, status: "read", list: [{ id: "2", names: ["Dr. Nair"] }] };
 
-  it("gives a tracked check that has no copy a list that could not be read, so rule 14a is unverified and never skipped", () => {
-    expect(providersForCall([stopped({ providersTracked: true })], null)).toEqual({ v: 1, status: "could_not_read", reason: "unreadable_response" });
+  it("gives a tracked check that has no copy a list that was not read, so rule 14a is unverified and never skipped", () => {
+    expect(providersForCall([stopped({ providersTracked: true })], null)).toEqual({ v: 1, status: "not_read" });
   });
 
   it("keeps the copy a tracked check has", () => {

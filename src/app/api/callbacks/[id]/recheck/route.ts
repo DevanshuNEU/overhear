@@ -4,7 +4,7 @@
 // Answers { status: "found", startLocal } | { status: "missing" } | { status: "read_failed" } | { status: "cant_check" } |
 // { status: "not_connected" } (no usable keys are saved), and nothing else: no patient data beyond the row's own visit.
 // Local only: a hosted copy answers 404. Guards, in order: loopback, Host and Origin, the row id, a small JSON body, a believable time.
-import { keptLocalRecheck, pulledReport, recheckLocal } from "@/callbacks/local-recheck";
+import { keptLocalRecheck, localRecheckState, pulledReport, recheckLocal } from "@/callbacks/local-recheck";
 import { plausibleRebookedAt, type RecheckResult } from "@/callbacks/recheck-run";
 import { callIdOfRowKey } from "@/callbacks/row-key";
 import { readCapped } from "@/lib/read-capped";
@@ -55,11 +55,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // A fresh kept answer needs no keys. Disconnect clears these, so none outlives the keys it was read with.
   const kept = keptLocalRecheck(callId, id);
   if (kept) return answer(kept);
+  // Held before the keys are read: if Disconnect or new keys reset the cache meanwhile, this look writes into the discarded one.
+  const cache = localRecheckState();
   let keys: OpenDentalKeys;
   try {
     keys = await readOpenDentalKeys();
   } catch (err) {
     return answer(err instanceof OpenDentalKeysError ? { status: "not_connected" } : { status: "read_failed" });
   }
-  return answer(await recheckLocal(callId, id, keys));
+  return answer(await recheckLocal(callId, id, keys, Date.now, cache));
 }

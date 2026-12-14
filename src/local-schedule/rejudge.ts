@@ -51,7 +51,7 @@ export const allStopped = (checks: CheckFile[]): boolean => checks.length > 0 &&
 /**
  * The provider list a call is judged with. Once every booking has stopped being checked, the copy taken by the booking that
  * stopped last (none when it stopped before the copy existed: rule 14a then does not apply; a check made after the copy existed that has none
- * reads as a list that could not be read, so 14a is unverified). Nothing about a stopped call reads
+ * reads as a list that was not read, so 14a is unverified). Nothing about a stopped call reads
  * the stored list, so a list read, a failed read or a lost file later never changes its verdict. While any booking is still being
  * checked, the newest stored list.
  */
@@ -60,7 +60,7 @@ export function providersForCall(checks: CheckFile[], stored: StoredProviders | 
   const last = [...checks].sort((a, b) => (stoppedAtMs(a) as number) - (stoppedAtMs(b) as number) || a.forSeq - b.forSeq).at(-1);
   if (last?.providersAtSettle === undefined && last?.providersTracked === true) {
     // The copy should exist and does not (its save failed, or no list had been read): rule 14a reads unverified, never Passed.
-    return { v: 1, status: "could_not_read", reason: "unreadable_response" };
+    return { v: 1, status: "not_read" };
   }
   return last?.providersAtSettle;
 }
@@ -88,7 +88,7 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
 function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
-  const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}`);
+  const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
   return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}${list}`;

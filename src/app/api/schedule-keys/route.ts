@@ -127,6 +127,8 @@ export async function POST(request: Request): Promise<Response> {
       logFailure("schedule_keys.store_failed", err);
       return failed("store_failed", 500);
     }
+    // Answers kept under the old keys are not this pair's.
+    resetLocalRechecks();
     return json({ stored: true, checkedAtMs, message: SCHEDULE_KEYS_MESSAGE.saved });
   } catch (err) {
     logFailure("schedule_keys.failed", err);
@@ -144,11 +146,12 @@ export async function DELETE(request: Request): Promise<Response> {
     await forgetOpenDentalKeys();
     // The doctors' list read with those keys goes too. Best effort: the keys are already gone.
     await forgetProviders().catch((err) => logFailure("schedule_keys.providers_remove_failed", err));
-    // So are the recheck answers read with them: an ask after this one says not connected, never a kept "found".
-    resetLocalRechecks();
     return json({ stored: false, checkedAtMs: null });
   } catch (err) {
     logFailure("schedule_keys.remove_failed", err);
     return failed("store_failed", 500);
+  } finally {
+    // The recheck answers read with the keys go whether or not forgetting worked: an ask after this says not connected, never a kept "found".
+    resetLocalRechecks();
   }
 }
