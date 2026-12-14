@@ -133,10 +133,10 @@ function checkedWords(ms: number, tz: string, nowMs: number): string {
  * visit" (their dates are long past); `own` are this visitor's own calls (or, in local mode, the calls pulled from Retell),
  * for which urgency and the first visit use the real clock.
  */
-export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, checking }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView; meta?: Readonly<Record<string, CallMeta | undefined>>; sampleEdits?: Readonly<Record<string, string>>; checking?: ReadonlySet<string> }): CallbackView {
+export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, checking, notConnected }: { samples: readonly CallReport[]; own: readonly CallReport[]; nowMs: number; desk?: DeskView; meta?: Readonly<Record<string, CallMeta | undefined>>; sampleEdits?: Readonly<Record<string, string>>; checking?: ReadonlySet<string>; notConnected?: ReadonlySet<string> }): CallbackView {
   const sampleIds = new Set(samples.map((r) => r.callId));
   const reports = [...own, ...samples.filter((r) => !own.some((o) => o.callId === r.callId))];
-  const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}), ...(checking ? { checking } : {}) });
+  const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}), ...(checking ? { checking } : {}), ...(notConnected ? { notConnected } : {}) });
   const tzOf = new Map(reports.map((r) => [r.callId, practiceTz(r)] as const));
   const tzFor = (callId: string) => tzOf.get(callId) ?? "UTC";
   const called = (ms: number | null, callId: string) => (ms === null ? {} : { calledText: calledWords(ms, tzFor(callId), nowMs) });

@@ -42,6 +42,8 @@ export const SCHEDULE_WORDS = {
 export const COULDNT_CHECK_WORDS = {
   /** The call's booking is still being looked up on the schedule. A wait, not a problem. */
   checking: "Checking the schedule.",
+  /** No Open Dental keys are saved, so the booking cannot be looked up. */
+  notConnected: "Open Dental isn't connected.",
   readFailed: "Open Dental didn't answer.",
   pending: "Too soon after the call to tell.",
   notRead: "The schedule hasn't been read yet.",

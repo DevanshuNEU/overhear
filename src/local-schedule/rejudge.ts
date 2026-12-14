@@ -11,7 +11,7 @@ import type { EngineOptions } from "@/engine/types";
 import { rejudge, type RejudgeInput } from "@/pull/pull";
 import type { CheckFile } from "@/schedule/check-file";
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
-import type { CheckStore } from "@/schedule/store";
+import { localCheckStore, type CheckStore } from "@/schedule/store";
 
 type Schedule = NonNullable<EngineOptions["schedule"]>;
 
@@ -21,12 +21,27 @@ export function isChecking(check: CheckFile): boolean {
   return check.state === "awaiting_settle" || check.state === "pending";
 }
 
-/** The engine's schedule input for one call's checks: every read, history held back as the hosted demo does, as of `nowMs` or the newest read. */
+/** The states a first answer can settle a booking in. A later state (gone, closed) comes from a later read. */
+const FIRST_ANSWERS = new Set(["on_schedule", "ghost", "changed_after_call"]);
+
+/** When the booking's first answer came in: the instant of the first change into a settled state. Null while it has none. */
+function settledAtMs(check: CheckFile): number | null {
+  return check.history.find((h) => FIRST_ANSWERS.has(h.to))?.atMs ?? null;
+}
+
+/**
+ * The engine's schedule input for one call's checks, as of `nowMs` or the newest read it holds. A call is judged for what the
+ * agent did at call time, so only the reads up to the one that settled each booking go to the engine. The morning read, the
+ * rechecks and any read after them never change a verdict: a visit moved overnight, a failed morning read or a ghost found
+ * later leaves Passed or Failed as it was. (A booking still waiting for its first answer has no later reads.) History is held
+ * back as the hosted demo does.
+ */
 export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
   const reads: Schedule["reads"] = [];
   let asOfMs = nowMs;
   for (const check of [...checks].sort((a, b) => a.forSeq - b.forSeq)) {
-    const stored: StoredRead[] = check.reads.map((item) => ({ readAtMs: item.readAtMs, item }));
+    const settledAt = settledAtMs(check);
+    const stored: StoredRead[] = check.reads.filter((r) => settledAt === null || r.readAtMs <= settledAt).map((item) => ({ readAtMs: item.readAtMs, item }));
     reads.push(...readsForEngine(stored, check.forSeq, check.callEndMs + check.settleMs));
     for (const r of stored) asOfMs = Math.max(asOfMs, r.readAtMs);
   }
@@ -34,27 +49,40 @@ export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
-function signatureOf(checks: CheckFile[], checking: boolean): string {
+function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean): string {
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}`);
-  return `${checking ? "c" : "d"}:${parts.join(",")}`;
+  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
 
+export type JudgeOptions = {
+  /** Only these calls. Default: every call that has checks. */
+  only?: readonly string[];
+  /** Open Dental has no saved keys: a booking with no conclusive check cannot be looked up, so it reads Couldn't check. */
+  notConnected?: boolean;
+  /** Calls with no check file that are still waiting (no keys, so none will be made): judged with no reads. */
+  waiting?: readonly string[];
+};
+
 /**
- * Judges every call that has checks again. A call whose checks have not changed since it was last judged is left alone. Returns
- * how many calls were handed to the second pass.
+ * Judges calls again. A call whose checks have not changed since it was last judged is left alone. Returns how many calls were
+ * handed to the second pass. With `notConnected`, a call that has no conclusive check (or none at all) stops "Checking": it
+ * reads Couldn't check, with the reason that Open Dental is not connected.
  */
-export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge): Promise<number> {
+export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
   let judged = 0;
   try {
     const { checks } = await store.list();
     const byCall = new Map<string, CheckFile[]>();
-    for (const c of checks) byCall.set(c.callId, [...(byCall.get(c.callId) ?? []), c]);
+    for (const c of checks) if (options.only === undefined || options.only.includes(c.callId)) byCall.set(c.callId, [...(byCall.get(c.callId) ?? []), c]);
+    for (const id of options.waiting ?? []) if (!byCall.has(id) && (options.only === undefined || options.only.includes(id))) byCall.set(id, []);
     for (const [callId, own] of byCall) {
-      const checking = own.some(isChecking);
+      const unsettled = own.length === 0 || own.some(isChecking);
+      const notConnected = options.notConnected === true && unsettled;
+      const checking = !options.notConnected && own.some(isChecking);
       try {
-        await judge(callId, { schedule: scheduleFor(own, nowMs), checking, signature: signatureOf(own, checking) });
+        await judge(callId, { schedule: scheduleFor(own, nowMs), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected) });
         judged += 1;
       } catch {
         // One call that cannot be judged again does not stop the others.
@@ -64,4 +92,9 @@ export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: Ju
     // A store that cannot be listed leaves every call as it was.
   }
   return judged;
+}
+
+/** Judges calls that were just stored again from the checks on disk, at once. Never throws. */
+export async function rejudgeStored(callIds: readonly string[], now: number = Date.now(), store: CheckStore = localCheckStore): Promise<number> {
+  return rejudgeChecked(store, now, rejudge, { only: callIds });
 }

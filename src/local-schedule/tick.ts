@@ -6,7 +6,7 @@
 // - After the reads, every call that has checks is judged again (rejudge.ts): its verdict follows what the clinic's schedule showed.
 // - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
 import { isLocalMode } from "@/pull/local";
-import { pulledReports } from "@/pull/pull";
+import { pulledChecking, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, type OpenDentalKeys } from "@/schedule/opendental/keys";
@@ -73,6 +73,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     try {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
+      // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
+      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()] });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
     const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);

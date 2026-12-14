@@ -9,12 +9,12 @@ import { analyzeRetellCall } from "@/engine/analyze";
 import { ev, type ItemSpec } from "@/engine/testing/build";
 import { toRetell } from "@/engine/testing/retell";
 import type { Analyze } from "@/pull/pull";
-import { clearPulls, getOutcome, getProgress, hasRawForTests, dropRawForTests, pulledChecking, startPull, whenSettled, rejudge } from "@/pull/pull";
+import { clearPulls, getOutcome, getProgress, hasRawForTests, dropRawForTests, pulledChecking, pulledNotConnected, retryCall, startPull, whenSettled, rejudge } from "@/pull/pull";
 import { callbackView } from "@/callbacks/view";
 import { pulledReports } from "@/pull/pull";
 import { appointmentRow, createFakeOpenDental, fakeClock } from "@/schedule/opendental/fake";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
-import { listChecks } from "@/schedule/store";
+import { listChecks, localCheckStore } from "@/schedule/store";
 import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus } from "./status";
@@ -277,6 +277,103 @@ describe("the call-back list", () => {
     const view = callbackView({ samples: [], own: pulledReports(), nowMs: clock.now(), checking: pulledChecking() });
     expect(view.rows).toHaveLength(1);
     expect(view.couldntCheck).toEqual([]);
+  });
+});
+
+/** Makes the settled check's next read due now, as the morning read is, and lets a tick make it. */
+async function dueMorningRead() {
+  const f = (await listChecks()).checks[0];
+  await localCheckStore.save({ ...f, morningAtMs: clock.now() });
+  clock.advance(16_000);
+}
+
+describe("later reads never change the call's verdict", () => {
+  it("Passed stays Passed when the morning read finds the visit moved", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    fake.upsert(aptRow({ AptDateTime: "2026-12-14 12:00:00 -08:00" }));
+    await dueMorningRead();
+    await scheduleTick(deps());
+    const f = (await listChecks()).checks[0];
+    expect(f.reads).toHaveLength(2);
+    expect(f.reads[1].row?.startLocal).toBe("2026-12-14 12:00:00");
+    expect(verdictOf()).toBe("passed");
+  });
+
+  it("Passed stays Passed when the morning read fails", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    fake.setOfficeOffline(true);
+    await dueMorningRead();
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].reads.at(-1)?.outcome).toBe("could_not_read");
+    expect(verdictOf()).toBe("passed");
+  });
+
+  it("Failed stays Failed when a later recheck finds the booking", async () => {
+    const pullId = await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    clock.advance(31_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("failed");
+    fake.upsert(aptRow());
+    clock.advance(61 * 60_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].state).toBe("closed_fixed");
+    expect(verdictOf()).toBe("failed");
+    expect(row(pullId)).toMatchObject({ verdict: "failed" });
+  });
+});
+
+describe("the first pass, a re-pull and a retry", () => {
+  it("a booking call is Checking from the pull, before any tick", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    expect(row(pullId)).toMatchObject({ state: "report", checking: true });
+    expect(pulledChecking().has(CALL)).toBe(true);
+  });
+
+  it("a re-pull and a retry keep the settled verdict, judged at once from the stored checks", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    const again = await pullOne();
+    expect(row(again)).toMatchObject({ state: "report", verdict: "passed" });
+    expect(row(again).checking).toBeUndefined();
+    await retryCall(CALL, retellTune);
+    expect(verdictOf()).toBe("passed");
+    expect(row(again)).toMatchObject({ verdict: "passed" });
+  });
+});
+
+describe("Open Dental keys removed", () => {
+  it("a call that was Checking reads Couldn't check, not connected, and is no call-back", async () => {
+    const pullId = await pullOne();
+    expect(row(pullId).checking).toBe(true);
+    const out = await scheduleTick(deps({ keys: async () => Promise.reject(new Error("keys_missing")) }));
+    expect(out).toMatchObject({ ran: true, reads: null });
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report" });
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("needs_review");
+    const view = callbackView({ samples: [], own: pulledReports(), nowMs: clock.now(), checking: pulledChecking(), notConnected: pulledNotConnected() });
+    expect(view.rows).toEqual([]);
+    expect(view.couldntCheck[0].reason).toBe("Open Dental isn't connected.");
   });
 });
 

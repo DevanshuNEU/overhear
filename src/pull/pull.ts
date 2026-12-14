@@ -11,6 +11,7 @@ import { answerOf } from "@/components/report/answer";
 import type { CallReport, Note, Platform, Verdict } from "@/report/schema";
 import { createLimiter, POOL_SIZE, runPool, type Limiter, type PoolError, type PoolResult } from "./pool";
 import { PULL_ERROR_MESSAGE, type PullErrorCode } from "./labels";
+import { isLocalMode } from "./local";
 import { logSafe } from "./redact";
 import { getCall, listCalls, readStoredKey, toMeta, type CallMeta, type RetellOptions } from "./retell-source";
 
@@ -72,6 +73,8 @@ type Entry = {
   raw?: unknown;
   /** The call's booking is still being checked on the clinic's schedule. */
   checking?: boolean;
+  /** Open Dental is not connected (no keys), so a booking with no conclusive check could not be looked up. */
+  notConnected?: boolean;
   /** What the last second pass was judged from, so an unchanged check is not judged again. */
   judgedWith?: string;
   /** When a failed refetch of the raw record may be tried again. */
@@ -252,11 +255,13 @@ async function run(state: PullState, opts: { n: number; analyze: Analyze; key?: 
     if (entry && entry.pullId !== progress.id) return;
     if (entry) {
       entry.outcome = outcome;
-      entry.checking = false;
-      delete entry.judgedWith;
       keepRaw(store, entry, raw);
+      // A booking whose place on the schedule is still to be checked has no verdict yet. The checks already stored (a re-pull) judge it again at once.
+      entry.checking = madeBooking(outcome);
+      delete entry.notConnected;
+      delete entry.judgedWith;
     }
-    applyRow(progress, index, rowFor(meta, outcome));
+    applyRow(progress, index, rowFor(meta, outcome, entry?.checking === true));
   };
   let keyLost = false;
   const tasks = calls.map((meta) => async () => {
@@ -283,6 +288,22 @@ async function run(state: PullState, opts: { n: number; analyze: Analyze; key?: 
   if (state.cancelled) progress.phase = "cancelled";
   else if (keyLost) fail("bad_key");
   else progress.phase = "done";
+  await rejudgeFromStored(calls.map((c) => c.callId));
+}
+
+/**
+ * Calls just stored (a pull, a retry) are judged again at once from the checks already on disk, so a booking whose check is
+ * settled keeps its schedule verdict instead of dropping back to the first pass until the next tick. Local mode only; the
+ * module is loaded on demand because it reads this one. Never throws.
+ */
+async function rejudgeFromStored(callIds: string[]): Promise<void> {
+  if (!isLocalMode()) return;
+  try {
+    const { rejudgeStored } = await import("@/local-schedule/rejudge");
+    await rejudgeStored(callIds);
+  } catch {
+    // The next tick judges them.
+  }
 }
 
 export function getProgress(id: PullId): PullProgress | null {
@@ -308,6 +329,13 @@ export function pulledReports(): CallReport[] {
   return out.sort((a, b) => (b.evidence.callStartMs ?? 0) - (a.evidence.callStartMs ?? 0));
 }
 
+/** The ids of the pulled calls whose booking could not be looked up because Open Dental is not connected. */
+export function pulledNotConnected(): Set<string> {
+  const out = new Set<string>();
+  for (const [id, entry] of getStore().calls) if (entry.notConnected === true && entry.outcome?.kind === "report") out.add(id);
+  return out;
+}
+
 /** The ids of the pulled calls whose booking is still being checked on the clinic's schedule. Local mode only. */
 export function pulledChecking(): Set<string> {
   const out = new Set<string>();
@@ -329,6 +357,8 @@ export type RejudgeInput = {
   schedule: NonNullable<EngineOptions["schedule"]>;
   /** A booking of the call has no conclusive read yet: the call shows "Checking" and no verdict. */
   checking: boolean;
+  /** Open Dental is not connected: a booking with no conclusive check reads Couldn't check, "not connected". */
+  notConnected?: boolean;
   /** What the input was made from. Judging again with the same signature does nothing. */
   signature: string;
 };
@@ -368,6 +398,7 @@ export async function rejudge(callId: string, input: RejudgeInput, opts: { key?:
     if (outcome.kind !== "report" || store.calls.get(callId) !== entry) return null;
     entry.outcome = outcome;
     entry.checking = input.checking;
+    entry.notConnected = input.notConnected === true;
     entry.judgedWith = input.signature;
     delete entry.rawRetryAtMs;
     keepRaw(store, entry, raw);
@@ -440,12 +471,14 @@ export async function retryCall(callId: string, opts: { key?: string } & PullTun
     outcome = res.ok ? res.value : failed(PULL_ERROR_MESSAGE[errorCode((res.error as PoolError).code)]);
   }
   entry.outcome = outcome;
-  entry.checking = false;
-  delete entry.judgedWith;
   keepRaw(store, entry, raw);
+  entry.checking = madeBooking(outcome);
+  delete entry.notConnected;
+  delete entry.judgedWith;
   const state = store.pulls.get(entry.pullId);
   // Skip a row another pull has since replaced (the same call listed again).
-  if (state && state.progress.rows[entry.index]?.callId === callId) applyRow(state.progress, entry.index, rowFor(entry.meta, outcome));
+  if (state && state.progress.rows[entry.index]?.callId === callId) applyRow(state.progress, entry.index, rowFor(entry.meta, outcome, entry.checking));
+  await rejudgeFromStored([callId]);
   return outcome;
 }
 
@@ -512,6 +545,7 @@ async function fetchOne(store: Store, callId: string, opts: { analyze: Analyze; 
   const kept: Entry = { meta, outcome, analyze: opts.analyze, pullId: OPENED, index: -1 };
   store.calls.set(callId, kept);
   keepRaw(store, kept, raw);
+  kept.checking = madeBooking(outcome);
   const opened = [...store.calls].filter(([, e]) => e.pullId === OPENED);
   for (const [id] of opened.slice(0, Math.max(0, opened.length - MAX_OPENED))) store.calls.delete(id);
   return outcome;

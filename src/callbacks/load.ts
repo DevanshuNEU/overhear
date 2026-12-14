@@ -3,7 +3,7 @@
 import { demoCallReport, yourDemoCallIds } from "@/demo-call/report-source";
 import { demoSamples, sampleEditNotes } from "@/demo-samples";
 import { isLocalMode } from "@/pull/local";
-import { pulledCallerIds, pulledChecking, pulledReports } from "@/pull/pull";
+import { pulledCallerIds, pulledChecking, pulledNotConnected, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { phonesFor } from "./phone";
 import { callbackView, type CallbackView } from "./view";
@@ -11,7 +11,7 @@ import { callbackView, type CallbackView } from "./view";
 export async function loadCallbackView(nowMs: number = Date.now()): Promise<CallbackView> {
   if (isLocalMode()) {
     const own = pulledReports();
-    return callbackView({ samples: [], own, nowMs, meta: phonesFor(own, pulledCallerIds()), checking: pulledChecking() });
+    return callbackView({ samples: [], own, nowMs, meta: phonesFor(own, pulledCallerIds()), checking: pulledChecking(), notConnected: pulledNotConnected() });
   }
   const own: CallReport[] = [];
   for (const id of await yourDemoCallIds()) {
