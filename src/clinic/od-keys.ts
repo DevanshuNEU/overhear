@@ -1,5 +1,7 @@
-// Where the clinic writer gets its Open Dental keys. Server-side only: nothing here is imported by a client component,
-// no variable name starts with NEXT_PUBLIC_, and no result holds a key except resolveOdKeys, whose caller keeps it in a closure.
+// Where Open Dental keys come from. Readers use resolveOdKeys (env, else the stored keys file); the demo clinic's writer uses
+// resolveWriterOdKeys (env only, refused in local mode), so the writer never gets a clinic's stored keys. Server-side only:
+// nothing here is imported by a client component, no variable name starts with NEXT_PUBLIC_, and only those two return a key,
+// which each caller keeps in a closure.
 //
 // A hosted deploy sets OD_DEVELOPER_KEY and OD_CUSTOMER_KEY. A local machine keeps them in opendental.json in the
 // Overhear folder, which is the fallback when neither variable is set. Setting only one of the two is a mistake, not a

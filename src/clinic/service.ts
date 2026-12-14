@@ -68,7 +68,7 @@ export function makeClinicService(
   // `local` unless asked otherwise. Read from CLINIC_BACKEND alone, so nothing else in the env is needed.
   const useOpenDental = (opts.backend ?? clinicBackendSettings().backend) === "opendental";
   let writerPromise: Promise<OpenDentalWriter> | undefined;
-  // The Open Dental writer, made on first use from the stored keys. No keys is the same to the caller as an
+  // The Open Dental writer, made on first use from the env keys (resolveWriterOdKeys; never the stored keys file). No keys is the same to the caller as an
   // unreachable schedule, and the error text never reaches the agent.
   const writer = (): Promise<OpenDentalWriter> =>
     (writerPromise ??= opts.writer

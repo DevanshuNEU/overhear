@@ -16,7 +16,7 @@ const schema = z.object({
   // Where the demo clinic's bookings land. `local` is the Postgres this app owns; `opendental` also writes real rows
   // into Open Dental's shared test database through src/clinic/opendental-writer.ts.
   CLINIC_BACKEND: z.preprocess(blankIsUnset, z.enum(["opendental", "local"]).default("local")),
-  // Open Dental keys for a hosted deploy. Server-side only. Both or neither; the keys file is the fallback.
+  // Open Dental keys for a hosted deploy. Server-side only. Both or neither. Readers fall back to the keys file; the writer never does.
   OD_DEVELOPER_KEY: z.string().optional(),
   OD_CUSTOMER_KEY: z.string().optional(),
   // Most demo write attempts to Open Dental per clinic day. Counted from our own database.
