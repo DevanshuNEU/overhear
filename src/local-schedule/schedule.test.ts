@@ -10,10 +10,10 @@ import { ev, type ItemSpec } from "@/engine/testing/build";
 import { toRetell } from "@/engine/testing/retell";
 import type { CallReport } from "@/report/schema";
 import { appointmentRow, createFakeOpenDental, fakeClock, providerRow } from "@/schedule/opendental/fake";
-import { loadProviders, type StoredProviders } from "@/schedule/providers-store";
+import { loadProviders, nextStored, saveProviders, type StoredProviders } from "@/schedule/providers-store";
 import { MIN_READ_GAP_MS, PROVIDERS_TTL_MS } from "@/schedule/read-helpers";
 import type { ScheduleProviders } from "@/report/schema";
-import { providersAsOf, providersDue } from "./providers";
+import { providersDue } from "./providers";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { checksDir, listChecks, loadCheck, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
@@ -368,31 +368,76 @@ describe("the provider list in a tick", () => {
   });
 });
 
-describe("providersAsOf", () => {
+describe("the provider list and the keys", () => {
+  const providerGets = () => fake.requests.filter((r) => r.url.includes("/providers?Offset=0")).length;
+  beforeEach(() => fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" })]));
+
+  it("does not use a list kept under other keys, reads again, and keeps the new one", async () => {
+    await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "9", names: ["Dr. Old"] }] }, clock.now() - 1_000, "keys-A"));
+    found();
+    await scheduleTick(deps({ keysStamp: async () => "keys-B" }));
+    expect(providerGets()).toBe(1);
+    const stored = await loadProviders();
+    expect(stored?.keysStamp).toBe("keys-B");
+    expect(JSON.stringify(stored)).not.toContain("Dr. Old");
+  });
+
+  it("keeps nothing when the keys were forgotten while the tick was reading", async () => {
+    found();
+    let calls = 0;
+    // The first look is the keys the tick started with; by the time it would save, they are gone (Disconnect ran).
+    const keysStamp = async () => (calls++ === 0 ? "keys-A" : null);
+    await scheduleTick(deps({ keysStamp }));
+    expect(providerGets()).toBe(1);
+    expect(await loadProviders()).toBeNull();
+  });
+
+  it("does not read again every tick when the save keeps failing", async () => {
+    found();
+    const broken = { load: async () => null, save: async () => Promise.reject(new Error("disk")) };
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(1);
+    await localCheckStore.save({ ...(await listChecks()).checks[0], state: "pending", reads: [], retry: null });
+    clock.advance(MIN_TICK_GAP_MS + 1_000);
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(1);
+    clock.advance(MIN_READ_GAP_MS);
+    await scheduleTick(deps({ providers: broken }));
+    expect(providerGets()).toBe(2);
+  });
+
+  it("copies the list into a booking when it stops being checked, once", async () => {
+    found();
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].providersAtSettle).toBeUndefined();
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    const settled = (await listChecks()).checks[0];
+    expect(settled.state).toBe("on_schedule");
+    expect(settled.providersAtSettle).toMatchObject({ status: "read", list: [{ id: "3" }] });
+    // A later list never replaces it.
+    fake.setProviders([providerRow(8)]);
+    clock.advance(PROVIDERS_TTL_MS + 1_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].providersAtSettle).toEqual(settled.providersAtSettle);
+  });
+
+  it("gives a booking that settled before this existed no copy, and does not give it one later", async () => {
+    found();
+    clock = fakeClock(DUE + 1_000);
+    await enrollChecks(localCheckStore, [report], clock.now());
+    const f = (await listChecks()).checks[0];
+    await localCheckStore.save({ ...f, state: "on_schedule", history: [...f.history, { atMs: DUE, from: "awaiting_settle", to: "on_schedule", why: "found_active" }] });
+    await scheduleTick(deps({ now: clock.now }));
+    expect((await listChecks()).checks[0].providersAtSettle).toBeUndefined();
+  });
+});
+
+describe("providersDue", () => {
   const read = (id: string): ScheduleProviders => ({ v: 1, status: "read", list: [{ id, names: [`Dr. P${id}`] }] });
   const failed: ScheduleProviders = { v: 1, status: "could_not_read", reason: "network" };
   const stored = (over: Partial<StoredProviders>): StoredProviders => ({ v: 1, readAtMs: 100, result: read("1"), good: read("1"), goodAtMs: 100, failures: 0, ...over });
 
-  it("is nothing without a stored list", () => {
-    expect(providersAsOf(null, null)).toBeUndefined();
-    expect(providersAsOf(null, 50)).toBeUndefined();
-  });
-  it("gives the newest list while the call is unsettled, the last good one past a failure", () => {
-    expect(providersAsOf(stored({}), null)).toEqual(read("1"));
-    expect(providersAsOf(stored({ readAtMs: 200, result: failed }), null)).toEqual(read("1"));
-    expect(providersAsOf(stored({ readAtMs: 200, result: failed, good: undefined, goodAtMs: undefined }), null)).toEqual(failed);
-  });
-  it("gives a settled call the read made at or before it settled", () => {
-    expect(providersAsOf(stored({}), 100)).toEqual(read("1"));
-    expect(providersAsOf(stored({}), 500)).toEqual(read("1"));
-    expect(providersAsOf(stored({ readAtMs: 90, result: failed, good: undefined, goodAtMs: undefined }), 100)).toEqual(failed);
-  });
-  it("gives a call that settled before the newest read nothing, or the good list it already had", () => {
-    expect(providersAsOf(stored({ readAtMs: 300, goodAtMs: 300 }), 100)).toBeUndefined();
-    expect(providersAsOf(stored({ readAtMs: 300, result: failed, good: undefined, goodAtMs: undefined }), 100)).toBeUndefined();
-    expect(providersAsOf(stored({ readAtMs: 300, result: read("2"), good: read("2"), goodAtMs: 100 }), 150)).toEqual(read("2"));
-    expect(providersAsOf(stored({ readAtMs: 300, result: failed, goodAtMs: 100 }), 150)).toEqual(read("1"));
-  });
   it("is due when missing, past the TTL, or a failure past its back-off", () => {
     expect(providersDue(null, 0)).toBe(true);
     expect(providersDue(stored({}), 100 + PROVIDERS_TTL_MS - 1)).toBe(false);

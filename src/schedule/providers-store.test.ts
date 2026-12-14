@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleProviders } from "@/report/schema";
-import { forgetProviders, loadProviders, nextStored, saveProviders } from "./providers-store";
+import { readOpenDentalKeysStamp, writeOpenDentalKeys } from "./opendental/keys";
+import { forgetProviders, loadProviders, nextStored, sameProviders, saveProviders } from "./providers-store";
 import { CheckStoreError, checksDir, listChecks } from "./store";
 
 let root: string;
@@ -92,5 +93,53 @@ describe("nextStored", () => {
     const entry = nextStored(null, failed, 1_000);
     expect(entry.good).toBeUndefined();
     expect(entry.goodAtMs).toBeUndefined();
+  });
+});
+
+describe("the file on disk", () => {
+  it("is compact, and leaves out the result when it is the good list", async () => {
+    const entry = nextStored(null, list("3", "4"), 1_000, "stamp");
+    await saveProviders(entry);
+    const text = fs.readFileSync(file(), "utf8");
+    expect(text.trim().split("\n")).toHaveLength(1);
+    expect(JSON.parse(text)).not.toHaveProperty("result");
+    expect(await loadProviders()).toEqual(entry);
+    // A failed refresh keeps the result, since it differs from the good list.
+    const failedEntry = nextStored(entry, failed, 2_000, "stamp");
+    await saveProviders(failedEntry);
+    expect(JSON.parse(fs.readFileSync(file(), "utf8"))).toHaveProperty("result");
+    expect(await loadProviders()).toEqual(failedEntry);
+  });
+
+  it("counts a file with neither a result nor a good list as never read", async () => {
+    await saveProviders(nextStored(null, list("3"), 1_000));
+    fs.writeFileSync(file(), JSON.stringify({ v: 1, readAtMs: 1, failures: 0 }), { mode: 0o600 });
+    expect(await loadProviders()).toBeNull();
+  });
+});
+
+describe("sameProviders", () => {
+  it("ignores the order of the list, not its content", () => {
+    expect(sameProviders(list("3", "4"), list("4", "3"))).toBe(true);
+    expect(sameProviders(list("3", "4"), list("3"))).toBe(false);
+    expect(sameProviders(failed, failed)).toBe(true);
+    expect(sameProviders(failed, list("3"))).toBe(false);
+  });
+  it("keeps goodAtMs through a reorder", () => {
+    const first = nextStored(null, list("3", "4"), 1_000);
+    expect(nextStored(first, list("4", "3"), 9_000).goodAtMs).toBe(1_000);
+  });
+});
+
+describe("readOpenDentalKeysStamp", () => {
+  it("is null with no keys, changes when the keys are written again, and holds no key", async () => {
+    expect(await readOpenDentalKeysStamp()).toBeNull();
+    await writeOpenDentalKeys({ developerKey: "devSECRETkey1", customerKey: "custSECRETkey1" });
+    const a = await readOpenDentalKeysStamp();
+    expect(a).toMatch(/^\d+\.\d+$/);
+    expect(a).not.toContain("SECRET");
+    await new Promise((r) => setTimeout(r, 5));
+    await writeOpenDentalKeys({ developerKey: "devSECRETkey2", customerKey: "custSECRETkey2" });
+    expect(await readOpenDentalKeysStamp()).not.toBe(a);
   });
 });

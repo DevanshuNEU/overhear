@@ -19,7 +19,8 @@ import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { rejudgeStored, scheduleFor } from "./rejudge";
-import { loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
+import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
+import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
@@ -517,7 +518,8 @@ describe("the raw record", () => {
     // The doctors' list holds the practice's doctors, not the call; every other file must hold nothing of the call.
     const files = fs.readdirSync(path.join(root, "home"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name !== "providers.json");
     for (const f of files) {
-      const text = fs.readFileSync(path.join(f.parentPath, f.name), "utf8");
+      // A check holds a copy of the practice's doctors (not the call): leave that out, check the rest.
+      const text = fs.readFileSync(path.join(f.parentPath, f.name), "utf8").replace(/"providersAtSettle":\s*\{[\s\S]*?\n  \}/, "");
       for (const word of ["Jordan", "Ellis", "Priya", "1985", "booked for", "transcript"]) expect(text).not.toContain(word);
     }
   });
@@ -579,5 +581,80 @@ describe("the practice's providers (rule 14a)", () => {
     expect(finding()).toMatchObject({ result: "unverified" });
     expect(JSON.stringify(finding())).toContain("schedule_provider_unknown");
     expect((await loadProviders())?.result.status).toBe("could_not_read");
+  });
+});
+
+describe("a settled call never follows the provider file", () => {
+  const read = (...rows: [string, string][]): ScheduleProviders => ({ v: 1, status: "read", list: rows.map(([id, name]) => ({ id, names: [name, `${name} X`] })) });
+  const failedRead: ScheduleProviders = { v: 1, status: "could_not_read", reason: "network" };
+  const providersFile = () => path.join(root, "home", "checks", "providers.json");
+  const keep = async (result: ScheduleProviders) => saveProviders(nextStored(await loadProviders(), result, clock.now(), null));
+
+  /** Things that can happen to the file after a call settled. Each one would change the verdict if the call still read it. */
+  const later: [string, () => Promise<void>][] = [
+    ["a good list after a failed one", () => keep(read(["3", "Dr. Nair"], ["4", "Dr. Nair"]))],
+    ["a changed list (the row's doctor is now called Nair)", () => keep(read(["3", "Dr. Nair"], ["4", "Dr. Nair"]))],
+    ["a reordered list", () => keep(read(["4", "Dr. Osei"], ["3", "Dr. Nair"]))],
+    ["a failed read", () => keep(failedRead)],
+    ["two failed reads", async () => (await keep(failedRead), await keep(failedRead))],
+    ["a corrupt file", async () => fs.writeFileSync(providersFile(), "{oops", { mode: 0o600 })],
+    ["a missing file (Disconnect, then reconnect)", () => forgetProviders()],
+  ];
+
+  /** A later read that changes the signature, so the call is judged again. */
+  async function judgedAgain() {
+    await dueMorningRead();
+    await scheduleTick(deps());
+  }
+
+  it.each(later)("Failed stays Failed after %s", async (_name, change) => {
+    fake.upsert(aptRow({ ProvNum: 4 }));
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("failed");
+    await change();
+    await judgedAgain();
+    expect((await listChecks()).checks[0].reads).toHaveLength(2);
+    expect(verdictOf()).toBe("failed");
+  });
+
+  it.each(later)("Couldn't check stays Couldn't check after %s", async (_name, change) => {
+    fake.upsert(aptRow({ ProvNum: 4 }));
+    fake.script("network", "network");
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("needs_review");
+    await change();
+    await judgedAgain();
+    expect((await listChecks()).checks[0].reads).toHaveLength(2);
+    expect(verdictOf()).toBe("needs_review");
+  });
+
+  it("a call whose last booking gave up is frozen at that moment", async () => {
+    fake.upsert(aptRow({ ProvNum: 4 }));
+    fake.setOfficeOffline(true);
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    for (let i = 0; i < 9; i++) {
+      await scheduleTick(deps());
+      clock.advance(16 * 60_000);
+    }
+    const f = (await listChecks()).checks[0];
+    expect(f.state).toBe("read_failed");
+    expect(f.retry).toBeNull();
+    expect(f.providersAtSettle).toMatchObject({ status: "could_not_read" });
+    expect(verdictOf()).toBe("needs_review");
+    // The list changes readable later and a later read changes the signature: still Couldn't check.
+    fake.setOfficeOffline(false);
+    await keep(read(["3", "Dr. Nair"], ["4", "Dr. Nair"]));
+    await localCheckStore.save({ ...f, morningAtMs: clock.now() });
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("needs_review");
   });
 });

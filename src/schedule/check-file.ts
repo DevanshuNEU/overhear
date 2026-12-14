@@ -3,7 +3,7 @@
 // It holds ids and times only. It never holds transcript text or a patient name: a read is stored as its report item,
 // and that item leaves out the row's note.
 import { z } from "zod";
-import { ScheduleReadItemSchema } from "@/report/schema";
+import { ScheduleProvidersSchema, ScheduleReadItemSchema } from "@/report/schema";
 
 export const CHECK_STATES = [
   "awaiting_settle", // no read yet: waiting for the call's end plus the settle time
@@ -72,6 +72,11 @@ export const CheckFileSchema = z.strictObject({
   history: z
     .array(z.strictObject({ atMs: z.number(), from: StateSchema.nullable(), to: StateSchema, why: z.string().max(80) }))
     .max(200),
+  /**
+   * The practice's provider list as the local copy held it when this booking stopped being checked (settled, or gave up), so the
+   * verdict of the call never depends on a list read later. Absent in a file made before it existed, or when no list had been read.
+   */
+  providersAtSettle: ScheduleProvidersSchema.optional(),
 });
 export type CheckFile = z.infer<typeof CheckFileSchema>;
 

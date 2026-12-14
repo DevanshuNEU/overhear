@@ -6,6 +6,7 @@ import { getOutcome } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, type OpenDentalReaderOptions } from "@/schedule/opendental/client";
 import type { OpenDentalKeys } from "@/schedule/opendental/keys";
+import { readOpenDentalKeysStamp } from "@/schedule/opendental/keys";
 import { loadProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 
@@ -32,7 +33,9 @@ export function pulledReport(callId: string): CallReport | undefined {
 /** The last good list of doctors the tick read, so a found visit can say "with Dr. X". With none, not_read: no name. Never throws. */
 async function storedProviders(): Promise<ScheduleProviders> {
   try {
-    return (await loadProviders())?.good ?? { v: 1, status: "not_read" };
+    const stored = await loadProviders();
+    // A list kept under other keys (the keys were replaced) is not this practice's.
+    return stored !== null && (stored.keysStamp ?? null) === (await readOpenDentalKeysStamp()) ? (stored.good ?? { v: 1, status: "not_read" }) : { v: 1, status: "not_read" };
   } catch {
     return { v: 1, status: "not_read" };
   }
