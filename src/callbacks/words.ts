@@ -40,6 +40,8 @@ export const SCHEDULE_WORDS = {
 
 /** The short reasons a booking could not be checked yet, by what stopped the check. */
 export const COULDNT_CHECK_WORDS = {
+  /** The call's booking is still being looked up on the schedule. A wait, not a problem. */
+  checking: "Checking the schedule.",
   readFailed: "Open Dental didn't answer.",
   pending: "Too soon after the call to tell.",
   notRead: "The schedule hasn't been read yet.",

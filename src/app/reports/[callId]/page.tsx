@@ -7,6 +7,7 @@ import { CallReportView } from "@/components/report/CallReportView";
 import { LoadingView } from "@/components/report/LoadingView";
 import { UnreadableView } from "@/components/report/UnreadableView";
 import { getFileReport } from "@/files/store";
+import { checkingStatus } from "@/local-schedule/status";
 import { kickScheduleTick } from "@/local-schedule/tick";
 import { isLocalMode } from "@/pull/local";
 import { PAGE_NAME, PRIVATE_PREVIEW, PROVENANCE, REPORT_TITLE, reportTabTitle, samplePreviewDescription } from "@/report/labels";
@@ -60,6 +61,11 @@ export default async function ReportPage({ params }: Props) {
     const { demoCallWaitingFor } = await import("@/demo-call/report-source");
     const waiting = await demoCallWaitingFor(callId);
     if (waiting) return <ReportChecking callId={callId} dueInSec={waiting.dueInSec} booking={waiting.booking} />;
+  }
+  // A local call whose booking is still being checked on the clinic's schedule has no verdict yet: the same calm state, and the page renders again every few seconds.
+  if (isLocalMode() && !isSample) {
+    const checking = await checkingStatus(callId);
+    if (checking) return <ReportChecking key={String(checking.dueInSec ?? "later")} callId={callId} dueInSec={checking.dueInSec} refreshOnly />;
   }
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
   // On a hosted copy the verdict says where the call came from: the built-in samples are real calls or edits of them.

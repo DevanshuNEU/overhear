@@ -12,14 +12,26 @@ import { CheckingState } from "./CheckingState";
 const ASK_MS = 3000;
 const GIVE_UP_MS = 5 * 60 * 1000;
 
-type Props = { callId: string; dueInSec: number; booking?: string };
+type Props = {
+  callId: string;
+  dueInSec?: number;
+  booking?: string;
+  /** A local copy: the page itself reads the checks, so asking again is just rendering it again, every 5 seconds, for as long as it is up. */
+  refreshOnly?: boolean;
+};
 
-export function ReportChecking({ callId, dueInSec, booking }: Props) {
+const REFRESH_MS = 5000;
+
+export function ReportChecking({ callId, dueInSec, booking, refreshOnly = false }: Props) {
   const router = useRouter();
   const [wait, setWait] = useState(() => ({ dueInSec, receivedAt: Date.now() }));
   const [known, setKnown] = useState(booking);
   const [began] = useState(() => Date.now());
   useEffect(() => {
+    if (refreshOnly) {
+      const timer = setInterval(() => router.refresh(), REFRESH_MS);
+      return () => clearInterval(timer);
+    }
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
@@ -50,7 +62,7 @@ export function ReportChecking({ callId, dueInSec, booking }: Props) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [callId, router, began]);
+  }, [callId, router, began, refreshOnly]);
   return (
     <section aria-label={WORDS.yourCall} className="max-w-[640px] py-6">
       <CheckingState booking={known} dueInSec={wait.dueInSec} receivedAt={wait.receivedAt} what="page" />

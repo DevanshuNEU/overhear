@@ -1,0 +1,46 @@
+{
+  "packs": ["practice_schedule"],
+  "timezone": "America/Los_Angeles",
+  "success": "result.ok",
+  "tools": {
+    "verify_patient": {
+      "role": "verify",
+      "success": "result.verified",
+      "patientId": "result.patientId"
+    },
+    "check_availability": {
+      "role": "lookup",
+      "items": "result.slots",
+      "id": "item.id"
+    },
+    "book_appointment": {
+      "role": "change",
+      "kind": "book",
+      "id": "args.slotId",
+      "patientId": "args.patientId",
+      "recordId": "result.appointmentId"
+    },
+    "cancel_appointment": {
+      "role": "change",
+      "kind": "cancel",
+      "id": "args.appointmentId",
+      "required": []
+    },
+    "reschedule_appointment": {
+      "role": "change",
+      "kind": "reschedule",
+      "id": "args.newSlotId"
+    }
+  },
+  "fields": {
+    "date": { "path": "item.startsAt", "type": "date", "required": true },
+    "time": { "path": "item.startsAt", "type": "time", "required": true },
+    "provider": { "path": "item.providerName", "type": "name" }
+  },
+  "schedule": {
+    "source": "opendental",
+    "practiceTz": "America/Los_Angeles",
+    "settleMs": 60000,
+    "startFields": ["date", "time"]
+  }
+}

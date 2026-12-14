@@ -2,7 +2,7 @@
 // provider list to trust, and whether a read's clock is the practice's. No database, no app code.
 // Moved out of src/demo-call/schedule.ts; that file re-exports the names it used to define. The one change: the in-flight
 // map is cleared by storing undefined, because this folder may not contain the verb a Map uses to remove a key.
-import { isOdTimeError, offsetAgrees, parseOdTime } from "@/engine/schedule-time";
+import { isOdTimeError, offsetAgrees, parseOdTime, practiceOffsetAt } from "@/engine/schedule-time";
 import type { Evidence, ScheduleProviders } from "@/report/schema";
 import type { ScheduleReader } from "./reader";
 import type { ScheduleReadEvidence } from "./to-evidence";
@@ -110,4 +110,40 @@ export function clockFor(read: ScheduleRead, practiceTz: string): ScheduleReadEv
   const text = `${read.startLocal} ${read.startOffsetMinutes < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
   const od = parseOdTime(text);
   return !isOdTimeError(od) && offsetAgrees(practiceTz, od).agrees ? "offset_verified" : "offset_unverified";
+}
+
+/**
+ * The clock rule for a real clinic's reads (local mode). Open Dental formats a time with the offset of the machine doing the
+ * formatting, which need not be the office, so a read's clock is offset_verified only when the row it came from carried a
+ * serverDateTime and that stamp's own offset is the practice zone's offset at that instant. A read with no row (absent,
+ * could not be read), or a row with no server stamp, is offset_unverified. With an unverified clock the engine never calls a
+ * booking Failed on a time alone: a different start, or a removal stamp near the call's end, reads Couldn't check.
+ */
+export function serverClockFor(read: ScheduleRead, practiceTz: string): ScheduleReadEvidence["clock"] {
+  if (read.outcome !== "found") return "offset_unverified";
+  if (read.serverTimeMs === null || read.serverOffsetMinutes === undefined || read.serverOffsetMinutes === null) return "offset_unverified";
+  return practiceOffsetAt(practiceTz, read.serverTimeMs) === read.serverOffsetMinutes ? "offset_verified" : "offset_unverified";
+}
+
+/** One stored read of a ref: when it was made, and what it said. */
+export type StoredRead = { readAtMs: number; item: ScheduleReadEvidence };
+
+/** Does an earlier settled read say "never made" too, a gap before the latest? */
+export function corroborated(settled: StoredRead[]): boolean {
+  const latest = settled.at(-1);
+  return latest !== undefined && neverMade(latest.item) && settled.slice(0, -1).some((r) => neverMade(r.item) && latest.readAtMs - r.readAtMs >= MIN_READ_GAP_MS);
+}
+
+/**
+ * The reads of one booking as the engine gets them. One look at "never made" is not enough for a public Failed: until a second
+ * settled read, a gap later, agrees, the latest read's history is held back and the engine says it could not check.
+ * `stored` is every read of the ref, oldest first; `dueAt` is the call's end plus the settle time.
+ */
+export function readsForEngine(stored: StoredRead[], forSeq: number, dueAt: number): (ScheduleReadEvidence & { forSeq: number })[] {
+  const settled = stored.filter((r) => r.readAtMs >= dueAt);
+  const latest = stored.at(-1);
+  return stored.map((r) => {
+    const held = r === latest && r.readAtMs >= dueAt && neverMade(r.item) && !corroborated(settled);
+    return { ...r.item, forSeq, ...(held ? { history: { status: "not_read" as const } } : {}) };
+  });
 }

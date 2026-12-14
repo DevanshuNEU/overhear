@@ -86,6 +86,8 @@ export type CallbackInput = {
   /** Per call id extras that are not in a report, such as the caller's phone number. */
   meta?: Readonly<Record<string, CallMeta | undefined>>;
   desk?: DeskView;
+  /** Calls whose booking is still being checked on the schedule (local mode). Their unverified bookings read "Checking the schedule.", and are never call-backs. */
+  checking?: ReadonlySet<string>;
 };
 
 const rowKey = (callId: string, findingIndex: number, contract: string) => `${callId}:${contract}:${findingIndex}`;
@@ -227,7 +229,9 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
 }
 
 /** Why an unverified finding could not be checked, from the gap codes it carries and the read it rests on. */
-function reasonFor(report: CallReport, finding: Finding): string {
+function reasonFor(report: CallReport, finding: Finding, checking: boolean): string {
+  // A call whose booking is still being looked up on the schedule is waiting, whatever the report says for now.
+  if (checking) return COULDNT_CHECK_WORDS.checking;
   const latest = readsOf(report, finding).at(-1);
   const has = (g: string) => (finding.gaps as string[]).includes(g);
   if (has("schedule_read_failed")) return latest?.outcome === "could_not_read" ? COULDNT_CHECK_WORDS.readFailed : COULDNT_CHECK_WORDS.unclear;
@@ -263,7 +267,7 @@ function compareRows(a: { visit?: Visit; calledAtMs: number | null }, b: { visit
  * The list of patients to call back, from stored reports. Sorted soonest promised visit first, then the earliest call.
  * Never reads a finding's text: the kind comes from the schedule reads, the provider list and the claim's words.
  */
-export function callbackList({ reports, nowMs, meta, desk }: CallbackInput): CallbackList {
+export function callbackList({ reports, nowMs, meta, desk, checking }: CallbackInput): CallbackList {
   const rows: CallbackRow[] = [];
   const couldntCheck: CouldntCheck[] = [];
   const counts: CallbackCounts = { checked: 0, onSchedule: 0, needCallback: 0, couldntCheck: 0 };
@@ -295,9 +299,11 @@ export function callbackList({ reports, nowMs, meta, desk }: CallbackInput): Cal
       const visit = visitOf(report, claim);
       const told = toldIn(report, claim) ?? undefined;
       const key = rowKey(callId, findingIndex, "booked_on_schedule");
-      if (finding.result === "unverified") {
+      // A call still being checked has no call-back yet: its bookings wait under "Couldn't check yet".
+      const waiting = checking?.has(callId) === true;
+      if (finding.result === "unverified" || waiting) {
         counts.couldntCheck++;
-        couldntCheck.push({ ...who, findingIndex, key, ...(told ? { told } : {}), reason: reasonFor(report, finding), calledAtMs, ...(visit ? { visit } : {}) });
+        couldntCheck.push({ ...who, findingIndex, key, ...(told ? { told } : {}), reason: reasonFor(report, finding, waiting), calledAtMs, ...(visit ? { visit } : {}) });
         return;
       }
       if (desk?.isClosed?.(key)) return;

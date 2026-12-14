@@ -1,0 +1,345 @@
+// @vitest-environment node
+// The second engine pass: pull, then tick, then the verdict changes. Real engine, real pull store, real check store in a temporary
+// OVERHEAR_HOME, the in-memory Open Dental on a fake clock, and a fake Retell. Nothing touches the network.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { analyzeRetellCall } from "@/engine/analyze";
+import { ev, type ItemSpec } from "@/engine/testing/build";
+import { toRetell } from "@/engine/testing/retell";
+import type { Analyze } from "@/pull/pull";
+import { clearPulls, getOutcome, getProgress, hasRawForTests, dropRawForTests, pulledChecking, startPull, whenSettled, rejudge } from "@/pull/pull";
+import { callbackView } from "@/callbacks/view";
+import { pulledReports } from "@/pull/pull";
+import { appointmentRow, createFakeOpenDental, fakeClock } from "@/schedule/opendental/fake";
+import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
+import { listChecks } from "@/schedule/store";
+import { serverClockFor } from "@/schedule/read-helpers";
+import type { CheckFile } from "@/schedule/check-file";
+import { checkingStatus } from "./status";
+import { scheduleFor } from "./rejudge";
+import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
+
+const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
+const RETELL_KEY = "key_REJUDGETEST0123456789abcdef";
+// Monday 14 December 2026, 07:00 Pacific. The call lasts one minute and the policy settles for one minute.
+const START = Date.UTC(2026, 11, 14, 15, 0, 0);
+const END = START + 60_000;
+const DUE = END + 60_000;
+const CALL = "call_rejudge";
+const REF = "5001";
+
+const tool = (id: string, name: string, args: Record<string, unknown>, payload: unknown): ItemSpec[] => [
+  { kind: "tool_call", id, name, args },
+  { kind: "tool_result", id, ok: null, platformOk: true, payload },
+];
+const record = () => ({
+  ...(toRetell(
+    ev(
+      [
+        ...tool("tc_1", "check_availability", {}, { slots: [{ id: "s-1", providerId: "p-1", providerName: "Dr. Priya Nair", status: "open", startsAt: "2026-12-14T19:00:00.000Z" }] }),
+        ...tool("tc_2", "verify_patient", { name: "Jordan Ellis", dob: "1985-03-14" }, { verified: true, patientId: "pt-1", patientName: "Jordan Ellis" }),
+        ...tool("tc_3", "book_appointment", { slotId: "s-1", patientId: "pt-1" }, { ok: true, appointmentId: Number(REF) }),
+        { kind: "turn", role: "agent", text: "You're booked for Monday, December 14 at 2 PM with Dr. Priya Nair.", startSec: 30, interrupted: null },
+      ],
+      { callId: CALL, callStartMs: START, callFields: { duration_ms: 60_000 } },
+    ),
+  ) as object),
+  agent_id: "agent_demo",
+  call_status: "ended",
+  start_timestamp: START,
+  duration_ms: 60_000,
+});
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+let retellGets: number;
+const retellFetch = (async (input: RequestInfo | URL) => {
+  const url = new URL(String(input));
+  if (url.pathname === "/v3/list-calls") return json({ items: [{ call_id: CALL, call_status: "ended", start_timestamp: START, duration_ms: 60_000, agent_id: "agent_demo" }], has_more: false });
+  retellGets++;
+  return json(record());
+}) as typeof fetch;
+const retellTune = { key: RETELL_KEY, fetch: retellFetch, baseURL: "http://stub.test", sleep: async () => undefined, jitter: () => 0 };
+
+let root: string;
+let clock: ReturnType<typeof fakeClock>;
+let fake: ReturnType<typeof createFakeOpenDental>;
+
+/** The engine as the local analyzer wires it, with a policy for the practice's zone. */
+function analyzer(practiceTz?: string): Analyze {
+  return (raw, schedule) => {
+    const first = analyzeRetellCall(raw, { tz: "UTC", demoAgentId: "agent_demo" });
+    if (first.kind !== "report" || practiceTz === undefined) return analyzeRetellCall(raw, { tz: "UTC", demoAgentId: "agent_demo", ...(schedule ? { schedule } : {}) });
+    const policy = structuredClone(first.report.policy);
+    policy.schedule = { ...policy.schedule!, practiceTz };
+    return analyzeRetellCall(raw, { tz: "UTC", policy, ...(schedule ? { schedule } : {}) });
+  };
+}
+
+async function pullOne(analyze: Analyze = analyzer()) {
+  const id = startPull({ n: 1, analyze, ...retellTune });
+  await whenSettled(id);
+  return id;
+}
+
+const deps = (over: TickDeps = {}): TickDeps => ({
+  keys: async () => KEYS,
+  reader: (keys) => createOpenDentalReader({ keys, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, minGapMs: 0, maxAttempts: 1 }),
+  now: clock.now,
+  ...over,
+});
+const verdictOf = () => {
+  const out = getOutcome(CALL)?.outcome;
+  return out?.kind === "report" ? out.report.verdict : undefined;
+};
+const row = (pullId: string) => getProgress(pullId)!.rows[0];
+const aptRow = (over: Record<string, unknown> = {}) =>
+  appointmentRow(Number(REF), { ProvNum: 3, AptDateTime: "2026-12-14 11:00:00 -08:00", SecDateTEntry: "2026-12-14 07:00:30 -08:00", DateTStamp: "2026-12-14 07:00:30 -08:00", ...over });
+
+beforeEach(() => {
+  resetGatesForTests();
+  resetTickForTests();
+  retellGets = 0;
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "overhear-rejudge-")));
+  vi.stubEnv("OVERHEAR_HOME", path.join(root, "home"));
+  clock = fakeClock(DUE - 30_000);
+  fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+});
+afterEach(() => {
+  clearPulls();
+  (globalThis as { __overhearPulls?: unknown }).__overhearPulls = undefined;
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("pull, then tick, then the verdict changes", () => {
+  it("Passed when the booking is found, after the Checking state", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    expect(pulledReports()).toHaveLength(1);
+    // First tick: enrolled, nothing to read yet. The call is being checked: no verdict on the row.
+    await scheduleTick(deps());
+    expect(pulledChecking().has(CALL)).toBe(true);
+    expect(row(pullId)).toMatchObject({ state: "report", checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    expect(await checkingStatus(CALL, clock.now())).toEqual({ dueInSec: 30 });
+    // The settle time passes and the schedule is read: Passed.
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "passed" });
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("passed");
+    expect(await checkingStatus(CALL, clock.now())).toBeNull();
+  });
+
+  it("Failed when the booking was never made, only after two samples, and Checking until then", async () => {
+    const pullId = await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    // First sample of an absence: the history is held back, so it is still Checking and nothing is Failed.
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].state).toBe("pending");
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(verdictOf()).not.toBe("failed");
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).not.toBe("failed");
+    clock.advance(31_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].state).toBe("ghost");
+    expect(verdictOf()).toBe("failed");
+    expect(row(pullId)).toMatchObject({ verdict: "failed" });
+    expect(row(pullId).checking).toBeUndefined();
+  });
+
+  it("is unverified, never Failed, when the read failures run out, and says Checking while it retries", async () => {
+    fake.upsert(aptRow());
+    fake.setOfficeOffline(true);
+    const pullId = await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    // One failed read, a retry waiting: still being checked.
+    expect((await listChecks()).checks[0].retry).not.toBeNull();
+    expect(row(pullId)).toMatchObject({ checking: true });
+    for (let i = 0; i < 8; i++) {
+      clock.advance(16 * 60_000);
+      await scheduleTick(deps());
+    }
+    const check = (await listChecks()).checks[0];
+    expect(check.state).toBe("read_failed");
+    expect(check.retry).toBeNull();
+    expect(verdictOf()).toBe("needs_review");
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "needs_review" });
+    expect(row(pullId).checking).toBeUndefined();
+    const out = getOutcome(CALL)!.outcome;
+    expect(out.kind === "report" && out.report.results.find((r) => r.contract === "booked_on_schedule")?.findings[0].result).toBe("unverified");
+  });
+});
+
+describe("the clock rule", () => {
+  it("a time that differs fails when the practice zone is verified by the server's own stamp", async () => {
+    fake.upsert(aptRow({ AptDateTime: "2026-12-14 12:00:00 -08:00" }));
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].reads[0].clock).toBe("offset_verified");
+    expect(verdictOf()).toBe("failed");
+  });
+
+  it("the same difference stays unverified when the server's offset does not match the practice zone", async () => {
+    fake.upsert(aptRow({ AptDateTime: "2026-12-14 12:00:00 -08:00" }));
+    // The practice says Eastern; the server's stamp says Pacific. Nothing can fail on the time alone.
+    await pullOne(analyzer("America/New_York"));
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks[0].reads[0].clock).toBe("offset_unverified");
+    expect(verdictOf()).toBe("needs_review");
+    const out = getOutcome(CALL)!.outcome;
+    expect(out.kind === "report" && out.report.results.find((r) => r.contract === "booked_on_schedule")?.findings[0]).toMatchObject({ result: "unverified", gaps: ["schedule_zone_doubt"] });
+  });
+
+  it("serverClockFor is verified only for a found read whose server stamp offset is the practice zone's", () => {
+    const base = { source: "opendental", readAtMs: DUE, recordId: REF, patientRef: "34", status: "Scheduled", active: true, startLocal: "2026-12-14 11:00:00", startOffsetMinutes: -480, createdAt: null, createdOffsetMinutes: null, changedAt: null, changedOffsetMinutes: null, note: "", op: 1, provNum: 3, lengthMinutes: 30, serverTimeMs: DUE } as const;
+    expect(serverClockFor({ ...base, outcome: "found", serverOffsetMinutes: -480 }, "America/Los_Angeles")).toBe("offset_verified");
+    expect(serverClockFor({ ...base, outcome: "found", serverOffsetMinutes: -480 }, "America/New_York")).toBe("offset_unverified");
+    expect(serverClockFor({ ...base, outcome: "found", serverOffsetMinutes: null }, "America/Los_Angeles")).toBe("offset_unverified");
+    expect(serverClockFor({ ...base, outcome: "found", serverTimeMs: null, serverOffsetMinutes: -480 }, "America/Los_Angeles")).toBe("offset_unverified");
+    // Summer: Pacific is -07:00, so a -08:00 stamp in July is not Pacific's offset then.
+    expect(serverClockFor({ ...base, outcome: "found", serverTimeMs: Date.UTC(2026, 6, 1), serverOffsetMinutes: -480 }, "America/Los_Angeles")).toBe("offset_unverified");
+    expect(serverClockFor({ source: "opendental", readAtMs: DUE, outcome: "absent", recordId: REF }, "America/Los_Angeles")).toBe("offset_unverified");
+  });
+});
+
+describe("the reads the engine gets", () => {
+  const absent = (readAtMs: number) => ({
+    kind: "schedule_read" as const,
+    source: "opendental" as const,
+    via: "by_id" as const,
+    ref: REF,
+    forSeq: 3,
+    clock: "offset_unverified" as const,
+    readAtMs,
+    outcome: "absent" as const,
+    reason: null,
+    serverTimeMs: null,
+    row: null,
+    history: { status: "read" as const, events: 0, deletedAtMs: null },
+  });
+  const check = (reads: ReturnType<typeof absent>[]): CheckFile =>
+    ({ version: 1, callId: CALL, forSeq: 3, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", createdAtMs: END, state: "pending", reads, lastReadAtMs: null, absentSamples: [], morningAtMs: null, recheckUntilMs: null, retry: null, failures: 0, startLocal: null, moves: [], history: [] }) as CheckFile;
+
+  it("holds back the latest read's history while it is the only sample of an absence", () => {
+    const s = scheduleFor([check([absent(DUE + 1_000)])], DUE + 2_000);
+    expect(s.reads).toHaveLength(1);
+    expect(s.reads[0]).toMatchObject({ forSeq: 3, outcome: "absent", history: { status: "not_read" } });
+  });
+
+  it("lets the history stand once a second settled sample, 30 s or more later, agrees", () => {
+    const s = scheduleFor([check([absent(DUE + 1_000), absent(DUE + 32_000)])], DUE + 33_000);
+    expect(s.reads.map((r) => r.history.status)).toEqual(["read", "read"]);
+  });
+
+  it("does not count a sample that is under 30 s after the first", () => {
+    const s = scheduleFor([check([absent(DUE + 1_000), absent(DUE + 20_000)])], DUE + 21_000);
+    expect(s.reads.map((r) => r.history.status)).toEqual(["read", "not_read"]);
+  });
+
+  it("is judged as of the later of now and the newest read", () => {
+    expect(scheduleFor([check([absent(DUE + 90_000)])], DUE).asOfMs).toBe(DUE + 90_000);
+  });
+});
+
+describe("the call-back list", () => {
+  it("puts a call that is being checked under Couldn't check yet, with a plain reason, and not among the call-backs", async () => {
+    await pullOne();
+    await scheduleTick(deps());
+    const view = callbackView({ samples: [], own: pulledReports(), nowMs: clock.now(), checking: pulledChecking() });
+    expect(view.rows).toEqual([]);
+    expect(view.couldntCheck).toHaveLength(1);
+    expect(view.couldntCheck[0].reason).toBe("Checking the schedule.");
+    expect(view.counts).toMatchObject({ needCallback: 0, couldntCheck: 1 });
+  });
+
+  it("a call that was never made is a call-back once the second sample agrees", async () => {
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    clock.advance(31_000);
+    await scheduleTick(deps());
+    const view = callbackView({ samples: [], own: pulledReports(), nowMs: clock.now(), checking: pulledChecking() });
+    expect(view.rows).toHaveLength(1);
+    expect(view.couldntCheck).toEqual([]);
+  });
+});
+
+describe("the raw record", () => {
+  it("is kept in memory for a booking call, and gone on Disconnect", async () => {
+    await pullOne();
+    expect(hasRawForTests(CALL)).toBe(true);
+    clearPulls();
+    expect(hasRawForTests(CALL)).toBe(false);
+    expect(getOutcome(CALL)).toBeNull();
+  });
+
+  it("is not kept for a call that made no booking", async () => {
+    const plain = (raw: unknown, schedule?: Parameters<Analyze>[1]) => analyzer()(raw, schedule);
+    const noBooking = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/v3/list-calls") return json({ items: [{ call_id: "call_plain", call_status: "ended", start_timestamp: START, duration_ms: 5000, agent_id: "agent_demo" }], has_more: false });
+      return json({ call_id: "call_plain", call_status: "ended", transcript: "Agent: hello", start_timestamp: START, duration_ms: 5000, agent_id: "agent_demo" });
+    }) as typeof fetch;
+    const id = startPull({ n: 1, analyze: plain, ...retellTune, fetch: noBooking });
+    await whenSettled(id);
+    expect(hasRawForTests("call_plain")).toBe(false);
+  });
+
+  it("is fetched once more when it was evicted, and kept for the next pass", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    expect(retellGets).toBe(1);
+    dropRawForTests(CALL);
+    const refetching = deps({ judge: (callId, input) => rejudge(callId, input, retellTune) });
+    await scheduleTick(refetching);
+    expect(retellGets).toBe(2);
+    expect(hasRawForTests(CALL)).toBe(true);
+    // The check read changes the call again; no second fetch.
+    clock.advance(40_000);
+    await scheduleTick(refetching);
+    expect(retellGets).toBe(2);
+    expect(verdictOf()).toBe("passed");
+  });
+
+  it("a failed refetch leaves the call as it was and waits before asking again", async () => {
+    await pullOne();
+    dropRawForTests(CALL);
+    const failing = (async () => new Response("no", { status: 500 })) as typeof fetch;
+    const input = { schedule: { reads: [], asOfMs: clock.now() }, checking: true, signature: "x" };
+    const before = getOutcome(CALL)!.outcome;
+    expect(await rejudge(CALL, input, { key: RETELL_KEY, fetch: failing, baseURL: "http://stub.test", sleep: async () => undefined, jitter: () => 0, now: clock.now })).toBeNull();
+    expect(getOutcome(CALL)!.outcome).toBe(before);
+    const gets = retellGets;
+    expect(await rejudge(CALL, { ...input, signature: "y" }, { ...retellTune, now: clock.now })).toBeNull();
+    expect(retellGets).toBe(gets);
+  });
+
+  it("never writes a raw record or a report to disk", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    const files = fs.readdirSync(path.join(root, "home"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(f.parentPath, f.name), "utf8");
+      for (const word of ["Jordan", "Ellis", "Priya", "1985", "booked for", "transcript"]) expect(text).not.toContain(word);
+    }
+  });
+});

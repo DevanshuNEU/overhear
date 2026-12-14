@@ -5,7 +5,8 @@
 // pull and held only in a closure: it is never in the store, in a progress answer or in an error.
 // The analyzer is a parameter, so this file does not depend on the engine.
 import { randomUUID } from "node:crypto";
-import type { Outcome } from "@/engine/types";
+import { readsNeeded } from "@/engine/schedule-refs";
+import type { EngineOptions, Outcome } from "@/engine/types";
 import { answerOf } from "@/components/report/answer";
 import type { CallReport, Note, Platform, Verdict } from "@/report/schema";
 import { createLimiter, POOL_SIZE, runPool, type Limiter, type PoolError, type PoolResult } from "./pool";
@@ -15,7 +16,8 @@ import { getCall, listCalls, readStoredKey, toMeta, type CallMeta, type RetellOp
 
 export { PULL_ERROR_MESSAGE, type PullErrorCode };
 export type PullId = string;
-export type Analyze = (raw: unknown) => Outcome;
+/** One raw record in, one Outcome out. With `schedule` (the local checks' reads) the call is judged against the practice schedule too. */
+export type Analyze = (raw: unknown, schedule?: EngineOptions["schedule"]) => Outcome;
 
 export type PullRow = {
   callId: string;
@@ -30,6 +32,8 @@ export type PullRow = {
   experienceProblems?: number;
   /** The report's notes (no promises made, request not checked). Absent when it has none. */
   notes?: Note[];
+  /** The call made a booking whose place on the clinic's schedule is still being checked. It has no verdict yet: the list says "Checking". */
+  checking?: boolean;
   /** Which platform the call came from. Set for calls read from files, where the list may mix platforms. */
   platform?: Platform;
   /** The file the call was read from. Set only when another file holds a call with the same id. */
@@ -58,7 +62,21 @@ export type PullTuning = RetellOptions & {
 /** How many pulls the store keeps. The oldest goes first, with the calls only it holds. */
 export const MAX_PULLS = 20;
 
-type Entry = { meta: CallMeta; outcome: Outcome | null; analyze: Analyze; pullId: PullId; index: number };
+type Entry = {
+  meta: CallMeta;
+  outcome: Outcome | null;
+  analyze: Analyze;
+  pullId: PullId;
+  index: number;
+  /** The raw Retell record, in memory only, and only for a call that made a booking (the second pass needs it). Never written anywhere. */
+  raw?: unknown;
+  /** The call's booking is still being checked on the clinic's schedule. */
+  checking?: boolean;
+  /** What the last second pass was judged from, so an unchanged check is not judged again. */
+  judgedWith?: string;
+  /** When a failed refetch of the raw record may be tried again. */
+  rawRetryAtMs?: number;
+};
 type PullState = { progress: PullProgress; cancelled: boolean; abort: AbortController; settled: Promise<void> };
 type Store = {
   pulls: Map<PullId, PullState>;
@@ -93,9 +111,11 @@ function leadOf(report: CallReport): string | undefined {
   }
 }
 
-export function rowFor(meta: CallMeta, outcome: Outcome | null): PullRow {
+export function rowFor(meta: CallMeta, outcome: Outcome | null, checking = false): PullRow {
   const base = { callId: meta.callId, startedAt: meta.startedAt, durationMs: meta.durationMs };
   if (outcome === null) return { ...base, state: "pending" };
+  // A call whose booking is still being checked has no verdict yet: only that it is being checked.
+  if (outcome.kind === "report" && checking) return { ...base, state: "report", checking: true };
   if (outcome.kind === "report") {
     const lead = leadOf(outcome.report);
     const problems = outcome.report.experience.problems.length;
@@ -131,9 +151,33 @@ function applyRow(progress: PullProgress, index: number, row: PullRow) {
   else if (row.state === "report" || row.state === "no_content") progress.done++;
 }
 
-function safeAnalyze(analyze: Analyze, raw: unknown, callId: string): Outcome {
+/** How many raw records are kept for the second pass. A booking call over this loses its record, and fetches it again when it needs it. */
+export const MAX_RAW_KEPT = 60;
+
+/** True when the call made a booking the clinic's schedule is to be checked for: its report has a schedule policy and a record to read. */
+function madeBooking(outcome: Outcome | null): boolean {
+  if (outcome?.kind !== "report" || outcome.report.policy.schedule === undefined) return false;
   try {
-    return analyze(raw);
+    return readsNeeded(outcome.report.evidence, outcome.report.policy).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a booking call's raw record in memory for the second pass, and drops the oldest kept record past the cap. Never written to disk. */
+function keepRaw(store: Store, entry: Entry, raw: unknown) {
+  if (raw === undefined || !madeBooking(entry.outcome)) {
+    delete entry.raw;
+    return;
+  }
+  entry.raw = raw;
+  const kept = [...store.calls.values()].filter((e) => e.raw !== undefined);
+  for (const old of kept.slice(0, Math.max(0, kept.length - MAX_RAW_KEPT))) if (old !== entry) delete old.raw;
+}
+
+function safeAnalyze(analyze: Analyze, raw: unknown, callId: string, schedule?: EngineOptions["schedule"]): Outcome {
+  try {
+    return analyze(raw, schedule);
   } catch {
     // The thrown message could quote the record. Say only that it failed.
     return { kind: "error", callId, message: "Could not check this call." };
@@ -197,16 +241,29 @@ async function run(state: PullState, opts: { n: number; analyze: Analyze; key?: 
   });
   progress.phase = "fetching";
 
+  // The raw records of the calls analyzed so far, until settle() decides whether to keep one.
+  const raws = new Map<string, unknown>();
   const settle = (index: number, outcome: Outcome | null) => {
     const meta = calls[index];
+    const raw = raws.get(meta.callId);
+    raws.delete(meta.callId);
     // The call may belong to a newer pull by now (the same call listed again): then this pull must not write over it.
     const entry = store.calls.get(meta.callId);
     if (entry && entry.pullId !== progress.id) return;
-    if (entry) entry.outcome = outcome;
+    if (entry) {
+      entry.outcome = outcome;
+      entry.checking = false;
+      delete entry.judgedWith;
+      keepRaw(store, entry, raw);
+    }
     applyRow(progress, index, rowFor(meta, outcome));
   };
   let keyLost = false;
-  const tasks = calls.map((meta) => async () => safeAnalyze(opts.analyze, await getCall(key, meta.callId, opts), meta.callId));
+  const tasks = calls.map((meta) => async () => {
+    const raw = await getCall(key, meta.callId, opts);
+    raws.set(meta.callId, raw);
+    return safeAnalyze(opts.analyze, raw, meta.callId);
+  });
   await runPool(tasks, {
     ...pool,
     shouldStop: () => state.cancelled,
@@ -249,6 +306,77 @@ export function pulledReports(): CallReport[] {
   const out: CallReport[] = [];
   for (const entry of getStore().calls.values()) if (entry.outcome?.kind === "report") out.push(entry.outcome.report);
   return out.sort((a, b) => (b.evidence.callStartMs ?? 0) - (a.evidence.callStartMs ?? 0));
+}
+
+/** The ids of the pulled calls whose booking is still being checked on the clinic's schedule. Local mode only. */
+export function pulledChecking(): Set<string> {
+  const out = new Set<string>();
+  for (const [id, entry] of getStore().calls) if (entry.checking === true && entry.outcome?.kind === "report") out.add(id);
+  return out;
+}
+
+/** Whether a call's raw record is held in memory. For tests. */
+export const hasRawForTests = (callId: string): boolean => getStore().calls.get(callId)?.raw !== undefined;
+
+/** Drops a call's raw record, as the cap would. For tests. */
+export function dropRawForTests(callId: string): void {
+  const entry = getStore().calls.get(callId);
+  if (entry) delete entry.raw;
+}
+
+export type RejudgeInput = {
+  /** What the clinic's schedule showed: the reads of every booking of this call, and the instant they are judged at. */
+  schedule: NonNullable<EngineOptions["schedule"]>;
+  /** A booking of the call has no conclusive read yet: the call shows "Checking" and no verdict. */
+  checking: boolean;
+  /** What the input was made from. Judging again with the same signature does nothing. */
+  signature: string;
+};
+
+/** How long a failed refetch of a raw record waits before it is tried again. */
+const REFETCH_RETRY_MS = 60_000;
+
+/**
+ * The second pass: judges a pulled call again with what the clinic's schedule showed, and replaces its stored outcome and its
+ * row. The raw record comes from memory (kept for a booking call); when it was dropped, it is fetched again through the shared
+ * limited Retell fetch and kept, so the next pass makes no request. Null when nothing changed: the call is not in the store,
+ * is not a report, the same input was judged already, the record could not be fetched, or the new outcome is not a report
+ * (the first report stands). Never throws. Nothing here is written to disk.
+ */
+export async function rejudge(callId: string, input: RejudgeInput, opts: { key?: string } & PullTuning = {}): Promise<Outcome | null> {
+  try {
+    const store = getStore();
+    const entry = store.calls.get(callId);
+    if (!entry || entry.outcome?.kind !== "report") return null;
+    if (entry.judgedWith === input.signature) return null;
+    let raw = entry.raw;
+    if (raw === undefined) {
+      const at = (opts.now ?? Date.now)();
+      if (entry.rawRetryAtMs !== undefined && at < entry.rawRetryAtMs) return null;
+      const key = opts.key ?? (await readStoredKey());
+      if (key === null) return null;
+      const got = await runLimited(() => getCall(key, callId, opts), opts);
+      // Disconnect, or a newer pull, took the call while it was fetched: store nothing.
+      if (store.calls.get(callId) !== entry) return null;
+      if (!got.ok) {
+        entry.rawRetryAtMs = (opts.now ?? Date.now)() + REFETCH_RETRY_MS;
+        return null;
+      }
+      raw = got.value;
+    }
+    const outcome = safeAnalyze(entry.analyze, raw, callId, input.schedule);
+    if (outcome.kind !== "report" || store.calls.get(callId) !== entry) return null;
+    entry.outcome = outcome;
+    entry.checking = input.checking;
+    entry.judgedWith = input.signature;
+    delete entry.rawRetryAtMs;
+    keepRaw(store, entry, raw);
+    const state = store.pulls.get(entry.pullId);
+    if (state && state.progress.rows[entry.index]?.callId === callId) applyRow(state.progress, entry.index, rowFor(entry.meta, outcome, input.checking));
+    return outcome;
+  } catch {
+    return null;
+  }
 }
 
 /** Caller ID by call id, for the call-back list only (local mode). Held in memory with the pull and never written anywhere. */
@@ -294,10 +422,14 @@ export async function retryCall(callId: string, opts: { key?: string } & PullTun
   const key = opts.key ?? (await readStoredKey());
   const failed = (message: string): Outcome => ({ kind: "error", callId, message });
   let outcome: Outcome;
+  let raw: unknown;
   if (key === null) {
     outcome = failed(PULL_ERROR_MESSAGE.bad_key);
   } else {
-    const [res] = await runPool([async () => safeAnalyze(entry.analyze, await getCall(key, callId, opts), callId)], {
+    const [res] = await runPool([async () => {
+      raw = await getCall(key, callId, opts);
+      return safeAnalyze(entry.analyze, raw, callId);
+    }], {
       size: 1,
       limiter: store.limiter,
       sleep: opts.sleep ?? defaultSleep,
@@ -308,6 +440,9 @@ export async function retryCall(callId: string, opts: { key?: string } & PullTun
     outcome = res.ok ? res.value : failed(PULL_ERROR_MESSAGE[errorCode((res.error as PoolError).code)]);
   }
   entry.outcome = outcome;
+  entry.checking = false;
+  delete entry.judgedWith;
+  keepRaw(store, entry, raw);
   const state = store.pulls.get(entry.pullId);
   // Skip a row another pull has since replaced (the same call listed again).
   if (state && state.progress.rows[entry.index]?.callId === callId) applyRow(state.progress, entry.index, rowFor(entry.meta, outcome));
@@ -347,14 +482,14 @@ async function fetchOne(store: Store, callId: string, opts: { analyze: Analyze; 
   const epoch = store.epoch;
   const key = opts.key ?? (await readStoredKey());
   if (key === null || store.epoch !== epoch) return null;
-  const task = async (): Promise<{ meta: CallMeta; outcome: Outcome } | null> => {
+  const task = async (): Promise<{ meta: CallMeta; outcome: Outcome; raw: unknown } | null> => {
     // Disconnect while this waited for a slot: the key is no longer ours to send.
     if (store.epoch !== epoch) return null;
     const raw = await getCall(key, callId, opts);
     const meta = toMeta(raw);
     // The list only shows calls that have ended; a call opened by address follows the same rule.
     if (meta === null || meta.callId !== callId || meta.callStatus !== "ended") return null;
-    return { meta, outcome: safeAnalyze(opts.analyze, raw, callId) };
+    return { meta, outcome: safeAnalyze(opts.analyze, raw, callId), raw };
   };
   const [res] = await runPool([task], {
     size: 1,
@@ -370,11 +505,13 @@ async function fetchOne(store: Store, callId: string, opts: { analyze: Analyze; 
     store.missing.add(callId);
   }
   if (!res.ok || res.value === null) return null;
-  const { meta, outcome } = res.value;
+  const { meta, outcome, raw } = res.value;
   // Disconnect happened while the request ran, or a pull has listed the call since: leave the store as it is.
   if (store.epoch !== epoch) return null;
   if (outcome.kind === "error" || store.calls.has(callId)) return outcome;
-  store.calls.set(callId, { meta, outcome, analyze: opts.analyze, pullId: OPENED, index: -1 });
+  const kept: Entry = { meta, outcome, analyze: opts.analyze, pullId: OPENED, index: -1 };
+  store.calls.set(callId, kept);
+  keepRaw(store, kept, raw);
   const opened = [...store.calls].filter(([, e]) => e.pullId === OPENED);
   for (const [id] of opened.slice(0, Math.max(0, opened.length - MAX_OPENED))) store.calls.delete(id);
   return outcome;
