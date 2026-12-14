@@ -4,12 +4,13 @@
 // gets its fixed "Appointment not found." (a 404) and a bad pair gets a 401 or 403; no patient row ever comes back. The
 // request goes through the same client as every other read: GET only, fixed base URL, key only in the Authorization
 // header, a short timeout, no retries.
-import { createOpenDentalReader } from "./client";
+import { createOpenDentalReader, forgetGatesFor } from "./client";
 import type { OpenDentalKeys } from "./keys";
 
 export type KeysCheck = "ok" | "refused" | "unreachable" | "unknown";
 
 const CHECK_TIMEOUT_MS = 8000;
+const GATE_NAME = "keys-check";
 const NO_SUCH_APPOINTMENT = "9999999999";
 
 export async function checkOpenDentalKeys(keys: OpenDentalKeys, options: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<KeysCheck> {
@@ -20,7 +21,7 @@ export async function checkOpenDentalKeys(keys: OpenDentalKeys, options: { fetch
       timeoutMs: options.timeoutMs ?? CHECK_TIMEOUT_MS,
       maxAttempts: 1,
       minGapMs: 0,
-      gateName: "keys-check",
+      gateName: GATE_NAME,
     });
     const read = await reader.readById(NO_SUCH_APPOINTMENT);
     if (read.outcome === "absent" || read.outcome === "found") return "ok";
@@ -29,5 +30,8 @@ export async function checkOpenDentalKeys(keys: OpenDentalKeys, options: { fetch
     return "unknown";
   } catch {
     return "unknown";
+  } finally {
+    // One read, one pair: its pacing entry is not needed again.
+    forgetGatesFor(keys, GATE_NAME);
   }
 }

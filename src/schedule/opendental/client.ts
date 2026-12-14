@@ -101,6 +101,8 @@ export class RequestGate {
 }
 
 const gates = new Map<string, RequestGate>();
+/** Most key pairs holding a gate at once. The oldest is dropped past this, so pairs that were tried and refused cannot pile up. */
+const MAX_GATES = 8;
 
 /**
  * One gate per gate name and customer key for the whole process, so two readers with the same name on one key share the
@@ -113,8 +115,20 @@ function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, slee
   if (gate === undefined) {
     gate = new RequestGate(minGapMs, now, sleep);
     gates.set(id, gate);
+    while (gates.size > MAX_GATES) gates.delete(gates.keys().next().value as string);
   }
   return gate;
+}
+
+/** Forgets the gates of one key pair: under one gate name, or under every name (Disconnect). */
+export function forgetGatesFor(keys: OpenDentalKeys, name?: string): void {
+  const suffix = `:${keys.developerKey}/${keys.customerKey}`;
+  for (const id of [...gates.keys()]) if (id.endsWith(suffix) && (name === undefined || id === `${name}${suffix}`)) gates.delete(id);
+}
+
+/** How many gates are held. For tests. */
+export function gateCountForTests(): number {
+  return gates.size;
 }
 
 /** Forgets every shared gate. For tests, which use fake clocks that must not leak between them. */

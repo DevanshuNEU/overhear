@@ -17,6 +17,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
+import { guardHomeNotInRepo } from "@/local-store/repo-guard";
 import { checkDirIdentity, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 
 // Re-exported: callers of the key store still find the home folder here.
@@ -74,7 +75,13 @@ async function asKeyStoreError<T>(run: () => Promise<T>): Promise<T> {
 export async function writeKey(key: string): Promise<void> {
   if (typeof key !== "string" || !isKeyShaped(key)) throw new Error("That is not a Retell API key.");
   const dir = overhearHome();
-  await asKeyStoreError(() => ensurePrivateDir(dir));
+  await asKeyStoreError(() =>
+    guardHomeNotInRepo(
+      dir,
+      () => new KeyStoreError("home_unsafe", "The Overhear folder is inside a git repository, so the key is not kept in it. Set OVERHEAR_HOME to a folder outside any git repository."),
+      () => ensurePrivateDir(dir),
+    ),
+  );
   await removeTemps(dir, TEMP_FILE, ALL_TEMPS);
   const body: ConfigFile = { retellApiKey: key };
   await asKeyStoreError(() => writePrivateFile(dir, CONFIG_FILE, JSON.stringify(body) + "\n"));

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental/fake";
-import { resetGatesForTests } from "@/schedule/opendental/client";
+import { gateCountForTests, resetGatesForTests } from "@/schedule/opendental/client";
 import { openDentalKeysPath, readOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { SCHEDULE_KEYS_MESSAGE } from "@/schedule/opendental/key-words";
 
@@ -214,6 +214,44 @@ describe("POST /api/schedule-keys", () => {
     expect(fs.existsSync(openDentalKeysPath())).toBe(false);
   });
 
+  it("refuses a chunked body over the cap with no content-length, and stops reading it", async () => {
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("x".repeat(512));
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        if (pulled > 100) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const req = new Request(URL_, { method: "POST", headers: { host: HOST, origin: ORIGIN, "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
+    expect(req.headers.get("content-length")).toBeNull();
+    const res = await route.POST(req);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(20);
+    expect(fake.requests).toHaveLength(0);
+    expect(fs.existsSync(openDentalKeysPath())).toBe(false);
+  });
+
+  it("accepts a good body sent as a stream", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(good));
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 10));
+        controller.enqueue(bytes.slice(10));
+        controller.close();
+      },
+    });
+    const req = new Request(URL_, { method: "POST", headers: { host: HOST, origin: ORIGIN, "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
+    expect((await route.POST(req)).status).toBe(200);
+  });
+
+  it("does not keep a pacing entry for refused pairs", async () => {
+    for (let i = 0; i < 5; i++) await route.POST(post({ developerKey: `wrongDEV${i}`, customerKey: `wrongCUST${i}` }));
+    await route.POST(post(good));
+    expect(gateCountForTests()).toBe(0);
+  });
+
   it("never reads the keys from the URL or a cookie", async () => {
     const res = await route.POST(post({}, { cookie: `developerKey=${DEV}` }, `${URL_}?developerKey=${DEV}&customerKey=${CUST}`));
     expect(res.status).toBe(400);
@@ -244,6 +282,26 @@ describe("DELETE /api/schedule-keys", () => {
 
   it("is fine when nothing is stored", async () => {
     expect((await route.DELETE(del())).status).toBe(200);
+  });
+});
+
+describe("a folder inside a git repository", () => {
+  it("is refused with a fixed sentence, and nothing is written", async () => {
+    const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "overhear-sk-repo-")));
+    try {
+      fs.mkdirSync(path.join(repo, ".git"));
+      const inside = path.join(repo, "home");
+      vi.stubEnv("OVERHEAR_HOME", inside);
+      const res = await route.POST(post(good));
+      expect(res.status).toBe(500);
+      const text = await res.text();
+      expect(JSON.parse(text).error).toBe("store_failed");
+      noKeyIn(text);
+      expect(fs.existsSync(inside)).toBe(false);
+      expect(fs.readdirSync(repo)).toEqual([".git"]);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 

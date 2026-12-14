@@ -120,3 +120,22 @@ describe("opendental keys status and removal", () => {
     }
   });
 });
+
+describe("opendental keys in a git repository", () => {
+  it("refuses to write inside a repo, before and after resolving a symlink, and writes nothing", async () => {
+    const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "overhear-od-repo-")));
+    const link = path.join(os.tmpdir(), `overhear-od-repolink-${process.pid}`);
+    try {
+      fs.mkdirSync(path.join(repo, ".git"));
+      const inside = path.join(repo, "home");
+      await expect(writeOpenDentalKeys(KEYS, { OVERHEAR_HOME: inside })).rejects.toMatchObject({ code: "keys_unsafe", message: expect.stringContaining("git repository") });
+      expect(fs.existsSync(inside)).toBe(false);
+      fs.symlinkSync(repo, link);
+      await expect(writeOpenDentalKeys(KEYS, { OVERHEAR_HOME: path.join(link, "home") })).rejects.toMatchObject({ code: "keys_unsafe" });
+      expect(fs.readdirSync(repo)).toEqual([".git"]);
+    } finally {
+      fs.rmSync(link, { force: true });
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});

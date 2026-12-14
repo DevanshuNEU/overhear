@@ -9,7 +9,8 @@ import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { logSafe, safeError } from "@/pull/redact";
 import { checkOpenDentalKeys } from "@/schedule/opendental/check-keys";
 import { SCHEDULE_KEYS_MESSAGE, type ScheduleKeysResult } from "@/schedule/opendental/key-words";
-import { isOpenDentalKeyShaped, OpenDentalKeysError, readOpenDentalKeysStatus, removeOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
+import { forgetGatesFor } from "@/schedule/opendental/client";
+import { isOpenDentalKeyShaped, OpenDentalKeysError, readOpenDentalKeys, readOpenDentalKeysStatus, removeOpenDentalKeys, writeOpenDentalKeys } from "@/schedule/opendental/keys";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,29 @@ export async function GET(request: Request): Promise<Response> {
   }
 }
 
+/** The body as text, read with a byte count: past MAX_BODY the stream is cancelled, so a chunked body cannot get around the cap. */
+async function readCapped(request: Request): Promise<string | "too_large" | "failed"> {
+  if (request.body === null) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY) {
+        await reader.cancel().catch(() => undefined);
+        return "too_large";
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return "failed";
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 type Pasted = { developerKey: string; customerKey: string } | { refused: Response };
 
 /** The two keys from the JSON body, trimmed and shape-checked. No refusal quotes the body. */
@@ -59,13 +83,10 @@ async function pastedKeys(request: Request): Promise<Pasted> {
   if (!/^application\/json\s*(;|$)/i.test(type)) return { refused: plain("Send the keys as JSON.", 415) };
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_BODY) return { refused: plain(TOO_LARGE, 413) };
-  let text: string;
-  try {
-    text = await request.text();
-  } catch {
-    return { refused: failed("bad_request", 400) };
-  }
-  if (text.length > MAX_BODY) return { refused: plain(TOO_LARGE, 413) };
+  const read = await readCapped(request);
+  if (read === "too_large") return { refused: plain(TOO_LARGE, 413) };
+  if (read === "failed") return { refused: failed("bad_request", 400) };
+  const text = read;
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -115,6 +136,9 @@ export async function DELETE(request: Request): Promise<Response> {
   const refused = assertLocalRequest(request);
   if (refused) return refused;
   try {
+    // The pacing entry for the stored pair goes with the keys. Best effort: an unreadable file has nothing to forget.
+    const stored = await readOpenDentalKeys().catch(() => null);
+    if (stored) forgetGatesFor(stored);
     await removeOpenDentalKeys();
     return json({ stored: false, checkedAtMs: null });
   } catch (err) {

@@ -30,3 +30,31 @@ export async function refuseInRepo(start: string, errorFor: (repoDir: string) =>
     here = up;
   }
 }
+
+/** The real path `target` would have: its nearest existing parent resolved, the missing parts put back. */
+async function resolvedWhereItWouldBe(target: string): Promise<string> {
+  const missing: string[] = [];
+  let here = path.resolve(target);
+  for (;;) {
+    try {
+      return path.join(await fs.realpath(here), ...missing.reverse());
+    } catch (err) {
+      const up = path.dirname(here);
+      if (!isGone(err) || up === here) return path.resolve(target);
+      missing.push(path.basename(here));
+      here = up;
+    }
+  }
+}
+
+/**
+ * The guard for a store that writes straight into the Overhear folder: refuses the folder, then where it really is
+ * (a symlink may point into a repo), then runs `ensure` (which creates the folder), then refuses its real path once more.
+ * Nothing is created when the first two refuse.
+ */
+export async function guardHomeNotInRepo(home: string, errorFor: (repoDir: string) => Error, ensure: () => Promise<void>): Promise<void> {
+  await refuseInRepo(home, errorFor);
+  await refuseInRepo(await resolvedWhereItWouldBe(home), errorFor);
+  await ensure();
+  await refuseInRepo(await fs.realpath(home), errorFor);
+}

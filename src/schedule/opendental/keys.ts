@@ -6,6 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
+import { guardHomeNotInRepo } from "@/local-store/repo-guard";
 import { checkDirIdentity, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 
 export const KEYS_FILE = "opendental.json";
@@ -46,7 +47,11 @@ export async function writeOpenDentalKeys(keys: OpenDentalKeys, env: Record<stri
   }
   const dir = overhearHome(env);
   try {
-    await ensurePrivateDir(dir);
+    await guardHomeNotInRepo(
+      dir,
+      () => new OpenDentalKeysError("keys_unsafe", "The Overhear folder is inside a git repository, so the Open Dental keys are not kept in it.", "Set OVERHEAR_HOME to a folder outside any git repository."),
+      () => ensurePrivateDir(dir),
+    );
     await removeTemps(dir, TEMP_FILE, { minAgeMs: 0 });
     const body: OpenDentalKeys & { checkedAtMs?: number } = { developerKey: keys.developerKey, customerKey: keys.customerKey };
     if (typeof options.checkedAtMs === "number" && Number.isFinite(options.checkedAtMs)) body.checkedAtMs = Math.round(options.checkedAtMs);
