@@ -4,7 +4,7 @@ import caseJson from "../../eval/engine/cases/mut-transfer-claim-caller-kept-ask
 vi.mock("@/lib/env", () => ({ env: { RETELL_API_KEY: "key_test_secret", RETELL_AGENT_ID: "agent_demo" } }));
 
 import { EMPTY_TRANSCRIPT_GRACE_MS, RESULT_TIMEOUT_MS } from "@/pull/test-call";
-import { cachedDemoReport, demoCallResult, MAX_READY, MIN_ASK_MS, READY_TTL_MS, resetDemoCalls, TOOL_TRANSCRIPT_GRACE_MS } from "./store";
+import { cachedDemoReport, demoCallResult, MAX_READY, MIN_ASK_MS, READY_TTL_MS, lastAnswerCount, resetDemoCalls, TOOL_TRANSCRIPT_GRACE_MS } from "./store";
 
 const base = { ...caseJson.record, agent_id: "agent_demo" };
 const rec = (id: string, extra: Record<string, unknown> = {}) => ({ ...base, call_id: id, ...extra });
@@ -124,6 +124,14 @@ describe("demoCallResult", () => {
     await demoCallResult("call_i", deps(async () => rec("call_i")));
     expect(cachedDemoReport("call_i", clock + READY_TTL_MS)).toBeDefined();
     expect(cachedDemoReport("call_i", clock + READY_TTL_MS + 1)).toBeUndefined();
+  });
+
+  it("forgets a last answer after an hour, so a list row is not kept longer than an outcome", async () => {
+    await demoCallResult("call_l1", deps(async () => rec("call_l1", { call_status: "ongoing" })));
+    expect(lastAnswerCount()).toBe(1);
+    clock += READY_TTL_MS + 1;
+    await demoCallResult("call_l2", deps(async () => rec("call_l2", { call_status: "ongoing" })));
+    expect(lastAnswerCount()).toBe(1);
   });
 
   it("never keeps an outcome that holds the key", async () => {

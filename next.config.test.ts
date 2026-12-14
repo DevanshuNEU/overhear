@@ -40,4 +40,15 @@ describe("next.config", () => {
     expect(nextConfig.images?.remotePatterns).toEqual([]);
     expect(nextConfig.images?.unoptimized).toBe(true);
   });
+
+  it("turns off the dev MCP server on a local copy, so next dev writes no log file in the project", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
+    vi.resetModules();
+    const local = (await import("./next.config")).default;
+    expect(local.experimental?.mcpServer).toBe(false);
+    vi.stubEnv("OVERHEAR_LOCAL", "");
+    vi.resetModules();
+    const hosted = (await import("./next.config")).default;
+    expect(hosted.experimental?.mcpServer).toBeUndefined();
+  });
 });

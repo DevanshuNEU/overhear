@@ -91,8 +91,23 @@ describe("/privacy", () => {
     for (const claim of [
       "the project does not sign BAAs today",
       "The hosted demo has no BAA",
-      "Overhear sends GET requests and nothing else",
-      "at least 5 seconds apart",
+      "The reader that checks bookings sends GET requests and nothing else",
+      "Only the hosted demo’s clinic writes, and only into Open Dental’s public test database",
+      "Overhear has no login",
+      "Each kind of read waits at least 5 seconds between its requests",
+      "about every five minutes, and sooner after a read that failed",
+      "appointment 9999999999",
+      "Reads start only when you open the call list, a call or the call-back list",
+      "registry.npmjs.org",
+      "LiveKit cloud",
+      "Overhear sends no call to an AI model",
+      "Overhear does not change your agreements with Retell or Open Dental",
+      "Disconnect does not drop them",
+      "anyone who can see that repository can read them",
+      "that visit’s day, time and doctor",
+      "the practice time zone",
+      "the server keeps the row key and its answer in memory",
+      "Whoever runs the demo can open every recording and transcript",
       "There is no background service",
       "Overhear does not save the note",
       "a vendor on another computer cannot open it",
@@ -110,6 +125,7 @@ describe("/privacy", () => {
     const all = JSON.stringify(PRIVACY_WORDS);
     expect(all).not.toMatch(/HIPAA[- ](compliant|certified)|compliant with HIPAA|certified/i);
     expect(all).not.toMatch(/switch off|narrow/i);
+    expect(all).not.toMatch(/never sent to the server|one at a time|No AI model reads|still apply|belongs to Retell/);
     expect(all).not.toMatch(/@/);
   });
 

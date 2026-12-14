@@ -64,6 +64,17 @@ export function resetDemoCalls(): void {
   g.__overhearDemoCalls = undefined;
 }
 
+/** How many calls' last answers are held. For tests. */
+export function lastAnswerCount(): number {
+  return state().last.size;
+}
+
+/** Drops the last answers (a list row can hold a verdict, a headline and a lead) once they are as old as an outcome may be. */
+function dropOldAnswers(now: number): void {
+  const s = state();
+  for (const [id, hit] of s.last) if (now - hit.at > READY_TTL_MS) s.last.delete(id);
+}
+
 export type Deps = {
   now?: () => number;
   getCall?: (key: string, id: string) => Promise<unknown>;
@@ -153,6 +164,7 @@ export function demoCallResult(callId: string, deps: Deps = {}): Promise<DemoAns
   if (!RETELL_ID.test(callId)) return Promise.resolve(fail("not_found"));
   const s = state();
   const now = (deps.now ?? Date.now)();
+  dropOldAnswers(now);
   const ready = liveReady(callId, now);
   // A call still waiting on a schedule read is asked again, so its countdown and its report move on.
   if (ready && ready.pending.length === 0) return Promise.resolve({ ok: true, result: { status: "ready", row: ready.row } });

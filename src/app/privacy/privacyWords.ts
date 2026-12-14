@@ -21,13 +21,16 @@ export type SavedFile = { name: string; holds: string; remove: string };
 const leave: PlainSection = {
   id: "leave",
   heading: "Does patient information leave your office?",
-  answer: "Not to Overhear. On your own copy, the program runs on your computer and talks to two services, both with keys you paste in.",
+  answer: "Not to Overhear. On your own copy, the program runs on your computer and sends patient information to two services, both with keys you paste in.",
   points: [
-    "To Retell: your key, to list your agents and fetch the calls you already keep there. A test call from the Test call page also sends your microphone to Retell.",
+    "To Retell: your key, to list your agents and fetch the calls you already keep there. A test call from the Test call page also sends your microphone to Retell. The audio goes through Retell’s media service (LiveKit cloud), and the call may use a Google STUN server to connect. Only the audio carries what was said.",
     "To Open Dental: read requests with your two keys. A request names an appointment number or a patient number, which already live in Open Dental.",
     "To Overhear: nothing. The project runs no server that your copy sends anything to.",
   ],
-  after: ["Your copy answers only requests that come from your own computer."],
+  after: [
+    "Your copy answers only requests that come from your own computer.",
+    "Next.js, the framework Overhear runs on, asks registry.npmjs.org for the latest version of itself when the first page loads. That request carries no call data.",
+  ],
   checked: ["src/pull/local.ts", "src/pull/retell-source.ts", "src/schedule/opendental/client.ts"],
 };
 
@@ -37,7 +40,7 @@ const baa: PlainSection = {
   answer: "Overhear is an open-source tool, and the project does not sign BAAs today.",
   points: [
     "On your own copy, calls and schedule reads stay on your computer, and the project never receives them.",
-    "Your existing agreements with Retell and Open Dental still apply to those services.",
+    "Overhear does not change your agreements with Retell or Open Dental.",
     "The hosted demo has no BAA. Do not use it with real patient information.",
   ],
   after: ["This is not legal advice. Ask whoever handles compliance for your practice."],
@@ -47,16 +50,17 @@ const baa: PlainSection = {
 const openDental: PlainSection = {
   id: "open-dental",
   heading: "What Overhear does in Open Dental",
-  answer: "It only reads. Overhear sends GET requests and nothing else, and a test in the repo fails if the reader’s code could send anything more.",
+  answer: "On your own copy, it only reads. The reader that checks bookings sends GET requests and nothing else, and a test in the repo fails if its code could send anything more. Only the hosted demo’s clinic writes, and only into Open Dental’s public test database.",
   points: [
     "One appointment by its number, for each booking the agent promised on a call.",
     "That appointment’s history, when it looks missing, to tell a removed booking from one never made.",
     "One patient’s appointments in a range of dates, when you mark a call-back row Rebooked.",
-    "The list of your providers, at most every five minutes.",
+    "The list of your providers, about every five minutes, and sooner after a read that failed. Each read is several requests.",
+    "When you save your Open Dental keys, one request for appointment 9999999999, which does not exist, to check that the keys work.",
   ],
   after: [
-    "Requests go one at a time, at least 5 seconds apart. A read that fails is tried again a few times, then shown as one Overhear couldn’t check. It is never shown as a missing booking.",
-    "Reads happen only while Overhear is running and a page is open. Opening the call list, a call or the call-back list starts a round, at most one every 15 seconds. The morning read of a visit day happens on the first round after 6 am, practice time. There is no background service.",
+    "Each kind of read waits at least 5 seconds between its requests. A call-back recheck can run alongside the regular reads. A read that fails is tried again a few times, then shown as one Overhear couldn’t check. It is never shown as a missing booking.",
+    "Reads start only when you open the call list, a call or the call-back list, or while a pull of calls runs. A round that has started finishes, and rounds start at most 15 seconds apart. The morning read of a visit day happens on the first round after 6 am, practice time. There is no background service.",
     "Open Dental sends the whole appointment row, note included. Overhear does not save the note.",
   ],
   checked: ["src/schedule/opendental/client.ts", "src/schedule/boundaries.test.ts", "src/local-schedule/tick.ts", "src/schedule/to-evidence.ts"],
@@ -76,12 +80,14 @@ const saved: PlainSection = {
 const names: PlainSection = {
   id: "names",
   heading: "Who sees patient names",
-  answer: "On your own copy, only people at your computer, in the browser.",
+  answer: "On your own copy, anyone who can open a browser on your computer.",
   points: [
+    "Overhear has no login. While it runs, any account signed in to the same computer, including a Remote Desktop user on a shared front-desk PC, can open every page and see every call.",
     "The calls Overhear fetches, and what it found in them, are held in memory only. Stopping Overhear or pressing Disconnect on the call list drops them. Up to 60 booking calls keep their full record in memory for a second look.",
     "Copy link for your vendor puts an address on your clipboard: your own computer’s address, then /reports/ and the call id. It holds no name.",
     "That address points at your own computer. Overhear refuses any request that doesn’t come from this computer, so a vendor on another computer cannot open it. It is for you, not a way to share a call.",
-    "On the hosted call-back list, what you mark stays in your browser tab and is never sent to the server.",
+    "Calls from files you open on the Files page are held in memory too. Disconnect does not drop them. Clear on the Files page, or a restart, does.",
+    "On the hosted call-back list, what you mark stays in your browser tab. The exception is marking your own demo row Rebooked: your browser then sends that row’s key and a time to the server every 30 seconds for up to 5 minutes, and the server keeps the row key and its answer in memory.",
   ],
   checked: ["src/pull/pull.ts", "src/pull/local.ts", "src/app/callbacks/CallbackDesk.tsx", "src/callbacks/client-store.ts"],
 };
@@ -95,7 +101,7 @@ const demo: PlainSection = {
     "The demo never asks for a Retell key or for real patient details. Use the test patient shown beside the call button. If you say your own details on a call anyway, they are logged like the rest.",
     "Overhear keeps the result of your call in memory and shows it only to your browser. It is dropped once it is an hour old, the next time it is looked up, and a restart forgets it. Overhear does not write your call to disk or to a database. A cookie in your browser, kept for an hour, remembers which calls are yours.",
     "The demo clinic logs each request its phone assistant makes, including a name and date of birth a caller says. The schedule readings taken after your call are stored too. Both are deleted once they are 24 hours old, and the cleanup runs every hour.",
-    "Retell records calls on the demo account. That recording belongs to Retell, not to Overhear.",
+    "Retell records calls on the demo account, and the account is the project’s own. Whoever runs the demo can open every recording and transcript.",
   ],
   checked: ["src/demo-call/store.ts", "src/demo/ensure.ts", "src/demo/retention.ts", "src/clinic/opendental-writer.ts", "src/demo-call/cookie.ts"],
 };
@@ -103,7 +109,7 @@ const demo: PlainSection = {
 const everywhere: PlainSection = {
   id: "everywhere",
   heading: "Everywhere",
-  answer: "No AI model reads a call. Overhear’s checks are plain code rules.",
+  answer: "Overhear sends no call to an AI model. Its checks are plain code rules.",
   points: [
     "Overhear does not train AI models on calls.",
     "Its code has no analytics or tracking. On your own copy, it also turns off the anonymous usage reports of Next.js, the framework it runs on.",
@@ -130,17 +136,17 @@ export const PRIVACY_WORDS = {
     {
       name: "checks/ (one file per booking)",
       holds:
-        "The call id, the appointment number, the patient number, the status, the start time, the times Open Dental recorded, the provider and room numbers, and each read with its time. No patient name, phone number, appointment note or call text.",
+        "The call id, the appointment number, the patient number, the practice time zone, the visit date, the call end time, the status and its history, the start time, the times Open Dental recorded, the provider and room numbers, and each read with its time. No patient name, phone number, appointment note or call text.",
       remove: "Delete the checks folder.",
     },
     {
       name: "callbacks/ (one file per row)",
-      holds: "The row’s key and what the front desk did, each with a time. No name, no phone number, no call text.",
+      holds: "The row’s key and what the front desk did, each with a time. When a recheck finds the new visit, it also holds that visit’s day, time and doctor. No name, no phone number, no call text.",
       remove: "Delete the callbacks folder.",
     },
     {
       name: "pinned/ (one file per kept test)",
-      holds: "Made only when you press Keep as a test on a call. A trimmed copy of that call: the transcript and the tool arguments and results. That can include a patient’s name, date of birth and health details.",
+      holds: "Made only when you press Keep as a test on a call. A trimmed copy of that call: the transcript and the tool arguments and results. That can include a patient’s name, date of birth and health details. It also holds the note you type and what you confirmed. If you copy kept tests into a repository, as docs/pinned.md suggests for CI, anyone who can see that repository can read them.",
       remove: "Press Remove beside the kept test, or delete the pinned folder.",
     },
   ] satisfies readonly SavedFile[],
