@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { echoableId, formatClock, formatStarted, shortened } from "./format";
+import { echoableId, formatClock, formatStarted, reportZone, shortened } from "./format";
 
 describe("formatClock", () => {
   it("prints minutes and two-digit seconds, rounding down", () => {
@@ -14,8 +14,15 @@ describe("formatClock", () => {
 
 describe("formatStarted", () => {
   it("prints the date and time in the report's own timezone", () => {
-    expect(formatStarted(1790205241776, "UTC")).toBe("Sep 23, 2026, 23:14 UTC");
-    expect(formatStarted(1790205241776, "America/New_York")).toMatch(/Sep 23, 2026, 19:14 (EDT|GMT-4)/);
+    expect(formatStarted(1790205241776, "UTC")).toBe("Sep 23, 2026, 11:14 PM UTC");
+    expect(formatStarted(1790205241776, "America/New_York")).toMatch(/Sep 23, 2026, 7:14 PM (EDT|GMT-4)/);
+  });
+  it("can leave the zone name off, so the page names it once", () => {
+    expect(formatStarted(1790205241776, "America/New_York", false)).toBe("Sep 23, 2026, 7:14 PM");
+  });
+  it("shows times in the practice zone the call-back list uses, else the zone the report carries", () => {
+    expect(reportZone({ timezone: "UTC", policy: { schedule: { practiceTz: "America/Los_Angeles" } } })).toBe("America/Los_Angeles");
+    expect(reportZone({ timezone: "UTC", policy: {} })).toBe("UTC");
   });
   it("returns nothing for a timezone or a time it cannot print, so the page still renders", () => {
     expect(formatStarted(1790205241776, "Mars/Base")).toBeNull();

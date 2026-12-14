@@ -46,7 +46,7 @@ describe("the shell on a local call report", () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
     await shell();
     const links = screen.getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Skip to the call", "Overhear", "Calls", "Test call", "Back to all calls"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Skip to the call", "Overhear", "Calls", "Test call", "Call-backs", "Back to all calls"]);
     const back = screen.getByRole("link", { name: "Back to all calls" });
     expect(back).not.toHaveAttribute("tabindex");
     back.focus();

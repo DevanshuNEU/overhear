@@ -14,6 +14,7 @@ export const PAGE_WORDS = {
   listHeading: "Patients to call back",
   couldntCheckHeading: "Couldn't check yet",
   told: "Told",
+  patientCalled: "Patient called",
   schedule: "Schedule",
   openCall: "Open call",
   sampleTag: "Sample call",
@@ -34,6 +35,7 @@ export const PAGE_WORDS = {
   /** Everyone left on the list has been dealt with; some rows are closed. */
   noOneElseHead: "No one else needs a call back.",
   rebookingsWaiting: (n: number) => ` ${n} ${plural(n, "rebooking is", "rebookings are")} waiting for the schedule.`,
+  markedStatus: (n: number) => `${n} marked already on the schedule by the front desk.`,
   rebookedStatus: (n: number) => `${n} ${plural(n, "is", "are")} rebooked and being checked.`,
 } as const;
 
@@ -163,10 +165,11 @@ export function callbackView({ samples, own, nowMs, desk, meta }: { samples: rea
 }
 
 /** The status line: when it was checked, how many are on the schedule, how many are rebooked and being checked, how many could not be. */
-function statusOf(checkedText: string | undefined, counts: CallbackCounts, rebooked: number): string {
+function statusOf(checkedText: string | undefined, counts: CallbackCounts, rebooked: number, marked = 0): string {
   const parts: string[] = [];
   if (checkedText) parts.push(checkedText);
   if (counts.checked > 0) parts.push(PAGE_WORDS.onSchedule(counts.onSchedule, counts.checked));
+  if (marked > 0) parts.push(PAGE_WORDS.markedStatus(marked));
   if (rebooked > 0) parts.push(PAGE_WORDS.rebookedStatus(rebooked));
   if (counts.couldntCheck > 0) parts.push(PAGE_WORDS.couldntStatus(counts.couldntCheck));
   return parts.join(" ");
@@ -206,5 +209,5 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
     headline = PAGE_WORDS.noOneHead;
     more = cc > 0 ? PAGE_WORDS.couldntMore(cc) : "";
   }
-  return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked) };
+  return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked, closed.filter((c) => c.how === "false_alarm").length) };
 }

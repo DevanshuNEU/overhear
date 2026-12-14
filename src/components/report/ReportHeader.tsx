@@ -2,7 +2,7 @@
 // rules the code held the call to. The call's facts sit in the aside (ReportAside), not here.
 import Link from "next/link";
 import type { CallReport } from "@/report/schema";
-import { EDIT_CHANGED, EDIT_SOURCE_LINK, PATIENT_STRIP_LABEL, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, STRIP_LABEL, TODO_HEADING, scopeLead, scopeOf } from "@/report/labels";
+import { plainCodes, EDIT_CHANGED, EDIT_SOURCE_LINK, PATIENT_STRIP_LABEL, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, STRIP_LABEL, TODO_HEADING, scopeLead, scopeOf } from "@/report/labels";
 import { answerOf } from "./answer";
 import { patientStripOf, whatToDoOf } from "./frontDesk";
 import { KeepAction, KeepPanel } from "./KeepAsTest";
@@ -112,7 +112,7 @@ export function ReportHeader({ report, keep = false, provenance, edit }: { repor
         </div>
       ) : null}
       <h1 className="mt-3 max-w-[40ch] break-words font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[34px]">
-        {answer ? <span data-answer>{answer.text}</span> : report.verdict === "nothing_done" ? <QuietHeadline text={report.headline} /> : <span data-headline>{report.headline}</span>}
+        {answer ? <span data-answer>{plainCodes(answer.text)}</span> : report.verdict === "nothing_done" ? <QuietHeadline text={plainCodes(report.headline)} /> : <span data-headline>{plainCodes(report.headline)}</span>}
       </h1>
       <WhatToDo report={report} />
       <PatientStrip report={report} />

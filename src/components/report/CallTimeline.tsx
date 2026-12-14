@@ -142,7 +142,7 @@ export function CallTimeline({ report }: { report: CallReport }) {
   const id = useId();
   const threads = threadsOf(report);
   const columns = railColumns(threads);
-  const rows = timelineRows(report.evidence);
+  const rows = timelineRows(report.evidence, report.policy.schedule?.practiceTz);
   const marks = railMarks(threads, rows.map((r) => r.seqs));
   const tagged = threads.filter(needsAttention);
   // Each turn is read once: its tags, claim quotes and spoken numbers. The switch shows only when some number was changed.

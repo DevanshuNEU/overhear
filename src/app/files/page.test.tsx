@@ -69,7 +69,7 @@ describe("/files", () => {
     render(await FilesPage());
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("1 of 1 call failed. Read from 1 session report file on this computer.");
     expect(document.querySelector('[data-call-id="AJ_offline_booked_no_tool"] a')).toHaveAttribute("href", "/reports/AJ_offline_booked_no_tool?src=files");
-    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Calls"]);
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Calls", "Call-backs"]);
   });
 
   it("shows the page when only problems are held, so the person sees why", async () => {
@@ -84,7 +84,7 @@ describe("/files", () => {
     hasKey.mockResolvedValue(true);
     addCall();
     render(await FilesPage());
-    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Calls", "Files", "Test call"]);
+    expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Calls", "Files", "Test call", "Call-backs"]);
   });
 });
 
@@ -97,7 +97,7 @@ describe("the shell on a report opened from files", () => {
     visit("/reports/AJ_offline_booked_no_tool?src=files", { callId: "AJ_offline_booked_no_tool" });
     await shell();
     const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
-    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/files"]]);
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/files"], ["Call-backs", "/callbacks"]]);
     expect(screen.queryByText("Connected to Retell.")).toBeNull();
     expect(screen.getByRole("link", { name: "Back to all calls" })).toHaveAttribute("href", "/files");
   });
@@ -109,7 +109,7 @@ describe("the shell on a report opened from files", () => {
     visit("/reports/x", { callId: "x" });
     await shell();
     const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
-    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/"], ["Files", "/files"], ["Test call", "/test-call"]]);
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/"], ["Files", "/files"], ["Test call", "/test-call"], ["Call-backs", "/callbacks"]]);
   });
 
   it("reads no key when no file is open", async () => {

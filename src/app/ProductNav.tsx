@@ -12,6 +12,7 @@ export const NAV_WORDS = {
   calls: "Calls",
   testCall: "Test call",
   files: "Files",
+  callbacks: "Call-backs",
 } as const;
 
 /** Where the calls come from: a Retell key, session report files, or both. With both, Calls is the key's and Files is the files'. */
@@ -19,7 +20,7 @@ export type NavView = "retell" | "files" | "both";
 
 type Props = {
   /** Which link is the page the person is on. None on a call's report. */
-  current?: "calls" | "test-call" | "files";
+  current?: "calls" | "test-call" | "files" | "callbacks";
   /** A page inside the Calls section (a call report): Calls shows as current, but is not the page itself. */
   section?: "calls";
   /** The right side. Without it: "Connected to Retell." in muted text. */
@@ -39,7 +40,7 @@ const SECONDARY_LINK =
   "inline-flex min-h-11 items-center justify-center rounded-md border border-report-line-strong bg-report-surface px-4 text-sm font-semibold hover:bg-report-calm-mark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
-const LINK = `inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium ${FOCUS}`;
+const LINK = `inline-flex min-h-11 whitespace-nowrap items-center rounded-md px-2 text-sm font-medium ${FOCUS}`;
 
 /** The GitHub mark. Lucide has no brand icons, so it is drawn here; it takes its colour from the text around it. */
 function GitHubMark() {
@@ -62,7 +63,7 @@ export function WordmarkMark() {
 
 export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, home = false, view = "retell" }: Props) {
   const anchor = (id: string) => `${home ? "" : "/"}#${id}`;
-  const item = (id: "calls" | "test-call" | "files", href: string, label: string) => {
+  const item = (id: "calls" | "test-call" | "files" | "callbacks", href: string, label: string) => {
     const page = current === id;
     const here = page || (id === "calls" && section === "calls");
     return (
@@ -84,17 +85,19 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
             {hosted ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
             {!hosted && view === "both" ? item("files", "/files", NAV_WORDS.files) : null}
             {hosted || view === "files" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
+            {hosted ? null : item("callbacks", "/callbacks", NAV_WORDS.callbacks)}
           </nav>
         </div>
         {hosted ? (
           <div className="flex items-center gap-x-1 sm:gap-x-2">
-            <nav aria-label={SAMPLE_WORDS.navLabel} className="hidden items-center gap-x-1 sm:flex">
-              <a href={anchor("samples")} className={`${LINK} text-report-ink-2 hover:text-report-ink`}>
+            <nav aria-label={SAMPLE_WORDS.navLabel} className="flex items-center gap-x-1">
+              <a href={anchor("samples")} className={`${LINK} max-sm:hidden text-report-ink-2 hover:text-report-ink`}>
                 {SAMPLE_WORDS.navSamples}
               </a>
-              <a href={anchor("call")} className={`${LINK} text-report-ink-2 hover:text-report-ink`}>
+              <a href={anchor("call")} className={`${LINK} max-sm:hidden text-report-ink-2 hover:text-report-ink`}>
                 {SAMPLE_WORDS.navCall}
               </a>
+              {item("callbacks", "/callbacks", NAV_WORDS.callbacks)}
             </nav>
             <a
               href={REPO_URL}

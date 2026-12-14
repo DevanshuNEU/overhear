@@ -179,13 +179,13 @@ describe("the list from files", () => {
   it("puts Calls on the shell with no key, and Calls and Files with both", () => {
     show();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/files"]]);
+    expect(within(nav).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/files"], ["Call-backs", "/callbacks"]]);
     expect(within(nav).getByRole("link", { name: "Calls" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText(FILES_WORDS.navNote)).toBeInTheDocument();
     cleanup();
     show({ view: "both" });
     const both = screen.getByRole("navigation", { name: "Main" });
-    expect(within(both).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/"], ["Files", "/files"], ["Test call", "/test-call"]]);
+    expect(within(both).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/"], ["Files", "/files"], ["Test call", "/test-call"], ["Call-backs", "/callbacks"]]);
     expect(within(both).getByRole("link", { name: "Files" })).toHaveAttribute("aria-current", "page");
   });
 });

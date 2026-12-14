@@ -108,6 +108,12 @@ export const TIER_LABEL: Record<1 | 2, string> = {
   2: "Call record and backend log",
 };
 
+/** The same two sources when the report also holds a read of the clinic's Open Dental schedule. */
+export const SCHEDULE_TIER_LABEL: Record<1 | 2, string> = {
+  1: "Call record and Open Dental schedule",
+  2: "Call record, backend log and Open Dental schedule",
+};
+
 export const FACT_LABEL = {
   platform: "Platform",
   length: "Length",
@@ -122,7 +128,7 @@ export const DETAILS_LABEL = "Call details";
 
 /** Under the badge of an edited test case: what the edit changed, and the link to the call it came from. */
 export const EDIT_CHANGED = "What was changed:";
-export const EDIT_SOURCE_LINK = "See the real call it came from";
+export const EDIT_SOURCE_LINK = "See the original, unedited call";
 /** The tab title of a report: the headline, then the product. Local mode has no call text in it. */
 export const reportTabTitle = (headline: string | null): string => `${headline ?? REPORT_TITLE} | ${PAGE_NAME}`;
 
@@ -173,10 +179,37 @@ export const REASON_TAG: Record<ReviewReasonKind, string> = {
   experience: "Caller experience",
 };
 
+/** Plain words for the error codes a clinic's tools give, so a report never shows a code such as slot_taken. */
+const ERROR_WORDS: Record<string, string> = {
+  slot_taken: "that time was already taken",
+  schedule_unavailable: "the clinic schedule couldn't be reached",
+  daily_cap_reached: "the limit for today was reached",
+  call_limit_reached: "the limit for this call was reached",
+  not_found: "that appointment wasn't found",
+  not_ours: "that appointment can't be changed here",
+  not_changeable: "that appointment can't be changed any more",
+  not_owner: "that appointment belongs to someone else",
+  not_verified: "the caller wasn't verified",
+  invalid_id: "the appointment id wasn't valid",
+};
+
+/** A code like slot_taken in words. An unknown snake_case code loses its underscores; any other text stays as it was written. */
+export function plainError(text: string): string {
+  const key = text.trim();
+  if (ERROR_WORDS[key] !== undefined) return ERROR_WORDS[key];
+  return /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(key) ? key.replace(/_/g, " ") : text;
+}
+
+/** A sentence with any known error code in it put in words: "The booking failed: slot_taken." reads "The booking failed: that time was already taken." Used where a report is shown, so stored reports are not rewritten. */
+export function plainCodes(text: string): string {
+  return text.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => (ERROR_WORDS[code] !== undefined ? ERROR_WORDS[code] : code));
+}
+
 /** The Evidence fact: the source, and how many gaps it has when it has any. */
-export function evidenceFact(tier: 1 | 2, gapCount: number): string {
-  if (gapCount === 0) return TIER_LABEL[tier];
-  return `${TIER_LABEL[tier]}, ${gapCount} ${gapCount === 1 ? "gap" : "gaps"}`;
+export function evidenceFact(tier: 1 | 2, gapCount: number, scheduleRead = false): string {
+  const base = scheduleRead ? SCHEDULE_TIER_LABEL[tier] : TIER_LABEL[tier];
+  if (gapCount === 0) return base;
+  return `${base}, ${gapCount} ${gapCount === 1 ? "gap" : "gaps"}`;
 }
 
 /** Said after the sentence of a rule that broke more than once. */
@@ -353,7 +386,7 @@ export const COPY_ID_LABEL = "Copy call ID";
 export const COPIED_LABEL = "Copied";
 /** The accessible name of the call id when the id itself is the copy button. */
 export const copyIdNamed = (id: string): string => `Copy call ID ${id}`;
-export const RAW_DETAIL_LABEL = "Raw detail";
+export const RAW_DETAIL_LABEL = "Technical detail";
 /** Shown inside the raw detail when the record cannot be turned into text (a value JSON cannot hold, or a loop). */
 export const RAW_UNAVAILABLE = "The raw record couldn't be shown.";
 export const BACKEND_LOG_TAG = "Backend log";

@@ -7,7 +7,7 @@ import { useId } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { PullRow } from "@/pull/pull";
 import type { Verdict } from "@/report/schema";
-import { callLinkName, experienceLineFor, formatDuration, PLATFORM_LABEL, VERDICT_LABEL } from "@/report/labels";
+import { plainCodes, callLinkName, experienceLineFor, formatDuration, PLATFORM_LABEL, VERDICT_LABEL } from "@/report/labels";
 import { Badge, ResultBadge, VerdictBadge } from "@/components/report/StatusBadge";
 import { formatCallTime } from "./callListModel";
 import { LIST_WORDS } from "./callListWords";
@@ -63,8 +63,9 @@ function Verdict({ row, settled }: { row: PullRow; settled: boolean }) {
 export function rowSentence(row: PullRow): string | undefined {
   if (row.verdict === "passed") return row.notes?.includes("no_promises_made") ? LIST_WORDS.noPromises : LIST_WORDS.everyPromiseKept;
   // A Nothing done row already wears the badge, so its line drops the leading "Nothing done." (the report keeps it).
-  if (row.verdict === "nothing_done") return (row.lead ?? row.headline ?? "").replace(/^Nothing done\.\s*/, "");
-  return row.lead ?? row.headline;
+  const words = (text: string | undefined) => (text === undefined ? undefined : plainCodes(text));
+  if (row.verdict === "nothing_done") return words((row.lead ?? row.headline ?? "").replace(/^Nothing done\.\s*/, ""));
+  return words(row.lead ?? row.headline);
 }
 
 function Line({ row, settled, retryFailed, sentenceId }: { row: PullRow; settled: boolean; retryFailed: boolean; sentenceId: string }) {

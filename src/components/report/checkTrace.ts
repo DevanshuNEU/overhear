@@ -56,7 +56,7 @@ export function traceOf(args: { finding: Finding; evidence: Evidence; detections
   const claim = claimTurn(evidence, finding);
   const clock = claim && claim.startSec !== null ? formatClock(claim.startSec) : null;
   const cited = citedClaims(finding, contract, detections).filter((d) => claim !== null && d.seq === claim.seq);
-  const didLines = describeActions(evidence, finding.did).map((e) => e.line);
+  const didLines = describeActions(evidence, finding.did, policy?.schedule?.practiceTz).map((e) => e.line);
   const { proof, tools } = absenceTexts(evidence, policy, contract, finding);
   // A tool command read out loud is wrong whatever the call did, so nothing is looked up for it.
   const readAloud = contract === "transfer_kept" && cited.some((d) => d.cls === "tool_syntax");

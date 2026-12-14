@@ -42,7 +42,8 @@ describe("the sample list", () => {
     // No jargon above the fold.
     const hero = screen.getByRole("heading", { level: 1 }).parentElement as HTMLElement;
     expect(hero.textContent).not.toMatch(/verdict|tool|contract|evidence|policy/i);
-    expect(screen.getByText("Works with Retell and LiveKit Agents. Runs on your computer, so your calls stay there.")).toBeInTheDocument();
+    expect(screen.getByText("Built for Retell. LiveKit support is in testing. Runs on your computer, so your calls stay there.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("Works with Retell and LiveKit");
     // One colour: the headline has no muted second half.
     expect(screen.getByRole("heading", { level: 1 }).querySelector("span")).toBeNull();
   });
@@ -230,12 +231,17 @@ describe("the sample list", () => {
     expect(screen.queryByRole("contentinfo")).toBeNull();
   });
 
-  it("has section links in the nav that scroll within the page, hidden on phones", () => {
+  it("has section links in the nav that scroll within the page, hidden on phones, and a Call-backs link that stays on phones", () => {
     render(<SampleListScreen rows={rows} />);
     const nav = screen.getByRole("navigation", { name: "Sections" });
-    expect(nav).toHaveClass("hidden", "sm:flex");
+    expect(within(nav).getByRole("link", { name: "Sample calls" })).toHaveClass("max-sm:hidden");
+    expect(within(nav).getByRole("link", { name: "Live call" })).toHaveClass("max-sm:hidden");
     expect(within(nav).getByRole("link", { name: "Sample calls" })).toHaveAttribute("href", "#samples");
     expect(within(nav).getByRole("link", { name: "Live call" })).toHaveAttribute("href", "#call");
+    const callbacks = within(nav).getByRole("link", { name: "Call-backs" });
+    expect(callbacks).toHaveAttribute("href", "/callbacks");
+    expect(callbacks).not.toHaveClass("max-sm:hidden");
+    expect(callbacks).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("link", { name: "Run it on your calls" })).toHaveAttribute("href", "#run");
     expect(document.getElementById("samples")).not.toBeNull();
     expect(document.getElementById("call")).not.toBeNull();

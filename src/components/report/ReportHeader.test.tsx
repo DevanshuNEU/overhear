@@ -90,7 +90,7 @@ describe("the edited test case note", () => {
     const { container } = render(<ReportHeader report={failedSample} provenance="Edited test case" edit={{ changed: "A booking was flipped to a failure.", href: "/reports/call_sample_passed" }} />);
     const note = container.querySelector("[data-edit-note]")!;
     expect(note).toHaveTextContent("What was changed: A booking was flipped to a failure.");
-    expect(screen.getByRole("link", { name: "See the real call it came from" })).toHaveAttribute("href", "/reports/call_sample_passed");
+    expect(screen.getByRole("link", { name: "See the original, unedited call" })).toHaveAttribute("href", "/reports/call_sample_passed");
   });
 
   it("adds nothing without an edit", () => {
@@ -120,7 +120,7 @@ describe("the What to do line and the patient strip", () => {
     const { container } = render(<ReportHeader report={sample("call_mut_booking_result_failed")} />);
     const strip = container.querySelector("[data-strip]") as HTMLElement;
     expect(within(strip).getByText("Patient").nextSibling).toHaveTextContent("Jordan Ellis");
-    expect(within(strip).getByText("Call").nextSibling).toHaveTextContent("Nov 5, 2026, 20:42 UTC");
+    expect(within(strip).getByText("Call").nextSibling).toHaveTextContent("Nov 5, 2026, 8:42 PM");
     expect(within(strip).getByText("About").nextSibling).toHaveTextContent("Booking an appointment");
     expect(strip).not.toHaveTextContent(/1985|dob|phone/i);
   });

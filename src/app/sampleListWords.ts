@@ -27,7 +27,7 @@ export const SAMPLE_WORDS = {
   // The hero: the problem, then what Overhear does about it, then the way in.
   headline: "Check every appointment your AI assistant books.",
   sub: "For clinics whose AI phone assistant books appointments. Overhear checks that what it told the patient is on the Open Dental schedule, and lists the calls to follow up on.",
-  heroNote: "Works with Retell and LiveKit Agents. Runs on your computer, so your calls stay there.",
+  heroNote: "Built for Retell. LiveKit support is in testing. Runs on your computer, so your calls stay there.",
   /** Said near every group of samples: whose calls these are. */
   madeUp: "The sample calls on this page are to a made-up clinic, with made-up patients.",
   seeReport: "See the full report",
@@ -59,7 +59,7 @@ export const SAMPLE_WORDS = {
   decidesHeading: "How it works",
   decidesLabel: "How Overhear works",
   decidesSteps: [
-    { bold: "Reads the call.", rest: " What the assistant said, and what it did in your systems, from Retell or a LiveKit session report." },
+    { bold: "Reads the call.", rest: " What the assistant said, and what it did in your systems, from Retell. LiveKit session reports are in testing." },
     { bold: "Finds what it promised.", rest: " Phrase rules, not an AI model, find what the assistant said it did: booked, cancelled, moved, transferred." },
     { bold: "Checks it against what happened.", rest: " For a booking on the demo, that is the schedule in Open Dental. When the call can’t show it either way, the result reads Couldn’t check." },
   ],

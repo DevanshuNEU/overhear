@@ -56,7 +56,7 @@ export function describeRepeatResult(evidence: Evidence, result: Result): DidEnt
  * The lines for a list of seqs, in call order. A call and its result are one line, whichever of the two the list
  * names. Backend actions and events keep a line each. Turns are not something the system did, so they get none.
  */
-export function describeActions(evidence: Evidence, seqs: number[]): DidEntry[] {
+export function describeActions(evidence: Evidence, seqs: number[], tz?: string): DidEntry[] {
   const bySeq = new Map(evidence.items.map((it) => [it.seq, it]));
   const { resultFor, callFor } = pairActions(evidence);
   const seen = new Set<number>();
@@ -76,8 +76,8 @@ export function describeActions(evidence: Evidence, seqs: number[]): DidEntry[] 
     } else if (item.kind === "backend_action") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: backendActionLine(item.tool, item.ok), raw: { args: item.args, result: item.result, ts: item.ts }, backend: true } });
     } else if (item.kind === "schedule_read") {
-      // Times on the schedule are shown in UTC: the report's own zone is not part of the evidence, and a read is a fact of Overhear, not of the call.
-      const line = scheduleReadLine(item.via, item.ref, item.outcome, formatStarted(item.readAtMs, "UTC"));
+      // Shown in the practice's zone when the caller knows it (the zone is named once, in the call details); otherwise in UTC, and then it says so.
+      const line = scheduleReadLine(item.via, item.ref, item.outcome, formatStarted(item.readAtMs, tz ?? "UTC", tz === undefined));
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line, raw: item, backend: false } });
     } else if (item.kind === "event") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: eventLine(item.type), raw: item.data, backend: false } });

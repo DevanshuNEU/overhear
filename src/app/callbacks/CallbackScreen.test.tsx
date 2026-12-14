@@ -51,7 +51,7 @@ describe("the call-back list: main", () => {
     expect(within(first).getByText("Schedule").nextElementSibling).toHaveTextContent("Nothing at that time. The booking was never made.");
     const link = within(first).getByRole("link", { name: "Open call with Jordan Ellis" });
     expect(link).toHaveAttribute("href", `/reports/${NEVER.callId}`);
-    expect(first.textContent).toMatch(/Called \w{3} \d{1,2}:\d{2} [AP]M\. Open call/);
+    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M\. Open call/);
     // The reasons in the other kinds, in the words of the list.
     const all = list.textContent ?? "";
     expect(all).toContain("Booked twice");
@@ -68,7 +68,7 @@ describe("the call-back list: main", () => {
   it("has no buttons and no actions column: it is read-only", () => {
     rendered();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    for (const word of ["I'll call", "Hand back", "Already on the schedule", "Send to your vendor"]) expect(document.body.textContent).not.toContain(word);
+    for (const word of ["I'll call", "Hand back", "Already on the schedule", "Copy link for your vendor"]) expect(document.body.textContent).not.toContain(word);
   });
 
   it("gives the actions slot a place when a later change passes one", () => {
@@ -133,7 +133,7 @@ describe("the call-back list: samples", () => {
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("Sample call");
     expect(item.textContent).not.toContain("Visit tomorrow");
-    expect(item.textContent).toMatch(/Called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+    expect(item.textContent).toMatch(/Patient called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
     expect(screen.getByText(/made-up clinic/)).toBeInTheDocument();
   });

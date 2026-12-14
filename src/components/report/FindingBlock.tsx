@@ -3,7 +3,7 @@
 import { useId } from "react";
 import type { ContractId, Detection, Evidence, Finding, Policy } from "@/report/schema";
 import { citedClaims } from "./claims";
-import { FIELD_COLUMN_LABEL, NOTHING_COMMITTED, SHOW_IN_CALL, capitalize, comparedLine, fieldStatusLabel } from "@/report/labels";
+import { FIELD_COLUMN_LABEL, NOTHING_COMMITTED, plainCodes, SHOW_IN_CALL, capitalize, comparedLine, fieldStatusLabel } from "@/report/labels";
 import { AbsenceProof } from "./AbsenceProof";
 import { LaneRows } from "./LaneRows";
 import { decisiveDid } from "@/app/claimCard";
@@ -59,7 +59,7 @@ export function FindingBlock({
   return (
     <article id={anchor} aria-labelledby={id} className="scroll-mt-6 py-5 first:pt-0 last:pb-0 target:rounded-md target:bg-report-accent-tint target:ring-8 target:ring-report-accent-tint">
       <p id={id} className={hideText ? "sr-only" : "max-w-[62ch] break-words text-base font-medium leading-snug"}>
-        {finding.text}
+        {plainCodes(finding.text)}
       </p>
       {hideText ? null : link}
       <LaneRows
@@ -70,6 +70,7 @@ export function FindingBlock({
         detections={claims}
         markClass={MARK_CLASS[finding.result]}
         showEmptyDid
+        tz={policy?.schedule?.practiceTz}
         didLead={didLead}
         hideWholeTurn={hideWholeTurn}
         jump={!hideShowInCall}

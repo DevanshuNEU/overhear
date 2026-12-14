@@ -3,7 +3,7 @@
 // named once and linked, because each rule's section already says why.
 import { useId } from "react";
 import type { CallReport } from "@/report/schema";
-import { HEADING, SHOW_IN_CALL } from "@/report/labels";
+import { HEADING, SHOW_IN_CALL, plainCodes } from "@/report/labels";
 import { LaneRows } from "./LaneRows";
 import { reasonAnchor } from "./threads";
 
@@ -24,10 +24,10 @@ function ReasonBlock({ report, index, hideText }: { report: CallReport; index: n
   return (
     <article id={reasonAnchor(index)} aria-labelledby={id} className="scroll-mt-6 py-5 first:pt-0 last:pb-0 target:rounded-md target:bg-report-accent-tint target:ring-8 target:ring-report-accent-tint">
       <p id={id} className={hideText ? "sr-only" : "max-w-[62ch] break-words text-base font-medium leading-snug"}>
-        {reason.text}
+        {plainCodes(reason.text)}
       </p>
       {hideText ? null : link}
-      <LaneRows evidence={report.evidence} asked={reason.seqs} said={reason.seqs} did={reason.seqs} detections={[]} markClass="bg-report-warning-mark" showEmptyDid={false} />
+      <LaneRows evidence={report.evidence} asked={reason.seqs} said={reason.seqs} did={reason.seqs} detections={[]} markClass="bg-report-warning-mark" showEmptyDid={false} tz={report.policy.schedule?.practiceTz} />
       {hideText ? link : null}
     </article>
   );
