@@ -26,6 +26,8 @@ import { CheckFileSchema, type CheckFile, type CheckState, type Due, type ReadEv
 const MIN = 60_000;
 /** After a failed read: wait 1 minute, then 5, then 15, and keep 15. */
 export const BACKOFF_MS = [1 * MIN, 5 * MIN, 15 * MIN] as const;
+/** After this many failed reads in a row a check stops retrying and stays "read_failed": could not check, never Failed. */
+export const MAX_RETRY_ATTEMPTS = 8;
 /** Two settled absent reads this far apart (or more) make a ghost. */
 export const GHOST_GAP_MS = 30_000;
 /** A ghost or gone booking is looked at again this often, for a day. */
@@ -203,7 +205,10 @@ export function next(file: CheckFile, event: Event, nowMs: number): { file: Chec
     f = { ...f, failures: f.failures + 1 };
     // A ghost stays a ghost while a recheck fails: it is still on the list, and the next recheck comes on its own clock.
     if (isBroken(from)) return { file: { ...f, retry: null }, due: dueOf({ ...f, retry: null }) };
-    f = { ...f, retry: { attempts, nextAtMs: nowMs + wait, kind: slot, resume: from } };
+    // Give up for good after too many failures in a row, or once the visit day is over: nothing more to learn by asking.
+    const today = visitDateOf(nowMs, file.practiceTz);
+    const over = attempts >= MAX_RETRY_ATTEMPTS || (file.visitDate !== null && today !== null && today > file.visitDate);
+    f = { ...f, retry: over ? null : { attempts, nextAtMs: nowMs + wait, kind: slot, resume: from } };
     f = moveTo(f, "read_failed", `read_failed_${ev.outcome === "could_not_read" ? ev.reason : "history"}`.slice(0, 80), nowMs);
     return { file: f, due: dueOf(f) };
   }

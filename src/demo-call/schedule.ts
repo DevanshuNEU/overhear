@@ -27,26 +27,14 @@ import { and, asc, eq } from "drizzle-orm";
 import { demoOdMapping } from "@/demo/providers";
 import { providers as providersTable, scheduleReads } from "@/db/schema";
 import { readsNeeded } from "@/engine/schedule-refs";
-import { isOdTimeError, offsetAgrees, parseOdTime } from "@/engine/schedule-time";
 import type { ScheduleReadInput } from "@/engine/types";
 import type { Evidence, Policy, ScheduleProviders } from "@/report/schema";
-import type { ScheduleReader } from "@/schedule/reader";
+import { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, callEndMs, clockFor, neverMade, providersFor, unsure, type HostedScheduleReader } from "@/schedule/read-helpers";
+
+export { MAX_SETTLED_ATTEMPTS, MIN_READ_GAP_MS, OD_WALL_TZ, PROVIDERS_TTL_MS, callEndMs, providersFor, resetProvidersCacheForTests, type HostedScheduleReader } from "@/schedule/read-helpers";
 import { toScheduleEvidence, type ScheduleReadEvidence } from "@/schedule/to-evidence";
 import type { CouldNotReadReason, ScheduleRead } from "@/schedule/types";
 
-/**
- * Open Dental's wall clock on the public test database: the zone the clinic writer writes in (OD_WALL_TZ there). Copied, not
- * imported, because only the service may import the writer (src/clinic/boundaries.test.ts). A test keeps the two equal.
- */
-export const OD_WALL_TZ = "America/Los_Angeles";
-
-/** The least time between two reads of one ref. */
-export const MIN_READ_GAP_MS = 30_000;
-/** Settled reads of one ref, failures included. What the last one says stands. */
-export const MAX_SETTLED_ATTEMPTS = 3;
-
-/** A reader the hosted demo can use: the by-id read, and optionally the history of one record (the Open Dental reader has it). */
-export type HostedScheduleReader = ScheduleReader;
 
 /** A read still to come: which ref, and how many seconds until it may be made. */
 export type PendingRead = { ref: string; dueInSec: number };
@@ -80,16 +68,6 @@ type Stored = { readAtMs: number; item: ScheduleReadEvidence };
 
 const sec = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
 
-/** When the call ended, epoch ms, as the engine counts it: the start plus the duration. Null when either is missing. */
-export function callEndMs(ev: Evidence): number | null {
-  const length = ev.callFields.duration_ms;
-  return ev.callStartMs !== null && typeof length === "number" && Number.isFinite(length) && length >= 0 ? ev.callStartMs + length : null;
-}
-
-/** An absent read whose history was read and shows no event at all: the one read that can stand as "never made". */
-const neverMade = (it: ScheduleReadEvidence): boolean => it.outcome === "absent" && it.history.status === "read" && it.history.events === 0 && it.history.deletedAtMs === null;
-/** A read that tells us little and is worth another go: it failed, or the record was absent and its history is not in. */
-const unsure = (it: ScheduleReadEvidence): boolean => it.outcome === "could_not_read" || (it.outcome === "absent" && it.history.status !== "read");
 
 /** Does an earlier settled read say "never made" too, a gap before the latest? */
 function corroborated(settled: Stored[]): boolean {
@@ -208,73 +186,6 @@ function spokenNames(name: string): string[] {
   return words.length === 1 ? [`Dr. ${last}`] : [`Dr. ${last}`, words.join(" ")];
 }
 
-/** How long a provider list read stays good. Doctors change rarely, and the page polls often. */
-export const PROVIDERS_TTL_MS = 5 * 60_000;
-
-type ProvidersEntry = {
-  at: number;
-  /** What the last attempt gave. */
-  result: ScheduleProviders;
-  /** The last list that was read, kept when a refresh fails: the doctors' names do not go stale in minutes. */
-  good: ScheduleProviders | undefined;
-  /** Failed attempts in a row. */
-  failures: number;
-};
-/** One entry per source, for the whole process. The demo has one practice. */
-const providersCache = new Map<string, ProvidersEntry>();
-
-/** Forgets the cached provider lists. For tests, which move their own clock. */
-export function resetProvidersCacheForTests(): void {
-  providersCache.clear();
-  providersInFlight.clear();
-}
-
-const providersOf = (e: ProvidersEntry): ScheduleProviders => (e.result.status === "read" ? e.result : (e.good ?? e.result));
-
-/**
- * The practice's providers for the engine: the cached list while it is fresh, else one read through the reader. A failed read
- * is tried again after MIN_READ_GAP_MS, up to MAX_SETTLED_ATTEMPTS in a row, and then stands for a cache time; while it is still to
- * be tried again, retry is true so the page asks again. A refresh that fails after a good read keeps the good list. A reader that
- * cannot list providers gives not_read. Never throws.
- */
-type ProvidersAnswer = { providers: ScheduleProviders; retry: boolean };
-/** The read in flight per source: a poll that arrives meanwhile waits for it instead of starting another. */
-const providersInFlight = new Map<string, Promise<ProvidersAnswer>>();
-
-export async function providersFor(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
-  const cached = providersCache.get(key);
-  if (cached !== undefined) {
-    const ttl = cached.result.status !== "could_not_read" || cached.failures >= MAX_SETTLED_ATTEMPTS ? PROVIDERS_TTL_MS : MIN_READ_GAP_MS;
-    if (now - cached.at < ttl) return { providers: providersOf(cached), retry: cached.result.status === "could_not_read" && cached.failures < MAX_SETTLED_ATTEMPTS && cached.good === undefined };
-  }
-  const running = providersInFlight.get(key);
-  if (running !== undefined) return running;
-  const started = readProvidersOnce(reader, key, now).finally(() => providersInFlight.delete(key));
-  providersInFlight.set(key, started);
-  return started;
-}
-
-async function readProvidersOnce(reader: Promise<HostedScheduleReader>, key: string, now: number): Promise<ProvidersAnswer> {
-  const fail = (reason: CouldNotReadReason): ScheduleProviders => ({ v: 1, status: "could_not_read", reason });
-  let result: ScheduleProviders;
-  try {
-    const r = await reader;
-    if (r.readProviders === undefined) {
-      result = { v: 1, status: "not_read" };
-    } else {
-      const read = await r.readProviders();
-      result = read.outcome === "read" ? { v: 1, status: "read", list: read.providers.map((p) => ({ id: p.id, names: [...p.names] })) } : fail(read.reason);
-    }
-  } catch {
-    result = fail("network");
-  }
-  // The entry as it stands now, not as it stood when this read began: a good list stored meanwhile is never erased by a failure.
-  const prev = providersCache.get(key);
-  const failures = result.status === "could_not_read" ? (prev?.failures ?? 0) + 1 : 0;
-  const entry: ProvidersEntry = { at: now, result, good: result.status === "read" ? result : prev?.good, failures };
-  providersCache.set(key, entry);
-  return { providers: providersOf(entry), retry: result.status === "could_not_read" && failures < MAX_SETTLED_ATTEMPTS && entry.good === undefined };
-}
 
 async function load(db: any, callId: string, ref: string): Promise<Stored[]> {
   const rows = await db.select().from(scheduleReads).where(and(eq(scheduleReads.callId, callId), eq(scheduleReads.ref, ref))).orderBy(asc(scheduleReads.readAt));
@@ -315,16 +226,6 @@ async function readOnce(reader: Promise<HostedScheduleReader>, ref: string, forS
   return make(read, history);
 }
 
-/** offset_verified for the writer's own wall-clock zone, and for a found row only when its offset is that zone's offset at its start. */
-function clockFor(read: ScheduleRead, practiceTz: string): ScheduleReadEvidence["clock"] {
-  if (practiceTz !== OD_WALL_TZ) return "offset_unverified";
-  if (read.outcome !== "found") return "offset_verified";
-  if (read.startLocal === null || read.startOffsetMinutes === null) return "offset_unverified";
-  const abs = Math.abs(read.startOffsetMinutes);
-  const text = `${read.startLocal} ${read.startOffsetMinutes < 0 ? "-" : "+"}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
-  const od = parseOdTime(text);
-  return !isOdTimeError(od) && offsetAgrees(practiceTz, od).agrees ? "offset_verified" : "offset_unverified";
-}
 
 function couldNot(ref: string, readAtMs: number, reason: CouldNotReadReason): ScheduleRead {
   return {
