@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkSample } from "@/demo-samples";
 import { appointmentRow, createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental/fake";
 import { writeOpenDentalKeys } from "@/schedule/opendental/keys";
+import { nextStored, saveProviders } from "@/schedule/providers-store";
 import type { CallReport } from "@/report/schema";
 
 const held = new Map<string, unknown>();
@@ -172,6 +173,21 @@ describe("POST /api/callbacks/[id]/recheck: the answers", () => {
     // Only this patient's rows are asked for, with the saved keys.
     expect(od.requests.some((r) => r.url.includes(`PatNum=${PATIENT}`))).toBe(true);
     expect(od.requests[0].authorization).toBe("ODFHIR dev-key-for-test/cust-key-for-test");
+  });
+
+  it("names the doctor when the tick stored a list that has the visit's provider, and not an id for one it does not", async () => {
+    await saveKeys();
+    od.upsert(visit(5001));
+    await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "2", names: ["Dr. Osei", "Amara Osei"] }] }, NOW - 120_000));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00", provider: "Dr. Osei" });
+    // A list that lacks the provider, or a failed refresh after a good list: no name for the first, the good list for the second.
+    resetLocalRechecks();
+    await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "9", names: ["Dr. Other"] }] }, NOW - 120_000));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00" });
+    resetLocalRechecks();
+    const good = nextStored(null, { v: 1, status: "read", list: [{ id: "2", names: ["Dr. Osei"] }] }, NOW - 120_000);
+    await saveProviders(nextStored(good, { v: 1, status: "could_not_read", reason: "network" }, NOW - 60_000));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toMatchObject({ provider: "Dr. Osei" });
   });
 
   it("is missing when the schedule holds no new visit", async () => {

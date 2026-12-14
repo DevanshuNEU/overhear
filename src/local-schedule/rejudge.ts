@@ -10,8 +10,10 @@
 import type { EngineOptions } from "@/engine/types";
 import { rejudge, type RejudgeInput } from "@/pull/pull";
 import type { CheckFile } from "@/schedule/check-file";
+import { localProvidersStore, type ProvidersStore, type StoredProviders } from "@/schedule/providers-store";
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
+import { loadStored, providersAsOf, providersStamp } from "./providers";
 
 type Schedule = NonNullable<EngineOptions["schedule"]>;
 
@@ -36,7 +38,7 @@ function settledAtMs(check: CheckFile): number | null {
  * later leaves Passed or Failed as it was. (A booking still waiting for its first answer has no later reads.) History is held
  * back as the hosted demo does.
  */
-export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
+export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null): Schedule {
   const reads: Schedule["reads"] = [];
   let asOfMs = nowMs;
   for (const check of [...checks].sort((a, b) => a.forSeq - b.forSeq)) {
@@ -45,13 +47,24 @@ export function scheduleFor(checks: CheckFile[], nowMs: number): Schedule {
     reads.push(...readsForEngine(stored, check.forSeq, check.callEndMs + check.settleMs));
     for (const r of stored) asOfMs = Math.max(asOfMs, r.readAtMs);
   }
-  return { reads, asOfMs };
+  // The practice's providers: a call that has settled only sees a list read at or before it settled (see providersAsOf), so a list
+  // that arrives later never changes its verdict. With none, `providers` is left out and rule 14a does not apply.
+  const list = providersAsOf(providers, callSettledAtMs(checks));
+  return { reads, asOfMs, ...(list ? { providers: list } : {}) };
+}
+
+/** When the call settled: the last of its bookings' first answers, once every one has one. Null while any is waiting, or with no booking. */
+export function callSettledAtMs(checks: CheckFile[]): number | null {
+  const at = checks.map(settledAtMs);
+  return at.length > 0 && at.every((a) => a !== null) ? Math.max(...(at as number[])) : null;
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
-function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean): string {
+function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}`);
-  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}`;
+  // The list counts only while the call is unsettled: once it has settled the list it sees cannot change.
+  const list = callSettledAtMs(checks) === null ? `|p${providersStamp(providers)}` : "";
+  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}${list}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
@@ -63,6 +76,8 @@ export type JudgeOptions = {
   notConnected?: boolean;
   /** Calls with no check file that are still waiting (no keys, so none will be made): judged with no reads. */
   waiting?: readonly string[];
+  /** Where the provider list is kept. Default: the local store. */
+  providers?: ProvidersStore;
 };
 
 /**
@@ -73,6 +88,7 @@ export type JudgeOptions = {
 export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
   let judged = 0;
   try {
+    const providers = await loadStored(options.providers ?? localProvidersStore);
     const { checks } = await store.list();
     const byCall = new Map<string, CheckFile[]>();
     for (const c of checks) if (options.only === undefined || options.only.includes(c.callId)) byCall.set(c.callId, [...(byCall.get(c.callId) ?? []), c]);
@@ -82,7 +98,7 @@ export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: Ju
       const notConnected = options.notConnected === true && unsettled;
       const checking = !options.notConnected && own.some(isChecking);
       try {
-        await judge(callId, { schedule: scheduleFor(own, nowMs), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected) });
+        await judge(callId, { schedule: scheduleFor(own, nowMs, providers), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers) });
         judged += 1;
       } catch {
         // One call that cannot be judged again does not stop the others.

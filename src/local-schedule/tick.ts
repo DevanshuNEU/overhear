@@ -10,17 +10,21 @@ import { pulledChecking, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, type OpenDentalKeys } from "@/schedule/opendental/keys";
+import { localProvidersStore, type ProvidersStore } from "@/schedule/providers-store";
 import type { ScheduleReader } from "@/schedule/reader";
 import { runDue, type RunSummary } from "@/schedule/run-due";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
+import { refreshProviders } from "./providers";
 import { enrollChecks, type EnrollResult } from "./enroll";
-import { rejudgeChecked, type JudgeCall } from "./rejudge";
+import { isChecking, rejudgeChecked, type JudgeCall } from "./rejudge";
 
 /** The least time between the starts of two ticks. */
 export const MIN_TICK_GAP_MS = 15_000;
 
 export type TickDeps = {
   store?: CheckStore;
+  /** Where the practice's providers are kept. Default: the local store. */
+  providers?: ProvidersStore;
   reports?: () => CallReport[];
   keys?: () => Promise<OpenDentalKeys>;
   reader?: (keys: OpenDentalKeys) => ScheduleReader;
@@ -52,6 +56,15 @@ export async function whenTickIdle(): Promise<void> {
   await state().inflight;
 }
 
+/** Is at least one check still waiting for its answer? A store that cannot be listed counts as none. */
+async function hasPending(store: CheckStore): Promise<boolean> {
+  try {
+    return (await store.list()).checks.some(isChecking);
+  } catch {
+    return false;
+  }
+}
+
 /** One tick. Nothing in it throws; a failed read or save is in the summary. */
 export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   const now = deps.now ?? Date.now;
@@ -74,14 +87,18 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
       // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
-      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()] });
+      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: deps.providers } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
     const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
+    // The practice's providers, once, before the appointment reads, and only while there is something to check. A failure here
+    // never stops the appointment reads.
+    const providers = deps.providers ?? localProvidersStore;
+    await refreshProviders(providers, reader, enrolled.enrolled > 0 || (await hasPending(store)), now);
     const reads = await runDue(store, reader, now);
     // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.
-    await rejudgeChecked(store, now(), deps.judge);
+    await rejudgeChecked(store, now(), deps.judge, { providers });
     return { ran: true, enrolled, reads };
   } catch {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
