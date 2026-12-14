@@ -32,16 +32,23 @@ export function makeToolRoute(handler: Handler) {
       return NextResponse.json({ error: "invalid signature" }, { status: 401 });
     }
     const body = JSON.parse(raw) as {
-      name: string; call: { call_id: string; transcript_with_tool_calls?: unknown[]; retell_llm_dynamic_variables?: Record<string, unknown> }; args?: any;
+      name: string;
+      call?: { call_id?: string; transcript_with_tool_calls?: unknown[]; retell_llm_dynamic_variables?: Record<string, unknown> };
+      // A text chat with the same agent (Retell chat agents) sends `chat` in place of `call`. Used to test the agent without a microphone.
+      chat?: { chat_id?: string; retell_llm_dynamic_variables?: Record<string, unknown> };
+      args?: any;
     };
     if (typeof body.name === "string") named(body.name);
+    const session = body.call ?? body.chat;
+    const callId = body.call?.call_id ?? body.chat?.chat_id;
+    if (typeof callId !== "string" || callId === "") return NextResponse.json({ error: "bad request" }, { status: 400 });
     // Whether Retell sends the in-flight id is read off this log line after a live call.
     const toolCallId = inFlightToolCallId(body);
     console.info("tool_call_id", { tool: body.name, found: toolCallId !== null });
     const svc = makeClinicService(db, undefined, { toolCallId });
     // The caller's time zone, when the demo page sent it with the call (it is validated where it is used).
-    const tz = body.call.retell_llm_dynamic_variables?.caller_timezone;
-    const { result } = await handler({ callId: body.call.call_id, args: body.args ?? {}, svc, callerTimeZone: typeof tz === "string" ? tz : undefined });
+    const tz = session?.retell_llm_dynamic_variables?.caller_timezone;
+    const { result } = await handler({ callId, args: body.args ?? {}, svc, callerTimeZone: typeof tz === "string" ? tz : undefined });
     const json = JSON.stringify(result);
     if (json.length > 15000) {
       // Slicing the raw JSON string can cut valid JSON mid-token. Return a
