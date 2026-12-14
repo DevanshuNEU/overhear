@@ -1,0 +1,138 @@
+// @vitest-environment node
+// The shared look and its throttle: what both copies rely on.
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { checkSample } from "@/demo-samples";
+import type { CallReport } from "@/report/schema";
+import type { ScheduleReader } from "@/schedule/reader";
+import type { DayListing, FoundRead, ScheduleRead } from "@/schedule/types";
+import { MIN_RECHECK_MS, newThrottleState, recheckThrottled, type RunDeps } from "./recheck-run";
+
+const NEVER: CallReport = checkSample(JSON.parse(readFileSync("eval/engine/cases/schedule-missing-never-created.json", "utf8"))).report;
+const KEY = `${NEVER.callId}:booked_on_schedule:0`;
+const NOW = Date.UTC(2027, 1, 18, 22, 0, 0);
+const CALL_END = 1802973600000 + 90_000;
+const PATIENT = "1042";
+
+let n = 500;
+const row = (over: Partial<FoundRead> = {}): FoundRead => ({
+  source: "opendental",
+  outcome: "found",
+  recordId: String(++n),
+  patientRef: PATIENT,
+  status: "Scheduled",
+  active: true,
+  startLocal: "2027-02-22 09:00:00",
+  startOffsetMinutes: -480,
+  createdAt: CALL_END + 30_000,
+  createdOffsetMinutes: -480,
+  changedAt: CALL_END + 30_000,
+  changedOffsetMinutes: -480,
+  note: "n",
+  op: 1,
+  provNum: 2,
+  lengthMinutes: 30,
+  serverTimeMs: NOW,
+  readAtMs: NOW,
+  ...over,
+});
+const listed = (...reads: ScheduleRead[]): DayListing => ({ outcome: "listed", reads, readAtMs: NOW });
+const unreadable: ScheduleRead = { source: "opendental", outcome: "could_not_read", recordId: null, reason: "unreadable_response", error: { code: "unreadable_response", message: "x", fix: "y" }, readAtMs: NOW };
+
+function setup(over: Partial<RunDeps> = {}, listing: DayListing = listed()) {
+  const listRange = vi.fn<NonNullable<ScheduleReader["listRange"]>>(async () => listing);
+  const deps: RunDeps = {
+    now: () => NOW,
+    report: () => NEVER,
+    reader: async () => ({ source: "opendental", readById: vi.fn(), listDay: vi.fn(), listRange }),
+    providers: "none",
+    defaultTz: "America/Los_Angeles",
+    ...over,
+  };
+  return { deps, listRange };
+}
+
+describe("recheckThrottled", () => {
+  it("finds the new visit", async () => {
+    const { deps, listRange } = setup({}, listed(row()));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00" });
+    expect(listRange).toHaveBeenCalledWith("2027-02-18", "2027-03-20", undefined, PATIENT);
+  });
+
+  it("names the doctor only when it is given a doctor list", async () => {
+    const { deps } = setup({ providers: async () => ({ v: 1, status: "read", list: [{ id: "2", names: ["Dr. Nair"] }] }) }, listed(row()));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00", provider: "Dr. Nair" });
+  });
+
+  it("is missing when the schedule holds no new visit, and skips another patient's and the call's own", async () => {
+    const { deps } = setup({}, listed(row({ patientRef: "88123" }), row({ recordId: "9187" })));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "missing" });
+  });
+
+  it("is read_failed when a row could not be read, not missing", async () => {
+    const { deps } = setup({}, listed(unreadable));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "read_failed" });
+  });
+
+  it("is read_failed when the listing fails or the reader cannot be made", async () => {
+    const failed: DayListing = { outcome: "could_not_read", reason: "office_unreachable", error: { code: "office_unreachable", message: "x", fix: "y" }, readAtMs: NOW };
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, setup({}, failed).deps)).toEqual({ status: "read_failed" });
+    const broken = setup({ reader: async () => { throw new Error("no keys"); } }).deps;
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, broken)).toEqual({ status: "read_failed" });
+  });
+
+  it("is cant_check without a report, for a foreign key, and with no practice zone to use", async () => {
+    const none = setup({ report: () => undefined });
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, none.deps)).toEqual({ status: "cant_check" });
+    expect(none.listRange).not.toHaveBeenCalled();
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, "call_other:booked_on_schedule:0", setup().deps)).toEqual({ status: "cant_check" });
+    const bare = structuredClone(NEVER);
+    delete bare.policy.schedule;
+    const noZone = setup({ report: () => bare, defaultTz: null });
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, noZone.deps)).toEqual({ status: "cant_check" });
+    expect(noZone.listRange).not.toHaveBeenCalled();
+    const fallback = setup({ report: () => bare, defaultTz: "America/Los_Angeles" }, listed(row()));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, fallback.deps)).toMatchObject({ status: "found" });
+  });
+
+  it("answers from the kept result inside the throttle window and reads again after it", async () => {
+    let t = NOW;
+    const { deps, listRange } = setup({ now: () => t });
+    const state = newThrottleState();
+    await recheckThrottled(state, NEVER.callId, KEY, deps);
+    t += MIN_RECHECK_MS - 1;
+    await recheckThrottled(state, NEVER.callId, KEY, deps);
+    expect(listRange).toHaveBeenCalledTimes(1);
+    t += 1;
+    await recheckThrottled(state, NEVER.callId, KEY, deps);
+    expect(listRange).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one read between asks that arrive together", async () => {
+    const { deps, listRange } = setup();
+    const state = newThrottleState();
+    const [a, b, c] = await Promise.all([1, 2, 3].map(() => recheckThrottled(state, NEVER.callId, KEY, deps)));
+    expect(listRange).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(b);
+    expect(b).toEqual(c);
+    expect(state.inflight.size).toBe(0);
+  });
+
+  it("keeps separate state per mode: one state's answer is never the other's", async () => {
+    const hosted = newThrottleState();
+    const local = newThrottleState();
+    const first = setup({}, listed());
+    const second = setup({}, listed(row()));
+    expect(await recheckThrottled(hosted, NEVER.callId, KEY, first.deps)).toEqual({ status: "missing" });
+    expect(await recheckThrottled(local, NEVER.callId, KEY, second.deps)).toMatchObject({ status: "found" });
+    expect(first.listRange).toHaveBeenCalledTimes(1);
+    expect(second.listRange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recheck-run.ts stays free of either copy", () => {
+  it("imports nothing from @/db, @/clinic or @/app", () => {
+    const text = readFileSync("src/callbacks/recheck-run.ts", "utf8");
+    expect(text).not.toMatch(/from "@\/(db|clinic|app)[/"]/);
+  });
+});

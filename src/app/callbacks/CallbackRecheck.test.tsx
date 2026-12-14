@@ -55,7 +55,7 @@ describe("the schedule recheck on the visitor's own call", () => {
     await rebook();
     expect(recheck).toHaveBeenCalledTimes(1);
     const [target, rebookedAtMs] = recheck.mock.calls[0];
-    expect(target).toEqual({ callId: NEVER.callId, key: `${NEVER.callId}:booked_on_schedule:0` });
+    expect(target).toEqual({ callId: NEVER.callId, key: `${NEVER.callId}:booked_on_schedule:0`, mode: "session" });
     expect(rebookedAtMs).toBe(before);
     expect(done()).toContain("Rebooked. Checking the schedule. Overhear closes this row when the new visit shows up.");
     expect(done()).not.toContain("Found on the schedule");
@@ -185,13 +185,63 @@ describe("the schedule recheck on the visitor's own call", () => {
   });
 });
 
-describe("where Overhear does not read the schedule", () => {
-  it("says so plainly on a copy on this computer, shows no Checking and never asks", async () => {
+describe("a copy on this computer", () => {
+  beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => (init?.method === "POST" ? new Response("{}", { status: 201 }) : Response.json({ events: [] }))));
+  });
+
+  it("looks up a Rebooked row in local mode, says Checking, and asks with mode local", async () => {
     await rebook([NEVER], "local");
-    expect(done()).toContain("Rebooked. This copy doesn't read the schedule yet, so check it in Open Dental.");
-    expect(done()).not.toContain("Checking the schedule");
-    expect(document.body.textContent).not.toMatch(/being checked|waiting for the schedule/);
+    expect(recheck).toHaveBeenCalledTimes(1);
+    expect(recheck.mock.calls[0][0]).toEqual({ callId: NEVER.callId, key: `${NEVER.callId}:booked_on_schedule:0`, mode: "local" });
+    expect(done()).toContain("Rebooked. Checking the schedule.");
+    expect(done()).not.toContain("This copy doesn't read the schedule");
+  });
+
+  it("closes the row with the visit when the schedule has it", async () => {
+    await rebook([NEVER], "local");
+    answer(FOUND);
+    await advance(POLL_EVERY_MS);
+    expect(done()).toContain("Rebooked. Found on the schedule: Monday, December 14 at 9:00 AM with Dr. Nair.");
+  });
+
+  it("says Not on the schedule yet after the window, with Check again and Reopen", async () => {
+    await rebook([NEVER], "local");
+    await advance(POLL_WINDOW_MS);
+    expect(done()).toContain("Rebooked. Not on the schedule yet.");
+    expect(screen.getByRole("button", { name: "Check again: Jordan Ellis" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reopen: Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("says it could not check when every read failed, with Check again", async () => {
+    answer({ status: "read_failed" });
+    await rebook([NEVER], "local");
+    await advance(POLL_WINDOW_MS);
+    expect(done()).toContain("Rebooked. Couldn't check the schedule. Try again.");
+    expect(screen.getByRole("button", { name: "Check again: Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("says it cannot check, with only Reopen, when the patient is not known", async () => {
+    answer({ status: "cant_check" });
+    await rebook([NEVER], "local");
+    expect(done()).toContain("Overhear can't tell which patient this booking was for");
+    expect(screen.queryByRole("button", { name: /Check again/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reopen: Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("says Open Dental is not connected, with Reopen and no Check again, and stops asking", async () => {
+    answer({ status: "not_connected" });
+    await rebook([NEVER], "local");
+    expect(done()).toContain("Rebooked. Open Dental isn't connected here, so check it in Open Dental.");
+    expect(screen.queryByRole("button", { name: /Check again/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reopen: Jordan Ellis" })).toBeInTheDocument();
+    await advance(3 * POLL_EVERY_MS);
+    expect(recheck).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the sample wording on a sample row and never asks", async () => {
+    await rebook([], "local", [NEVER]);
+    expect(done()).toContain("On a sample, Overhear doesn't re-read the schedule.");
     await advance(POLL_WINDOW_MS);
     expect(recheck).not.toHaveBeenCalled();
   });
