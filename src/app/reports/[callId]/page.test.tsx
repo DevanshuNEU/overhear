@@ -7,7 +7,7 @@ import { analyzeRecord } from "@/engine/analyze";
 import { addReport, clearFiles } from "@/files/store";
 import { failedSample } from "@/report/samples";
 import { KEEP_WORDS } from "@/report/labels";
-import { sampleKinds } from "@/demo-samples";
+import { CALLBACK_SAMPLE_CASES, demoSamples, sampleKinds } from "@/demo-samples";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -109,7 +109,8 @@ describe("/reports/[callId]", () => {
     });
 
     it("explains each edited case: what was changed and a link to the original, unedited call", async () => {
-      expect(ids("edit")).toHaveLength(6);
+      // Six edits of the sample calls, and the four edits of the real Open Dental call the call-back list lists.
+      expect(ids("edit")).toHaveLength(10);
       const known = new Set(Object.keys(sampleKinds()));
       for (const id of ids("edit")) {
         const { container, unmount } = render(await ReportPage(params(id)));
@@ -118,6 +119,19 @@ describe("/reports/[callId]", () => {
         expect(note!.textContent).toMatch(/^What was changed: \S/);
         const href = screen.getByRole("link", { name: "See the original, unedited call" }).getAttribute("href")!;
         expect(known.has(href.replace("/reports/", "")), href).toBe(true);
+        unmount();
+      }
+    });
+
+    it("explains each edit of the real Open Dental call and links back to that real call", async () => {
+      const real = demoSamples().find((s) => s.id === "real-od-booked-on-schedule")!.report.callId;
+      const edits = CALLBACK_SAMPLE_CASES.map((c) => demoSamples().find((s) => s.id === c.id)!.report.callId);
+      expect(edits).toHaveLength(4);
+      for (const id of edits) {
+        expect(sampleKinds()[id]).toBe("edit");
+        const { container, unmount } = render(await ReportPage(params(id)));
+        expect(container.querySelector("[data-edit-note]")!.textContent).toMatch(/^What was changed: The booking /);
+        expect(screen.getByRole("link", { name: "See the original, unedited call" }).getAttribute("href")).toBe(`/reports/${real}`);
         unmount();
       }
     });

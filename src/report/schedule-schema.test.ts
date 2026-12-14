@@ -346,9 +346,9 @@ describe("a report with no schedule", () => {
       expect(parsed.success, f).toBe(true);
       if (parsed.success) {
         expect(parsed.data as CallReport, f).toEqual(stored);
-        // A schedule case's baseline (OVE-115) may hold the schedule block, and it must come back as it was stored. Every older file has none.
+        // A schedule case's baseline (OVE-115) may hold the schedule block, and it must come back as it was stored. Every older file has none. The edits of the real Open Dental call (mut-real-od-) carry its schedule evidence too.
         expect("schedule" in parsed.data, f).toBe("schedule" in stored);
-        if (!f.startsWith("schedule-") && !f.startsWith("real-od-")) expect("schedule" in parsed.data, f).toBe(false);
+        if (!f.startsWith("schedule-") && !f.startsWith("real-od-") && !f.startsWith("mut-real-od-")) expect("schedule" in parsed.data, f).toBe(false);
       }
     }
   });
