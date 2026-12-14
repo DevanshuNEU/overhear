@@ -4,7 +4,7 @@ import { analyzeRecord } from "@/engine/analyze";
 import askedToBook from "../../../eval/engine/cases/retell-asked-to-book-nothing-booked.json";
 import type { CallReport } from "@/report/schema";
 import { failedSample, needsReviewSample, passedSample } from "@/report/samples";
-import { patientStripOf, whatToDoOf } from "./frontDesk";
+import { patientStripOf, toldIn, whatToDoOf } from "./frontDesk";
 
 const sample = (id: string): CallReport => demoSamples().find((s) => s.report.callId === id)!.report;
 const bookingFailed = () => sample("call_mut_booking_result_failed");
@@ -197,5 +197,21 @@ describe("the What to do line", () => {
 
   it("is the same line for the same report", () => {
     expect(whatToDoOf(bookingFailed())).toBe(whatToDoOf(bookingFailed()));
+  });
+});
+
+describe("toldIn: which time the visit is told with", () => {
+  const sample = demoSamples().find((s) => s.id === "mut-real-od-time-moved")!.report;
+  const claim = sample.detections.find((d) => d.cls === "completion")!;
+  const told = (quote: string) => toldIn(sample, { ...claim, quote });
+
+  it("takes the time from 'today, Friday the 11th, at 4 p.m.', which is the same day as the first value", () => {
+    expect(told("You're all booked for today, Friday the 11th, at 4 p.m. with Dr. Osei.")).toBe("Friday the 11th, at 4 p.m. with Dr. Osei");
+  });
+
+  it("keeps the promised date when a later time is only advice ('please call before 5 p.m.')", () => {
+    const out = told("You're booked for Friday the 11th with Dr. Osei. Please call before 5 p.m. if that changes.");
+    expect(out).toContain("Friday the 11th");
+    expect(out).not.toContain("5 p.m.");
   });
 });

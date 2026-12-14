@@ -13,6 +13,7 @@ import { engine } from "../eval/engine";
 import { engineMetrics } from "../eval/metrics";
 import { outcomeOf, runCase, runEngineEval } from "../eval/run";
 import { CONTRACTS_NEEDING_SCHEDULE, CONTRACTS_NOT_RUN_IN_M1, GAP_CODES_NOT_EMITTED, KNOWN_FAILURES, MUTATIONS, mutationCase, mutationCases } from "./mutations";
+import { realOdMutationCases } from "./real-od-mutations";
 import { sampleCases } from "./sample-cases";
 
 const cases = mutationCases();
@@ -193,6 +194,6 @@ describe("the committed mutation files", () => {
 
   it("hold no mutation file the code does not write", () => {
     const files = fs.readdirSync(path.join(REPO_ROOT, CASES_DIR)).filter((f) => f.startsWith("mut-"));
-    expect(files.sort()).toEqual(cases.map((c) => `${c.id}.json`).sort());
+    expect(files.sort()).toEqual([...cases, ...realOdMutationCases()].map((c) => `${c.id}.json`).sort());
   });
 });

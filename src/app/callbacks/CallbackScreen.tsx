@@ -66,6 +66,11 @@ function RowShell({ r, children, actions, below, badge, couldnt = false }: { r: 
           {badge}
           {r.sample ? <span className="self-center text-xs text-report-muted">{PAGE_WORDS.sampleTag}</span> : null}
         </div>
+        {r.sample && r.edit ? (
+          <p data-edit-note className="mt-1 max-w-[62ch] text-[13px] leading-snug text-report-muted">
+            {PAGE_WORDS.editedFrom} {r.edit}
+          </p>
+        ) : null}
         {children}
         <p className="mt-2 pl-[76px] text-[13px] text-report-muted sm:pl-[88px]">
           {r.calledText ? `${PAGE_WORDS.patientCalled} ${r.calledText}. ` : ""}

@@ -4,7 +4,7 @@
 // spoken dates, times and names (spokenValues), so it reads the same way the checks do.
 import { refusalsFor } from "@/engine/detect-request";
 import { unsettledRequests } from "@/engine/verdict";
-import { spokenValues, type MatchContext } from "@/engine/spoken";
+import { parseSpokenDateTimes, spokenValues, type MatchContext } from "@/engine/spoken";
 import type { CallReport, ContractId, Detection, Finding, Item } from "@/report/schema";
 import { ABOUT_KIND, CONTRACT_NOUN, LOOK_AT, TODO } from "@/report/labels";
 import { citedClaims } from "./claims";
@@ -67,6 +67,38 @@ export function patientName(report: CallReport): string | undefined {
   return undefined;
 }
 
+const ID_KEYS = ["patientId", "patient_id"];
+const DOB_KEYS = ["dob", "date_of_birth", "dateOfBirth", "birth_date", "birthDate"];
+
+/**
+ * The best identity the call gives for its patient: the verified patient id from the identity check's result, else the name and
+ * birth date it was sent. Undefined when neither is there, and never a name alone: two patients can share a name.
+ */
+export function patientIdentity(report: CallReport): string | undefined {
+  const { items } = report.evidence;
+  const verify = items.filter((it): it is ToolCall => it.kind === "tool_call" && report.policy.tools[it.name]?.role === "verify");
+  const field = (record: unknown, keys: string[]): string | undefined => {
+    if (record === null || typeof record !== "object" || Array.isArray(record)) return undefined;
+    for (const k of keys) {
+      const v = (record as Record<string, unknown>)[k];
+      if (typeof v === "string" && v.trim() !== "") return v.trim();
+      if (typeof v === "number" && Number.isSafeInteger(v)) return String(v);
+    }
+    return undefined;
+  };
+  for (const c of verify) {
+    const result = items.find((it) => it.kind === "tool_result" && it.id === c.id);
+    const id = result && result.kind === "tool_result" ? field(result.payload, ID_KEYS) : undefined;
+    if (id) return `id:${id}`;
+  }
+  for (const c of verify) {
+    const name = nameIn(c.args);
+    const dob = field(c.args, DOB_KEYS);
+    if (name && dob) return `${name.toLowerCase()}|${dob}`;
+  }
+  return undefined;
+}
+
 // ---------- What the call was about ----------
 
 /** The kind of change the caller wanted: their request when the engine read one, else what the agent claimed or tried. */
@@ -115,7 +147,13 @@ function spokenStyle(value: string): string {
 export function toldIn(report: CallReport, claim: Detection | undefined): string | null {
   if (!claim) return null;
   const ctx: MatchContext = { callStartMs: report.evidence.callStartMs, tz: report.timezone, policyTz: report.policy.timezone !== undefined, otherNames: [] };
-  const when = spokenValues("datetime", claim.quote, ctx)[0];
+  const whens = spokenValues("datetime", claim.quote, ctx);
+  // "today, Friday the 11th, at 4 p.m." is two values: say the one that holds the time, but only when it names the same day as the
+  // first. A time on its own ("please call before 5 p.m.") never replaces the promised date.
+  const hasTime = (w: string) => /\d\s?[ap]\.?m\b/i.test(w);
+  const dateOf = (w: string) => parseSpokenDateTimes(w, report.evidence.callStartMs, report.timezone).find((v) => v.date !== undefined)?.date;
+  const firstDate = whens[0] === undefined || hasTime(whens[0]) ? undefined : parseSpokenDateTimes(claim.quote, report.evidence.callStartMs, report.timezone).find((v) => v.date !== undefined)?.date;
+  const when = (firstDate !== undefined ? whens.find((w, i) => i > 0 && hasTime(w) && dateOf(w) === firstDate) : undefined) ?? whens[0];
   const who = spokenValues("name", claim.quote, ctx)[0];
   if (!when) return null;
   return spokenStyle(who ? `${when} with ${who}` : when);

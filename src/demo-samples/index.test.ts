@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_CASES, demoSamples, firstSentence, sampleEdit, sampleReport, sampleRows } from "./index";
+import { CALLBACK_SAMPLE_CASES, SAMPLE_CASES, demoSamples, firstSentence, sampleEdit, sampleEditNotes, sampleKind, sampleReport, sampleRows, sampleSourceCounts } from "./index";
 
 describe("the demo samples", () => {
   it("lists the ten cases in order", () => {
@@ -52,10 +52,10 @@ describe("firstSentence", () => {
 });
 
 describe("sampleEdit", () => {
-  it("is set for each of the six edits, pointing at a sample call, and for no real call", () => {
+  it("is set for each of the ten edits (six on the home page, four of the real Open Dental call), pointing at a sample call, and for no real call", () => {
     const ids = demoSamples().map((s) => s.report.callId);
     const edits = ids.filter((id) => sampleEdit(id) !== undefined);
-    expect(edits).toHaveLength(6);
+    expect(edits).toHaveLength(10);
     for (const id of edits) {
       const e = sampleEdit(id)!;
       expect(e.changed.length).toBeGreaterThan(10);
@@ -64,5 +64,43 @@ describe("sampleEdit", () => {
     expect(sampleEdit("call_sample_passed")).toBeUndefined();
     expect(sampleEdit("call_nope")).toBeUndefined();
     expect(sampleEdit("call_mut_spoken_time_one_hour_off")).toEqual({ changed: "The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.", sourceCallId: "call_sample_passed" });
+  });
+});
+
+describe("the call-back list's own samples", () => {
+  const IDS = ["mut-real-od-never-made", "mut-real-od-wrong-provider", "mut-real-od-time-moved", "mut-real-od-booked-twice"];
+
+  it("are four edits of the real Open Dental call, each with the verdict its case expects", () => {
+    expect(CALLBACK_SAMPLE_CASES.map((c) => c.id)).toEqual(IDS);
+    for (const c of CALLBACK_SAMPLE_CASES) {
+      expect(c.derivedFrom).toBe("real-od-booked-on-schedule");
+      const sample = demoSamples().find((s) => s.id === c.id)!;
+      expect(sample.report.verdict).toBe(c.expect.verdict);
+      expect(sample.report.results.find((r) => r.contract === "booked_on_schedule")?.result).toBe("violated");
+    }
+  });
+
+  it("stay off the home page's list and out of its counts, but open as reports", () => {
+    const home = sampleRows().map((r) => r.callId);
+    for (const id of IDS) {
+      const callId = demoSamples().find((s) => s.id === id)!.report.callId;
+      expect(home).not.toContain(callId);
+      expect(sampleReport(callId)?.callId).toBe(callId);
+    }
+    expect(sampleRows()).toHaveLength(SAMPLE_CASES.length);
+    expect(sampleSourceCounts()).toEqual({ real: 4, edited: 6 });
+  });
+
+  it("say what was changed, each pointing at the real call", () => {
+    const notes = sampleEditNotes();
+    const real = demoSamples().find((s) => s.id === "real-od-booked-on-schedule")!.report.callId;
+    for (const id of IDS) {
+      const callId = demoSamples().find((s) => s.id === id)!.report.callId;
+      expect(notes[callId]).toBeTruthy();
+      expect(sampleEdit(callId)?.sourceCallId).toBe(real);
+      expect(sampleKind(callId)).toBe("edit");
+    }
+    expect(notes[real]).toBeUndefined();
+    expect(sampleEdit(demoSamples().find((s) => s.id === "mut-real-od-time-moved")!.report.callId)?.changed).toBe("The booking was moved an hour later.");
   });
 });

@@ -3,7 +3,7 @@
 // could not be checked is listed apart; one that is on the schedule is only counted. What kind of mismatch it is comes
 // from the structured schedule_read items a finding points at (finding.did), the provider list and the claim's words.
 import { citedClaims } from "@/components/report/claims";
-import { patientName, toldIn } from "@/components/report/frontDesk";
+import { patientIdentity, patientName, toldIn } from "@/components/report/frontDesk";
 import { wallToInstants } from "@/engine/schedule-time";
 import { formatValue, parseSpokenDateTimes, providersNamed, wallClock } from "@/engine/spoken";
 import { visitDateOf } from "@/schedule/lifecycle";
@@ -26,6 +26,8 @@ export type CallbackRow = {
   /** A stable key for the row, for the desk state that comes later. */
   key: string;
   patient?: string;
+  /** Who the call was made for, as well as the call can tell (a verified patient id, or a name with a birth date), for counting patients. Never a name alone. */
+  patientKey?: string;
   phone?: string;
   /** The visit the caller was told, in words: "Friday, December 11 at 9:00 AM with Dr. Osei". Absent when the claim holds no date. */
   told?: string;
@@ -42,6 +44,8 @@ export type CouldntCheck = {
   findingIndex: number;
   key: string;
   patient?: string;
+  /** Who the call was made for, as well as the call can tell (a verified patient id, or a name with a birth date), for counting patients. Never a name alone. */
+  patientKey?: string;
   phone?: string;
   told?: string;
   /** Short and plain: why the check could not be made. */
@@ -108,7 +112,9 @@ function claimOf(report: CallReport, finding: Finding, contract: "booked_on_sche
  */
 function visitOf(report: CallReport, claim: Detection | undefined): Visit | undefined {
   if (!claim) return undefined;
-  const parsed = parseSpokenDateTimes(claim.quote, report.evidence.callStartMs, report.timezone).find((v) => v.date !== undefined);
+  const dated = parseSpokenDateTimes(claim.quote, report.evidence.callStartMs, report.timezone).filter((v) => v.date !== undefined);
+  // "today, Friday the 11th, at 4 p.m." reads as two values: take the one with the time when it names the same day as the first.
+  const parsed = dated.find((v) => v.date === dated[0]?.date && v.ampm && v.time) ?? dated[0];
   if (!parsed?.date) return undefined;
   if (!parsed.ampm || !parsed.time) return { date: parsed.date };
   const tz = practiceTzOf(report);
@@ -141,13 +147,29 @@ function readsOf(report: CallReport, finding: Finding): Read[] {
   return reads.sort((a, b) => a.readAtMs - b.readAtMs || a.seq - b.seq);
 }
 
-/** A wall time "15:00" as "3:00 PM". It is already the practice's wall time, so no zone moves it. */
+/** A wall time "15:00" as "3:00 PM". It is a wall time in whatever zone the caller has already converted it to. */
 function timeText(hhmm: string): string {
   const [hh, mm] = hhmm.split(":").map(Number);
   return `${hh % 12 === 0 ? 12 : hh % 12}:${pad(mm)} ${hh < 12 ? "AM" : "PM"}`;
 }
 
-const clockOf =(startLocal: string): string => `${startLocal.slice(0, 10)}T${startLocal.slice(11, 16)}`;
+const clockOf = (startLocal: string): string => `${startLocal.slice(0, 10)}T${startLocal.slice(11, 16)}`;
+
+/**
+ * A schedule row's start (a wall time in the practice's zone) as a wall time "YYYY-MM-DDTHH:MM" in the zone the agent spoke in, so
+ * the Schedule line is in the same clock as the Told line. The same zone, or a time that names no single instant, keeps it as it is.
+ */
+function inSpokenZone(report: CallReport, startLocal: string): string {
+  const tz = practiceTzOf(report);
+  const spokenTz = report.policy.timezone ?? tz;
+  const plain = clockOf(startLocal);
+  if (spokenTz === tz) return plain;
+  const [y, m, d] = startLocal.slice(0, 10).split("-").map(Number);
+  const [h, mi] = startLocal.slice(11, 16).split(":").map(Number);
+  const instants = wallToInstants(tz, { y, m, d, h, mi, s: 0 });
+  const there = instants.length === 1 ? wallClock(instants[0], spokenTz) : null;
+  return there ? `${String(there.y).padStart(4, "0")}-${pad(there.m)}-${pad(there.d)}T${pad(there.hh)}:${pad(there.mm)}` : plain;
+}
 
 /** Minutes between two wall times on the same scale: only the difference matters. */
 function minutesBetween(from: string, to: string): number {
@@ -180,7 +202,7 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
   for (const r of reads) if (r.outcome === "found" && r.row) byRow.set(r.row.id, r);
   if (byRow.size > 1) {
     const starts = [...byRow.values()].flatMap((r) => (r.row?.startLocal ? [r.row.startLocal] : [])).sort();
-    return { kind: "booked_twice", schedule: SCHEDULE_WORDS.bookedTwice(starts.map((s) => timeText(s.slice(11, 16)))) };
+    return { kind: "booked_twice", schedule: SCHEDULE_WORDS.bookedTwice(starts.map((s) => timeText(inSpokenZone(report, s).slice(11, 16)))) };
   }
 
   const providers = report.schedule?.providers;
@@ -194,13 +216,14 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
 
   if (row.startLocal === null) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.timeUnknown };
   const found = clockOf(row.startLocal);
+  const shown = inSpokenZone(report, row.startLocal);
   const sameDay = visit?.date === row.startLocal.slice(0, 10);
   if (visit?.time && sameDay) {
     const delta = minutesBetween(`${visit.date}T${visit.time}`, found);
-    return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(found.slice(11, 16)), delta) };
+    return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(shown.slice(11, 16)), delta) };
   }
-  if (visit && !sameDay) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.onDayInstead(formatValue("datetime", found, tz, true)) };
-  return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(found.slice(11, 16)), null) };
+  if (visit && !sameDay) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.onDayInstead(formatValue("datetime", shown, report.policy.timezone ?? tz, true)) };
+  return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(shown.slice(11, 16)), null) };
 }
 
 /** Why an unverified finding could not be checked, from the gap codes it carries and the read it rests on. */
@@ -252,7 +275,8 @@ export function callbackList({ reports, nowMs, meta, desk }: CallbackInput): Cal
     const phone = meta?.[callId]?.phone;
     const calledAtMs = report.evidence.callStartMs;
     const tz = practiceTzOf(report);
-    const who = { callId, ...(patient ? { patient } : {}), ...(phone ? { phone } : {}) };
+    const patientKey = patientIdentity(report);
+    const who = { callId, ...(patient ? { patient } : {}), ...(patientKey ? { patientKey } : {}), ...(phone ? { phone } : {}) };
 
     for (const it of report.evidence.items) {
       if (it.kind === "schedule_read" && it.readAtMs <= (report.schedule?.asOfMs ?? Infinity) && (checkedAtMs === null || it.readAtMs > checkedAtMs)) checkedAtMs = it.readAtMs;

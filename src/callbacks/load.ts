@@ -1,7 +1,7 @@
 // The reports the "Patients to call back" page reads, by mode, as a ready view. Server only (it reads the visitor's cookie).
 // A hosted copy: the built-in sample calls and this visitor's own demo calls. Local mode: the calls the pull holds.
 import { demoCallReport, yourDemoCallIds } from "@/demo-call/report-source";
-import { demoSamples } from "@/demo-samples";
+import { demoSamples, sampleEditNotes } from "@/demo-samples";
 import { isLocalMode } from "@/pull/local";
 import { pulledCallerIds, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
@@ -19,5 +19,5 @@ export async function loadCallbackView(nowMs: number = Date.now()): Promise<Call
     if (report) own.push(report);
   }
   const samples = demoSamples().map((s) => s.report);
-  return callbackView({ samples, own, nowMs, meta: phonesFor([...samples, ...own], {}, true) });
+  return callbackView({ samples, own, nowMs, meta: phonesFor([...samples, ...own], {}, true), sampleEdits: sampleEditNotes() });
 }

@@ -50,14 +50,15 @@ describe("callbackList: kinds from real reports", () => {
   it("two appointments found is booked twice", () => {
     const row = callbackList({ reports: [DUPLICATE], nowMs: now }).rows[0];
     expect(row.kind).toBe("booked_twice");
-    expect(row.schedule).toBe("Booked twice at 11:00 AM.");
+    // The rows are 11:00 AM Pacific; told in Eastern, that is 2:00 PM, so Told and Schedule use one clock.
+    expect(row.schedule).toBe("Booked twice at 2:00 PM.");
   });
 
   it("a time that differs is a moved time, with how far", () => {
     const row = callbackList({ reports: [MOVED], nowMs: now }).rows[0];
     expect(row.kind).toBe("wrong_time");
-    // Told 2 p.m. Eastern, which is 11:00 AM at the practice; the schedule holds 2:00 PM.
-    expect(row.schedule).toBe("At 2:00 PM instead, three hours later.");
+    // Told 2 p.m. Eastern (the practice is on Pacific time, so its row is 11:00 AM there); the schedule holds 2:00 PM Pacific, said in the clock the agent used: 5:00 PM Eastern.
+    expect(row.schedule).toBe("At 5:00 PM instead, three hours later.");
   });
 
   it("another provider than the one named is wrong provider, named from the practice list", () => {
