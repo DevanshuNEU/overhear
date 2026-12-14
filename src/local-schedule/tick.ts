@@ -1,0 +1,109 @@
+// The local schedule tick: with saved keys, enrol checks for the pulled calls, then run every read that is due, with one Open Dental reader
+// built from the saved keys. There is no timer. A pull poll or a load of the call list, a report page or the call-back list
+// kicks it, and it runs at most one at a time and at most once every 15 seconds.
+// - No saved keys (or unusable ones): nothing is enrolled and nothing is read, no network.
+// - The reader's own gate spaces its GETs at least 5 s apart and retries; runDue makes one read per due check.
+// - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
+import { isLocalMode } from "@/pull/local";
+import { pulledReports } from "@/pull/pull";
+import type { CallReport } from "@/report/schema";
+import { createOpenDentalReader } from "@/schedule/opendental/client";
+import { readOpenDentalKeys, type OpenDentalKeys } from "@/schedule/opendental/keys";
+import type { ScheduleReader } from "@/schedule/reader";
+import { runDue, type RunSummary } from "@/schedule/run-due";
+import { localCheckStore, type CheckStore } from "@/schedule/store";
+import { enrollChecks, type EnrollResult } from "./enroll";
+
+/** The least time between the starts of two ticks. */
+export const MIN_TICK_GAP_MS = 15_000;
+
+export type TickDeps = {
+  store?: CheckStore;
+  reports?: () => CallReport[];
+  keys?: () => Promise<OpenDentalKeys>;
+  reader?: (keys: OpenDentalKeys) => ScheduleReader;
+  now?: () => number;
+};
+
+export type TickResult = { ran: false; why: "busy" | "too_soon"; inMs: number } | { ran: true; enrolled: EnrollResult; reads: RunSummary | null };
+
+type TickState = { running: boolean; lastStartMs: number | null; timer: ReturnType<typeof setTimeout> | null; inflight: Promise<unknown> | null };
+const KEY = Symbol.for("overhear.localScheduleTick");
+const state = (): TickState => {
+  const g = globalThis as unknown as Record<symbol, TickState | undefined>;
+  return (g[KEY] ??= { running: false, lastStartMs: null, timer: null, inflight: null });
+};
+
+/** Forgets when the last tick ran. For tests. */
+export function resetTickForTests(): void {
+  const s = state();
+  s.running = false;
+  s.lastStartMs = null;
+  if (s.timer !== null) clearTimeout(s.timer);
+  s.timer = null;
+}
+
+/** Resolves when no tick is running. For tests. */
+export async function whenTickIdle(): Promise<void> {
+  await state().inflight;
+}
+
+/** One tick. Nothing in it throws; a failed read or save is in the summary. */
+export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
+  const now = deps.now ?? Date.now;
+  const s = state();
+  if (s.running) return { ran: false, why: "busy", inMs: MIN_TICK_GAP_MS };
+  const startedAt = now();
+  if (s.lastStartMs !== null && startedAt - s.lastStartMs < MIN_TICK_GAP_MS) return { ran: false, why: "too_soon", inMs: MIN_TICK_GAP_MS - (startedAt - s.lastStartMs) };
+  s.running = true;
+  s.lastStartMs = startedAt;
+  let finished: () => void = () => undefined;
+  s.inflight = new Promise<void>((r) => (finished = r));
+  // This tick does what a waiting one would have done.
+  if (s.timer !== null) clearTimeout(s.timer);
+  s.timer = null;
+  try {
+    const store = deps.store ?? localCheckStore;
+    // Without saved keys nothing can be read, so nothing is enrolled either: no files for a clinic that has not connected.
+    let keys: OpenDentalKeys;
+    try {
+      keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
+    } catch {
+      return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
+    }
+    const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
+    const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
+    return { ran: true, enrolled, reads: await runDue(store, reader, now) };
+  } catch {
+    return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
+  } finally {
+    s.running = false;
+    finished();
+  }
+}
+
+/**
+ * Starts a tick without waiting for it. Does nothing on a hosted copy. Safe to call from a page or a route: it never throws
+ * and never blocks. A kick that is refused (a tick is running, or the last one began under 15 s ago) leaves one deferred
+ * kick for when the wait ends, so a pull that finishes inside the wait is still enrolled. At most one timer is pending; it
+ * does not keep the process alive.
+ */
+export function kickScheduleTick(deps: TickDeps = {}): void {
+  try {
+    if (!isLocalMode()) return;
+    void scheduleTick(deps)
+      .then((out) => {
+        if (out.ran) return;
+        const s = state();
+        if (s.timer !== null) return;
+        s.timer = setTimeout(() => {
+          s.timer = null;
+          kickScheduleTick(deps);
+        }, out.inMs + 50);
+        s.timer.unref?.();
+      })
+      .catch(() => undefined);
+  } catch {
+    // A tick that cannot start is not the page's problem.
+  }
+}

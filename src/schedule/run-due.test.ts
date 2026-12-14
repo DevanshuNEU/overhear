@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckFile } from "./check-file";
-import { newCheck } from "./lifecycle";
+import { dueOf, newCheck } from "./lifecycle";
 import { createOpenDentalReader, resetGatesForTests } from "./opendental/client";
 import { appointmentRow, createFakeOpenDental, fakeClock } from "./opendental/fake";
 import { runDue } from "./run-due";
@@ -177,5 +177,35 @@ describe("runDue", () => {
     const summary = await runDue(localCheckStore, reader, clock.now());
     expect(Object.values(summary.counts).every((n) => n === 0)).toBe(true);
     expect(summary.read).toBe(0);
+  });
+});
+
+describe("runDue with a clock, and the visit day", () => {
+  it("reads the clock for each check, so a retry deadline counts from that check's own time", async () => {
+    const { clock, fake, reader } = setup();
+    fake.setOfficeOffline(true);
+    await saveCheck(booking({ forSeq: 3, ref: "85" }));
+    await saveCheck(booking({ forSeq: 4, ref: "86" }));
+    clock.advance(3 * MIN);
+    let t = clock.now();
+    await runDue(localCheckStore, reader, () => (t += 1_000));
+    const a = (await loadCheck("call_1", 3)) as CheckFile;
+    const b = (await loadCheck("call_1", 4)) as CheckFile;
+    expect(b.retry!.nextAtMs).toBeGreaterThan(a.retry!.nextAtMs);
+  });
+
+  it("closes a retry that falls due after the visit day ended, without a read", async () => {
+    const { fake, reader } = setup();
+    // Visit day 2027-01-20 Pacific. The retry was set for 00:00:30 the next day, Pacific (08:00:30Z on the 21st).
+    const retryAt = Date.UTC(2027, 0, 21, 8, 0, 30);
+    const f: CheckFile = { ...booking({ visitDate: "2027-01-20" }), state: "read_failed", failures: 1, retry: { attempts: 1, nextAtMs: retryAt, kind: "first", resume: "awaiting_settle" } };
+    await saveCheck(f);
+    const summary = await runDue(localCheckStore, reader, retryAt + 1_000);
+    expect(summary.read).toBe(0);
+    expect(fake.requests).toHaveLength(0);
+    const after = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(after.state).toBe("read_failed");
+    expect(after.retry).toBeNull();
+    expect(dueOf(after)).toBeNull();
   });
 });
