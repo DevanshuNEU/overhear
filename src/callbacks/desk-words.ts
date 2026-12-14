@@ -42,11 +42,10 @@ export const DESK_WORDS = {
     /** An own demo call: Overhear is reading the schedule for the new visit. */
     checking: "Checking the schedule. Overhear closes this row when the new visit shows up.",
     sampleNoRecheck: "On a sample, Overhear doesn't re-read the schedule.",
-    /** A copy on the clinic's own computer does not read the schedule yet. No checking is shown. */
-    localNoRecheck: "This copy doesn't read the schedule yet, so check it in Open Dental.",
     found: (visit: string) => `Found on the schedule: ${visit}.`,
     notYet: "Not on the schedule yet.",
     readFailed: "Couldn't check the schedule. Try again.",
+    notConnected: "Open Dental isn't connected here, so check it in Open Dental.",
     cantCheck: "Overhear can't tell which patient this booking was for, so check it in Open Dental.",
 
     falseAlarm: "Marked already on the schedule.",

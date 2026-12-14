@@ -1,0 +1,227 @@
+// @vitest-environment node
+// The call-back list's local recheck route: after the front desk marks a row Rebooked, read the clinic's Open Dental schedule
+// with the saved keys and say whether the new visit is there.
+import { readFileSync } from "node:fs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkSample } from "@/demo-samples";
+import { appointmentRow, createFakeOpenDental, type FakeOpenDental } from "@/schedule/opendental/fake";
+import { writeOpenDentalKeys } from "@/schedule/opendental/keys";
+import type { CallReport } from "@/report/schema";
+
+const held = new Map<string, unknown>();
+vi.mock("@/pull/pull", async (original) => ({
+  ...(await original<object>()),
+  getOutcome: (callId: string) => (held.has(callId) ? { meta: {}, outcome: held.get(callId) } : null),
+}));
+
+import { resetLocalRechecks, tuneLocalReaderForTests } from "@/callbacks/local-recheck";
+import { POST } from "./[id]/recheck/route";
+
+const NEVER: CallReport = checkSample(JSON.parse(readFileSync("eval/engine/cases/schedule-missing-never-created.json", "utf8"))).report;
+const KEY = `${NEVER.callId}:booked_on_schedule:0`;
+const HOST = "localhost:3000";
+const ORIGIN = `http://${HOST}`;
+const NOW = Date.UTC(2027, 1, 18, 22, 0, 0);
+const CLICK = NOW - 60_000;
+/** When the case's call ended. */
+const CALL_END = 1802973600000 + 90_000;
+const PATIENT = 1042;
+/** The call's own booking record. */
+const OWN_BOOKING = 9187;
+
+const stamp = (ms: number) => new Date(ms - 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ") + " -08:00";
+const visit = (aptNum: number, over: Record<string, unknown> = {}) =>
+  appointmentRow(aptNum, { PatNum: PATIENT, AptDateTime: "2027-02-22 09:00:00 -08:00", ProvNum: 2, SecDateTEntry: stamp(CALL_END + 30_000), DateTStamp: stamp(CALL_END + 30_000), ...over });
+
+let home: string;
+let od: FakeOpenDental;
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "overhear-recheck-"));
+  vi.stubEnv("OVERHEAR_HOME", home);
+  vi.stubEnv("OVERHEAR_LOCAL", "1");
+  vi.stubEnv("__NEXT_PRIVATE_ORIGIN", "http://127.0.0.1:3000");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  held.clear();
+  held.set(NEVER.callId, { kind: "report", report: NEVER });
+  resetLocalRechecks();
+  tuneLocalReaderForTests({ minGapMs: 0, maxAttempts: 1, backoffBaseMs: 0, sleep: async () => undefined });
+  od = createFakeOpenDental({ now: () => NOW });
+  vi.stubGlobal("fetch", od.fetch);
+});
+afterEach(() => {
+  tuneLocalReaderForTests();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+const saveKeys = () => writeOpenDentalKeys({ developerKey: "dev-key-for-test", customerKey: "cust-key-for-test" });
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const post = (body: unknown, id = KEY, headers: Record<string, string> = {}) =>
+  POST(
+    new Request(`http://${HOST}/api/callbacks/${encodeURIComponent(id)}/recheck`, {
+      method: "POST",
+      headers: { host: HOST, origin: ORIGIN, "content-type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    ctx(id),
+  );
+
+describe("POST /api/callbacks/[id]/recheck: the guards", () => {
+  it("answers 404 on a hosted copy, before anything else", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "");
+    expect((await post({ rebookedAtMs: CLICK })).status).toBe(404);
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("refuses a foreign Origin and a foreign Host", async () => {
+    await saveKeys();
+    expect((await post({ rebookedAtMs: CLICK }, KEY, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await post({ rebookedAtMs: CLICK }, KEY, { host: "evil.example", origin: "http://evil.example" })).status).toBe(403);
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("refuses a bad id with a 400", async () => {
+    for (const id of ["nope", "call_x:other:0", "../etc:booked_on_schedule:0", `${KEY}x`]) {
+      const res = await post({ rebookedAtMs: CLICK }, id);
+      expect(res.status, id).toBe(400);
+    }
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("refuses a body over 512 bytes, whether it says so or not", async () => {
+    const big = JSON.stringify({ rebookedAtMs: CLICK, pad: "x".repeat(600) });
+    expect((await post(big)).status).toBe(413);
+    const streamed = new Request(`http://${HOST}/api/callbacks/${encodeURIComponent(KEY)}/recheck`, {
+      method: "POST",
+      headers: { host: HOST, origin: ORIGIN, "content-type": "application/json" },
+      body: new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(big));
+          c.close();
+        },
+      }),
+      // @ts-expect-error Node needs this for a streamed body.
+      duplex: "half",
+    });
+    expect((await POST(streamed, ctx(KEY))).status).toBe(413);
+  });
+
+  it("refuses a body that is not JSON, not an object, or not sent as JSON", async () => {
+    expect((await post("nope")).status).toBe(400);
+    expect((await post("[1]")).status).toBe(400);
+    expect((await post("")).status).toBe(400);
+    expect((await post({ rebookedAtMs: CLICK }, KEY, { "content-type": "text/plain" })).status).toBe(415);
+  });
+
+  it("refuses a Rebooked time nobody can believe", async () => {
+    for (const rebookedAtMs of [NOW - 2 * 86_400_000, NOW + 3_600_000, 0, -5, 1.5, "now", null]) {
+      expect((await post({ rebookedAtMs })).status, String(rebookedAtMs)).toBe(400);
+    }
+    expect((await post({})).status).toBe(400);
+    expect(od.requests).toHaveLength(0);
+  });
+});
+
+describe("POST /api/callbacks/[id]/recheck: the answers", () => {
+  it("says cant_check when the pull store does not hold the call, with no read", async () => {
+    await saveKeys();
+    held.clear();
+    const res = await post({ rebookedAtMs: CLICK });
+    expect(await res.json()).toEqual({ status: "cant_check" });
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("says cant_check when the pull holds the call but not as a report", async () => {
+    await saveKeys();
+    held.set(NEVER.callId, { kind: "pending" });
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "cant_check" });
+  });
+
+  it("says not_connected, not cant_check, when no keys are saved, and reads nothing", async () => {
+    const res = await post({ rebookedAtMs: CLICK });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "not_connected" });
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("says cant_check when the report has no schedule policy", async () => {
+    await saveKeys();
+    const bare = structuredClone(NEVER);
+    delete bare.policy.schedule;
+    held.set(NEVER.callId, { kind: "report", report: bare });
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "cant_check" });
+    expect(od.requests).toHaveLength(0);
+  });
+
+  it("finds the new visit with the saved keys and answers its start, with no doctor name", async () => {
+    await saveKeys();
+    od.upsert(visit(5001));
+    const res = await post({ rebookedAtMs: CLICK });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(await res.json()).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00" });
+    expect(od.requests.every((r) => r.method === "GET")).toBe(true);
+    // Only this patient's rows are asked for, with the saved keys.
+    expect(od.requests.some((r) => r.url.includes(`PatNum=${PATIENT}`))).toBe(true);
+    expect(od.requests[0].authorization).toBe("ODFHIR dev-key-for-test/cust-key-for-test");
+  });
+
+  it("is missing when the schedule holds no new visit", async () => {
+    await saveKeys();
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "missing" });
+  });
+
+  it("never returns another patient's visit, id or note", async () => {
+    await saveKeys();
+    od.upsert(visit(777, { PatNum: 88123, AptDateTime: "2027-02-19 08:00:00 -08:00", Note: "someone-else" }));
+    od.upsert(visit(5002, { AptDateTime: "2027-03-01 10:30:00 -08:00" }));
+    const text = JSON.stringify(await (await post({ rebookedAtMs: CLICK })).json());
+    expect(text).toBe(JSON.stringify({ status: "found", startLocal: "2027-03-01 10:30:00" }));
+    for (const secret of ["88123", "777", "someone-else", "5002", String(PATIENT)]) expect(text).not.toContain(secret);
+  });
+
+  it("is missing when the only visits are another patient's, a visit booked before the call ended", async () => {
+    await saveKeys();
+    od.upsert(visit(777, { PatNum: 88123 }));
+    od.upsert(visit(5003, { SecDateTEntry: stamp(CALL_END - 10 * 60_000), DateTStamp: stamp(CALL_END - 10 * 60_000) }));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "missing" });
+  });
+
+  it("leaves out the call's own booking", async () => {
+    await saveKeys();
+    od.upsert(visit(OWN_BOOKING));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "missing" });
+  });
+
+  it("says read_failed, never missing, when Open Dental cannot be reached", async () => {
+    await saveKeys();
+    od.setOfficeOffline(true);
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "read_failed" });
+  });
+
+  it("reads at most once per row every 30 seconds", async () => {
+    await saveKeys();
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "missing" });
+    const reads = od.requests.length;
+    od.upsert(visit(5004));
+    expect(await (await post({ rebookedAtMs: CLICK })).json()).toEqual({ status: "missing" });
+    expect(od.requests).toHaveLength(reads);
+    vi.setSystemTime(NOW + 31_000);
+    expect(await (await post({ rebookedAtMs: CLICK + 31_000 })).json()).toMatchObject({ status: "found" });
+  });
+
+  it("never puts a key in an answer", async () => {
+    await saveKeys();
+    for (const res of [await post({ rebookedAtMs: CLICK }), await post({ rebookedAtMs: CLICK, extra: 1 }, "bad")]) {
+      expect(await res.text()).not.toMatch(/dev-key-for-test|cust-key-for-test/);
+    }
+  });
+});

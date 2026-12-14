@@ -75,8 +75,8 @@ function SuggestedWords({ idBase, patient }: { idBase: string; patient: string |
   );
 }
 
-/** Why a rebooked row stopped looking, when it did so without an answer: the schedule could not be read, or the patient is not known. */
-type Stopped = "failed" | "cant";
+/** Why a rebooked row stopped looking, when it did so without an answer: the schedule could not be read, the patient is not known, or Open Dental is not connected. */
+type Stopped = "failed" | "cant" | "notConnected";
 
 type DoneKit = {
   mode: DeskStorageMode;
@@ -93,10 +93,10 @@ function Checking() {
 function rebookedText(c: ClosedRow, kit: DoneKit): { text: ReactNode; again: boolean; reopen: boolean } {
   if (c.how === "rebooked_found") return { text: DESK_WORDS.done.found(c.foundVisit ?? ""), again: false, reopen: false };
   if (c.row.sample) return { text: DESK_WORDS.done.sampleNoRecheck, again: false, reopen: false };
-  if (kit.mode === "local") return { text: DESK_WORDS.done.localNoRecheck, again: false, reopen: false };
   if (c.how === "rebooked_missing") return { text: DESK_WORDS.done.notYet, again: true, reopen: true };
   const stopped = kit.stopped[c.row.key];
   if (stopped === "failed") return { text: DESK_WORDS.done.readFailed, again: true, reopen: true };
+  if (stopped === "notConnected") return { text: DESK_WORDS.done.notConnected, again: false, reopen: true };
   if (stopped === "cant") return { text: DESK_WORDS.done.cantCheck, again: false, reopen: true };
   return {
     text: (
@@ -190,8 +190,8 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
   }, [store, keys]);
 
   const state = useMemo(() => deskState(events), [events]);
-  // Only the hosted copy's own demo calls are looked up on the schedule. A sample never is, and a copy on this computer does not read it yet.
-  const looksUp = useCallback((row: { sample: boolean }) => mode === "session" && !row.sample, [mode]);
+  // A real row is looked up on the schedule, on the hosted copy and on a copy on this computer alike. A sample never is.
+  const looksUp = useCallback((row: { sample: boolean }) => !row.sample, []);
   const shown = useMemo(() => applyDesk(view, state, looksUp), [view, state, looksUp]);
   const [stopped, setStopped] = useState<Record<string, Stopped>>({});
   const [attempt, setAttempt] = useState<Record<string, number>>({});
@@ -235,10 +235,10 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
 
   // Looking for the new visit: one ask at once and then every POLL_EVERY_MS, for at most POLL_WINDOW_MS, for each rebooked row of
   // the visitor's own call. It stops on an answer of found, on the window's end, when the row changes and when the page goes.
-  const latest = useRef({ recheck, commit, setSaid });
+  const latest = useRef({ recheck, commit, setSaid, mode });
   useEffect(() => {
-    latest.current = { recheck, commit, setSaid };
-  }, [recheck, commit]);
+    latest.current = { recheck, commit, setSaid, mode };
+  }, [recheck, commit, mode]);
   const targets = useMemo(
     () =>
       shown.closed
@@ -267,25 +267,26 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
         ctrl.abort();
         if (timer !== undefined) clearTimeout(timer);
       };
-      const finish = (how: "found" | "missing" | "failed" | "cant", visit?: string) => {
+      const finish = (how: "found" | "missing" | "failed" | "cant" | "notConnected", visit?: string) => {
         stop();
         pollers.current.delete(t.key);
         if (how === "found" && visit) {
           latest.current.commit(t.key, "recheck_found", visit);
           latest.current.setSaid(DESK_WORDS.announce.found(t.patient ?? "This booking", visit));
         } else if (how === "missing") latest.current.commit(t.key, "recheck_missing");
-        else if (how === "failed" || how === "cant") setStopped((now) => ({ ...now, [t.key]: how }));
+        else if (how === "failed" || how === "cant" || how === "notConnected") setStopped((now) => ({ ...now, [t.key]: how }));
       };
       const tick = async () => {
         let answer;
         try {
-          answer = await latest.current.recheck({ callId: t.callId, key: t.key }, t.rebookedAtMs, ctrl.signal);
+          answer = await latest.current.recheck({ callId: t.callId, key: t.key, mode: latest.current.mode }, t.rebookedAtMs, ctrl.signal);
         } catch {
           answer = { status: "read_failed" } as const;
         }
         if (done) return;
         if (answer.status === "found") return finish("found", answer.visit);
         if (answer.status === "cant_check") return finish("cant");
+        if (answer.status === "not_connected") return finish("notConnected");
         lastFailed = answer.status === "read_failed";
         if (Date.now() - startedAt + POLL_EVERY_MS > POLL_WINDOW_MS) return finish(lastFailed ? "failed" : "missing");
         timer = setTimeout(() => void tick(), POLL_EVERY_MS);
