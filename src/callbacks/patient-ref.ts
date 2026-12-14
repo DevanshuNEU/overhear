@@ -7,13 +7,14 @@
 import { toolCalls } from "@/engine/committed";
 import { readPath } from "@/engine/paths";
 import { readsNeeded } from "@/engine/schedule-refs";
+import { ROW_KEY_ANY_CALL, type RowContract } from "@/callbacks/row-key";
 import type { CallReport } from "@/report/schema";
 
 /** A row key is `<callId>:<contract>:<findingIndex>`; the two contracts that make rows. */
-export function parseRowKey(key: string, callId: string): { contract: "booked_on_schedule" | "promise_backed"; findingIndex: number } | null {
-  const m = /^(.+):(booked_on_schedule|promise_backed):(\d{1,3})$/.exec(key);
+export function parseRowKey(key: string, callId: string): { contract: RowContract; findingIndex: number } | null {
+  const m = ROW_KEY_ANY_CALL.exec(key);
   if (!m || m[1] !== callId) return null;
-  return { contract: m[2] as "booked_on_schedule" | "promise_backed", findingIndex: Number(m[3]) };
+  return { contract: m[2] as RowContract, findingIndex: Number(m[3]) };
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : typeof v === "number" && Number.isSafeInteger(v) ? String(v) : null);

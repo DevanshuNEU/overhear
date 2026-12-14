@@ -93,6 +93,7 @@ describe("enrollChecks", () => {
     expect(names).toHaveLength(1);
     expect(names[0]).toMatch(new RegExp(`^${CALL}-\\d+\\.json$`));
     const f = (await listChecks()).checks[0];
+    expect(f.providersTracked).toBe(true);
     expect(f).toMatchObject({ callId: CALL, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, state: "awaiting_settle", visitDate: "2026-12-14", reads: [] });
     expect(fs.statSync(file()).mode & 0o777).toBe(0o600);
     expect(fs.statSync(checksDir()).mode & 0o777).toBe(0o700);

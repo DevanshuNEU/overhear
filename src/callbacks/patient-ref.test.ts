@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkSample } from "@/demo-samples";
 import type { CallReport } from "@/report/schema";
+import { isRowKey } from "./store";
+import { callIdOfRowKey, isRowKeyShape } from "./row-key";
 import { bookedByCall, parseRowKey, patientRefFor } from "./patient-ref";
 
 const report = (id: string): CallReport => checkSample(JSON.parse(readFileSync(`eval/engine/cases/${id}.json`, "utf8"))).report;
@@ -22,6 +24,21 @@ describe("parseRowKey", () => {
     for (const bad of ["call_b:booked_on_schedule:0", "call_a:other:0", "call_a:booked_on_schedule:x", "call_a:booked_on_schedule:", "booked_on_schedule:0", "", "call_a:booked_on_schedule:0:1"]) {
       expect(parseRowKey(bad, "call_a"), bad).toBeNull();
     }
+  });
+});
+
+describe("row key shape", () => {
+  it("is one definition: the store, the parser and the recheck route agree on the widest index", () => {
+    expect(isRowKeyShape("call_a:booked_on_schedule:9999")).toBe(true);
+    expect(parseRowKey("call_a:booked_on_schedule:9999", "call_a")).toEqual({ contract: "booked_on_schedule", findingIndex: 9999 });
+    expect(isRowKey("call_a:booked_on_schedule:9999")).toBe(true);
+    expect(callIdOfRowKey("call_a:promise_backed:1234")).toBe("call_a");
+    for (const bad of ["call_a:booked_on_schedule:10000", "call_a:other:1", "a b:booked_on_schedule:1"]) {
+      expect(isRowKeyShape(bad), bad).toBe(false);
+      expect(isRowKey(bad), bad).toBe(false);
+      expect(callIdOfRowKey(bad), bad).toBeNull();
+    }
+    expect(parseRowKey("call_a:booked_on_schedule:10000", "call_a")).toBeNull();
   });
 });
 

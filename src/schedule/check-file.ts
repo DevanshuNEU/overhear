@@ -77,6 +77,12 @@ export const CheckFileSchema = z.strictObject({
    * verdict of the call never depends on a list read later. Absent in a file made before it existed, or when no list had been read.
    */
   providersAtSettle: ScheduleProvidersSchema.optional(),
+  /**
+   * True on a check made once the copy above existed. Such a check stopped without a copy only because the copy was lost (a save
+   * failed, or no list had been read), so its call must not be judged as if the doctor were never compared. Absent in an older
+   * file, which stopped before the copy existed and is judged without it.
+   */
+  providersTracked: z.literal(true).optional(),
 });
 export type CheckFile = z.infer<typeof CheckFileSchema>;
 

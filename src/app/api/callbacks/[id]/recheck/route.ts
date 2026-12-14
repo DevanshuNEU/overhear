@@ -4,9 +4,9 @@
 // Answers { status: "found", startLocal } | { status: "missing" } | { status: "read_failed" } | { status: "cant_check" } |
 // { status: "not_connected" } (no usable keys are saved), and nothing else: no patient data beyond the row's own visit.
 // Local only: a hosted copy answers 404. Guards, in order: loopback, Host and Origin, the row id, a small JSON body, a believable time.
-import { pulledReport, recheckLocal } from "@/callbacks/local-recheck";
+import { keptLocalRecheck, pulledReport, recheckLocal } from "@/callbacks/local-recheck";
 import { plausibleRebookedAt, type RecheckResult } from "@/callbacks/recheck-run";
-import { isRowKey } from "@/callbacks/store";
+import { callIdOfRowKey } from "@/callbacks/row-key";
 import { readCapped } from "@/lib/read-capped";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { OpenDentalKeysError, readOpenDentalKeys, type OpenDentalKeys } from "@/schedule/opendental/keys";
@@ -34,8 +34,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const refused = assertLocalRequest(request);
   if (refused) return refused;
   const { id } = await params;
-  if (!isRowKey(id)) return fail("bad_id");
-  const callId = id.replace(/:(booked_on_schedule|promise_backed):\d+$/, "");
+  const callId = callIdOfRowKey(id);
+  if (callId === null) return fail("bad_id");
 
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return fail("unsupported");
   let rebookedAtMs: unknown;
@@ -52,6 +52,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // A call this copy does not hold cannot be looked up, with or without keys.
   if (!pulledReport(callId)) return answer({ status: "cant_check" });
+  // A fresh kept answer needs no keys. Disconnect clears these, so none outlives the keys it was read with.
+  const kept = keptLocalRecheck(callId, id);
+  if (kept) return answer(kept);
   let keys: OpenDentalKeys;
   try {
     keys = await readOpenDentalKeys();

@@ -4,6 +4,7 @@
 // Local mode only: on a hosted copy every method answers 404 (src/proxy.ts says so too). The keys come only from the JSON
 // body. Local code reads them only through src/schedule/opendental/keys.ts, never from OD_* variables, and imports nothing
 // from src/clinic (the hosted demo's writer).
+import { resetLocalRechecks } from "@/callbacks/local-recheck";
 import { RateLimiter } from "@/lib/rate-limit";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { logSafe, safeError } from "@/pull/redact";
@@ -143,6 +144,8 @@ export async function DELETE(request: Request): Promise<Response> {
     await forgetOpenDentalKeys();
     // The doctors' list read with those keys goes too. Best effort: the keys are already gone.
     await forgetProviders().catch((err) => logFailure("schedule_keys.providers_remove_failed", err));
+    // So are the recheck answers read with them: an ask after this one says not connected, never a kept "found".
+    resetLocalRechecks();
     return json({ stored: false, checkedAtMs: null });
   } catch (err) {
     logFailure("schedule_keys.remove_failed", err);

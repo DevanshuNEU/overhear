@@ -6,7 +6,7 @@ import { checkSample } from "@/demo-samples";
 import type { CallReport } from "@/report/schema";
 import type { ScheduleReader } from "@/schedule/reader";
 import type { DayListing, FoundRead, ScheduleRead } from "@/schedule/types";
-import { MIN_RECHECK_MS, newThrottleState, recheckThrottled, type RunDeps } from "./recheck-run";
+import { keptAnswer, MIN_RECHECK_MS, newThrottleState, recheckThrottled, type RunDeps } from "./recheck-run";
 
 const NEVER: CallReport = checkSample(JSON.parse(readFileSync("eval/engine/cases/schedule-missing-never-created.json", "utf8"))).report;
 const KEY = `${NEVER.callId}:booked_on_schedule:0`;
@@ -106,6 +106,21 @@ describe("recheckThrottled", () => {
     t += 1;
     await recheckThrottled(state, NEVER.callId, KEY, deps);
     expect(listRange).toHaveBeenCalledTimes(2);
+  });
+
+  it("evicts the least recently used answer: a row asked again keeps its place past 200 rows", async () => {
+    let t = NOW;
+    const { deps } = setup({ now: () => t });
+    const state = newThrottleState();
+    const keyOf = (i: number) => `${NEVER.callId}:booked_on_schedule:${i}`;
+    for (let i = 0; i < 200; i++) await recheckThrottled(state, NEVER.callId, keyOf(i), deps);
+    // Row 0 was first used but is asked again once its answer has gone stale: it is the freshest now.
+    t += MIN_RECHECK_MS;
+    await recheckThrottled(state, NEVER.callId, keyOf(0), deps);
+    await recheckThrottled(state, NEVER.callId, keyOf(200), deps);
+    expect(state.last.size).toBe(200);
+    expect(keptAnswer(state, NEVER.callId, keyOf(0), t)).toBeDefined();
+    expect(state.last.has(`${NEVER.callId}|${keyOf(1)}`)).toBe(false);
   });
 
   it("shares one read between asks that arrive together", async () => {

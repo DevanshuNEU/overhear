@@ -7,6 +7,7 @@ import { committedDetails, toolCalls } from "@/engine/committed";
 import { resolveOk } from "@/engine/resolve-ok";
 import { toLocal } from "@/engine/spoken";
 import type { CallReport } from "@/report/schema";
+import type { CheckFile } from "@/schedule/check-file";
 import { newCheck, visitDateOf } from "@/schedule/lifecycle";
 import { checkPlan } from "@/schedule/read-helpers";
 import { fileNameFor, type CheckStore } from "@/schedule/store";
@@ -67,7 +68,8 @@ export async function enrollChecks(store: CheckStore, reports: CallReport[], now
           result.skipped += 1;
           continue;
         }
-        const file = newCheck({ callId: report.callId, forSeq, ref, practiceTz: config.practiceTz, callEndMs: end, settleMs: config.settleMs, visitDate: visitDateFor(report, forSeq), nowMs });
+        // providersTracked: this check is meant to be judged with the doctor list taken when it stops (see rejudge.ts providersForCall).
+        const file: CheckFile = { ...newCheck({ callId: report.callId, forSeq, ref, practiceTz: config.practiceTz, callEndMs: end, settleMs: config.settleMs, visitDate: visitDateFor(report, forSeq), nowMs }), providersTracked: true };
         await store.save(file);
         known.add(name);
         result.enrolled += 1;

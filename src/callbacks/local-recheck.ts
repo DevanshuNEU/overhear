@@ -1,7 +1,7 @@
 // The local copy's side of the schedule recheck: the pull store's report, a reader built from the saved Open Dental keys, the doctor
 // list the tick last read (none yet: the answer carries no doctor name) and a throttle of its own, apart from the hosted
 // copy's. The look itself is src/callbacks/recheck-run.ts. Server side, local mode only.
-import { newThrottleState, recheckThrottled, type RecheckResult, type ThrottleState } from "@/callbacks/recheck-run";
+import { keptAnswer, newThrottleState, recheckThrottled, type RecheckResult, type ThrottleState } from "@/callbacks/recheck-run";
 import { getOutcome } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, type OpenDentalReaderOptions } from "@/schedule/opendental/client";
@@ -13,7 +13,12 @@ import type { ScheduleProviders } from "@/report/schema";
 const g = globalThis as typeof globalThis & { __overhearLocalRechecks?: ThrottleState };
 const state = () => (g.__overhearLocalRechecks ??= newThrottleState());
 
-/** Forgets every kept answer. For tests. */
+/** The kept answer for a row of a pulled call (under 30 s old), or undefined. Reads no keys. */
+export function keptLocalRecheck(callId: string, key: string, now: number = Date.now()): RecheckResult | undefined {
+  return keptAnswer(state(), callId, key, now);
+}
+
+/** Forgets every kept answer. The keys going away calls it, so an old "found" is never served after Disconnect. */
 export function resetLocalRechecks(): void {
   g.__overhearLocalRechecks = undefined;
 }

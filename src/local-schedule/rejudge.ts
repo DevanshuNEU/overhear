@@ -50,13 +50,18 @@ export const allStopped = (checks: CheckFile[]): boolean => checks.length > 0 &&
 
 /**
  * The provider list a call is judged with. Once every booking has stopped being checked, the copy taken by the booking that
- * stopped last (none when it stopped before the copy existed: rule 14a then does not apply). Nothing about a stopped call reads
+ * stopped last (none when it stopped before the copy existed: rule 14a then does not apply; a check made after the copy existed that has none
+ * reads as a list that could not be read, so 14a is unverified). Nothing about a stopped call reads
  * the stored list, so a list read, a failed read or a lost file later never changes its verdict. While any booking is still being
  * checked, the newest stored list.
  */
 export function providersForCall(checks: CheckFile[], stored: StoredProviders | null): ScheduleProviders | undefined {
   if (!allStopped(checks)) return stored === null ? undefined : latestProviders(stored);
   const last = [...checks].sort((a, b) => (stoppedAtMs(a) as number) - (stoppedAtMs(b) as number) || a.forSeq - b.forSeq).at(-1);
+  if (last?.providersAtSettle === undefined && last?.providersTracked === true) {
+    // The copy should exist and does not (its save failed, or no list had been read): rule 14a reads unverified, never Passed.
+    return { v: 1, status: "could_not_read", reason: "unreadable_response" };
+  }
   return last?.providersAtSettle;
 }
 

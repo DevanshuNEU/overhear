@@ -18,7 +18,8 @@ import { listChecks, localCheckStore } from "@/schedule/store";
 import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
-import { rejudgeStored, scheduleFor } from "./rejudge";
+import { newCheck } from "@/schedule/lifecycle";
+import { providersForCall, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -556,20 +557,22 @@ describe("the practice's providers (rule 14a)", () => {
     expect(verdictOf()).toBe("passed");
   });
 
-  it("keeps the verdict when the list only arrives after the call settled", async () => {
+  it("reads unverified, never Passed, when no list was held at settle, and a list that arrives later changes nothing", async () => {
     fake.upsert(aptRow({ ProvNum: 4 }));
     await pullOne();
     await settle({ providers: noList });
-    expect(verdictOf()).toBe("passed");
-    // The list is stored now, after the settle. A tick and a second pass leave Passed as it was.
+    // The check is tracked, so a missing copy means the doctor was never compared: Couldn't check, not Passed.
+    expect(verdictOf()).toBe("needs_review");
+    expect(finding()).toMatchObject({ result: "unverified" });
+    // The list is stored now, after the settle. A tick and a second pass leave the verdict as it was.
     clock.advance(1_000);
     await saveProviders(nextStored(null, { v: 1, status: "read", list: [{ id: "3", names: ["Dr. Nair", "Priya Nair"] }, { id: "4", names: ["Dr. Osei"] }] }, clock.now()));
     clock.advance(20_000);
     await scheduleTick(deps());
     await rejudgeStored([CALL], clock.now());
-    expect(verdictOf()).toBe("passed");
+    expect(verdictOf()).toBe("needs_review");
     const f = (await listChecks()).checks[0];
-    expect(scheduleFor([f], clock.now(), await loadProviders()).providers).toBeUndefined();
+    expect(scheduleFor([f], clock.now(), await loadProviders()).providers).toMatchObject({ status: "could_not_read" });
   });
 
   it("is unverified, not Failed, when the list could not be read before settle", async () => {
@@ -656,5 +659,34 @@ describe("a settled call never follows the provider file", () => {
     clock.advance(16_000);
     await scheduleTick(deps());
     expect(verdictOf()).toBe("needs_review");
+  });
+});
+
+describe("providersForCall for a stopped call", () => {
+  const stopped = (over: Partial<CheckFile> = {}): CheckFile => ({
+    ...newCheck({ callId: CALL, forSeq: 1, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", nowMs: START }),
+    state: "on_schedule",
+    lastReadAtMs: DUE,
+    ...over,
+  });
+  const LIST: ScheduleProviders = { v: 1, status: "read", list: [{ id: "2", names: ["Dr. Nair"] }] };
+
+  it("gives a tracked check that has no copy a list that could not be read, so rule 14a is unverified and never skipped", () => {
+    expect(providersForCall([stopped({ providersTracked: true })], null)).toEqual({ v: 1, status: "could_not_read", reason: "unreadable_response" });
+  });
+
+  it("keeps the copy a tracked check has", () => {
+    expect(providersForCall([stopped({ providersTracked: true, providersAtSettle: LIST })], null)).toEqual(LIST);
+  });
+
+  it("leaves a check from before the copy existed with no list, as before", () => {
+    expect(providersForCall([stopped()], null)).toBeUndefined();
+  });
+
+  it("loads a file made before the flag existed", async () => {
+    const { CheckFileSchema } = await import("@/schedule/check-file");
+    const old = JSON.parse(JSON.stringify(stopped()));
+    delete old.providersTracked;
+    expect(CheckFileSchema.parse(old).providersTracked).toBeUndefined();
   });
 });
