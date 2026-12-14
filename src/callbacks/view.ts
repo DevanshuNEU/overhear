@@ -20,6 +20,8 @@ export const PAGE_WORDS = {
   sampleTag: "Sample call",
   /** Under the tag of a sample that is an edited copy of a real call, before what was changed. */
   editedFrom: "Edited copy of a real call:",
+  /** What a sample whose booking failed during the call says it was edited to, in place of its longer case note. */
+  editedFailed: "The booking failed.",
   noName: "Name not on the call",
   /** Said near the top of the hosted page: whose calls these are. */
   madeUp: "These are sample calls to a made-up clinic, with made-up patients, and any demo calls you made yourself.",
@@ -143,7 +145,7 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits }: {
     const sample = sampleIds.has(r.callId);
     const { urgency, ...rest } = r;
     const when = !sample && r.visit ? visitWords(r.visit, nowMs, tzFor(r.callId)) : null;
-    const edit = sample ? sampleEdits?.[r.callId] : undefined;
+    const edit = sample && sampleEdits?.[r.callId] ? (r.kind === "booking_failed" ? PAGE_WORDS.editedFailed : sampleEdits[r.callId]) : undefined;
     return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...(edit ? { edit } : {}), ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
   });
   const couldntCheck: ViewCouldnt[] = list.couldntCheck.map((r) => ({ ...r, sample: sampleIds.has(r.callId), ...(sampleIds.has(r.callId) && sampleEdits?.[r.callId] ? { edit: sampleEdits[r.callId] } : {}), ...called(r.calledAtMs, r.callId) }));
@@ -165,7 +167,7 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits }: {
   // The first visit counts only calls that are not samples: a sample's visit is long past and says nothing about today.
   // Past visits sort first in the list, so skip any whose time has gone and take the soonest still to come.
   const when = rows.find((r) => r.whenText)?.whenText;
-  return { ...base, state: "list", headline: PAGE_WORDS.needHead(counts.needCallback), more: when ? PAGE_WORDS.firstVisit(when) : "" };
+  return { ...base, state: "list", headline: PAGE_WORDS.needHead(patientsIn(rows)), more: when ? PAGE_WORDS.firstVisit(when) : "" };
 }
 
 /** The status line: when it was checked, how many are on the schedule, how many are rebooked and being checked, how many could not be. */
@@ -204,7 +206,7 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
   let headline: string;
   let more: string;
   if (need > 0) {
-    headline = PAGE_WORDS.needHead(need);
+    headline = PAGE_WORDS.needHead(patientsIn(rows));
     more = when ? PAGE_WORDS.firstVisit(when) : "";
   } else if (closed.length > 0) {
     headline = PAGE_WORDS.noOneElseHead;
@@ -214,4 +216,9 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
     more = cc > 0 ? PAGE_WORDS.couldntMore(cc) : "";
   }
   return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked, closed.filter((c) => c.how === "false_alarm").length) };
+}
+
+/** How many different patients the rows are for. Two rows for one patient are one patient; a row with no name counts on its own. */
+function patientsIn(rows: readonly ViewRow[]): number {
+  return new Set(rows.map((r) => (r.patient ? `name:${r.patient.trim().toLowerCase()}` : `call:${r.callId}`))).size;
 }

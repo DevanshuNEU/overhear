@@ -101,6 +101,6 @@ describe("the call-back list's own samples", () => {
       expect(sampleKind(callId)).toBe("edit");
     }
     expect(notes[real]).toBeUndefined();
-    expect(sampleEdit(demoSamples().find((s) => s.id === "mut-real-od-time-moved")!.report.callId)?.changed).toBe("The booking is on the schedule an hour later than the agent said.");
+    expect(sampleEdit(demoSamples().find((s) => s.id === "mut-real-od-time-moved")!.report.callId)?.changed).toBe("The booking was moved an hour later.");
   });
 });

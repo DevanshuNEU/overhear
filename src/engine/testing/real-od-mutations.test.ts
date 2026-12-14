@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CASES_DIR, REPO_ROOT, loadCases } from "../../../scripts/engine-evals/io";
+import { DEMO_PERSONAS } from "../../demo/personas";
 import { EvalCaseSchema, checkCaseSet, formatCase } from "../eval/case";
 import { engine } from "../eval/engine";
 import { runCase } from "../eval/run";
@@ -25,12 +26,22 @@ describe("the real-call mutations as cases", () => {
     expect(c.expect).toMatchObject({ verdict: "failed", contracts: { booked_on_schedule: "violated" } });
   });
 
-  it.each(cases.map((c) => [c.id, c] as const))("%s leaves the call's words alone and changes the schedule", (_id, c) => {
-    const mine = { ...c.record, call_id: "" };
-    const theirs = { ...parent.record, call_id: "" };
-    expect(mine).toEqual(theirs);
+  it.each(cases.map((c) => [c.id, c] as const))("%s keeps the call's turns and tool calls, as another made-up patient, and changes the schedule", (_id, c) => {
+    const shape = (r: Record<string, unknown>) => (r.transcript_with_tool_calls as Record<string, unknown>[]).map((u) => [u.role, u.name ?? null, u.tool_call_id ?? null]);
+    expect(shape(c.record)).toEqual(shape(parent.record));
+    const text = JSON.stringify(c.record);
+    expect(text).not.toMatch(/Maya|Shah|1992|14th/);
+    const persona = DEMO_PERSONAS.find((p) => text.includes(p.name))!;
+    expect(persona.name).not.toBe("Devanshu Chicholikar");
+    expect(text).toContain(`\\"dob\\":\\"${persona.dob}\\"`);
     expect(c.schedule).not.toEqual(parent.schedule);
     expect(c.schedule?.providers).toEqual(parent.schedule?.providers);
+  });
+
+  it("make each case a different persona and say so in the label", () => {
+    const names = cases.map((c) => DEMO_PERSONAS.find((p) => JSON.stringify(c.record).includes(p.name))!.name);
+    expect(names).toEqual(["Emily Carter", "Diego Hernandez", "Kofi Mensah", "Zara Okafor"]);
+    for (const c of cases) expect(c.label.note).toContain("another made-up patient");
   });
 
   it("form a consistent case set with the real call", () => {

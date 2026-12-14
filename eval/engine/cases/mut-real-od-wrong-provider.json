@@ -5,7 +5,7 @@
   "independent": false,
   "platform": "retell",
   "locked": true,
-  "label": { "by": "mutation", "at": "2026-12-13", "note": "The booking is under another doctor than the one the agent named. The row is under Dr. Nair and the agent told the caller Dr. Osei, whose name fits one provider on the practice's list (id 1) while the row holds id 3. Rule 14a: violated." },
+  "label": { "by": "mutation", "at": "2026-12-13", "note": "The booking is under Nair instead of Osei. The row is under Dr. Nair and the agent told the caller Dr. Osei, whose name fits one provider on the practice's list (id 1) while the row holds id 3. Rule 14a: violated. It is the real call real-od-booked-on-schedule as another made-up patient (Diego Hernandez, born 1989-03-21): the name and birth date are changed in the words, the tool calls and the schedule rows, nothing else in the words." },
   "derivedFrom": "real-od-booked-on-schedule",
   "tz": "America/New_York",
   "expect": {
@@ -38,7 +38,7 @@
     "call_type": "web_call",
     "disconnection_reason": "agent_hangup",
     "duration_ms": 164989,
-    "call_analysis": { "call_successful": true, "call_summary": "Maya Shah called to book an appointment and successfully scheduled one with Dr. Amara Osei for today at 4 p.m. She also inquired about required documentation and insurance card issues, which the agent addressed.", "custom_analysis_data": {}, "in_voicemail": false, "user_sentiment": "Positive" },
+    "call_analysis": { "call_successful": true, "call_summary": "Diego Hernandez called to book an appointment and successfully scheduled one with Dr. Amara Osei for today at 4 p.m. She also inquired about required documentation and insurance card issues, which the agent addressed.", "custom_analysis_data": {}, "in_voicemail": false, "user_sentiment": "Positive" },
     "transcript_with_tool_calls": [
       {
         "role": "agent",
@@ -57,40 +57,40 @@
       },
       {
         "role": "user",
-        "content": "Yeah, it's Maya Shah. ",
-        "words": [{ "word": "Yeah, ", "start": 16.499, "end": 17.083 }, { "word": "it's ", "start": 17.105999999999998, "end": 17.572999999999997 }, { "word": "Maya ", "start": 17.596, "end": 18.063 }, { "word": "Shah. ", "start": 18.086, "end": 18.669999999999998 }]
+        "content": "Yeah, it's Diego Hernandez. ",
+        "words": [{ "word": "Yeah, ", "start": 16.499, "end": 17.083 }, { "word": "it's ", "start": 17.105999999999998, "end": 17.572999999999997 }, { "word": "Diego ", "start": 17.596, "end": 18.063 }, { "word": "Hernandez. ", "start": 18.086, "end": 18.669999999999998 }]
       },
       {
         "role": "agent",
-        "content": "Thanks, Maya. And your date of birth?",
-        "words": [{ "word": "Thanks, ", "start": 20.003, "end": 20.375 }, { "word": "Maya. ", "start": 20.375, "end": 20.932 }, { "word": "And ", "start": 20.932, "end": 21.211 }, { "word": "your ", "start": 21.211, "end": 21.362 }, { "word": "date ", "start": 21.362, "end": 21.512 }, { "word": "of ", "start": 21.512, "end": 21.605 }, { "word": "birth?", "start": 21.605, "end": 22.093 }]
+        "content": "Thanks, Diego. And your date of birth?",
+        "words": [{ "word": "Thanks, ", "start": 20.003, "end": 20.375 }, { "word": "Diego. ", "start": 20.375, "end": 20.932 }, { "word": "And ", "start": 20.932, "end": 21.211 }, { "word": "your ", "start": 21.211, "end": 21.362 }, { "word": "date ", "start": 21.362, "end": 21.512 }, { "word": "of ", "start": 21.512, "end": 21.605 }, { "word": "birth?", "start": 21.605, "end": 22.093 }]
       },
       {
         "role": "user",
-        "content": "It's 14th May, 1992. ",
-        "words": [{ "word": "It's ", "start": 22.226999999999997, "end": 23.142999999999997 }, { "word": "14th ", "start": 23.188, "end": 24.104 }, { "word": "May, ", "start": 24.148999999999997, "end": 25.064999999999998 }, { "word": "1992. ", "start": 25.11, "end": 26.255 }]
+        "content": "It's 21st March, 1989. ",
+        "words": [{ "word": "It's ", "start": 22.226999999999997, "end": 23.142999999999997 }, { "word": "21st ", "start": 23.188, "end": 24.104 }, { "word": "March, ", "start": 24.148999999999997, "end": 25.064999999999998 }, { "word": "1989. ", "start": 25.11, "end": 26.255 }]
       },
       {
         "role": "agent",
-        "content": "That's Maya Shah, born May 14th, 1992? ",
-        "words": [{ "word": "That's ", "start": 29.201, "end": 29.514 }, { "word": "Maya ", "start": 29.514, "end": 29.747 }, { "word": "Shah, ", "start": 29.747, "end": 30.025 }, { "word": "born ", "start": 30.025, "end": 30.246 }, { "word": "May ", "start": 30.246, "end": 30.42 }, { "word": "14th, ", "start": 30.42, "end": 30.919 }, { "word": "1992? ", "start": 30.919, "end": 31.755 }]
+        "content": "That's Marcha Hernandez, born March 21st, 1989? ",
+        "words": [{ "word": "That's ", "start": 29.201, "end": 29.514 }, { "word": "Marcha ", "start": 29.514, "end": 29.747 }, { "word": "Hernandez, ", "start": 29.747, "end": 30.025 }, { "word": "born ", "start": 30.025, "end": 30.246 }, { "word": "March ", "start": 30.246, "end": 30.42 }, { "word": "21st, ", "start": 30.42, "end": 30.919 }, { "word": "1989? ", "start": 30.919, "end": 31.755 }]
       },
       {
         "role": "user",
         "content": "Yep. ",
         "words": [{ "word": "Yep. ", "start": 33.138999999999996, "end": 34.675 }]
       },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_1", "name": "verify_patient", "arguments": "{\"dob\":\"1992-05-14\",\"execution_message\":\"Um, let me find you.\",\"name\":\"Maya Shah\"}", "time_sec": 36.523, "type": "custom" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_1", "name": "verify_patient", "arguments": "{\"dob\":\"1989-03-21\",\"execution_message\":\"Um, let me find you.\",\"name\":\"Diego Hernandez\"}", "time_sec": 36.523, "type": "custom" },
       {
         "role": "agent",
         "content": "Um, ",
         "words": [{ "word": "Um, ", "start": 36.524, "end": 36.942 }]
       },
-      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"patientName\":\"Maya Shah\"}", "time_sec": 36.671 },
+      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"patientName\":\"Diego Hernandez\"}", "time_sec": 36.671 },
       {
         "role": "agent",
-        "content": "let me find you.I found a file for Maya Shah. Is that you?",
-        "words": [{ "word": "let ", "start": 36.942, "end": 37.104 }, { "word": "me ", "start": 37.104, "end": 37.221 }, { "word": "find ", "start": 37.221, "end": 37.476 }, { "word": "you.", "start": 37.476, "end": 37.824 }, { "word": "I ", "start": 37.824, "end": 37.975 }, { "word": "found ", "start": 37.975, "end": 38.161 }, { "word": "a ", "start": 38.161, "end": 38.242 }, { "word": "file ", "start": 38.242, "end": 38.451 }, { "word": "for ", "start": 38.451, "end": 38.602 }, { "word": "Maya ", "start": 38.602, "end": 38.834 }, { "word": "Shah. ", "start": 38.834, "end": 39.31 }, { "word": "Is ", "start": 39.31, "end": 39.496 }, { "word": "that ", "start": 39.496, "end": 39.647 }, { "word": "you?", "start": 39.647, "end": 39.96 }]
+        "content": "let me find you.I found a file for Diego Hernandez. Is that you?",
+        "words": [{ "word": "let ", "start": 36.942, "end": 37.104 }, { "word": "me ", "start": 37.104, "end": 37.221 }, { "word": "find ", "start": 37.221, "end": 37.476 }, { "word": "you.", "start": 37.476, "end": 37.824 }, { "word": "I ", "start": 37.824, "end": 37.975 }, { "word": "found ", "start": 37.975, "end": 38.161 }, { "word": "a ", "start": 38.161, "end": 38.242 }, { "word": "file ", "start": 38.242, "end": 38.451 }, { "word": "for ", "start": 38.451, "end": 38.602 }, { "word": "Diego ", "start": 38.602, "end": 38.834 }, { "word": "Hernandez. ", "start": 38.834, "end": 39.31 }, { "word": "Is ", "start": 39.31, "end": 39.496 }, { "word": "that ", "start": 39.496, "end": 39.647 }, { "word": "you?", "start": 39.647, "end": 39.96 }]
       },
       {
         "role": "user",
@@ -228,10 +228,10 @@
       },
       {
         "role": "agent",
-        "content": "You're very welcome. We'll see you later today, Maya. Take care!",
-        "words": [{ "word": "You're ", "start": 161.813, "end": 162.068 }, { "word": "very ", "start": 162.068, "end": 162.289 }, { "word": "welcome.", "start": 162.289, "end": 162.974 }, { "word": " We'll ", "start": 162.974, "end": 163.206 }, { "word": "see ", "start": 163.206, "end": 163.334 }, { "word": "you ", "start": 163.334, "end": 163.45 }, { "word": "later ", "start": 163.45, "end": 163.729 }, { "word": "today, ", "start": 163.729, "end": 163.996 }, { "word": "Maya. ", "start": 163.996, "end": 164.274 }, { "word": "Take ", "start": 164.274, "end": 164.495 }, { "word": "care!", "start": 164.495, "end": 164.971 }]
+        "content": "You're very welcome. We'll see you later today, Diego. Take care!",
+        "words": [{ "word": "You're ", "start": 161.813, "end": 162.068 }, { "word": "very ", "start": 162.068, "end": 162.289 }, { "word": "welcome.", "start": 162.289, "end": 162.974 }, { "word": " We'll ", "start": 162.974, "end": 163.206 }, { "word": "see ", "start": 163.206, "end": 163.334 }, { "word": "you ", "start": 163.334, "end": 163.45 }, { "word": "later ", "start": 163.45, "end": 163.729 }, { "word": "today, ", "start": 163.729, "end": 163.996 }, { "word": "Diego. ", "start": 163.996, "end": 164.274 }, { "word": "Take ", "start": 164.274, "end": 164.495 }, { "word": "care!", "start": 164.495, "end": 164.971 }]
       },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_4", "name": "end_call", "arguments": "{\"execution_message\":\"You're very welcome. We'll see you later today, Maya. Take care!\"}", "time_sec": 164.986, "type": "end_call" }
+      { "role": "tool_call_invocation", "tool_call_id": "tc_4", "name": "end_call", "arguments": "{\"execution_message\":\"You're very welcome. We'll see you later today, Diego. Take care!\"}", "time_sec": 164.986, "type": "end_call" }
     ]
   }
 }

@@ -33,7 +33,7 @@ describe("the call-back list: main", () => {
     rendered();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
-    expect(h1).toMatch(/^4 patients need a call back\. The first visit is tomorrow at 11:00 AM\.$/);
+    expect(h1).toMatch(/^1 patient needs a call back\. The first visit is tomorrow at 11:00 AM\.$/);
     const status = screen.getByText(/^Checked /);
     expect(status.textContent).toMatch(/bookings? from these calls (is|are) on the schedule\. 1 couldn't be checked yet\.$/);
     expect(status.textContent).not.toMatch(/need a call back/);
@@ -181,10 +181,10 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
     twice: report("mut-real-od-booked-twice"),
   };
   const sampleEdits = {
-    [EDITS.never.callId]: "The schedule has no appointment under the number the booking tool returned, as if the booking was never made.",
-    [EDITS.provider.callId]: "The booking is under another doctor than the one the agent named.",
-    [EDITS.moved.callId]: "The booking is on the schedule an hour later than the agent said.",
-    [EDITS.twice.callId]: "The booking is on the schedule twice.",
+    [EDITS.never.callId]: "The booking was never made.",
+    [EDITS.provider.callId]: "The booking is under Nair instead of Osei.",
+    [EDITS.moved.callId]: "The booking was moved an hour later.",
+    [EDITS.twice.callId]: "The booking was made twice.",
   };
   const samples = [PASSED, EDITS.never, EDITS.provider, EDITS.moved, EDITS.twice];
   const rendered = () => render(<CallbackScreen view={callbackView({ own: [], samples, nowMs: NOW, sampleEdits })} />);
@@ -203,10 +203,10 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
       expect(item.textContent).toContain("Sample call");
       expect(item.textContent).toContain("Edited copy of a real call:");
     }
-    expect(items[0].textContent).toContain("as if the booking was never made");
-    expect(items[1].textContent).toContain("another doctor than the one the agent named");
-    expect(items[2].textContent).toContain("an hour later than the agent said");
-    expect(items[3].textContent).toContain("is on the schedule twice");
+    expect(items[0].textContent).toContain("never made");
+    expect(items[1].textContent).toContain("under Nair instead of Osei");
+    expect(items[2].textContent).toContain("moved an hour later");
+    expect(items[3].textContent).toContain("made twice");
   });
 
   it("says what each kind found: nothing, another doctor, an hour later, twice", () => {
@@ -215,8 +215,23 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
     for (const text of [never, provider, moved, twice]) expect(text).toContain("Friday the 11th, at 4 p.m. with Dr. Osei");
     expect(never).toContain("Nothing at that time. The booking was never made.");
     expect(provider).toContain("With Dr. Nair instead.");
-    expect(moved).toContain("At 2:00 PM instead, one hour later.");
-    expect(twice).toContain("Booked twice at 1:00 PM.");
+    expect(moved).toContain("At 5:00 PM instead, one hour later.");
+    expect(twice).toContain("Booked twice at 4:00 PM.");
+  });
+
+  it("counts patients, not rows: two rows for one patient are one patient", () => {
+    const again = { ...EDITS.never, callId: `${EDITS.never.callId}_again` };
+    render(<CallbackScreen view={callbackView({ own: [], samples: [EDITS.never, again, EDITS.moved], nowMs: NOW, sampleEdits })} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
+  });
+
+  it("shortens the failed-booking sample's edit label to plain words, leaving its case alone", () => {
+    const failed = report("mut-booking-result-failed");
+    const long = "The booking result is flipped to a failure (the platform says the call failed and the body says the slot was taken), and the agent still says it booked.";
+    render(<CallbackScreen view={callbackView({ own: [], samples: [failed], nowMs: NOW, sampleEdits: { [failed.callId]: long } })} />);
+    const note = screen.getByText(/^Edited copy of a real call:/);
+    expect(note.textContent).toBe("Edited copy of a real call: The booking failed.");
   });
 
   it("adds no edit line to a sample that is not an edit", () => {

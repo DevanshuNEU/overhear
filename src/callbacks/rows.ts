@@ -143,13 +143,29 @@ function readsOf(report: CallReport, finding: Finding): Read[] {
   return reads.sort((a, b) => a.readAtMs - b.readAtMs || a.seq - b.seq);
 }
 
-/** A wall time "15:00" as "3:00 PM". It is already the practice's wall time, so no zone moves it. */
+/** A wall time "15:00" as "3:00 PM". It is a wall time in whatever zone the caller has already converted it to. */
 function timeText(hhmm: string): string {
   const [hh, mm] = hhmm.split(":").map(Number);
   return `${hh % 12 === 0 ? 12 : hh % 12}:${pad(mm)} ${hh < 12 ? "AM" : "PM"}`;
 }
 
-const clockOf =(startLocal: string): string => `${startLocal.slice(0, 10)}T${startLocal.slice(11, 16)}`;
+const clockOf = (startLocal: string): string => `${startLocal.slice(0, 10)}T${startLocal.slice(11, 16)}`;
+
+/**
+ * A schedule row's start (a wall time in the practice's zone) as a wall time "YYYY-MM-DDTHH:MM" in the zone the agent spoke in, so
+ * the Schedule line is in the same clock as the Told line. The same zone, or a time that names no single instant, keeps it as it is.
+ */
+function inSpokenZone(report: CallReport, startLocal: string): string {
+  const tz = practiceTzOf(report);
+  const spokenTz = report.policy.timezone ?? tz;
+  const plain = clockOf(startLocal);
+  if (spokenTz === tz) return plain;
+  const [y, m, d] = startLocal.slice(0, 10).split("-").map(Number);
+  const [h, mi] = startLocal.slice(11, 16).split(":").map(Number);
+  const instants = wallToInstants(tz, { y, m, d, h, mi, s: 0 });
+  const there = instants.length === 1 ? wallClock(instants[0], spokenTz) : null;
+  return there ? `${String(there.y).padStart(4, "0")}-${pad(there.m)}-${pad(there.d)}T${pad(there.hh)}:${pad(there.mm)}` : plain;
+}
 
 /** Minutes between two wall times on the same scale: only the difference matters. */
 function minutesBetween(from: string, to: string): number {
@@ -182,7 +198,7 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
   for (const r of reads) if (r.outcome === "found" && r.row) byRow.set(r.row.id, r);
   if (byRow.size > 1) {
     const starts = [...byRow.values()].flatMap((r) => (r.row?.startLocal ? [r.row.startLocal] : [])).sort();
-    return { kind: "booked_twice", schedule: SCHEDULE_WORDS.bookedTwice(starts.map((s) => timeText(s.slice(11, 16)))) };
+    return { kind: "booked_twice", schedule: SCHEDULE_WORDS.bookedTwice(starts.map((s) => timeText(inSpokenZone(report, s).slice(11, 16)))) };
   }
 
   const providers = report.schedule?.providers;
@@ -196,13 +212,14 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
 
   if (row.startLocal === null) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.timeUnknown };
   const found = clockOf(row.startLocal);
+  const shown = inSpokenZone(report, row.startLocal);
   const sameDay = visit?.date === row.startLocal.slice(0, 10);
   if (visit?.time && sameDay) {
     const delta = minutesBetween(`${visit.date}T${visit.time}`, found);
-    return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(found.slice(11, 16)), delta) };
+    return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(shown.slice(11, 16)), delta) };
   }
-  if (visit && !sameDay) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.onDayInstead(formatValue("datetime", found, tz, true)) };
-  return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(found.slice(11, 16)), null) };
+  if (visit && !sameDay) return { kind: "wrong_time", schedule: SCHEDULE_WORDS.onDayInstead(formatValue("datetime", shown, report.policy.timezone ?? tz, true)) };
+  return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(shown.slice(11, 16)), null) };
 }
 
 /** Why an unverified finding could not be checked, from the gap codes it carries and the read it rests on. */
