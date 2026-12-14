@@ -115,7 +115,7 @@ export const SAMPLE_WORDS = {
   github: "GitHub",
   skipToMain: "Skip to the main content",
   footerLabel: "About Overhear",
-  footerPrivacy: "Privacy",
+  footerPrivacy: "Privacy and HIPAA",
   footerHow: "How it works",
   footerContact: "Contact",
 

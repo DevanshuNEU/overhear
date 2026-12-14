@@ -64,9 +64,9 @@ describe("the local server binds loopback", () => {
     expect(startServer).toMatch(/process\.env\.__NEXT_PRIVATE_ORIGIN\s*=\s*appUrl/);
   });
 
-  it("npm run local sets local mode and passes -H 127.0.0.1", () => {
+  it("npm run local sets local mode, turns off Next.js usage reports and passes -H 127.0.0.1", () => {
     const pkg = JSON.parse(read(path.join(ROOT, "package.json"))) as { scripts: Record<string, string> };
-    expect(pkg.scripts.local).toBe("OVERHEAR_LOCAL=1 next dev -H 127.0.0.1");
+    expect(pkg.scripts.local).toBe("NEXT_TELEMETRY_DISABLED=1 OVERHEAR_LOCAL=1 next dev -H 127.0.0.1");
   });
 
   it("the Conductor product run action runs npm run local, never plain npm run dev", () => {

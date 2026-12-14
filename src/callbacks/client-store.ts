@@ -1,6 +1,8 @@
 // Where the page keeps what the front desk did, by mode. Browser side.
-// - "session" (the hosted copy): the browser's sessionStorage, one entry per row. Nothing is sent to the server: the host has
-//   no BAA, so it must never hold anything about a patient, even a row key and a time.
+// - "session" (the hosted copy): the browser's sessionStorage, one entry per row. What the front desk marks is not sent to the
+//   server. The one exception is the schedule recheck after a demo row is marked Rebooked (recheck-client.ts): it posts the row's
+//   key and a time to /api/demo-calls/<call>/recheck, and the server keeps the row key and the answer in memory
+//   (recheck-run.ts). The host has no BAA, so the demo is for made-up patients only.
 // - "local" (a copy on the clinic's own computer): the local API, which writes a 0600 file per row under OVERHEAR_HOME.
 // Stored data from an older version or a damaged one is ignored, never an error.
 import { EVENT_CAP, parseStoredEvents, type DeskEvent, type DeskEventType, type StoredEvent } from "./desk";
