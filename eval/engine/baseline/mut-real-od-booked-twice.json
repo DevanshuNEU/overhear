@@ -105,7 +105,7 @@
         "role": "agent",
         "seq": 7,
         "startSec": 29.201,
-        "text": "That's Februarya Okafor, born February 26th, 1993? "
+        "text": "That's Zara Okafor, born February 26th, 1993? "
       },
       {
         "interrupted": null,
@@ -139,7 +139,7 @@
         "kind": "tool_result",
         "ok": true,
         "payload": {
-          "patientId": "00000000-0000-4000-8000-000000000001",
+          "patientId": "00000000-0000-4000-8000-000000000106",
           "patientName": "Zara Okafor",
           "verified": true
         },
@@ -323,7 +323,7 @@
       {
         "args": {
           "execution_message": "Great, I'll get that booked for you now.",
-          "patientId": "00000000-0000-4000-8000-000000000001",
+          "patientId": "00000000-0000-4000-8000-000000000106",
           "slotId": "00000000-0000-4000-8000-000000000008"
         },
         "id": "tc_3",

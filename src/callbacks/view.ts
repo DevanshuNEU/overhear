@@ -218,7 +218,7 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
   return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked, closed.filter((c) => c.how === "false_alarm").length) };
 }
 
-/** How many different patients the rows are for. Two rows for one patient are one patient; a row with no name counts on its own. */
+/** How many different patients the rows are for. Two rows for one verified patient are one patient; a row with no identity counts on its own, and two names alone are never merged. */
 function patientsIn(rows: readonly ViewRow[]): number {
-  return new Set(rows.map((r) => (r.patient ? `name:${r.patient.trim().toLowerCase()}` : `call:${r.callId}`))).size;
+  return new Set(rows.map((r) => r.patientKey ?? `call:${r.callId}`)).size;
 }

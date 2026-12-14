@@ -51,6 +51,8 @@ export interface RealOdMutation {
 
 /** The real call's patient. */
 const REAL_PERSONA = { name: "Maya Shah", dob: "1992-05-14" };
+/** The scrubbed uuid the real call's identity check returned for her. */
+const REAL_PATIENT_ID = "00000000-0000-4000-8000-000000000001";
 
 const personaNamed = (name: string): Persona => {
   const p = DEMO_PERSONAS.find((x) => x.name === name);
@@ -72,14 +74,16 @@ function withPersona(record: Rec, persona: Persona): Rec {
   const [first, ...rest] = persona.name.split(" ");
   const from = { ord: ordinal(fd), month: MONTHS[fm - 1], year: String(fy) };
   const to = { ord: ordinal(td), month: MONTHS[tm - 1], year: String(ty) };
-  const swap = (text: string) => text.replaceAll(from.ord, to.ord).replaceAll(from.month, to.month).replaceAll(from.year, to.year);
+  const swap = (text: string) => text.replaceAll(from.ord, to.ord).replace(new RegExp(`\\b${from.month}\\b`, "g"), to.month).replaceAll(from.year, to.year);
   for (const u of record.transcript_with_tool_calls as Rec[]) {
     if (u.role !== "tool_call_invocation" && typeof u.content === "string" && u.content.includes(from.year)) {
       u.content = swap(u.content);
       if (Array.isArray(u.words)) for (const w of u.words as Rec[]) w.word = swap(String(w.word));
     }
   }
-  const text = JSON.stringify(record).replaceAll(REAL_PERSONA.dob, persona.dob).replaceAll("Maya", first).replaceAll("Shah", rest.join(" "));
+  // Each persona is its own patient on the clinic side too: the verified patient id (a scrubbed uuid) is swapped for one of its own.
+  const patientId = `00000000-0000-4000-8000-${String(100 + DEMO_PERSONAS.indexOf(persona)).padStart(12, "0")}`;
+  const text = JSON.stringify(record).replaceAll(REAL_PATIENT_ID, patientId).replaceAll(REAL_PERSONA.dob, persona.dob).replaceAll("Maya", first).replaceAll("Shah", rest.join(" "));
   return JSON.parse(text) as Rec;
 }
 

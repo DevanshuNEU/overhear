@@ -73,8 +73,8 @@
       },
       {
         "role": "agent",
-        "content": "That's Februarya Okafor, born February 26th, 1993? ",
-        "words": [{ "word": "That's ", "start": 29.201, "end": 29.514 }, { "word": "Februarya ", "start": 29.514, "end": 29.747 }, { "word": "Okafor, ", "start": 29.747, "end": 30.025 }, { "word": "born ", "start": 30.025, "end": 30.246 }, { "word": "February ", "start": 30.246, "end": 30.42 }, { "word": "26th, ", "start": 30.42, "end": 30.919 }, { "word": "1993? ", "start": 30.919, "end": 31.755 }]
+        "content": "That's Zara Okafor, born February 26th, 1993? ",
+        "words": [{ "word": "That's ", "start": 29.201, "end": 29.514 }, { "word": "Zara ", "start": 29.514, "end": 29.747 }, { "word": "Okafor, ", "start": 29.747, "end": 30.025 }, { "word": "born ", "start": 30.025, "end": 30.246 }, { "word": "February ", "start": 30.246, "end": 30.42 }, { "word": "26th, ", "start": 30.42, "end": 30.919 }, { "word": "1993? ", "start": 30.919, "end": 31.755 }]
       },
       {
         "role": "user",
@@ -87,7 +87,7 @@
         "content": "Um, ",
         "words": [{ "word": "Um, ", "start": 36.524, "end": 36.942 }]
       },
-      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"patientName\":\"Zara Okafor\"}", "time_sec": 36.671 },
+      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000106\",\"patientName\":\"Zara Okafor\"}", "time_sec": 36.671 },
       {
         "role": "agent",
         "content": "let me find you.I found a file for Zara Okafor. Is that you?",
@@ -155,7 +155,7 @@
         "content": "that works. ",
         "words": [{ "word": "that ", "start": 83.51400000000001, "end": 84.602 }, { "word": "works. ", "start": 84.656, "end": 86.289 }]
       },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_3", "name": "book_appointment", "arguments": "{\"execution_message\":\"Great, I'll get that booked for you now.\",\"patientId\":\"00000000-0000-4000-8000-000000000001\",\"slotId\":\"00000000-0000-4000-8000-000000000008\"}", "time_sec": 88.709, "type": "custom" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_3", "name": "book_appointment", "arguments": "{\"execution_message\":\"Great, I'll get that booked for you now.\",\"patientId\":\"00000000-0000-4000-8000-000000000106\",\"slotId\":\"00000000-0000-4000-8000-000000000008\"}", "time_sec": 88.709, "type": "custom" },
       { "role": "tool_call_result", "tool_call_id": "tc_3", "successful": true, "content": "{\"ok\":true,\"appointmentId\":\"69\"}", "time_sec": 91.051 },
       {
         "role": "agent",

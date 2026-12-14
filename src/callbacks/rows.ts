@@ -3,7 +3,7 @@
 // could not be checked is listed apart; one that is on the schedule is only counted. What kind of mismatch it is comes
 // from the structured schedule_read items a finding points at (finding.did), the provider list and the claim's words.
 import { citedClaims } from "@/components/report/claims";
-import { patientName, toldIn } from "@/components/report/frontDesk";
+import { patientIdentity, patientName, toldIn } from "@/components/report/frontDesk";
 import { wallToInstants } from "@/engine/schedule-time";
 import { formatValue, parseSpokenDateTimes, providersNamed, wallClock } from "@/engine/spoken";
 import { visitDateOf } from "@/schedule/lifecycle";
@@ -26,6 +26,8 @@ export type CallbackRow = {
   /** A stable key for the row, for the desk state that comes later. */
   key: string;
   patient?: string;
+  /** Who the call was made for, as well as the call can tell (a verified patient id, or a name with a birth date), for counting patients. Never a name alone. */
+  patientKey?: string;
   phone?: string;
   /** The visit the caller was told, in words: "Friday, December 11 at 9:00 AM with Dr. Osei". Absent when the claim holds no date. */
   told?: string;
@@ -42,6 +44,8 @@ export type CouldntCheck = {
   findingIndex: number;
   key: string;
   patient?: string;
+  /** Who the call was made for, as well as the call can tell (a verified patient id, or a name with a birth date), for counting patients. Never a name alone. */
+  patientKey?: string;
   phone?: string;
   told?: string;
   /** Short and plain: why the check could not be made. */
@@ -271,7 +275,8 @@ export function callbackList({ reports, nowMs, meta, desk }: CallbackInput): Cal
     const phone = meta?.[callId]?.phone;
     const calledAtMs = report.evidence.callStartMs;
     const tz = practiceTzOf(report);
-    const who = { callId, ...(patient ? { patient } : {}), ...(phone ? { phone } : {}) };
+    const patientKey = patientIdentity(report);
+    const who = { callId, ...(patient ? { patient } : {}), ...(patientKey ? { patientKey } : {}), ...(phone ? { phone } : {}) };
 
     for (const it of report.evidence.items) {
       if (it.kind === "schedule_read" && it.readAtMs <= (report.schedule?.asOfMs ?? Infinity) && (checkedAtMs === null || it.readAtMs > checkedAtMs)) checkedAtMs = it.readAtMs;

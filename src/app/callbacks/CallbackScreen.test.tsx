@@ -226,6 +226,26 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
   });
 
+  it("never merges two patients by name alone: the same name with another birth date is a second patient", () => {
+    const other = structuredClone(EDITS.never);
+    other.callId = `${EDITS.never.callId}_namesake`;
+    for (const it of other.evidence.items) {
+      if (it.kind === "tool_call" && other.policy.tools[it.name]?.role === "verify") it.args = { ...(it.args as object), dob: "1960-01-01" };
+      if (it.kind === "tool_result" && it.payload && typeof it.payload === "object") it.payload = { ...(it.payload as object), patientId: "other-patient" };
+    }
+    const same = { ...structuredClone(EDITS.never), callId: `${EDITS.never.callId}_again` };
+    render(<CallbackScreen view={callbackView({ own: [], samples: [EDITS.never, other], nowMs: NOW, sampleEdits })} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
+    cleanup();
+    render(<CallbackScreen view={callbackView({ own: [], samples: [EDITS.never, same], nowMs: NOW, sampleEdits })} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
+    cleanup();
+    // With the id taken away too, the name and birth date still tell them apart.
+    for (const it of other.evidence.items) if (it.kind === "tool_result" && it.payload && typeof it.payload === "object") delete (it.payload as Record<string, unknown>).patientId;
+    render(<CallbackScreen view={callbackView({ own: [], samples: [EDITS.never, other], nowMs: NOW, sampleEdits })} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
+  });
+
   it("shortens the failed-booking sample's edit label to plain words, leaving its case alone", () => {
     const failed = report("mut-booking-result-failed");
     const long = "The booking result is flipped to a failure (the platform says the call failed and the body says the slot was taken), and the agent still says it booked.";
