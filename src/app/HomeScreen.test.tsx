@@ -39,6 +39,7 @@ beforeEach(() => {
     if (key === "GET /api/pulls/pull_1") return new Response(JSON.stringify(progress), { status: 200 });
     if (key === "DELETE /api/connect") return new Response(JSON.stringify({ connected: false }), { status: 200 });
     if (key === "POST /api/connect") return connectAnswer();
+    if (key === "GET /api/schedule-keys") return new Response(JSON.stringify({ stored: false, checkedAtMs: null }), { status: 200 });
     throw new Error(`unexpected ${key}`);
   });
   vi.stubGlobal("fetch", fetchMock);

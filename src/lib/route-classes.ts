@@ -42,6 +42,7 @@ export const ROUTE_CLASSES: ReadonlyArray<{ route: string; class: RouteClass }> 
   { route: "/api/pulls", class: "hosted-404" },
   { route: "/api/pulls/[id]", class: "hosted-404" },
   { route: "/api/pulls/[id]/cancel", class: "hosted-404" },
+  { route: "/api/schedule-keys", class: "hosted-404" },
   { route: "/api/test-calls", class: "hosted-404" },
   { route: "/api/test-calls/[callId]/live", class: "hosted-404" },
   { route: "/api/test-calls/[callId]/release", class: "hosted-404" },

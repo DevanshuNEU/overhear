@@ -11,7 +11,10 @@ const LOCATION = "~/.overhear/config.json";
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", fetchMock);
+  // The Open Dental section reads its own status on mount; every other request goes to fetchMock, which these tests count.
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === "/api/schedule-keys" ? Promise.resolve(new Response(JSON.stringify({ stored: false, checkedAtMs: null }), { status: 200 })) : fetchMock(input, init),
+  );
 });
 
 afterEach(() => {

@@ -3,9 +3,10 @@
 // from src/local-store/private-dir.ts.
 //
 // Nothing here puts a key in an error, a log or a return value other than readOpenDentalKeys. Errors carry fixed text.
+import fs from "node:fs/promises";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
-import { ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
+import { checkDirIdentity, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 
 export const KEYS_FILE = "opendental.json";
 const MAX_BYTES = 4096;
@@ -38,7 +39,8 @@ export function isOpenDentalKeyShaped(key: unknown): key is string {
 
 const INVALID_FIX = `Write the file again with writeOpenDentalKeys, or remove ${KEYS_FILE} and set the keys again.`;
 
-export async function writeOpenDentalKeys(keys: OpenDentalKeys, env: Record<string, string | undefined> = process.env): Promise<void> {
+/** `checkedAtMs`: when the pair last passed a read against Open Dental. Kept beside the keys; readOpenDentalKeys ignores it. */
+export async function writeOpenDentalKeys(keys: OpenDentalKeys, env: Record<string, string | undefined> = process.env, options: { checkedAtMs?: number } = {}): Promise<void> {
   if (!isOpenDentalKeyShaped(keys.developerKey) || !isOpenDentalKeyShaped(keys.customerKey)) {
     throw new OpenDentalKeysError("keys_invalid", "Those are not Open Dental keys: each must be 1 to 256 printable characters with no spaces or slashes.", "Copy the developer key and the customer key again.");
   }
@@ -46,12 +48,52 @@ export async function writeOpenDentalKeys(keys: OpenDentalKeys, env: Record<stri
   try {
     await ensurePrivateDir(dir);
     await removeTemps(dir, TEMP_FILE, { minAgeMs: 0 });
-    const body: OpenDentalKeys = { developerKey: keys.developerKey, customerKey: keys.customerKey };
+    const body: OpenDentalKeys & { checkedAtMs?: number } = { developerKey: keys.developerKey, customerKey: keys.customerKey };
+    if (typeof options.checkedAtMs === "number" && Number.isFinite(options.checkedAtMs)) body.checkedAtMs = Math.round(options.checkedAtMs);
     await writePrivateFile(dir, KEYS_FILE, JSON.stringify(body) + "\n");
   } catch (err) {
     if (err instanceof PrivateStoreError) throw new OpenDentalKeysError("keys_unsafe", err.message, "Fix the folder as the message says, or set OVERHEAR_HOME to a directory of your own.");
     throw err;
   }
+}
+
+/**
+ * Whether keys are stored, and when they last passed a check (epoch ms, null when unknown). Never returns a key.
+ * Throws OpenDentalKeysError (unsafe or invalid file) like readOpenDentalKeys; a missing file is `stored: false`.
+ */
+export async function readOpenDentalKeysStatus(env: Record<string, string | undefined> = process.env): Promise<{ stored: boolean; checkedAtMs: number | null }> {
+  try {
+    await readOpenDentalKeys(env);
+  } catch (err) {
+    if (err instanceof OpenDentalKeysError && err.code === "keys_missing") return { stored: false, checkedAtMs: null };
+    throw err;
+  }
+  // readOpenDentalKeys has already proved the file is safe and valid JSON, so this second read only picks the stamp.
+  const text = await readPrivateFile(openDentalKeysPath(env), { hint: "", maxBytes: MAX_BYTES }).catch(() => null);
+  try {
+    const at = (JSON.parse(text ?? "{}") as { checkedAtMs?: unknown }).checkedAtMs;
+    return { stored: true, checkedAtMs: typeof at === "number" && Number.isFinite(at) && at > 0 ? at : null };
+  } catch {
+    return { stored: true, checkedAtMs: null };
+  }
+}
+
+/**
+ * Deletes the keys file and any temp file a crashed write left behind. Fine when there is none, or no folder. Checks the
+ * folder first, so a symlinked OVERHEAR_HOME cannot point the delete at another folder.
+ */
+export async function removeOpenDentalKeys(env: Record<string, string | undefined> = process.env): Promise<void> {
+  const dir = overhearHome(env);
+  try {
+    await checkDirIdentity(dir);
+  } catch (err) {
+    const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return;
+    if (err instanceof PrivateStoreError) throw new OpenDentalKeysError("keys_unsafe", err.message, "Fix the folder as the message says, or set OVERHEAR_HOME to a directory of your own.");
+    throw err;
+  }
+  await fs.rm(path.join(dir, KEYS_FILE), { force: true });
+  await removeTemps(dir, TEMP_FILE, { minAgeMs: 0 });
 }
 
 /** The stored keys. Throws OpenDentalKeysError (missing, unsafe or invalid) with a fix; the message never holds a key. */

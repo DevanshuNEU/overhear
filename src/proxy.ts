@@ -29,7 +29,7 @@
 // 2. Excluded paths pass untouched.
 // 3-0. Hosted copy only, first of all: a request with a content-length over 1 MB, and a chunked POST to the demo call
 //    routes (they take no body), get a 413 with a plain sentence.
-// 3. Hosted copy only: the product API routes (`/api/connect`, `/api/pulls`, `/api/calls/`, `/api/pins`, `/api/agents`,
+// 3. Hosted copy only: the product API routes (`/api/connect`, `/api/schedule-keys`, `/api/pulls`, `/api/calls/`, `/api/pins`, `/api/agents`,
 //    `/api/test-calls`, `/api/files`) answer 404.
 //    `/reports/` stays served, because there it shows only the samples.
 // 3-. Old demo links (`/demo`, `/demo/calls/{id}`, `/calls/{id}`) redirect permanently to `/`. This runs before the

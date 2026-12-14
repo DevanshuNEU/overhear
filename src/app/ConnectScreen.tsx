@@ -4,11 +4,12 @@
 // one field and one button. The key is read from the field when the form is sent and goes straight to /api/connect.
 // It is never in state, never in the URL (the field has no name, so even a form sent without this script sends
 // nothing), and the field is emptied once Retell accepts it. Then the screen hands over to the call list
-// (onConnected). Below the key form, a LiveKit team opens its saved session reports instead (LiveKitFiles). Words that the server also says come from src/pull/labels.ts.
+// (onConnected). Below the key form, the Open Dental keys (OpenDentalSection), then a LiveKit team opens its saved session reports instead (LiveKitFiles). Words that the server also says come from src/pull/labels.ts.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleAlert, Loader2, TriangleAlert } from "lucide-react";
 import { CONNECT_MESSAGE, LOCAL_REFUSAL, type ConnectError } from "@/pull/labels";
 import { LiveKitFiles } from "./LiveKitFiles";
+import { OpenDentalSection } from "./OpenDentalSection";
 
 export const CONNECT_WORDS = {
   product: "Overhear",
@@ -209,6 +210,8 @@ export function ConnectScreen({ location, storeError, notice, onConnected, onFil
           </form>
 
           <Facts location={location} />
+
+          <OpenDentalSection />
 
           <LiveKitFiles onOpened={onFilesOpened} />
         </main>

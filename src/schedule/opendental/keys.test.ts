@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OpenDentalKeysError, openDentalKeysPath, readOpenDentalKeys, writeOpenDentalKeys } from "./keys";
+import { OpenDentalKeysError, openDentalKeysPath, readOpenDentalKeys, readOpenDentalKeysStatus, removeOpenDentalKeys, writeOpenDentalKeys } from "./keys";
 
 let home: string;
 let env: Record<string, string | undefined>;
@@ -81,5 +81,42 @@ describe("opendental keys", () => {
   ])("will not write a key that is %s", async (_n, keys) => {
     await expect(writeOpenDentalKeys(keys, env)).rejects.toMatchObject({ code: "keys_invalid" });
     expect(fs.existsSync(openDentalKeysPath(env))).toBe(false);
+  });
+});
+
+describe("opendental keys status and removal", () => {
+  it("reports stored with the check time, and a plain read still returns only the two keys", async () => {
+    expect(await readOpenDentalKeysStatus(env)).toEqual({ stored: false, checkedAtMs: null });
+    await writeOpenDentalKeys(KEYS, env, { checkedAtMs: 1_800_000_000_000 });
+    expect(await readOpenDentalKeysStatus(env)).toEqual({ stored: true, checkedAtMs: 1_800_000_000_000 });
+    expect(await readOpenDentalKeys(env)).toEqual(KEYS);
+    await writeOpenDentalKeys(KEYS, env);
+    expect(await readOpenDentalKeysStatus(env)).toEqual({ stored: true, checkedAtMs: null });
+  });
+
+  it("refuses to report on a file other users can read", async () => {
+    await writeOpenDentalKeys(KEYS, env);
+    fs.chmodSync(openDentalKeysPath(env), 0o644);
+    await expect(readOpenDentalKeysStatus(env)).rejects.toMatchObject({ code: "keys_unsafe" });
+  });
+
+  it("removes the file, and is fine when there is none or no folder", async () => {
+    await writeOpenDentalKeys(KEYS, env);
+    await removeOpenDentalKeys(env);
+    expect(fs.existsSync(openDentalKeysPath(env))).toBe(false);
+    await removeOpenDentalKeys(env);
+    await removeOpenDentalKeys({ OVERHEAR_HOME: path.join(home, "missing") });
+  });
+
+  it("will not delete through a symlinked folder", async () => {
+    await writeOpenDentalKeys(KEYS, env);
+    const link = path.join(os.tmpdir(), `overhear-od-link-${process.pid}`);
+    fs.symlinkSync(home, link);
+    try {
+      await expect(removeOpenDentalKeys({ OVERHEAR_HOME: link })).rejects.toBeInstanceOf(OpenDentalKeysError);
+      expect(fs.existsSync(openDentalKeysPath(env))).toBe(true);
+    } finally {
+      fs.unlinkSync(link);
+    }
   });
 });

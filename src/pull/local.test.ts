@@ -89,13 +89,13 @@ describe("isSameOrigin", () => {
 
 describe("isProductApiPath", () => {
   it("covers the key, pull and call routes on a path boundary", () => {
-    for (const path of ["/api/connect", "/api/connect/", "/api/pulls", "/api/pulls/p1", "/api/pulls/p1/cancel", "/api/calls/c1/refetch"]) {
+    for (const path of ["/api/connect", "/api/connect/", "/api/schedule-keys", "/api/schedule-keys/", "/api/pulls", "/api/pulls/p1", "/api/pulls/p1/cancel", "/api/calls/c1/refetch"]) {
       expect(isProductApiPath(path), path).toBe(true);
     }
     for (const path of ["/api/agents", "/api/agents/", "/api/test-calls", "/api/test-calls/c1/result"]) {
       expect(isProductApiPath(path), path).toBe(true);
     }
-    for (const path of ["/api/agentsx", "/api/test-callsx", "/api/connection", "/api/pullsx", "/reports/call_sample_failed", "/", "/demo/calls/c1", "/calls/c1"]) {
+    for (const path of ["/api/agentsx", "/api/schedule-keysx", "/api/test-callsx", "/api/connection", "/api/pullsx", "/reports/call_sample_failed", "/", "/demo/calls/c1", "/calls/c1"]) {
       expect(isProductApiPath(path), path).toBe(false);
     }
   });
@@ -256,6 +256,9 @@ describe("pinned calls are read only by this site", () => {
       }
     }
     expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/pins/pin-x"), LOCAL)?.status).toBe(403);
+    expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/schedule-keys"), LOCAL)?.status).toBe(403);
+    expect(checkLocalRequest(read({ "sec-fetch-site": "same-site", "sec-fetch-dest": "empty" }, "/api/schedule-keys"), LOCAL)?.status).toBe(403);
+    expect(checkLocalRequest(read({ "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" }, "/api/schedule-keys"), LOCAL)).toBeNull();
   });
 
   it("lets through the same origin, a typed address and a client with no Fetch Metadata", () => {
