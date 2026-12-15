@@ -296,6 +296,16 @@ export function unverifiedText(contract: ContractId, causes: GapText[]): string 
   return withFix(`Couldn't check ${CONTRACT_NOUN[contract]}: ${missing}.`, fix);
 }
 
+/**
+ * The same for a doctor the schedule could not confirm. The schedule read found the record, so the sentence says that first and
+ * does not say the schedule could not be checked: only the doctor is open.
+ */
+export function providerUnverifiedText(causes: GapText[]): string {
+  const missing = [...new Set(causes.map((c) => c.missing))].join("; ");
+  const fix = [...new Set(causes.map((c) => c.fix))].join(" ");
+  return withFix(`The booking is on the schedule. Couldn't check the doctor: ${missing}.`, fix);
+}
+
 /** A time inside the call as minutes and seconds: 142.6 becomes "2:22". */
 function clock(sec: number): string {
   const total = Math.max(0, Math.floor(sec));

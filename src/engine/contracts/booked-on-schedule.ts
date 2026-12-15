@@ -44,7 +44,7 @@ import { isBookOrHold, recordRef } from "../schedule-refs";
 import { SCHEDULE_CAUSE, scheduleAbsentText, scheduleDeletedText, scheduleDuplicateText, scheduleGapDetail, scheduleHoldText, scheduleInactiveText, schedulePassedText, scheduleProviderText, scheduleTimeText } from "../schedule-wording";
 import { isOdTimeError, offsetAgrees, parseOdTime, wallToInstants } from "../schedule-time";
 import { fieldCheck, formatValue, parseSpokenDateTimes, providersNamed, spokenValues, toLocal, wallClock, type MatchContext } from "../spoken";
-import { REASONS, describeGap, formatTime, unverifiedText, type GapText } from "../wording";
+import { REASONS, describeGap, formatTime, providerUnverifiedText, unverifiedText, type GapText } from "../wording";
 import { gapsTouching, worst, type Contract, type ContractContext } from "./common";
 import { judgedClaims, pairClaim } from "./promise-backed";
 
@@ -152,7 +152,7 @@ function judge(input: Input): Finding {
   const unverified = (code: GapCode, cause: GapText, seqs: number[], fields: FieldCheck[] = []): Finding => {
     const detail = scheduleGapDetail(cause);
     if (!ev.gaps.some((g) => g.code === code && g.detail === detail && g.seqs.join() === seqs.join())) ev.gaps.push({ code, detail, seqs, tool: use.tool });
-    return { ...base, fields, result: "unverified", text: unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
+    return { ...base, fields, result: "unverified", text: code === "schedule_provider_unknown" ? providerUnverifiedText([cause]) : unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
   };
 
   // A gap in the record's own evidence (not the schedule's) makes a finding unverified, as for every contract. A booking

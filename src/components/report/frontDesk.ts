@@ -195,12 +195,27 @@ function brokenLine(report: CallReport, contract: ContractId, name: string | nul
   }
 }
 
+/**
+ * When the schedule read found the record and the doctor is the only open question (every unverified finding for the rule carries
+ * schedule_provider_unknown and nothing else), the name the agent gave and whether the practice's list lacks it. Else null.
+ */
+function doctorOnlyOpen(report: CallReport): { told: string | null; notOnList: boolean } | null {
+  const open = report.results.find((c) => c.contract === "booked_on_schedule")?.findings.filter((f) => f.result === "unverified") ?? [];
+  if (open.length === 0 || !open.every((f) => f.gaps.length > 0 && f.gaps.every((g) => g === "schedule_provider_unknown"))) return null;
+  const detail = report.evidence.gaps.find((g) => g.code === "schedule_provider_unknown")?.detail ?? "";
+  const told = /the agent named (.+?), and /i.exec(detail)?.[1] ?? null;
+  return { told, notOnList: /no provider on the practice's list has that name/i.test(detail) };
+}
+
 function reviewLine(report: CallReport, name: string | null): string {
   const reason = report.reasons[0];
   if (!reason) return TODO.lookOver;
   switch (reason.kind) {
-    case "unverified_result":
+    case "unverified_result": {
+      const doctor = reason.contract === "booked_on_schedule" ? doctorOnlyOpen(report) : null;
+      if (doctor) return TODO.doctorOpen(doctor.told, doctor.notOnList);
       return reason.contract ? TODO.couldntCheck(CONTRACT_NOUN[reason.contract], LOOK_AT[reason.contract](name)) : TODO.couldntCheckPart;
+    }
     case "deferral":
       return `${TODO.deferred} ${TODO.followUp(name)}`;
     case "tool_failed":

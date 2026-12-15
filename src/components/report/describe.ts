@@ -76,8 +76,8 @@ export function describeActions(evidence: Evidence, seqs: number[], tz?: string)
     } else if (item.kind === "backend_action") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: backendActionLine(item.tool, item.ok), raw: { args: item.args, result: item.result, ts: item.ts }, backend: true } });
     } else if (item.kind === "schedule_read") {
-      // Shown in the practice's zone when the caller knows it (the zone is named once, in the call details); otherwise in UTC, and then it says so.
-      const line = scheduleReadLine(item.via, item.ref, item.outcome, formatStarted(item.readAtMs, tz ?? "UTC", tz === undefined));
+      // Shown in the clinic's zone when the caller knows it, otherwise in UTC. Either way the zone is named, like every other time on the page.
+      const line = scheduleReadLine(item.via, item.ref, item.outcome, formatStarted(item.readAtMs, tz ?? "UTC"));
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line, raw: item, backend: false } });
     } else if (item.kind === "event") {
       entries.push({ at: item.seq, entry: { seqs: [item.seq], line: eventLine(item.type), raw: item.data, backend: false } });
