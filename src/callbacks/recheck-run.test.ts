@@ -108,19 +108,16 @@ describe("recheckThrottled", () => {
     expect(listRange).toHaveBeenCalledTimes(2);
   });
 
-  it("evicts the least recently used answer: a row asked again keeps its place past 200 rows", async () => {
-    let t = NOW;
+  it("keeps at most 200 fresh answers and evicts the oldest first", async () => {
+    const t = NOW;
     const { deps } = setup({ now: () => t });
     const state = newThrottleState();
     const keyOf = (i: number) => `${NEVER.callId}:booked_on_schedule:${i}`;
-    for (let i = 0; i < 200; i++) await recheckThrottled(state, NEVER.callId, keyOf(i), deps);
-    // Row 0 was first used but is asked again once its answer has gone stale: it is the freshest now.
-    t += MIN_RECHECK_MS;
-    await recheckThrottled(state, NEVER.callId, keyOf(0), deps);
-    await recheckThrottled(state, NEVER.callId, keyOf(200), deps);
+    for (let i = 0; i <= 200; i++) await recheckThrottled(state, NEVER.callId, keyOf(i), deps);
     expect(state.last.size).toBe(200);
-    expect(keptAnswer(state, NEVER.callId, keyOf(0), t)).toBeDefined();
-    expect(state.last.has(`${NEVER.callId}|${keyOf(1)}`)).toBe(false);
+    expect(state.last.has(`${NEVER.callId}|${keyOf(0)}`)).toBe(false);
+    expect(keptAnswer(state, NEVER.callId, keyOf(1), t)).toBeDefined();
+    expect(keptAnswer(state, NEVER.callId, keyOf(200), t)).toBeDefined();
   });
 
   it("shares one read between asks that arrive together", async () => {
@@ -149,5 +146,76 @@ describe("recheck-run.ts stays free of either copy", () => {
   it("imports nothing from @/db, @/clinic or @/app", () => {
     const text = readFileSync("src/callbacks/recheck-run.ts", "utf8");
     expect(text).not.toMatch(/from "@\/(db|clinic|app)[/"]/);
+  });
+});
+
+describe("kept answers expire", () => {
+  it("drops an answer older than MIN_RECHECK_MS when another is looked up, so none is kept past its use", async () => {
+    let now = NOW;
+    const { deps } = setup({ now: () => now }, listed(row()));
+    const state = newThrottleState();
+    await recheckThrottled(state, NEVER.callId, KEY, deps);
+    expect(state.last.size).toBe(1);
+    now += MIN_RECHECK_MS + 1;
+    expect(keptAnswer(state, NEVER.callId, "other-key", now)).toBeUndefined();
+    expect(state.last.size).toBe(0);
+  });
+
+  it("drops an old answer when a new one is stored", async () => {
+    const now = NOW;
+    const { deps } = setup({ now: () => now }, listed(row()));
+    const state = newThrottleState();
+    state.last.set("old|slot", { at: now - MIN_RECHECK_MS - 5, result: { status: "missing" } });
+    await recheckThrottled(state, NEVER.callId, KEY, deps);
+    expect([...state.last.keys()]).toEqual([`${NEVER.callId}|${KEY}`]);
+  });
+});
+
+describe("allowedVisits", () => {
+  it("counts only visits in the allowed list, and says missing otherwise", async () => {
+    const mine = row({ recordId: "801" });
+    const theirs = row({ recordId: "802", startLocal: "2027-02-20 09:00:00" });
+    const a = setup({ allowedVisits: () => ({ ids: ["801"], complete: true }) }, listed(theirs, mine));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, a.deps)).toMatchObject({ status: "found", startLocal: "2027-02-22 09:00:00" });
+    const b = setup({ allowedVisits: () => ({ ids: [], complete: true }) }, listed(theirs, mine));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, b.deps)).toEqual({ status: "missing" });
+  });
+
+  it("says cant_check, not missing, when a vouched call's bookings are no longer known", async () => {
+    const theirs = row({ recordId: "802" });
+    const gone = setup({ allowedVisits: () => ({ ids: ["801"], complete: false }) }, listed(theirs));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, gone.deps)).toEqual({ status: "cant_check" });
+    const stillFound = setup({ allowedVisits: () => ({ ids: ["801"], complete: false }) }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, stillFound.deps)).toMatchObject({ status: "found" });
+  });
+
+  it("never hands an answer kept for one scope to another", async () => {
+    const state = newThrottleState();
+    const wide = setup({ allowedVisits: () => ({ ids: ["801"], complete: true }), scope: "a,b" }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(state, NEVER.callId, KEY, wide.deps)).toMatchObject({ status: "found" });
+    const narrow = setup({ allowedVisits: () => ({ ids: [], complete: true }), scope: "a" }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(state, NEVER.callId, KEY, narrow.deps)).toEqual({ status: "missing" });
+  });
+});
+
+describe("an unreadable row under an allowed list", () => {
+  const named = (id: string | null): ScheduleRead => ({ ...(unreadable as object), recordId: id } as ScheduleRead);
+  const run = (allowed: string[], ...reads: ScheduleRead[]) => recheckThrottled(newThrottleState(), NEVER.callId, KEY, setup({ allowedVisits: () => ({ ids: allowed, complete: true }) }, listed(...reads)).deps);
+
+  it("does not fail the answer over another visitor's unreadable row", async () => {
+    expect(await run(["801"], named("999"))).toEqual({ status: "missing" });
+  });
+
+  it("fails the answer over an unreadable row with no record id", async () => {
+    expect(await run(["801"], named(null))).toEqual({ status: "read_failed" });
+  });
+
+  it("fails the answer over an unreadable row that is in the allowed list", async () => {
+    expect(await run(["801"], named("801"))).toEqual({ status: "read_failed" });
+  });
+
+  it("without an allowed list (local) any unreadable row still fails the answer", async () => {
+    const { deps } = setup({}, listed(named("999")));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "read_failed" });
   });
 });

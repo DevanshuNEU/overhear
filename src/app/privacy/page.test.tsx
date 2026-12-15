@@ -84,6 +84,13 @@ describe("/privacy", () => {
     }
   });
 
+  it("says exactly what the demo clinic's log and booking rows hold", () => {
+    const hosted = (PRIVACY_WORDS.sections.demo.points ?? []).join(" ");
+    expect(hosted).toContain("a name and date of birth a caller says, and the last four digits of the test patient’s phone number on file");
+    expect(hosted).not.toContain("digits of a phone number a caller says");
+    expect(hosted).toContain("holds the call’s id, which is cleared once the booking is 24 hours old");
+  });
+
   it("states the claims the code backs", () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
     render(<PrivacyPage />);

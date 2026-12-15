@@ -129,7 +129,7 @@ const pacific = (read: FoundRead) => read.startLocal === null || (read.startOffs
 type Sent = { dropped: boolean; status: number; text: string };
 type Run = { callId: string; signal: AbortSignal };
 type Day = { kind: "free" } | { kind: "unavailable" } | { kind: "taken"; recordId: string | null };
-type Local = { id: string; slotId: string; patientId: string; status: string; odPatNum: number | null; odTag: string | null };
+type Local = { id: string; slotId: string; patientId: string; status: string; odPatNum: number | null; odTag: string | null; odCallId: string | null };
 
 export function createOpenDentalWriter(options: WriterOptions) {
   // A local copy only reads the clinic's schedule. No writer exists there, however it was set up.
@@ -290,7 +290,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
   async function ownRow(aptNum: string, x: any = db): Promise<Local | undefined> {
     const [row] = await x.select({
       id: appointments.id, slotId: appointments.slotId, patientId: appointments.patientId, status: appointments.status,
-      odPatNum: appointments.odPatNum, odTag: appointments.odTag,
+      odPatNum: appointments.odPatNum, odTag: appointments.odTag, odCallId: appointments.odCallId,
     }).from(appointments).where(and(eq(appointments.odAptNum, Number(aptNum)), eq(appointments.status, "booked")));
     return row as Local | undefined;
   }
@@ -391,7 +391,7 @@ export function createOpenDentalWriter(options: WriterOptions) {
         }
         // The row exists on Open Dental from here on, so the local slot is not given back whatever happens next.
         keepClaim = true;
-        await db.insert(appointments).values({ slotId, patientId, odAptNum: aptNum, odPatNum: patient.patNum, odTag: tag });
+        await db.insert(appointments).values({ slotId, patientId, odAptNum: aptNum, odPatNum: patient.patNum, odTag: tag, odCallId: callId });
         return { ok: true, appointmentId: String(aptNum) };
       } catch {
         if (!keepClaim) await releaseSlot(slotId).catch(() => undefined);
@@ -407,6 +407,9 @@ export function createOpenDentalWriter(options: WriterOptions) {
       try {
         const local = await ownRow(aptNum);
         if (!local) return { ok: false };
+        // Everyone who verifies as a persona is that persona, so the booking must be this call's own. Checked first, so any
+        // booking that is not this call's gets the same answer as no booking, whoever it belongs to.
+        if (local.odCallId !== callId) return { ok: false };
         if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
         const checked = await checkOurRow(run, aptNum, local);
         if (checked.kind === "failed") return checked.result;
@@ -446,6 +449,9 @@ export function createOpenDentalWriter(options: WriterOptions) {
       try {
         const local = await ownRow(aptNum);
         if (!local) return { ok: false };
+        // Everyone who verifies as a persona is that persona, so the booking must be this call's own. Checked first, so any
+        // booking that is not this call's gets the same answer as no booking, whoever it belongs to.
+        if (local.odCallId !== callId) return { ok: false };
         if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
         const [claimed] = await db.update(appointmentSlots).set({ status: "booked" })
           .where(and(eq(appointmentSlots.id, newSlotId), eq(appointmentSlots.status, "open"))).returning();

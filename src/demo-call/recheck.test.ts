@@ -45,9 +45,18 @@ const listed = (...reads: ScheduleRead[]): DayListing => ({ outcome: "listed", r
 const READ_FAILED: DayListing = { outcome: "could_not_read", reason: "office_unreachable", error: { code: "office_unreachable", message: "x", fix: "y" }, readAtMs: NOW };
 
 let listRange: ReturnType<typeof vi.fn<NonNullable<ScheduleReader["listRange"]>>>;
+/** A second call of the same browser. Its report says it booked every appointment number a test might list. */
+const SECOND = "call_aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const second = (): CallReport => {
+  const r = structuredClone(NEVER);
+  r.callId = SECOND;
+  for (let i = 400; i < 1400; i++) r.evidence.items.push({ kind: "schedule_read", seq: 9000 + i, row: { id: String(i) } } as unknown as CallReport["evidence"]["items"][number]);
+  return r;
+};
 const deps = (over: Partial<RecheckDeps> = {}): RecheckDeps => ({
   now: () => NOW,
-  report: () => NEVER,
+  report: (id) => (id === SECOND ? second() : NEVER),
+  vouchedCallIds: [SECOND],
   backend: "opendental",
   reader: async () => ({ source: "opendental", readById: vi.fn(), listDay: vi.fn(), listRange }),
   providers: async () => ({ v: 1, status: "read", list: [{ id: "2", names: ["Dr. Nair", "Asha Nair"] }, { id: "3", names: ["Dr. Osei"] }] }),

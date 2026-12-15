@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { and, eq, gte } from "drizzle-orm";
 import { createTestDb } from "@/db/testing";
-import { actionEvents, appointmentSlots, calls, patients, providers, qaScores } from "@/db/schema";
+import { actionEvents, appointments, appointmentSlots, calls, patients, providers, qaScores } from "@/db/schema";
 import { makeClinicService } from "@/clinic/service";
 import { ensureDemoData, __resetThrottleForTests } from "./ensure";
 
@@ -71,5 +71,26 @@ describe("ensureDemoData purge", () => {
     expect((await ctx.db.select().from(actionEvents)).map((r) => r.callId)).toEqual(["new"]);
     expect(await ctx.db.select().from(calls)).toHaveLength(0);
     expect(await ctx.db.select().from(qaScores)).toHaveLength(0);
+  });
+});
+
+describe("ensureDemoData purge of call ids", () => {
+  it("clears od_call_id on bookings older than a day and keeps it on newer ones", async () => {
+    ctx = await createTestDb();
+    const [p] = await ctx.db.insert(providers).values({ name: "Dr. Demo", specialty: "Family Medicine" }).returning();
+    const slots = await ctx.db.insert(appointmentSlots).values([1, 2].map((h) => ({ providerId: p.id, startsAt: new Date(at.getTime() + h * 86_400_000), status: "booked" as const }))).returning();
+    const [pat] = await ctx.db.insert(patients).values({ name: "Pat Example", dob: "1994-07-14" }).returning();
+    const hoursAgo = (h: number) => new Date(at.getTime() - h * 3600_000);
+    await ctx.db.insert(appointments).values([
+      { slotId: slots[0].id, patientId: pat.id, odAptNum: 1, odCallId: "call_old", createdAt: hoursAgo(25) },
+      { slotId: slots[1].id, patientId: pat.id, odAptNum: 2, odCallId: "call_new", createdAt: hoursAgo(23) },
+    ]);
+
+    await ensureDemoData(ctx.db, clockAt(at));
+
+    const rows = await ctx.db.select().from(appointments);
+    expect(rows.find((r) => r.odAptNum === 1)?.odCallId).toBeNull();
+    expect(rows.find((r) => r.odAptNum === 2)?.odCallId).toBe("call_new");
+    expect(rows).toHaveLength(2);
   });
 });

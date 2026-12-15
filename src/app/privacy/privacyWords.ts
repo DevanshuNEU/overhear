@@ -100,7 +100,7 @@ const demo: PlainSection = {
     "The demo clinic uses made-up patients. Its bookings go only into Open Dental’s public test database. Each booking is tagged as a demo booking, and the demo makes only a limited number each day.",
     "The demo never asks for a Retell key or for real patient details. Use the test patient shown beside the call button. If you say your own details on a call anyway, they are logged like the rest.",
     "Overhear keeps the result of your call in memory and shows it only to your browser. It is dropped once it is an hour old, the next time it is looked up, and a restart forgets it. Overhear does not write your call to disk or to a database. A cookie in your browser, kept for an hour, remembers which calls are yours.",
-    "The demo clinic logs each request its phone assistant makes, including a name and date of birth a caller says. The schedule readings taken after your call are stored too. Both are deleted once they are 24 hours old, and the cleanup runs every hour.",
+    "The demo clinic logs each request its phone assistant makes, including a name and date of birth a caller says, and the last four digits of the test patient’s phone number on file. The schedule readings taken after your call are stored too. Both are deleted once they are 24 hours old, and the cleanup runs every hour. The booking the call made also holds the call’s id, which is cleared once the booking is 24 hours old.",
     "Retell records calls on the demo account, and the account is the project’s own. Whoever runs the demo can open every recording and transcript.",
   ],
   checked: ["src/demo-call/store.ts", "src/demo/ensure.ts", "src/demo/retention.ts", "src/clinic/opendental-writer.ts", "src/demo-call/cookie.ts"],
