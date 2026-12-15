@@ -67,9 +67,11 @@ export function recheckRebooking(callId: string, key: string, rebookedAtMs: numb
     reader: deps.reader ?? (async () => createOpenDentalReader({ keys: await resolveOdKeys(), gateName: "recheck" })),
     providers: deps.providers ?? (async () => demoClinicProviders((await import("@/db/client")).db)),
     defaultTz: DEFAULT_TZ,
-    allowedVisits: (now) => vouched.flatMap((id) => {
-      const r = deps.report ? deps.report(id) : cachedDemoReport(id, now);
-      return r ? bookedByCall(r) : [];
-    }),
+    allowedVisits: (now) => {
+      const reports = vouched.map((id) => (deps.report ? deps.report(id) : cachedDemoReport(id, now)));
+      return { ids: reports.flatMap((r) => (r ? bookedByCall(r) : [])), complete: reports.every((r) => r !== undefined) };
+    },
+    // Askers vouching for different calls have different allowed lists, so they never share a kept answer.
+    scope: [...vouched].sort().join(","),
   });
 }

@@ -175,16 +175,32 @@ describe("allowedVisits", () => {
   it("counts only visits in the allowed list, and says missing otherwise", async () => {
     const mine = row({ recordId: "801" });
     const theirs = row({ recordId: "802", startLocal: "2027-02-20 09:00:00" });
-    const a = setup({ allowedVisits: () => ["801"] }, listed(theirs, mine));
+    const a = setup({ allowedVisits: () => ({ ids: ["801"], complete: true }) }, listed(theirs, mine));
     expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, a.deps)).toMatchObject({ status: "found", startLocal: "2027-02-22 09:00:00" });
-    const b = setup({ allowedVisits: () => [] }, listed(theirs, mine));
+    const b = setup({ allowedVisits: () => ({ ids: [], complete: true }) }, listed(theirs, mine));
     expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, b.deps)).toEqual({ status: "missing" });
+  });
+
+  it("says cant_check, not missing, when a vouched call's bookings are no longer known", async () => {
+    const theirs = row({ recordId: "802" });
+    const gone = setup({ allowedVisits: () => ({ ids: ["801"], complete: false }) }, listed(theirs));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, gone.deps)).toEqual({ status: "cant_check" });
+    const stillFound = setup({ allowedVisits: () => ({ ids: ["801"], complete: false }) }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, stillFound.deps)).toMatchObject({ status: "found" });
+  });
+
+  it("never hands an answer kept for one scope to another", async () => {
+    const state = newThrottleState();
+    const wide = setup({ allowedVisits: () => ({ ids: ["801"], complete: true }), scope: "a,b" }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(state, NEVER.callId, KEY, wide.deps)).toMatchObject({ status: "found" });
+    const narrow = setup({ allowedVisits: () => ({ ids: [], complete: true }), scope: "a" }, listed(row({ recordId: "801" })));
+    expect(await recheckThrottled(state, NEVER.callId, KEY, narrow.deps)).toEqual({ status: "missing" });
   });
 });
 
 describe("an unreadable row under an allowed list", () => {
   const named = (id: string | null): ScheduleRead => ({ ...(unreadable as object), recordId: id } as ScheduleRead);
-  const run = (allowed: string[], ...reads: ScheduleRead[]) => recheckThrottled(newThrottleState(), NEVER.callId, KEY, setup({ allowedVisits: () => allowed }, listed(...reads)).deps);
+  const run = (allowed: string[], ...reads: ScheduleRead[]) => recheckThrottled(newThrottleState(), NEVER.callId, KEY, setup({ allowedVisits: () => ({ ids: allowed, complete: true }) }, listed(...reads)).deps);
 
   it("does not fail the answer over another visitor's unreadable row", async () => {
     expect(await run(["801"], named("999"))).toEqual({ status: "missing" });
