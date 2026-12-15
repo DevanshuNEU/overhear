@@ -1,4 +1,4 @@
-// "Remove everything Overhear saved on this computer": the one action that leaves the copy in its first-run state.
+// "Remove everything Overhear saved on this computer": the one action that leaves nothing of what Overhear itself saved.
 //
 // Everything Overhear writes under the private folder (OVERHEAR_HOME, default ~/.overhear). This list is the result of reading
 // every write in src/ (writePrivateFile and ensurePrivateDir are the only writers):
@@ -60,7 +60,11 @@ export type RemovalGroup = (typeof REMOVAL_GROUPS)[number];
 export type RemovalResult = { removed: RemovalGroup[]; failed: RemovalGroup[] };
 
 /** How long each wait lasts: a running tick, then the check saves, the pin saves and the call-back writes. */
-const WAIT_MS = 3_000;
+let waitMs = 3_000;
+/** Shortens the waits so a test of a save that never ends does not take seconds. Pass nothing to go back. For tests. */
+export function tuneRemovalWaitForTests(ms = 3_000): void {
+  waitMs = ms;
+}
 
 const errno = (err: unknown) => (err as NodeJS.ErrnoException).code;
 const isGone = (err: unknown) => errno(err) === "ENOENT" || errno(err) === "ENOTDIR";
@@ -70,8 +74,11 @@ const CHECK_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*-\d+\.json$/;
 /** A pin file: `pin-<id>.json` (src/pinned/store.ts). */
 const PIN_FILE = /^pin-.+\.json$/;
 const PROVIDERS_FILE = "providers.json";
-/** A temp file of the folder stores: `.<name>.json.<16 hex>.tmp`. */
-const TEMP_FILE = /^\.[A-Za-z0-9_][A-Za-z0-9_.-]*\.json\.[0-9a-f]{16}\.tmp$/;
+/** The temp file a writer makes for a target name: `.<name>.<16 hex>.tmp`. Built from the folder's own target names, so a stranger's .tmp file never matches. */
+const tempOf = (target: RegExp): RegExp => new RegExp(`^\\.(?:${target.source.replace(/^\^|\$$/g, "")})\\.[0-9a-f]{16}\\.tmp$`);
+const CHECK_TEMP = tempOf(new RegExp(`^(?:${CHECK_FILE.source.replace(/^\^|\$$/g, "")}|providers\\.json)$`));
+const ROW_TEMP = tempOf(ROW_FILE);
+const PIN_TEMP = tempOf(PIN_FILE);
 const RETELL_KEY_FILE = /^config\.json$/;
 const RETELL_KEY_TEMP = tempNamePattern("config.json");
 const OD_KEYS_FILE = /^opendental\.json$/;
@@ -79,9 +86,9 @@ const OD_KEYS_TEMP = tempNamePattern("opendental.json");
 
 const isRetellName = (name: string) => RETELL_KEY_FILE.test(name) || RETELL_KEY_TEMP.test(name);
 const isOpenDentalName = (name: string) => OD_KEYS_FILE.test(name) || OD_KEYS_TEMP.test(name);
-const isCheckName = (name: string) => CHECK_FILE.test(name) || name === PROVIDERS_FILE || TEMP_FILE.test(name);
-const isRowName = (name: string) => ROW_FILE.test(name) || TEMP_FILE.test(name);
-const isPinName = (name: string) => PIN_FILE.test(name) || TEMP_FILE.test(name);
+const isCheckName = (name: string) => CHECK_FILE.test(name) || name === PROVIDERS_FILE || CHECK_TEMP.test(name);
+const isRowName = (name: string) => ROW_FILE.test(name) || ROW_TEMP.test(name);
+const isPinName = (name: string) => PIN_FILE.test(name) || PIN_TEMP.test(name);
 
 /** True when the folder is there and is a real folder of this user's. False when it is missing. Throws when it is not safe to touch. */
 async function isSafeFolder(dir: string): Promise<boolean> {
@@ -199,15 +206,24 @@ export async function removeEverything(): Promise<RemovalResult> {
   startRemoval();
   try {
     clearMemory();
-    // Each wait has its own bound, so one that runs out does not shorten the next.
-    const tickDone = await within(whenTickIdle, WAIT_MS);
-    await within(whenCheckSavesIdle, WAIT_MS);
-    await within(whenPinSavesIdle, WAIT_MS);
-    await within(whenDeskWritesIdle, WAIT_MS);
+    // Each wait has its own bound, so one that runs out does not shorten the next. A save that was admitted before the removal began
+    // and is still pending when its wait ends may still land after the files are gone, so the group it writes to is not reported
+    // as removed: it comes back as failed, and the person is told to try again.
+    const stuck = new Set<RemovalGroup>();
+    const tickDone = await within(whenTickIdle, waitMs);
+    if (!tickDone) stuck.add("checks");
+    if (!(await within(whenCheckSavesIdle, waitMs))) stuck.add("checks");
+    if (!(await within(whenPinSavesIdle, waitMs))) stuck.add("kept_tests");
+    if (!(await within(whenDeskWritesIdle, waitMs))) stuck.add("call_backs");
     // A tick still running keeps its gates (and so its 5 s spacing); it drops them when it ends.
     if (tickDone) forgetAllGates();
     clearMemory();
-    return await removeFiles();
+    const out = await removeFiles();
+    if (stuck.size === 0) return out;
+    return {
+      removed: out.removed.filter((g) => !stuck.has(g)),
+      failed: REMOVAL_GROUPS.filter((g) => out.failed.includes(g) || stuck.has(g)),
+    };
   } finally {
     finishRemoval();
     forgetTickState();

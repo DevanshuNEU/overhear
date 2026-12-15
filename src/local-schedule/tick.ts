@@ -51,6 +51,7 @@ export function resetTickForTests(): void {
   const s = state();
   s.running = false;
   s.lastStartMs = null;
+  s.inflight = null;
   resetProvidersAttemptsForTests();
   if (s.timer !== null) clearTimeout(s.timer);
   s.timer = null;

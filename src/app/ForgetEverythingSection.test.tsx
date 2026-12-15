@@ -29,6 +29,29 @@ describe("the remove-everything section", () => {
     expect(calls).toEqual([]);
   });
 
+  it("does not claim a clean slate: it says the policy file and other files stay", () => {
+    render(<ForgetEverythingSection />);
+    expect(screen.getByText(/policy file \(policy\.json\) and any other files you keep in that folder stay/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("never been set up");
+  });
+
+  it("tells its parent once everything is removed, and not when it failed", async () => {
+    const removed = vi.fn();
+    render(<ForgetEverythingSection onRemoved={removed} />);
+    fireEvent.click(start());
+    fireEvent.click(screen.getByRole("button", { name: FORGET_WORDS.confirm }));
+    await screen.findByText(FORGET_WORDS.done);
+    expect(removed).toHaveBeenCalledTimes(1);
+    cleanup();
+    removed.mockClear();
+    answer = () => new Response("{}", { status: 500 });
+    render(<ForgetEverythingSection onRemoved={removed} />);
+    fireEvent.click(start());
+    fireEvent.click(screen.getByRole("button", { name: FORGET_WORDS.confirm }));
+    await screen.findByRole("alert");
+    expect(removed).not.toHaveBeenCalled();
+  });
+
   it("asks first, in place, and Keep it goes back without sending anything", () => {
     render(<ForgetEverythingSection />);
     fireEvent.click(start());

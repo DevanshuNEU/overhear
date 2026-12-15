@@ -11,7 +11,7 @@ export const FORGET_WORDS = {
   heading: "Remove everything Overhear saved",
   intro: "Use this when you stop using Overhear, or hand this computer to someone else. It removes all of these from this computer:",
   goes: ["Your Retell key", "Your Open Dental keys and the list of doctors read with them", "The schedule checks", "The call-back marks", "The kept tests"],
-  stays: "The calls in Retell and the appointments in Open Dental are not touched. Overhear is left as if it had never been set up.",
+  stays: "The calls in Retell and the appointments in Open Dental are not touched. Your policy file (policy.json) and any other files you keep in that folder stay.",
   button: "Remove everything",
   ask: "Remove everything Overhear saved on this computer? This can’t be undone.",
   confirm: "Yes, remove everything",
@@ -53,7 +53,7 @@ type Phase = "idle" | "asking" | "removing" | "done" | "failed" | "refused" | "d
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent disabled:cursor-default disabled:text-report-muted";
 
-export function ForgetEverythingSection() {
+export function ForgetEverythingSection({ onRemoved }: { onRemoved?: () => void } = {}) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [failedText, setFailedText] = useState<string>(FORGET_WORDS.failed);
   const touched = useRef(false);
@@ -80,6 +80,7 @@ export function ForgetEverythingSection() {
       });
       if (res.ok) {
         setPhase("done");
+        onRemoved?.();
       } else if (res.status >= 500) {
         const body: unknown = await res.json().catch(() => null);
         const named = typeof body === "object" && body !== null ? failedSentence((body as { failed?: unknown }).failed) : null;

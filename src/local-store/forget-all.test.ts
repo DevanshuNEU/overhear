@@ -418,3 +418,29 @@ describe("the home folder guard", () => {
     expect(fs.existsSync(path.join(home, "config.json"))).toBe(true);
   });
 });
+
+describe("temp files that are not Overhear's", () => {
+  it("survive in every folder, while Overhear's own temp files go", async () => {
+    await fillHome();
+    const foreign = ".notes.json.0123456789abcdef.tmp";
+    for (const dir of ["checks", "callbacks", "pinned"]) write(`${dir}/${foreign}`, "keep");
+    write(".notes.json.0123456789abcdef.tmp", "keep");
+    // Another store's temp name in this store's folder is not this store's either.
+    write("pinned/.call_a-1.json.0123456789abcdef.tmp", "keep");
+    write("checks/.pin-abc.json.0123456789abcdef.tmp", "keep");
+    write("callbacks/.providers.json.0123456789abcdef.tmp", "keep");
+    const out = await removeEverything();
+    expect(out.failed).toEqual([]);
+    expect(names("checks")).toEqual([foreign, ".pin-abc.json.0123456789abcdef.tmp"]);
+    expect(names("callbacks")).toEqual([foreign, ".providers.json.0123456789abcdef.tmp"]);
+    expect(names("pinned")).toEqual([".call_a-1.json.0123456789abcdef.tmp", foreign]);
+    expect(names()).toContain(foreign);
+  });
+
+  it("a providers temp file goes with the checks", async () => {
+    write("checks/.providers.json.0123456789abcdef.tmp");
+    write("callbacks/.call_a.booked_on_schedule.0.json.0123456789abcdef.tmp");
+    expect((await removeEverything()).removed.sort()).toEqual(["call_backs", "checks"]);
+    expect(names()).toEqual([]);
+  });
+});
