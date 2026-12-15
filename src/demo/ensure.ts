@@ -7,10 +7,10 @@
 // slots to book into, topping slots up only when they run low (they go stale by
 // date and get consumed as people book). Everything here is idempotent and
 // throttled so the dashboard's 5-second auto-refresh does not hammer the DB.
-import { and, eq, gte, inArray, isNotNull, lt, notExists } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, notExists, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { actionEvents, appointmentSlots, appointments, calls, patients, providers, qaScores, scheduleReads } from "@/db/schema";
-import { DEMO_PERSONAS } from "./personas";
+import { DEMO_PERSONAS, RETIRED_PERSONAS, retiredKey } from "./personas";
 import { inClinicHours, localDate, zonedInstant } from "@/lib/clinic-time";
 
 // Regenerate the rolling window whenever fewer than this many future open slots
@@ -34,6 +34,7 @@ export async function ensureDemoData(db: DB | any, now: () => Date = () => new D
   lastRun = ts;
 
   await purge(db, now());
+  await retirePersonas(db);
   await ensurePersonas(db);
   await ensureSlots(db, now);
 }
@@ -56,6 +57,36 @@ export async function purge(db: DB | any, nowDate: Date): Promise<void> {
 // A slot an appointment row points at (a cancelled one reopens its slot) cannot be deleted: the foreign key refuses.
 const unreferenced = (db: DB | any) =>
   notExists(db.select({ id: appointments.id }).from(appointments).where(eq(appointments.slotId, appointmentSlots.id)));
+
+/**
+ * Removes every patient in RETIRED_PERSONAS (matched by exact name and birth date, so no one else), in foreign-key order:
+ * their calls' request-log rows and schedule reads, their bookings (a booked one reopens its slot first), then the patient.
+ * Idempotent: with no such patient it reads the patient list and stops. It never writes to Open Dental.
+ */
+export async function retirePersonas(db: DB | any, list: { sha256: string }[] = RETIRED_PERSONAS): Promise<void> {
+  const retired = new Set(list.map((r) => r.sha256));
+  const all: { id: string; name: string; dob: string }[] = await db.select({ id: patients.id, name: patients.name, dob: patients.dob }).from(patients);
+  const gone = all.filter((p) => retired.has(retiredKey(p.name, p.dob)));
+  if (gone.length === 0) return;
+  const ids = gone.map((p) => p.id);
+  await db.transaction(async (tx: any) => {
+    // Calls that verified as this patient (the result carries the id), or that said this exact name and birth date.
+    const said = gone.map((p) => and(sql`lower(trim(${actionEvents.args}->>'name')) = ${p.name.toLowerCase()}`, sql`${actionEvents.args}->>'dob' = ${p.dob}`));
+    const events = await tx
+      .select({ callId: actionEvents.callId })
+      .from(actionEvents)
+      .where(or(inArray(sql`${actionEvents.result}->>'patientId'`, ids), ...said));
+    const callIds = [...new Set<string>(events.map((e: { callId: string }) => e.callId))];
+    if (callIds.length > 0) {
+      await tx.delete(scheduleReads).where(inArray(scheduleReads.callId, callIds));
+      await tx.delete(actionEvents).where(inArray(actionEvents.callId, callIds));
+    }
+    const booked = await tx.select({ slotId: appointments.slotId }).from(appointments).where(and(inArray(appointments.patientId, ids), eq(appointments.status, "booked")));
+    if (booked.length > 0) await tx.update(appointmentSlots).set({ status: "open" }).where(inArray(appointmentSlots.id, booked.map((b: { slotId: string }) => b.slotId)));
+    await tx.delete(appointments).where(inArray(appointments.patientId, ids));
+    await tx.delete(patients).where(inArray(patients.id, ids));
+  });
+}
 
 async function ensurePersonas(db: DB | any): Promise<void> {
   for (const persona of DEMO_PERSONAS) {

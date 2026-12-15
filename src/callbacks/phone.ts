@@ -4,7 +4,7 @@ import { personaPhone } from "@/demo/personas";
 import type { CallReport } from "@/report/schema";
 import type { CallMeta } from "./rows";
 
-/** "(415) 555-0142" from ten or eleven digits (a leading US 1 is dropped). Anything else is shown as it came, trimmed. */
+/** "(415) 555-0199" from ten or eleven digits (a leading US 1 is dropped). Anything else is shown as it came, trimmed. */
 export function formatPhone(raw: string): string {
   const d = raw.replace(/\D/g, "");
   const ten = d.length === 11 && d.startsWith("1") ? d.slice(1) : d;

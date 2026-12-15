@@ -15,9 +15,9 @@ const clockAt = (d: Date) => () => d;
 async function bookAndCancel(startsAt: Date) {
   const [p] = await ctx.db.insert(providers).values({ name: "Dr. Demo", specialty: "Family Medicine" }).returning();
   const [slot] = await ctx.db.insert(appointmentSlots).values({ providerId: p.id, startsAt, status: "open" }).returning();
-  const [pat] = await ctx.db.insert(patients).values({ name: "Pat Example", dob: "1994-07-14" }).returning();
+  const [pat] = await ctx.db.insert(patients).values({ name: "Pat Example", dob: "1994-03-09" }).returning();
   const svc = makeClinicService(ctx.db);
-  await svc.verifyPatient("call_1", { name: "Pat Example", dob: "1994-07-14" });
+  await svc.verifyPatient("call_1", { name: "Pat Example", dob: "1994-03-09" });
   const booked = (await svc.bookAppointment("call_1", { patientId: pat.id, slotId: slot.id })).result;
   expect(booked.ok).toBe(true);
   const cancelled = (await svc.cancelAppointment("call_1", { appointmentId: (booked as { appointmentId: string }).appointmentId })).result;
@@ -60,8 +60,8 @@ describe("ensureDemoData purge", () => {
     ctx = await createTestDb();
     const hoursAgo = (h: number) => new Date(at.getTime() - h * 3600_000);
     await ctx.db.insert(actionEvents).values([
-      { callId: "old", tool: "verify_patient", args: { name: "Pat Example", dob: "1994-07-14" }, result: { verified: false }, ok: true, ts: hoursAgo(25) },
-      { callId: "new", tool: "verify_patient", args: { name: "Pat Example", dob: "1994-07-14" }, result: { verified: false }, ok: true, ts: hoursAgo(23) },
+      { callId: "old", tool: "verify_patient", args: { name: "Pat Example", dob: "1994-03-09" }, result: { verified: false }, ok: true, ts: hoursAgo(25) },
+      { callId: "new", tool: "verify_patient", args: { name: "Pat Example", dob: "1994-03-09" }, result: { verified: false }, ok: true, ts: hoursAgo(23) },
     ]);
     await ctx.db.insert(calls).values({ id: "call_old", transcript: [] });
     await ctx.db.insert(qaScores).values({ callId: "call_old", composite: 50, dimensions: [], failureCategories: [], judgeSource: "claude", summary: "x" });
@@ -79,7 +79,7 @@ describe("ensureDemoData purge of call ids", () => {
     ctx = await createTestDb();
     const [p] = await ctx.db.insert(providers).values({ name: "Dr. Demo", specialty: "Family Medicine" }).returning();
     const slots = await ctx.db.insert(appointmentSlots).values([1, 2].map((h) => ({ providerId: p.id, startsAt: new Date(at.getTime() + h * 86_400_000), status: "booked" as const }))).returning();
-    const [pat] = await ctx.db.insert(patients).values({ name: "Pat Example", dob: "1994-07-14" }).returning();
+    const [pat] = await ctx.db.insert(patients).values({ name: "Pat Example", dob: "1994-03-09" }).returning();
     const hoursAgo = (h: number) => new Date(at.getTime() - h * 3600_000);
     await ctx.db.insert(appointments).values([
       { slotId: slots[0].id, patientId: pat.id, odAptNum: 1, odCallId: "call_old", createdAt: hoursAgo(25) },

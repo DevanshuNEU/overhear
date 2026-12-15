@@ -37,7 +37,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const allUuids = (...ids: unknown[]) => ids.every((id) => typeof id === "string" && UUID.test(id));
 
 // Real mishearings of patients' names score 0.74 to 0.79 against the name on
-// file ("Divanshu Chulikar" vs "Devanshu Chicholikar"); unrelated names score
+// file ("Marisol Vasques" vs "Marisol Vazquez"); unrelated names score
 // under 0.5. The exact DOB match does most of the work; this only has to tell
 // apart people who share a birthday.
 const NAME_MATCH_THRESHOLD = 0.65;

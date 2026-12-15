@@ -110,7 +110,7 @@ afterEach(() => {
 
 describe("the demo call band", () => {
   const DOCTORS = DEMO_PROVIDERS.map((p) => p.name);
-  const FIRST = DEMO_PERSONAS.find((p) => p.name !== "Devanshu Chicholikar")!;
+  const FIRST = DEMO_PERSONAS[0];
 
   it("idle: the heading, the lead and three numbered steps that name the first test patient, in that order", () => {
     fakeServer();
@@ -155,7 +155,7 @@ describe("the demo call band", () => {
     expect(screen.getByRole("button", { name: WORDS.call }).compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("idle: the sheet names the first test patient, born date and the name as letter chips, never the excluded name", () => {
+  it("idle: the sheet names the first test patient, born date and the name as letter chips", () => {
     fakeServer();
     render(<DemoCallBand />);
     const sheet = screen.getByRole("complementary", { name: "Keep this open on the call" });
@@ -165,8 +165,7 @@ describe("the demo call band", () => {
     // No letter chips: the spelling is one plain line under the birth date.
     expect(within(sheet).queryByRole("img")).toBeNull();
     expect(within(sheet).getByText("If asked to spell it: M-A-Y-A, S-H-A-H.")).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Devanshu|Chicholikar|D, E, V/);
-    expect(DEMO_PERSONAS.map((p) => p.name)).toContain("Devanshu Chicholikar");
+    expect(document.body.textContent).not.toMatch(/D, E, V/);
   });
 
   it("idle: the sheet's facts come from the shared provider list, with the zone and what Riley can't do", () => {
