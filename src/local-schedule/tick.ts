@@ -5,6 +5,7 @@
 // - The reader's own gate spaces its GETs at least 5 s apart and retries; runDue makes one read per due check.
 // - After the reads, every call that has checks is judged again (rejudge.ts): its verdict follows what the clinic's schedule showed.
 // - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
+import { removalEpoch } from "@/local-store/removal-epoch";
 import { isLocalMode } from "@/pull/local";
 import { pulledChecking, pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
@@ -55,9 +56,26 @@ export function resetTickForTests(): void {
   s.timer = null;
 }
 
-/** Resolves when no tick is running. For tests. */
+/** Drops the tick's own memory: when it last ran, a waiting kick and the last provider attempt. Used when everything Overhear saved is removed. */
+export function forgetTickState(): void {
+  resetTickForTests();
+}
+
+/** Resolves when no tick is running. */
 export async function whenTickIdle(): Promise<void> {
   await state().inflight;
+}
+
+/**
+ * The stores as this tick may use them: a save that comes after a removal of everything Overhear saved
+ * (src/local-store/removal-epoch.ts) is dropped, so a tick that was reading when the removal ran cannot write anything back.
+ */
+function whileNotRemoved(epoch: number, store: CheckStore, providers: ProvidersStore): { store: CheckStore; providers: ProvidersStore } {
+  const live = () => removalEpoch() === epoch;
+  return {
+    store: { list: () => store.list(), save: async (file) => (live() ? store.save(file) : undefined) },
+    providers: { load: () => providers.load(), save: async (entry) => (live() ? providers.save(entry) : undefined) },
+  };
 }
 
 /** The checks that are still being checked, by call id and seq. A store that cannot be listed counts as none. */
@@ -101,22 +119,24 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   // This tick does what a waiting one would have done.
   if (s.timer !== null) clearTimeout(s.timer);
   s.timer = null;
+  const epoch = removalEpoch();
   try {
-    const store = deps.store ?? localCheckStore;
+    const guarded = whileNotRemoved(epoch, deps.store ?? localCheckStore, deps.providers ?? localProvidersStore);
+    const store = guarded.store;
     // Without saved keys nothing can be read, so nothing is enrolled either: no files for a clinic that has not connected.
     let keys: OpenDentalKeys;
     try {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
       // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
-      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: deps.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
+      await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: guarded.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
     const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
     // The practice's providers, once, before the appointment reads, and only while there is something to check. A failure here
     // never stops the appointment reads.
-    const providers = deps.providers ?? localProvidersStore;
+    const providers = guarded.providers;
     const stampNow = deps.keysStamp ?? (() => readOpenDentalKeysStamp());
     const stamp = await stampNow();
     const before = await checkingNow(store);

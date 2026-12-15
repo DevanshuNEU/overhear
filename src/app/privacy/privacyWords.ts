@@ -72,9 +72,9 @@ const saved: PlainSection = {
   answer: "A folder called .overhear in your home folder, or the folder named by OVERHEAR_HOME.",
   after: [
     "The folder is closed to other accounts on this computer, and so is every file in it. Overhear will not save inside a folder that is part of a git repository.",
-    "Disconnect on the call list removes only the Retell key. Disconnect in Open Dental settings removes the Open Dental keys and the provider list. Neither removes the check files, call-back files or kept tests. Those go when you delete their folder.",
+    "Disconnect on the call list removes only the Retell key. Disconnect in Open Dental settings removes the Open Dental keys and the provider list. To remove all of it, use Remove everything Overhear saved at the bottom of Open Dental settings: it removes both keys, the check files, the call-back files and the kept tests, and empties what Overhear holds in memory. It touches only Overhear’s own files, so anything else you keep in that folder stays. Your calls in Retell and your appointments in Open Dental are not touched.",
   ],
-  checked: ["src/local-store/private-dir.ts", "src/schedule/check-file.ts", "src/callbacks/store.ts", "src/pinned/store.ts"],
+  checked: ["src/local-store/private-dir.ts", "src/schedule/check-file.ts", "src/callbacks/store.ts", "src/pinned/store.ts", "src/local-store/forget-all.ts"],
 };
 
 const names: PlainSection = {

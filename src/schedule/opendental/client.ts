@@ -127,6 +127,11 @@ export function forgetGatesFor(keys: OpenDentalKeys, name?: string): void {
   gates = new Map([...gates].filter(([id]) => !(id.endsWith(suffix) && (name === undefined || id === `${name}${suffix}`))));
 }
 
+/** Forgets every shared gate, and with them the keys they are named by. Used when everything Overhear saved is removed. */
+export function forgetAllGates(): void {
+  gates = new Map();
+}
+
 /** How many gates are held. For tests. */
 export function gateCountForTests(): number {
   return gates.size;
