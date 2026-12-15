@@ -53,7 +53,16 @@ type Phase = "idle" | "asking" | "removing" | "done" | "failed" | "refused" | "d
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent disabled:cursor-default disabled:text-report-muted";
 
-export function ForgetEverythingSection({ onRemoved }: { onRemoved?: () => void } = {}) {
+/** The groups that are gone after an answer from the route: all of them on success; on a partial failure, those not named in `failed`. */
+export function goneGroups(ok: boolean, body: unknown): string[] {
+  const all = Object.keys(GROUP_WORDS);
+  if (ok) return all;
+  const { failed, removed } = typeof body === "object" && body !== null ? (body as { failed?: unknown; removed?: unknown }) : {};
+  if (Array.isArray(failed) && failed.length > 0) return all.filter((g) => !failed.includes(g));
+  return Array.isArray(removed) ? all.filter((g) => removed.includes(g)) : [];
+}
+
+export function ForgetEverythingSection({ onRemoved }: { onRemoved?: (gone: string[]) => void } = {}) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [failedText, setFailedText] = useState<string>(FORGET_WORDS.failed);
   const touched = useRef(false);
@@ -80,9 +89,11 @@ export function ForgetEverythingSection({ onRemoved }: { onRemoved?: () => void 
       });
       if (res.ok) {
         setPhase("done");
-        onRemoved?.();
+        onRemoved?.(goneGroups(true, null));
       } else if (res.status >= 500) {
         const body: unknown = await res.json().catch(() => null);
+        const gone = goneGroups(false, body);
+        if (gone.length > 0) onRemoved?.(gone);
         const named = typeof body === "object" && body !== null ? failedSentence((body as { failed?: unknown }).failed) : null;
         setFailedText(named ?? FORGET_WORDS.failed);
         setPhase("failed");
