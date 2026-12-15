@@ -164,7 +164,7 @@ describe("keys already saved", () => {
   it("shows Connected with the last check, and no key fields", async () => {
     render(<OpenDentalSection />);
     const status = await screen.findByText(OPEN_DENTAL_WORDS.connected);
-    expect(status.closest("p")).toHaveTextContent(/Connected, last checked/);
+    expect(status.closest("p")).toHaveTextContent(/Connected, last checked .*\d{1,2}:\d{2} [AP]M [A-Z]{2,4}\./);
     expect(screen.queryByLabelText(OPEN_DENTAL_WORDS.developerLabel)).toBeNull();
   });
 

@@ -1,5 +1,6 @@
 // What the "Patients to call back" page says, worked out from callbackList: the headline, the status line and the words for
 // each row's call time. Pure: the clock and the sample ids come in. The page itself (src/app/callbacks) only lays this out.
+import { zoneLabel } from "@/lib/zone-label";
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
 import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
@@ -123,18 +124,18 @@ function fmt(ms: number, tz: string, opts: Intl.DateTimeFormatOptions): string {
   }
 }
 
-/** "Thu 4:12 PM" for a call in the last week, "Thu, Nov 12, 4:12 PM" for an older one, with the year when it is not this year. */
+/** "Thu 4:12 PM PT" for a call in the last week, "Thu, Nov 12, 4:12 PM PT" for an older one, with the year when it is not this year. The zone is the clinic's. */
 export function calledWords(ms: number, tz: string, nowMs: number): string {
-  const time = fmt(ms, tz, { hour: "numeric", minute: "2-digit" });
+  const time = `${fmt(ms, tz, { hour: "numeric", minute: "2-digit" })} ${zoneLabel(ms, tz)}`;
   const age = nowMs - ms;
   if (age >= 0 && age < 6 * 86_400_000) return `${fmt(ms, tz, { weekday: "short" })} ${time}`;
   const sameYear = fmt(ms, tz, { year: "numeric" }) === fmt(nowMs, tz, { year: "numeric" });
   return `${fmt(ms, tz, sameYear ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })}, ${time}`;
 }
 
-/** "7:02 AM" when the read was today, else with its day. */
+/** "7:02 AM PT" when the read was today, else with its day. The zone is the clinic's. */
 function checkedWords(ms: number, tz: string, nowMs: number): string {
-  const time = fmt(ms, tz, { hour: "numeric", minute: "2-digit" });
+  const time = `${fmt(ms, tz, { hour: "numeric", minute: "2-digit" })} ${zoneLabel(ms, tz)}`;
   const day = (t: number) => fmt(t, tz, { year: "numeric", month: "numeric", day: "numeric" });
   if (day(ms) === day(nowMs)) return time;
   const sameYear = fmt(ms, tz, { year: "numeric" }) === fmt(nowMs, tz, { year: "numeric" });

@@ -7,6 +7,7 @@
 // sentences reach the screen, never a body.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
+import { zoneLabel } from "@/lib/zone-label";
 import { SCHEDULE_KEYS_MESSAGE, type ScheduleKeysResult } from "@/schedule/opendental/key-words";
 
 export const OPEN_DENTAL_WORDS = {
@@ -51,9 +52,9 @@ function failureFor(error: ScheduleKeysResult): Failure {
 
 const SERVER_DOWN: Failure = { tone: "warning", message: OPEN_DENTAL_WORDS.serverDown, field: null };
 
-/** "Dec 14, 2026, 3:04 PM" in the person's own zone. */
+/** "Dec 14, 2026, 3:04 PM ET" in the person's own zone, named. */
 function when(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return `${new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} ${zoneLabel(ms)}`;
 }
 
 type Answer = { ok: true; checkedAtMs: number | null } | { ok: false; failure: Failure };

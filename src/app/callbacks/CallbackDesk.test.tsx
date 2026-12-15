@@ -110,7 +110,7 @@ describe("outcomes that leave the row open", () => {
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Left a message" }));
     const row = rowOf("Jordan Ellis");
-    expect(row.textContent).toMatch(/Left a message at \d{1,2}:\d{2} [AP]M\./);
+    expect(row.textContent).toMatch(/Left a message at \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\./);
     expect(within(row).getByRole("button", { name: "I'll call again Jordan Ellis" })).toBeInTheDocument();
     expect(headline()).toMatch(/^2 patients need a call back\./);
     expect(screen.queryByText("Done today")).toBeNull();
@@ -120,7 +120,7 @@ describe("outcomes that leave the row open", () => {
     open([NEVER]);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Couldn't reach" }));
-    expect(rowOf("Jordan Ellis").textContent).toMatch(/Couldn't reach Jordan at \d{1,2}:\d{2} [AP]M\./);
+    expect(rowOf("Jordan Ellis").textContent).toMatch(/Couldn't reach Jordan at \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\./);
   });
 
   it("keeps the earlier note after a second claim is handed back", async () => {
@@ -315,7 +315,7 @@ describe("send to your vendor", () => {
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/reports/${encodeURIComponent(NEVER.callId)}`);
     const row = rowOf("Jordan Ellis");
     await waitFor(() => expect(row.textContent).toContain("Link copied"));
-    expect(row.textContent).toMatch(/Link copied for your vendor at \d{1,2}:\d{2} [AP]M\./);
+    expect(row.textContent).toMatch(/Link copied for your vendor at \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\./);
     expect(headline()).toMatch(/^2 patients need a call back\./);
   });
 
@@ -377,7 +377,7 @@ describe("send to your vendor, local copy", () => {
     expect(screen.queryByRole("button", { name: /Copy link for your vendor/ })).toBeNull();
     const row = rowOf("Jordan Ellis");
     await waitFor(() => expect(row.textContent).toContain("Call id copied. Your vendor can find this call in Retell by its id."));
-    expect(row.textContent).toMatch(/Call id copied for your vendor at \d{1,2}:\d{2} [AP]M\./);
+    expect(row.textContent).toMatch(/Call id copied for your vendor at \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\./);
     expect(row.textContent).not.toContain("Link copied");
   });
 

@@ -118,7 +118,7 @@ export function patientStripOf(report: CallReport): PatientStrip {
   const patient = patientName(report);
   if (patient) strip.patient = patient;
   const { callStartMs } = report.evidence;
-  const when = callStartMs === null ? null : formatStarted(callStartMs, reportZone(report), false);
+  const when = callStartMs === null ? null : formatStarted(callStartMs, reportZone(report));
   if (when) strip.when = when;
   const kind = aboutKind(report);
   if (kind) strip.about = ABOUT_KIND[kind];

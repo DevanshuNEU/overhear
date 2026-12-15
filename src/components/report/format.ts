@@ -1,4 +1,5 @@
 // Formatting for the call detail screen: clock times and dates. Words live in src/report/labels.ts.
+import { zoneLabel } from "@/lib/zone-label";
 import { RAW_UNAVAILABLE } from "@/report/labels";
 
 /** A time inside the call as minutes and seconds: 142.6 becomes "2:22". */
@@ -20,15 +21,8 @@ export function reportZone(report: { timezone: string; policy: { schedule?: { pr
  */
 export function formatStarted(ms: number, timeZone: string, withZone = true): string | null {
   try {
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-      ...(withZone ? { timeZoneName: "short" as const } : {}),
-    }).format(ms);
+    const text = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone }).format(ms);
+    return withZone ? `${text} ${zoneLabel(ms, timeZone)}` : text;
   } catch {
     return null;
   }

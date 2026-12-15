@@ -51,7 +51,7 @@ describe("the call-back list: main", () => {
     expect(within(first).getByText("Schedule").nextElementSibling).toHaveTextContent("Nothing at that time. The booking was never made.");
     const link = within(first).getByRole("link", { name: "Open call with Jordan Ellis" });
     expect(link).toHaveAttribute("href", `/reports/${NEVER.callId}`);
-    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M\. Open call/);
+    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\. Open call/);
     // The reasons in the other kinds, in the words of the list.
     const all = list.textContent ?? "";
     expect(all).toContain("Booked twice");
@@ -164,7 +164,7 @@ describe("the call-back list: samples", () => {
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("Sample call");
     expect(item.textContent).not.toContain("Visit tomorrow");
-    expect(item.textContent).toMatch(/Patient called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+    expect(item.textContent).toMatch(/Patient called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M PT\./);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
     expect(screen.getByText(/made-up clinic/)).toBeInTheDocument();
   });
@@ -195,12 +195,12 @@ describe("the call-back list: the checked time", () => {
 
   it("says the day when the latest read was not today", () => {
     render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 12, 20) })} />);
-    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked Dec 11, \d{1,2}:\d{2} [AP]M\./);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked Dec 11, \d{1,2}:\d{2} [AP]M PT\./);
   });
 
   it("gives only the time when the read was today", () => {
     render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 11, 23) })} />);
-    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M\./);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M PT\./);
   });
 });
 
