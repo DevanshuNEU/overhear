@@ -1,8 +1,9 @@
 // @vitest-environment node
 // Retiring a demo patient on Open Dental (retirePatient in the writer), on the in-memory fake. Nothing touches the network.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/testing";
-import { appointmentSlots, appointments, patients, providers } from "@/db/schema";
+import { appointmentSlots, appointments, odWriteAttempts, patients, providers } from "@/db/schema";
 import { zonedInstant } from "@/lib/clinic-time";
 import { resetGatesForTests } from "@/schedule/opendental/client";
 import { createWritableFakeOpenDental, type WritableFakeOpenDental } from "./opendental-fake";
@@ -82,18 +83,13 @@ describe("retiring a patient on Open Dental", () => {
   });
 
   it("reports ok: false when Open Dental refuses or is unreachable, and retirePersonas then keeps the local rows", async () => {
-    const { writer, pat, retire } = await setup();
+    const { retire } = await setup();
     await db().update(patients).set({ odPatNum: 500 });
     fake.scriptWrite({ status: 400 }); // the Break is refused
     await retire();
     expect(await db().select().from(patients)).toHaveLength(1);
     expect(await db().select().from(appointments)).toHaveLength(1);
-    fake.scriptWrite("network");
-    await retire();
-    expect(await db().select().from(patients)).toHaveLength(1);
-    fake.scriptWrite("network");
-    expect(await writer.retirePatient(pat.id, [500], await aptsOf())).toEqual({ ok: false });
-    await retire(); // Open Dental is back
+    await retire(); // Open Dental is back: the Break and the rename are attempts 2 and 3, the last of the day
     expect(await db().select().from(patients)).toHaveLength(0);
   });
 
@@ -123,5 +119,36 @@ describe("retiring a patient on Open Dental", () => {
       process.env = saved;
     }
     expect(fake.writes.filter((w) => w.path.startsWith("/patients/"))).toHaveLength(0);
+  });
+
+  it("a PUT that always fails stops after 3 attempts in a day, keeps the local rows, and visitors can still book", async () => {
+    const { slots, retire } = await setup(); // the booking above took 2 attempts (patient, book)
+    await db().update(patients).set({ odPatNum: 500 });
+    fake.setStatus(1000, "Broken"); // only the patient rename is left to fail
+    fake.scriptWrite(...Array.from({ length: 3 }, () => ({ status: 400 })));
+    for (let i = 0; i < 6; i++) await retire(); // six setup windows
+    const attempts = (await db().select().from(odWriteAttempts)).filter((a) => a.callId.startsWith("retire:"));
+    expect(attempts).toHaveLength(3);
+    expect(await db().select().from(patients)).toHaveLength(1); // rows kept, still unverifiable
+    expect(fake.patient(500)?.FName).not.toBe("Retired");
+    // A visitor's booking still goes through.
+    const writer = createOpenDentalWriter({ db: db(), keys: KEYS, fetch: fake.fetch, sleep: async () => {}, minGapMs: 0 });
+    const svc = makeClinicService(db(), undefined, { backend: "opendental", writer });
+    await db().insert(patients).values({ name: "Visitor One", dob: "1999-09-09" });
+    await svc.verifyPatient("v1", { name: "Visitor One", dob: "1999-09-09" });
+    const [visitor] = await db().select().from(patients).where(eq(patients.name, "Visitor One"));
+    const out = (await svc.bookAppointment("v1", { patientId: visitor.id, slotId: slots[1].id })).result;
+    expect(out.ok).toBe(true);
+  });
+
+  it("never takes the day's count into the last 5 of the cap", async () => {
+    ctx = await createTestDb();
+    const [pat] = await db().insert(patients).values(NAME).returning();
+    const writer = createOpenDentalWriter({ db: db(), keys: KEYS, fetch: fake.fetch, sleep: async () => {}, minGapMs: 0, dailyCap: 10 });
+    await db().insert(odWriteAttempts).values(Array.from({ length: 5 }, (_, i) => ({ callId: `visitor${i}`, kind: "book" as const })));
+    fake.addPatient({ PatNum: 500, FName: "Pat", LName: "Retired", Birthdate: NAME.dob, ChartNumber: patientTag(pat.id) });
+    expect(await writer.retirePatient(pat.id, [500], [])).toEqual({ ok: false });
+    expect(fake.patient(500)?.FName).toBe("Pat");
+    expect(fake.writes).toHaveLength(0);
   });
 });
