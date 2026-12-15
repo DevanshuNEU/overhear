@@ -219,6 +219,8 @@ describe("runDue and the keys stamp", () => {
     const f = (await loadCheck("call_1", 3)) as CheckFile;
     expect(f.state).toBe("pending");
     expect(f.absentKeys).toBe("A");
+    // Every read leaves the stamp of the keys it was made under, so record numbers are only compared inside one database.
+    expect(f.readKeys).toBe("A");
   });
 
   it("makes a ghost from two samples under the same keys", async () => {

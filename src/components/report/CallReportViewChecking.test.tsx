@@ -61,6 +61,16 @@ describe("the report page of a local call still being checked on the schedule", 
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("restarts the countdown from each new server answer instead of subtracting the wait twice", async () => {
+    const { rerender } = render(<CallReportView report={report} checking={{ dueInSec: 20 }} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    // The page rendered again: the server now says 15 seconds are left.
+    rerender(<CallReportView report={report} checking={{ dueInSec: 15 }} />);
+    expect(document.body).toHaveTextContent("checked in 15 seconds.");
+  });
+
   it("is the ordinary report, verdict and all, when nothing is being checked", () => {
     render(<CallReportView report={report} />);
     expect(screen.getByText(VERDICT_LABEL.failed)).toBeInTheDocument();

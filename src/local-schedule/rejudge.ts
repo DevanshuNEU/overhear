@@ -94,9 +94,12 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
 export function laterRecordIdsFor(own: CheckFile[], all: CheckFile[]): string[] {
   if (own.length === 0) return [];
   const ownEnd = Math.max(...own.map((c) => c.callEndMs));
+  // Numbers only compare inside one database: a booking read under other Open Dental keys says nothing about this one.
+  const keysOf = (c: CheckFile) => c.readKeys ?? c.absentKeys ?? null;
+  const ownKeys = new Set(own.map(keysOf));
   const ids = new Set<string>();
   for (const c of all) {
-    if (c.callId === own[0].callId || c.callEndMs <= ownEnd) continue;
+    if (c.callId === own[0].callId || c.callEndMs <= ownEnd || !ownKeys.has(keysOf(c))) continue;
     if (c.reads.some((r) => r.outcome === "found")) ids.add(c.ref);
   }
   return [...ids].sort();

@@ -876,6 +876,13 @@ describe("a reset shared test database", () => {
     expect(verdictOf()).toBe("failed");
   });
 
+  it("ignores a later booking read under other Open Dental keys: its numbers come from another database", () => {
+    const own = [{ ...laterBooking("5001"), readKeys: "A" }];
+    const later = (keys?: string) => ({ ...laterBooking("63"), callId: "call_next", callEndMs: own[0].callEndMs + 1, ...(keys ? { readKeys: keys } : {}) });
+    expect(laterRecordIdsFor(own, [...own, later("B")])).toEqual([]);
+    expect(laterRecordIdsFor(own, [...own, later("A")])).toEqual(["63"]);
+  });
+
   it("only a booking of a later call that was seen on the schedule counts", () => {
     const own = [laterBooking("5001")];
     const earlier = { ...laterBooking("63"), callId: "call_earlier", callEndMs: own[0].callEndMs - 1 };

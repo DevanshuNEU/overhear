@@ -117,13 +117,13 @@ interface Input {
 /**
  * True when a booking made after the call holds a lower record number than `ref`. Those numbers come from `later` (ids the caller
  * knows were handed out after this call) and from found reads of other records in this evidence whose row was entered after the
- * call's end (a day's margin when the clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
+ * call's end (a day's margin when that read's clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
  */
-function resetSince(ref: string, reads: Read[], callEnd: number, verified: boolean, later: string[]): boolean {
+function resetSince(ref: string, reads: Read[], callEnd: number, later: string[]): boolean {
   const n = wholeNumber(ref);
   if (n === null) return false;
-  const margin = verified ? 0 : DAY;
-  const seen = reads.filter((r) => r.outcome === "found" && r.row?.createdAtMs != null && r.row.createdAtMs > callEnd + margin).map((r) => r.ref);
+  // Each candidate is judged by its own read's clock: the missing record's clock says nothing about when another record was entered.
+  const seen = reads.filter((r) => r.outcome === "found" && r.row?.createdAtMs != null && r.row.createdAtMs > callEnd + (r.clock === "offset_verified" ? 0 : DAY)).map((r) => r.ref);
   return [...later, ...seen].some((id) => {
     const m = wholeNumber(id);
     return m !== null && m < n;
@@ -217,7 +217,7 @@ function judge(input: Input): Finding {
     if (reads.some((r) => r.ref === ref && r.outcome === "found")) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
     // 9a. A shared test database can be reset without notice, and a reset wipes records and their history together. Open Dental counts
     // AptNums up, so a booking made after this call that holds a LOWER number proves the counter went back: "never made" cannot be told.
-    if (resetSince(ref, reads, callEnd, verified, ctx.schedule?.laterRecordIds ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
+    if (resetSince(ref, reads, callEnd, ctx.schedule?.laterRecordIds ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
     return violated(scheduleAbsentText(time, quote, ref), withRead);
   }
 

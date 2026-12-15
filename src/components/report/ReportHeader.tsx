@@ -94,7 +94,7 @@ export function ReportHeader({ report, keep = false, provenance, edit, checking 
   if (checking) {
     return (
       <header>
-        <CheckingBanner dueInSec={checking.dueInSec} />
+        <CheckingBanner key={checking.dueInSec ?? "later"} dueInSec={checking.dueInSec} />
         <PatientStrip report={report} />
       </header>
     );

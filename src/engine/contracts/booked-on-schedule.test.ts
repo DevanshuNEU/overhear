@@ -279,6 +279,13 @@ describe("booked_on_schedule", () => {
         expect(run(BOOKING, [absent({ clock: "offset_unverified" }), newer]).out.result).toBe("violated");
       });
 
+      it("judges a newer appointment by its own read's clock, not the missing record's", () => {
+        const newer = read({ ref: "63", clock: "offset_unverified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
+        expect(run(BOOKING, [absent({ clock: "offset_verified" }), newer]).out.result).toBe("violated");
+        const verifiedNewer = read({ ref: "63", clock: "offset_verified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
+        expect(run(BOOKING, [absent({ clock: "offset_unverified" }), verifiedNewer]).finding.gaps).toEqual(["schedule_reset"]);
+      });
+
       it("does not change a record that has history: events still mean changed_after_call", () => {
         const r = run(BOOKING, [absent({ history: { status: "read", deletedAtMs: null, events: 3 } })], { laterRecordIds: ["63"] });
         expect(r.finding.gaps).toEqual(["changed_after_call"]);

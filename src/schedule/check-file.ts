@@ -55,6 +55,11 @@ export const CheckFileSchema = z.strictObject({
    * existed, which is treated as an unknown pair.
    */
   absentKeys: z.string().max(128).optional(),
+  /**
+   * The stamp of the Open Dental keys the latest read was made under. Record numbers are only comparable inside one database, so the
+   * reset rule (a later booking with a lower number) uses only checks read under the same stamp. Absent in a file made before it existed.
+   */
+  readKeys: z.string().max(128).optional(),
   /** When the morning read is due (06:00 practice time on visitDate), or null when there is none or it is done. */
   morningAtMs: z.number().nullable(),
   /** A ghost or gone booking is rechecked until this instant. */

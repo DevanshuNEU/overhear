@@ -102,6 +102,7 @@ export async function runDue(store: CheckStore, reader: ScheduleReader, now: num
         const evidence = await readOnce(current, reader);
         summary.read += 1;
         current = next(current, { type: "read", evidence }, clock()).file;
+        if (keyed && stamp !== null) current = { ...current, readKeys: stamp };
         // The samples of an absence are stamped with the keys they were read under.
         if (keyed && current.absentSamples.length > 0 && (current.absentKeys ?? null) !== stamp) {
           current = { ...current, absentKeys: stamp ?? undefined };

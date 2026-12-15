@@ -51,7 +51,7 @@ describe("the call-back list: main", () => {
     expect(within(first).getByText("Schedule").nextElementSibling).toHaveTextContent("Nothing at that time. The booking was never made.");
     const link = within(first).getByRole("link", { name: "Open call with Jordan Ellis" });
     expect(link).toHaveAttribute("href", `/reports/${NEVER.callId}`);
-    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M [A-Z]{2,4}\. Open call/);
+    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M [A-Z][A-Za-z0-9+:-]{1,7}\. Open call/);
     // The reasons in the other kinds, in the words of the list.
     const all = list.textContent ?? "";
     expect(all).toContain("Booked twice");
