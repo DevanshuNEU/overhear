@@ -2,6 +2,8 @@
 // says whether one is stored. No answer ever holds the key, any part of it, or anything Retell said.
 // Local mode only: on a hosted copy every method answers 404 (src/proxy.ts says so too). The key comes only
 // from the JSON body, never from the URL or a cookie.
+import { isRemoving, mayWrite, removalEpoch } from "@/local-store/removal-epoch";
+import { serializeKeyWrite } from "@/local-store/key-writes";
 import { clearPulls } from "@/pull/pull";
 import { checkKey } from "@/pull/retell-source";
 import { hasKey, KeyStoreError, removeKey, writeKey } from "@/pull/key-store";
@@ -79,6 +81,9 @@ async function pastedKey(request: Request): Promise<{ key: string } | { refused:
 export async function POST(request: Request): Promise<Response> {
   const refused = assertLocalRequest(request);
   if (refused) return refused;
+  // The removal number this save began under: past a "Remove everything" it writes nothing (src/local-store/removal-epoch.ts).
+  const epoch = removalEpoch();
+  if (isRemoving()) return failed("removing", 409);
   try {
     const pasted = await pastedKey(request);
     if ("refused" in pasted) return pasted.refused;
@@ -88,7 +93,12 @@ export async function POST(request: Request): Promise<Response> {
     if (check === "unreachable") return failed("unreachable", 502);
 
     try {
-      await writeKey(pasted.key);
+      const wrote = await serializeKeyWrite(async () => {
+        if (!mayWrite(epoch)) return false;
+        await writeKey(pasted.key);
+        return true;
+      });
+      if (!wrote) return failed("removing", 409);
     } catch (err) {
       logFailure("connect.store_failed", err);
       return failed(storeError(err), 500);

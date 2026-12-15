@@ -14,7 +14,8 @@ import { callbackView } from "@/callbacks/view";
 import { pulledReports } from "@/pull/pull";
 import { appointmentRow, createFakeOpenDental, fakeClock, providerRow } from "@/schedule/opendental/fake";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
-import { listChecks, localCheckStore } from "@/schedule/store";
+import { fileNameFor, listChecks, localCheckStore } from "@/schedule/store";
+import { enrollChecks } from "./enroll";
 import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
@@ -700,5 +701,50 @@ describe("providersForCall for a stopped call", () => {
     const old = JSON.parse(JSON.stringify(stopped()));
     delete old.providersTracked;
     expect(CheckFileSchema.parse(old).providersTracked).toBeUndefined();
+  });
+});
+
+describe("a booking whose check file cannot be used", () => {
+  it("reads Couldn't check after one tick when the save throws, never Checking for good", async () => {
+    const pullId = await pullOne();
+    expect(row(pullId).checking).toBe(true);
+    const broken = { list: localCheckStore.list, save: async () => Promise.reject(new Error("disk full")) };
+    await scheduleTick(deps({ store: broken }));
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "needs_review" });
+    expect(row(pullId).checking).toBeUndefined();
+  });
+
+  it("reads Couldn't check after one tick when the file is corrupt", async () => {
+    const pullId = await pullOne();
+    fs.mkdirSync(path.join(root, "home", "checks"), { recursive: true, mode: 0o700 });
+    const seen: CheckFile[] = [];
+    await enrollChecks({ list: async () => ({ checks: [], problems: [] }), save: async (f) => void seen.push(f) }, pulledReports(), clock.now());
+    fs.writeFileSync(path.join(root, "home", "checks", fileNameFor(CALL, seen[0].forSeq)), "{ not json", { mode: 0o600 });
+    await scheduleTick(deps());
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "needs_review" });
+    expect(row(pullId).checking).toBeUndefined();
+  });
+});
+
+describe("a lost check file", () => {
+  it("keeps a settled verdict, and makes no new read", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    // The visit moved after the call; a fresh first read would now see it.
+    fs.unlinkSync(path.join(root, "home", "checks", fileNameFor(CALL, (await listChecks()).checks[0].forSeq)));
+    fake.upsert(aptRow({ AptDateTime: "2026-12-15 11:00:00 -08:00" }));
+    const readsBefore = fake.requests.length;
+    clock.advance(20_000);
+    const out = await scheduleTick(deps());
+    expect(out).toMatchObject({ ran: true, enrolled: { enrolled: 0 } });
+    expect(verdictOf()).toBe("passed");
+    expect(fake.requests.length).toBe(readsBefore);
+    expect((await listChecks()).checks).toHaveLength(0);
   });
 });

@@ -5,6 +5,8 @@
 // body. Local code reads them only through src/schedule/opendental/keys.ts, never from OD_* variables, and imports nothing
 // from src/clinic (the hosted demo's writer).
 import { resetLocalRechecks } from "@/callbacks/local-recheck";
+import { serializeKeyWrite } from "@/local-store/key-writes";
+import { isRemoving, mayWrite, removalEpoch } from "@/local-store/removal-epoch";
 import { RateLimiter } from "@/lib/rate-limit";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { logSafe, safeError } from "@/pull/redact";
@@ -107,6 +109,9 @@ async function pastedKeys(request: Request): Promise<Pasted> {
 export async function POST(request: Request): Promise<Response> {
   const refused = assertLocalRequest(request);
   if (refused) return refused;
+  // The removal number this save began under: past a "Remove everything" it writes nothing (src/local-store/removal-epoch.ts).
+  const epoch = removalEpoch();
+  if (isRemoving()) return failed("removing", 409);
   try {
     const rl = limiter.check([{ key: "schedule-keys:post", rule: POST_RULE }]);
     if (!rl.allowed) return failed("rate_limited", 429, { "retry-after": String(Math.max(1, Math.ceil(rl.retryAfterMs / 1000))) });
@@ -122,7 +127,12 @@ export async function POST(request: Request): Promise<Response> {
 
     const checkedAtMs = Date.now();
     try {
-      await writeOpenDentalKeys(pasted, process.env, { checkedAtMs });
+      const wrote = await serializeKeyWrite(async () => {
+        if (!mayWrite(epoch)) return false;
+        await writeOpenDentalKeys(pasted, process.env, { checkedAtMs });
+        return true;
+      });
+      if (!wrote) return failed("removing", 409);
     } catch (err) {
       logFailure("schedule_keys.store_failed", err);
       return failed("store_failed", 500);

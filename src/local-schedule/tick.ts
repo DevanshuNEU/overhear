@@ -7,7 +7,7 @@
 // - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
 import { isRemoving, mayWrite, removalEpoch } from "@/local-store/removal-epoch";
 import { isLocalMode } from "@/pull/local";
-import { pulledChecking, pulledReports } from "@/pull/pull";
+import { pulledChecking, pulledReports, pulledSettled } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, forgetAllGates } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, readOpenDentalKeysStamp, type OpenDentalKeys } from "@/schedule/opendental/keys";
@@ -140,7 +140,7 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
       await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: guarded.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
-    const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
+    const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt, { settled: pulledSettled() });
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
     // The practice's providers, once, before the appointment reads, and only while there is something to check. A failure here
     // never stops the appointment reads.
@@ -154,7 +154,9 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     // A booking that stopped being checked in these reads keeps the list this tick held, as its call's list from now on.
     await freezeProviders(store, before, held === null ? undefined : latestProviders(held));
     // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.
-    await rejudgeChecked(store, now(), deps.judge, { providers, keysStamp: stamp });
+    // `waiting`: a call that is still Checking but has no check file now (its file could not be written, or is corrupt) is judged as
+    // stopped, so it reads Couldn't check and never stays Checking for good.
+    await rejudgeChecked(store, now(), deps.judge, { providers, keysStamp: stamp, waiting: [...pulledChecking()] });
     return { ran: true, enrolled, reads };
   } catch {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };

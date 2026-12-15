@@ -41,8 +41,12 @@ function visitDateFor(report: CallReport, forSeq: number): string | null {
   return null;
 }
 
-/** Makes a check file for every booking in these reports that has none yet. Never throws. */
-export async function enrollChecks(store: CheckStore, reports: CallReport[], nowMs: number): Promise<EnrollResult> {
+/**
+ * Makes a check file for every booking in these reports that has none yet. Never throws.
+ * `settled`: calls already judged with every check stopped. A booking of such a call that has no file (it was lost) is not enrolled
+ * again: a new check is due at once and would read today's schedule as the call's first answer. The call keeps its last verdict.
+ */
+export async function enrollChecks(store: CheckStore, reports: CallReport[], nowMs: number, options: { settled?: ReadonlySet<string> } = {}): Promise<EnrollResult> {
   const result: EnrollResult = { enrolled: 0, existing: 0, skipped: 0 };
   let known: Set<string>;
   try {
@@ -61,6 +65,10 @@ export async function enrollChecks(store: CheckStore, reports: CallReport[], now
         const name = fileNameFor(report.callId, forSeq);
         if (known.has(name)) {
           result.existing += 1;
+          continue;
+        }
+        if (options.settled?.has(report.callId) === true) {
+          result.skipped += 1;
           continue;
         }
         // Without the call's end the settle time is unknown, so there is nothing to wait for.

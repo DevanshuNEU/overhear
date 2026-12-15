@@ -45,6 +45,7 @@ import { clearPulls } from "@/pull/pull";
 import { clearTestCalls } from "@/pull/test-call";
 import { forgetAllGates } from "@/schedule/opendental/client";
 import { whenCheckSavesIdle } from "@/schedule/store";
+import { whenKeyWritesIdle } from "./key-writes";
 import { overhearHome } from "./home";
 import { checkDirIdentity, checkPrivateDir, tempNamePattern } from "./private-dir";
 import { finishRemoval, startRemoval } from "./removal-epoch";
@@ -215,6 +216,10 @@ export async function removeEverything(): Promise<RemovalResult> {
     if (!(await within(whenCheckSavesIdle, waitMs))) stuck.add("checks");
     if (!(await within(whenPinSavesIdle, waitMs))) stuck.add("kept_tests");
     if (!(await within(whenDeskWritesIdle, waitMs))) stuck.add("call_backs");
+    if (!(await within(whenKeyWritesIdle, waitMs))) {
+      stuck.add("retell_key");
+      stuck.add("open_dental_keys");
+    }
     // A tick still running keeps its gates (and so its 5 s spacing); it drops them when it ends.
     if (tickDone) forgetAllGates();
     clearMemory();
