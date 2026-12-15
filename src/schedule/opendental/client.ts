@@ -52,6 +52,8 @@ export class RequestGate {
   private nextAt: number | null = null;
   /** True when the last request through this gate was a keys check (see `check` in `run`). */
   private lastWasCheck = false;
+  /** True while only keys checks have used this gate. Such a gate is the first to go when too many are held (see gateFor). */
+  checkOnly = false;
   private line: Promise<void> = Promise.resolve();
 
   constructor(
@@ -126,16 +128,22 @@ function gateIdFor(keys: OpenDentalKeys, name: string): string {
   return isLocalMode() ? `local:${keys.customerKey}` : `${name}:${keys.developerKey}/${keys.customerKey}`;
 }
 
-function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep, name: string): RequestGate {
+function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep, name: string, check: boolean): RequestGate {
   const id = gateIdFor(keys, name);
   let gate = gates.get(id);
   if (gate === undefined) {
     gate = new RequestGate(minGapMs, now, sleep);
+    gate.checkOnly = check;
     gates.set(id, gate);
-    // Map keeps insertion order: rebuild it from the newest MAX_GATES entries.
-    if (gates.size > MAX_GATES) gates = new Map([...gates].slice(-MAX_GATES));
+    // Past the cap, gates that only a keys check has used go first (oldest first): pasting several wrong customer keys must not push out
+    // the gate of the key in use, or two readers could hold a gate each for one customer key. Only when none is left does the oldest go.
+    while (gates.size > MAX_GATES) {
+      const victim = [...gates].find(([key, g]) => g.checkOnly && key !== id) ?? [...gates][0];
+      gates = new Map([...gates].filter(([key]) => key !== victim[0]));
+    }
   } else {
     gate.raiseGap(minGapMs);
+    if (!check) gate.checkOnly = false;
   }
   return gate;
 }
@@ -214,7 +222,7 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
     throw new OpenDentalKeysError("keys_invalid", "The Open Dental keys are not usable: each must be 1 to 256 printable characters with no spaces or slashes.", "Read them with readOpenDentalKeys, or copy the developer key and the customer key again.");
   }
   const gap = options.minGapMs ?? MIN_GAP_MS;
-  const gate = gateFor(options.keys, options.check === true && isLocalMode() ? Math.max(gap, MIN_GAP_MS) : gap, now, sleep, options.gateName ?? "reader");
+  const gate = gateFor(options.keys, options.check === true && isLocalMode() ? Math.max(gap, MIN_GAP_MS) : gap, now, sleep, options.gateName ?? "reader", options.check === true);
   // Held in this closure only. Not a property of the reader, so nothing that prints the reader can print the key.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
 

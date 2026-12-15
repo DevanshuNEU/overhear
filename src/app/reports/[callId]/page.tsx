@@ -8,7 +8,7 @@ import { LoadingView } from "@/components/report/LoadingView";
 import { UnreadableView } from "@/components/report/UnreadableView";
 import { getFileReport } from "@/files/store";
 import { reportAfterChecking } from "@/local-schedule/status";
-import { kickScheduleTick } from "@/local-schedule/tick";
+import { kickScheduleTickForPage } from "@/local-schedule/kick-page";
 import { isLocalMode } from "@/pull/local";
 import { PAGE_NAME, PRIVATE_PREVIEW, PROVENANCE, REPORT_TITLE, reportTabTitle, samplePreviewDescription } from "@/report/labels";
 import { previewTitle } from "../previewTitle";
@@ -49,7 +49,7 @@ function Ready({ report, wait, keep, provenance, edit }: { report: CallReport; w
 // Only after it has found the report does the page show its loading screen, in place.
 export default async function ReportPage({ params }: Props) {
   const { callId } = await params;
-  kickScheduleTick();
+  await kickScheduleTickForPage();
   const found = await getReport(callId);
   if (found.status === "not_found") notFound();
   if (found.status === "unreadable") return <UnreadableView callId={found.callId} problems={found.problems} />;

@@ -379,6 +379,30 @@ describe("request gate", () => {
       }
     });
 
+    it("keeps the gate of the key in use when several wrong keys are checked", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      try {
+        const clock = fakeClock(START);
+        const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+        const reader = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+        await reader.readById("1");
+        for (let i = 0; i < 12; i++) {
+          const wrong = { developerKey: KEYS.developerKey, customerKey: `WRONGcust${i}` };
+          await createOpenDentalReader({ keys: wrong, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, gateName: "keys-check", minGapMs: 0, maxAttempts: 1, check: true }).readById("9999999999");
+        }
+        expect(gateCountForTests()).toBeLessThanOrEqual(8);
+        // The real key's gate is still the one a second reader gets: its read waits out the first one's spacing.
+        const again = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, gateName: "recheck" });
+        const before = fake.requests.length;
+        await again.readById("2");
+        expect(fake.requests.length).toBe(before + 1);
+        const last = fake.requests[fake.requests.length - 1].atMs;
+        expect(last - fake.requests[0].atMs).toBeGreaterThanOrEqual(5000);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it("never has two requests in flight on one customer key", async () => {
       vi.stubEnv("OVERHEAR_LOCAL", "1");
       try {

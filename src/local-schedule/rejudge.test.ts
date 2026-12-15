@@ -777,3 +777,51 @@ describe("two second passes at once", () => {
     await expect(rejudgeChecked(store, DUE, async () => undefined, { keysStamp: null })).resolves.toBe(0);
   });
 });
+
+describe("a call that a pull settles while a tick is running", () => {
+  it("is enrolled and read on the next tick, never stuck at Couldn't check", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    // The tick began before the pull settled this call: its snapshot of the pulled reports does not hold it.
+    await scheduleTick(deps({ reports: () => [] }));
+    expect(pulledChecking().has(CALL)).toBe(true);
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect((await listChecks()).checks).toHaveLength(0);
+    // The next tick sees it, files it, and reads it once it has settled.
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks).toHaveLength(1);
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    expect(row(pullId)).toMatchObject({ verdict: "passed" });
+  });
+
+  it("is not counted as settled when it was judged with no check file", async () => {
+    const { pulledSettled } = await import("@/pull/pull");
+    await pullOne();
+    const broken = { list: localCheckStore.list, save: async () => Promise.reject(new Error("disk full")) };
+    await scheduleTick(deps({ store: broken }));
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(pulledSettled().has(CALL)).toBe(false);
+  });
+});
+
+describe("a save that fails once", () => {
+  it("is retried on the next tick and ends with a real verdict", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    let fails = 1;
+    const flaky = { list: localCheckStore.list, save: async (f: CheckFile) => (fails-- > 0 ? Promise.reject(new Error("disk busy")) : localCheckStore.save(f)) };
+    await scheduleTick(deps({ store: flaky }));
+    expect(row(pullId)).toMatchObject({ verdict: "needs_review" });
+    expect((await listChecks()).checks).toHaveLength(0);
+    clock.advance(16_000);
+    await scheduleTick(deps({ store: flaky }));
+    expect((await listChecks()).checks).toHaveLength(1);
+    clock.advance(40_000);
+    await scheduleTick(deps({ store: flaky }));
+    expect(verdictOf()).toBe("passed");
+    expect(row(pullId)).toMatchObject({ verdict: "passed" });
+  });
+});

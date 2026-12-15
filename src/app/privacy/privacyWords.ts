@@ -59,7 +59,7 @@ const openDental: PlainSection = {
     "When you save your Open Dental keys, one request for appointment 9999999999, which does not exist, to check that the keys work.",
   ],
   after: [
-    "Overhear sends one request at a time to your Open Dental, and waits at least 5 seconds between them. The regular reads, a call-back recheck and the check of the keys you paste all share that one line for your customer key, so none of them runs beside another. The one exception: pasting keys twice in a row, where the second check is not held back. A read that fails is tried again a few times, then shown as one Overhear couldn’t check. It is never shown as a missing booking.",
+    "For each customer key, Overhear sends one request at a time to your Open Dental. A read, a call-back recheck or a check of pasted keys waits at least 5 seconds after the request before it, and all three share one line, so none of them runs beside another. There are two exceptions. A check of pasted keys that directly follows another check of pasted keys is not held back. And Disconnect and Remove everything clear the line, so a read already under way can overlap the next one. A read that fails is tried again a few times, then shown as one Overhear couldn’t check. It is never shown as a missing booking.",
     "Reads start only when you open the call list, a call or the call-back list, or while a pull of calls runs. A round that has started finishes, and rounds start at most 15 seconds apart. The morning read of a visit day happens on the first round after 6 am, practice time. There is no background service.",
     "Open Dental sends the whole appointment row, note included. Overhear does not save the note.",
   ],

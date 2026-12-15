@@ -91,7 +91,10 @@ function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boole
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
-  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}${list}`;
+  // "u": judged with no check file at all. It is a stop for now, never a settled verdict (see pulledSettled in src/pull/pull.ts), so a
+  // later tick still enrols the call.
+  const prefix = notConnected ? "n" : checking ? "c" : checks.length === 0 ? "u" : "d";
+  return `${prefix}:${parts.join(",")}${list}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
