@@ -35,5 +35,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ callId:
 
   const slot = allowRecheck(clientIp(req));
   if (!slot.allowed) return failed("rate_limited", { retryAfter: slot.retryAfter }, { "retry-after": String(slot.retryAfter) });
-  return json({ ...(await recheckRebooking(callId, key, rebookedAtMs)) });
+  return json({ ...(await recheckRebooking(callId, key, rebookedAtMs, { vouchedCallIds: demoCallIds(req) })) });
 }

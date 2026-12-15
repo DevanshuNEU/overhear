@@ -8,7 +8,7 @@
 export interface Persona {
   name: string;
   dob: string; // YYYY-MM-DD
-  phone: string; // made up, always (2xx) 555-01NN. Callers confirm the last four; the full number is never read aloud or shown on the page.
+  phone: string; // made up, always (2xx) 555-01NN. Callers confirm the last four and the agent never reads the full number aloud. The hosted /callbacks page does show the full number of the persona a call used.
 }
 
 export const DEMO_PERSONAS: Persona[] = [

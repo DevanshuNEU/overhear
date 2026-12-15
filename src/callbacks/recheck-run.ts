@@ -36,6 +36,11 @@ export type RunDeps = {
   providers: (() => Promise<ScheduleProviders>) | "none";
   /** The practice zone to use when the report's schedule policy names none. Null: there is none, so the answer is cant_check. */
   defaultTz: string | null;
+  /**
+   * When set, a visit counts as the new one only if its appointment number is in this list: the bookings made by calls the
+   * asker vouches for. Unset (the local copy): every visit of the patient counts, because the clinic's schedule is the clinic's own.
+   */
+  allowedVisits?: (now: number) => readonly string[];
 };
 
 type Last = { at: number; result: RecheckResult };
@@ -58,8 +63,14 @@ function addDays(date: string, days: number): string {
 const CANT: RecheckResult = { status: "cant_check" };
 const FAILED: RecheckResult = { status: "read_failed" };
 
+/** Drops every answer older than MIN_RECHECK_MS: they are used for that long and hold a visit's time and doctor. */
+function prune(state: ThrottleState, now: number): void {
+  for (const [k, v] of state.last) if (now - v.at >= MIN_RECHECK_MS) state.last.delete(k);
+}
+
 /** The answer kept for a row, when it is still fresh. Looks at nothing else and never starts a look. */
 export function keptAnswer(state: ThrottleState, callId: string, key: string, now: number): RecheckResult | undefined {
+  prune(state, now);
   const last = state.last.get(`${callId}|${key}`);
   return last && now - last.at < MIN_RECHECK_MS ? last.result : undefined;
 }
@@ -77,8 +88,10 @@ export function recheckThrottled(state: ThrottleState, callId: string, key: stri
   if (running) return running;
   const run = look(callId, key, deps, now).then((result) => {
     // Delete first: Map.set on a key already there keeps its old place, and the oldest place is the one evicted.
+    const stored = deps.now();
+    prune(state, stored);
     state.last.delete(slot);
-    state.last.set(slot, { at: deps.now(), result });
+    state.last.set(slot, { at: stored, result });
     for (const old of [...state.last.keys()].slice(0, Math.max(0, state.last.size - MAX_TRACKED))) state.last.delete(old);
     return result;
   });
@@ -115,7 +128,7 @@ async function look(callId: string, key: string, deps: RunDeps, now: number): Pr
     const listing = await reader.listRange(today, addDays(today, WINDOW_DAYS), undefined, patientRef);
     if (listing.outcome !== "listed") return FAILED;
 
-    const hit = findRebooking(listing.reads, patientRef, anchor, { nowMs: now, exclude: bookedByCall(report) });
+    const hit = findRebooking(listing.reads, patientRef, anchor, { nowMs: now, exclude: bookedByCall(report), ...(deps.allowedVisits ? { only: deps.allowedVisits(now) } : {}) });
     // A row that could not be read might be the new visit, so "not there yet" is not said over it.
     if (!hit) return listing.reads.some((r) => r.outcome === "could_not_read") ? FAILED : { status: "missing" };
 

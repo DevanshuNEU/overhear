@@ -34,6 +34,7 @@ export const appointments = pgTable("appointments", {
   odAptNum: integer("od_apt_num"), // the Open Dental AptNum we created; null for local bookings
   odPatNum: integer("od_pat_num"), // the PatNum that row was made for; a later change to the patient's PatNum does not move it
   odTag: text("od_tag"), // the exact Note we wrote on that row, `overhear-demo:<6 hex>`
+  odCallId: text("od_call_id"), // the call or chat id that booked it; a cancel or reschedule must come from the same one. Null on rows from before it existed
 }, (t) => [
   // One live booking per Open Dental appointment number.
   uniqueIndex("appointments_od_apt_num_booked").on(t.odAptNum).where(sql`${t.status} = 'booked' and ${t.odAptNum} is not null`),

@@ -26,6 +26,17 @@ import { DEMO_CALL_MESSAGE } from "@/demo-call/words";
 
 const CALL = NEVER.callId;
 const KEY = `${CALL}:booked_on_schedule:0`;
+/** A later call of the same browser, whose report says it booked appointment 601. */
+const SECOND = "call_aaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+/** Another visitor's call as the same persona. It booked appointment 700. */
+const STRANGER = "call_bbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const booking = (callId: string, aptNum: string): CallReport => {
+  const r = structuredClone(NEVER);
+  r.callId = callId;
+  r.evidence.items.push({ kind: "schedule_read", seq: 9999, row: { id: aptNum } } as unknown as CallReport["evidence"]["items"][number]);
+  return r;
+};
+const REPORTS: Record<string, CallReport> = { [CALL]: NEVER, [SECOND]: booking(SECOND, "601"), [STRANGER]: booking(STRANGER, "700") };
 const cookieFor = (...ids: string[]) => `${DEMO_COOKIE}=${signDemoCookie(ids, "key_test_secret")}`;
 let n = 0;
 const ip = () => `10.8.${Math.floor(++n / 200)}.${n % 200}`;
@@ -40,7 +51,7 @@ const post = (init: Init = {}) => {
       body,
       headers: {
         "x-real-ip": init.ip ?? ip(),
-        ...(init.cookie === null ? {} : { cookie: init.cookie ?? cookieFor(CALL) }),
+        ...(init.cookie === null ? {} : { cookie: init.cookie ?? cookieFor(CALL, SECOND) }),
         ...(init.origin ? { origin: init.origin } : {}),
         ...(init.host ? { host: init.host } : {}),
       },
@@ -60,7 +71,7 @@ beforeEach(() => {
   vi.stubEnv("OVERHEAR_LOCAL", "");
   vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 1, 18, 22, 0, 0) });
   mocks.backend.value = "opendental";
-  mocks.cached.mockReset().mockReturnValue(NEVER);
+  mocks.cached.mockReset().mockImplementation((id: string) => REPORTS[id]);
   mocks.listRange.mockReset().mockResolvedValue(listed());
   resetRechecks();
 });
@@ -90,6 +101,19 @@ describe("POST /api/demo-calls/[callId]/recheck", () => {
     for (const secret of ["90210", "999", "other", "1042", "601", "overhear-demo"]) expect(text).not.toContain(secret);
   });
 
+  it("never shows one visitor another visitor's booking for the same persona", async () => {
+    // B booked 700 as the same persona (same PatNum). A has only the cookie for CALL.
+    mocks.listRange.mockResolvedValue(listed(mine({ recordId: "700", startLocal: "2027-02-20 10:00:00", provNum: 2 })));
+    const res = await post({ cookie: cookieFor(CALL) });
+    expect(await res.json()).toEqual({ status: "missing" });
+  });
+
+  it("still shows a booking made on the visitor's own second call", async () => {
+    mocks.listRange.mockResolvedValue(listed(mine({ recordId: "700", startLocal: "2027-02-20 10:00:00" }), mine({ recordId: "601" })));
+    const res = await post({ cookie: cookieFor(CALL, SECOND) });
+    expect(await res.json()).toEqual({ status: "found", startLocal: "2027-02-22 09:00:00", provider: "Dr. Nair" });
+  });
+
   it("answers read_failed, with a 200, when the schedule could not be read", async () => {
     mocks.listRange.mockResolvedValue({ outcome: "could_not_read", reason: "timeout", error: { code: "timeout", message: "x", fix: "y" }, readAtMs: 1 });
     const res = await post();
@@ -100,7 +124,7 @@ describe("POST /api/demo-calls/[callId]/recheck", () => {
   it("answers cant_check when the patient cannot be told, and reads nothing", async () => {
     const unknown = structuredClone(NEVER);
     for (const tool of Object.values(unknown.policy.tools)) delete tool.recordPatient;
-    mocks.cached.mockReturnValue(unknown);
+    mocks.cached.mockImplementation((id: string) => (id === CALL ? unknown : REPORTS[id]));
     expect(await (await post()).json()).toEqual({ status: "cant_check" });
     expect(mocks.listRange).not.toHaveBeenCalled();
   });

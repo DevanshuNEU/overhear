@@ -17,6 +17,8 @@ export type RebookingOptions = {
   nowMs?: number;
   /** Appointment numbers that are not new: the bookings the call made. */
   exclude?: readonly string[];
+  /** When set, only these appointment numbers can be the new visit. The hosted copy passes the bookings its visitor's own calls made. */
+  only?: readonly string[];
 };
 
 /** The start as an instant, or null when the row has no start or no offset to read it with. */
@@ -34,9 +36,11 @@ function startInstant(r: FoundRead): number | null {
  */
 export function findRebooking(rows: readonly ScheduleRead[], patientRef: string, callEndedMs: number, options: RebookingOptions = {}): Rebooking | null {
   const exclude = new Set(options.exclude ?? []);
+  const only = options.only === undefined ? null : new Set(options.only);
   const hits = rows.filter((r): r is FoundRead & { startLocal: string } => {
     if (r.outcome !== "found" || r.startLocal === null) return false;
     if (r.patientRef !== patientRef || r.active !== true || exclude.has(r.recordId)) return false;
+    if (only !== null && !only.has(r.recordId)) return false;
     if (r.createdAt === null || r.createdAt < callEndedMs - CLOCK_SKEW_MS) return false;
     const at = startInstant(r);
     return options.nowMs === undefined || at === null || at >= options.nowMs;

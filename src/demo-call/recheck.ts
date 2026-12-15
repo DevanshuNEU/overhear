@@ -10,6 +10,7 @@
 // The look itself and its per-row throttle are shared with the local copy (src/callbacks/recheck-run.ts); this file passes in the
 // hosted pieces and keeps its own throttle state. Each address is also held to PER_IP asks a minute.
 import { resolveOdKeys } from "@/clinic/od-keys";
+import { bookedByCall } from "@/callbacks/patient-ref";
 import { newThrottleState, recheckThrottled, type RecheckResult, type ThrottleState } from "@/callbacks/recheck-run";
 import { clinicBackendSettings } from "@/lib/env";
 import { RateLimiter } from "@/lib/rate-limit";
@@ -31,6 +32,8 @@ export type RecheckDeps = {
   reader?: () => Promise<ScheduleReader>;
   /** The demo clinic's doctors; default the demo clinic's own table. */
   providers?: () => Promise<ScheduleProviders>;
+  /** The call ids this browser's signed cookie vouches for. Only visits those calls booked can be the new visit. */
+  vouchedCallIds?: readonly string[];
 };
 
 const limiter = new RateLimiter();
@@ -55,6 +58,8 @@ export function allowRecheck(ip: string): { allowed: true } | { allowed: false; 
  */
 export function recheckRebooking(callId: string, key: string, rebookedAtMs: number, deps: RecheckDeps = {}): Promise<RecheckResult> {
   void rebookedAtMs;
+  // Every visitor who calls as a persona shares its patient number, so a visit counts only when a call of this browser booked it.
+  const vouched = [...new Set([callId, ...(deps.vouchedCallIds ?? [])])];
   return recheckThrottled(state(), callId, key, {
     now: deps.now ?? Date.now,
     // Not the Open Dental backend: no report is looked at, so the answer is cant_check.
@@ -62,5 +67,9 @@ export function recheckRebooking(callId: string, key: string, rebookedAtMs: numb
     reader: deps.reader ?? (async () => createOpenDentalReader({ keys: await resolveOdKeys(), gateName: "recheck" })),
     providers: deps.providers ?? (async () => demoClinicProviders((await import("@/db/client")).db)),
     defaultTz: DEFAULT_TZ,
+    allowedVisits: (now) => vouched.flatMap((id) => {
+      const r = deps.report ? deps.report(id) : cachedDemoReport(id, now);
+      return r ? bookedByCall(r) : [];
+    }),
   });
 }

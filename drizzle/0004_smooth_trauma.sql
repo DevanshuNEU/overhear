@@ -1,0 +1,1 @@
+ALTER TABLE "appointments" ADD COLUMN "od_call_id" text;
