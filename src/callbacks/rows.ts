@@ -61,9 +61,15 @@ export type CouldntCheck = {
 export type CallbackCounts = {
   /** Bookings the agent told a caller about. */
   checked: number;
+  /** Bookings the schedule read shows on the schedule, whatever else could not be confirmed (the doctor's name, for one). */
   onSchedule: number;
   needCallback: number;
+  /** Bookings that could not be checked yet: a later read could still answer. */
   couldntCheck: number;
+  /** Bookings that cannot be checked at all, because the schedule was reset after the call. A later read will not change it. */
+  cantTell: number;
+  /** On the schedule (counted in onSchedule), but the doctor the agent named could not be matched to the one on it. */
+  doctorUnconfirmed: number;
 };
 
 export type CallMeta = { phone?: string };
@@ -76,7 +82,12 @@ export type DeskView = { isClosed?: (key: string) => boolean };
 
 export type CallbackList = {
   rows: CallbackRow[];
+  /** Could not be checked yet: a later read could still answer. */
   couldntCheck: CouldntCheck[];
+  /** Could not be checked, for good: the schedule was reset after the call. */
+  cantTell: CouldntCheck[];
+  /** Found on the schedule, with the doctor not confirmed. */
+  doctorUnconfirmed: CouldntCheck[];
   counts: CallbackCounts;
   /** The latest time the schedule was read, across the reports. Null when none was. */
   checkedAtMs: number | null;
@@ -234,6 +245,16 @@ function mismatch(report: CallReport, finding: Finding, claim: Detection | undef
   return { kind: "wrong_time", schedule: SCHEDULE_WORDS.atTimeInstead(timeText(shown.slice(11, 16)), null) };
 }
 
+/**
+ * True when the schedule read found the booking, holding a slot, and the only thing left unconfirmed is the doctor (the one gap is
+ * schedule_provider_unknown). The rules before it (patient, status, time, duplicate) all passed, or it would carry another gap.
+ */
+function onScheduleDoctorUnknown(report: CallReport, finding: Finding): boolean {
+  if (finding.gaps.length === 0 || finding.gaps.some((g) => g !== "schedule_provider_unknown")) return false;
+  const latest = readsOf(report, finding).at(-1);
+  return latest?.outcome === "found" && latest.row?.active === true;
+}
+
 /** Why an unverified finding could not be checked, from the gap codes it carries and the read it rests on. */
 function reasonFor(report: CallReport, finding: Finding, checking: boolean, notConnected = false): string {
   // A call whose booking is still being looked up on the schedule is waiting, whatever the report says for now.
@@ -300,7 +321,9 @@ function promiseWhy(report: CallReport, claim: Detection | undefined): "not_atte
 export function callbackList({ reports, nowMs, meta, desk, checking, notConnected }: CallbackInput): CallbackList {
   const rows: CallbackRow[] = [];
   const couldntCheck: CouldntCheck[] = [];
-  const counts: CallbackCounts = { checked: 0, onSchedule: 0, needCallback: 0, couldntCheck: 0 };
+  const cantTell: CouldntCheck[] = [];
+  const doctorUnconfirmed: CouldntCheck[] = [];
+  const counts: CallbackCounts = { checked: 0, onSchedule: 0, needCallback: 0, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 0 };
   let checkedAtMs: number | null = null;
 
   for (const report of reports) {
@@ -332,8 +355,23 @@ export function callbackList({ reports, nowMs, meta, desk, checking, notConnecte
       // A call still being checked has no call-back yet: its bookings wait under "Couldn't check yet".
       const waiting = checking?.has(callId) === true;
       if (finding.result === "unverified" || waiting) {
+        const notConn = notConnected?.has(callId) === true;
+        const entry = { ...who, findingIndex, key, ...(told ? { told } : {}), reason: reasonFor(report, finding, waiting, notConn), calledAtMs, ...(visit ? { visit } : {}) };
+        // The schedule read shows the booking, and only the doctor's name could not be matched: it is on the schedule, so it counts there.
+        if (!waiting && !notConn && onScheduleDoctorUnknown(report, finding)) {
+          counts.onSchedule++;
+          counts.doctorUnconfirmed++;
+          doctorUnconfirmed.push(entry);
+          return;
+        }
+        // A reset is permanent: a later read will not answer it, so it is not "yet".
+        if (!waiting && !notConn && finding.gaps.includes("schedule_reset")) {
+          counts.cantTell++;
+          cantTell.push(entry);
+          return;
+        }
         counts.couldntCheck++;
-        couldntCheck.push({ ...who, findingIndex, key, ...(told ? { told } : {}), reason: reasonFor(report, finding, waiting, notConnected?.has(callId) === true), calledAtMs, ...(visit ? { visit } : {}) });
+        couldntCheck.push(entry);
         return;
       }
       if (desk?.isClosed?.(key)) return;
@@ -403,5 +441,7 @@ export function callbackList({ reports, nowMs, meta, desk, checking, notConnecte
   rows.sort(compareRows);
   couldntCheck.sort(compareRows);
   const firstVisit = rows.find((r) => r.visit)?.visit;
-  return { rows, couldntCheck, counts, checkedAtMs, ...(firstVisit ? { firstVisit } : {}) };
+  cantTell.sort(compareRows);
+  doctorUnconfirmed.sort(compareRows);
+  return { rows, couldntCheck, cantTell, doctorUnconfirmed, counts, checkedAtMs, ...(firstVisit ? { firstVisit } : {}) };
 }

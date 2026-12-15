@@ -156,7 +156,7 @@ describe("CallReportView on the failed sample", () => {
   });
 
   it("still renders when the report's timezone cannot be read, leaving out the start time", () => {
-    render(<CallReportView report={{ ...report, timezone: "Mars/Base" }} />);
+    render(<CallReportView report={{ ...report, timezone: "Mars/Base", policy: { ...report.policy, timezone: "Mars/Base" } }} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The agent said twice");
     expect(screen.queryByText("Started")).not.toBeInTheDocument();
   });

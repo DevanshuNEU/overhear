@@ -1,5 +1,5 @@
 // Formatting for the call detail screen: clock times and dates. Words live in src/report/labels.ts.
-import { zoneLabel } from "@/lib/zone-label";
+import { clinicZone, zoneLabel } from "@/lib/zone-label";
 import { RAW_UNAVAILABLE } from "@/report/labels";
 
 /** A time inside the call as minutes and seconds: 142.6 becomes "2:22". */
@@ -10,9 +10,9 @@ export function formatClock(sec: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-/** The zone the report shows times in: the practice's, which the call-back list uses too, else the zone the report was made in. */
-export function reportZone(report: { timezone: string; policy: { schedule?: { practiceTz?: string } } }): string {
-  return report.policy.schedule?.practiceTz ?? report.timezone;
+/** The zone the report shows times in: the clinic's (the policy's `timezone`), which the call-back list uses too. See clinicZone. */
+export function reportZone(report: { timezone: string; policy: { timezone?: string; schedule?: { practiceTz?: string } } }): string {
+  return clinicZone(report);
 }
 
 /**

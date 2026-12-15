@@ -43,7 +43,7 @@ describe("callbackList: kinds from real reports", () => {
     expect(row.findingIndex).toBe(0);
     expect(row.calledAtMs).toBe(NEVER.evidence.callStartMs);
     expect(row.visit).toEqual({ date: "2027-02-19", time: "11:00" });
-    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 1, couldntCheck: 0 });
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 1, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 0 });
     expect(out.firstVisit).toEqual(row.visit);
   });
 
@@ -74,12 +74,15 @@ describe("callbackList: kinds from real reports", () => {
     expect(out.couldntCheck).toHaveLength(1);
     expect(out.couldntCheck[0].reason).toBe("Open Dental didn't answer.");
     expect(out.couldntCheck[0].patient).toBe("Jordan Ellis");
-    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 0, couldntCheck: 1 });
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 0, couldntCheck: 1, cantTell: 0, doctorUnconfirmed: 0 });
     expect(out.firstVisit).toBeUndefined();
   });
 
   it("other unverified results each get their own reason", () => {
-    const reason = (id: string) => callbackList({ reports: [report(id)], nowMs: now }).couldntCheck[0]?.reason;
+    const reason = (id: string) => {
+      const out = callbackList({ reports: [report(id)], nowMs: now });
+      return [...out.couldntCheck, ...out.doctorUnconfirmed, ...out.cantTell][0]?.reason;
+    };
     expect(reason("schedule-read-before-settle")).toBe("Too soon after the call to tell.");
     expect(reason("schedule-other-patient")).toBe("The record on the schedule may belong to another patient.");
     expect(reason("schedule-missing-deleted-after-call")).toBe("The record changed after the call.");
@@ -94,7 +97,7 @@ describe("callbackList: kinds from real reports", () => {
     const out = callbackList({ reports: [REAL_PASSED], nowMs: now });
     expect(out.rows).toEqual([]);
     expect(out.couldntCheck).toEqual([]);
-    expect(out.counts).toEqual({ checked: 1, onSchedule: 1, needCallback: 0, couldntCheck: 0 });
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 1, needCallback: 0, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 0 });
     expect(out.checkedAtMs).not.toBeNull();
   });
 
@@ -117,19 +120,20 @@ describe("callbackList: kinds from real reports", () => {
     expect(row.schedule).toBe("The booking failed during the call.");
     expect(row.callId).toBe(TOOL_FAILED.callId);
     expect(row.told).toContain("2:00 p.m.");
-    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 1, couldntCheck: 0 });
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 1, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 0 });
     // No schedule was read for this call.
     expect(out.checkedAtMs).toBeNull();
   });
 });
 
 describe("callbackList: the whole morning", () => {
+  const now = NEVER.evidence.callStartMs!;
   it("counts every booking and puts each in one place", () => {
     const out = callbackList({
       reports: [NEVER, DUPLICATE, MOVED, PROVIDER, FAILED_READ, REAL_PASSED, TOOL_FAILED].map((r, i) => clone(r, `call_${i}`)),
       nowMs: NEVER.evidence.callStartMs!,
     });
-    expect(out.counts).toEqual({ checked: 7, onSchedule: 1, needCallback: 5, couldntCheck: 1 });
+    expect(out.counts).toEqual({ checked: 7, onSchedule: 1, needCallback: 5, couldntCheck: 1, cantTell: 0, doctorUnconfirmed: 0 });
     expect(out.rows.map((r) => r.kind).sort()).toEqual(["booked_twice", "booking_failed", "never_made", "wrong_provider", "wrong_time"]);
     expect(out.couldntCheck).toHaveLength(1);
   });
@@ -140,11 +144,40 @@ describe("callbackList: the whole morning", () => {
     expect(out.checkedAtMs).toBe(Math.max(...reads));
   });
 
+  it("a booking on the schedule with the doctor not confirmed counts as on the schedule, in its own group", () => {
+    const out = callbackList({ reports: [report("schedule-provider-list-not-read")], nowMs: now });
+    expect(out.couldntCheck).toEqual([]);
+    expect(out.cantTell).toEqual([]);
+    expect(out.doctorUnconfirmed).toHaveLength(1);
+    expect(out.doctorUnconfirmed[0].reason).toBe("Couldn't match the doctor's name to the schedule.");
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 1, needCallback: 0, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 1 });
+  });
+
+  it("a booking whose schedule was reset after the call is its own group, not 'yet' and not on the schedule", () => {
+    const reset = structuredClone(FAILED_READ);
+    for (const res of reset.results) for (const f of res.findings) if (f.result === "unverified") f.gaps = ["schedule_reset"];
+    const out = callbackList({ reports: [reset], nowMs: now });
+    expect(out.couldntCheck).toEqual([]);
+    expect(out.cantTell).toHaveLength(1);
+    expect(out.counts).toEqual({ checked: 1, onSchedule: 0, needCallback: 0, couldntCheck: 0, cantTell: 1, doctorUnconfirmed: 0 });
+  });
+
+  it("five bookings with one on the schedule (doctor unconfirmed) and four reset read 1 of 5 on the schedule", () => {
+    const doc = report("schedule-provider-list-not-read");
+    const reset = structuredClone(FAILED_READ);
+    for (const res of reset.results) for (const f of res.findings) if (f.result === "unverified") f.gaps = ["schedule_reset"];
+    const reports = [doc, ...[1, 2, 3, 4].map((i) => clone(reset, `reset-${i}`))];
+    const out = callbackList({ reports, nowMs: now });
+    expect(out.counts).toMatchObject({ checked: 5, onSchedule: 1, cantTell: 4, couldntCheck: 0, doctorUnconfirmed: 1 });
+  });
+
   it("an empty input is an empty list", () => {
     expect(callbackList({ reports: [], nowMs: 0 })).toEqual({
       rows: [],
       couldntCheck: [],
-      counts: { checked: 0, onSchedule: 0, needCallback: 0, couldntCheck: 0 },
+      cantTell: [],
+      doctorUnconfirmed: [],
+      counts: { checked: 0, onSchedule: 0, needCallback: 0, couldntCheck: 0, cantTell: 0, doctorUnconfirmed: 0 },
       checkedAtMs: null,
     });
   });

@@ -54,9 +54,9 @@ describe("the call strip", () => {
     expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 8:42 PM UTC");
   });
 
-  it("uses the practice zone the call-back list uses, and names it, as the call details do", () => {
+  it("uses the clinic zone (the policy timezone) the call-back list uses, and names it, as the call details do", () => {
     const report = bookingFailed();
-    report.policy = { ...report.policy, schedule: { ...(report.policy.schedule ?? {}), practiceTz: "America/Los_Angeles" } } as typeof report.policy;
+    report.policy = { ...report.policy, timezone: "America/Los_Angeles", schedule: { ...(report.policy.schedule ?? {}), practiceTz: "America/New_York" } } as typeof report.policy;
     expect(patientStripOf(report).when).toBe("Nov 5, 2026, 12:42 PM PT");
   });
 

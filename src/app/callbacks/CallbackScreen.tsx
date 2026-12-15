@@ -127,7 +127,7 @@ export function CallbackScreen({
   /** Local mode: whether Open Dental keys are saved. Shows the quiet Open Dental line. Unset: no line. */
   openDental?: boolean;
 }) {
-  const { rows, couldntCheck } = view;
+  const { rows, couldntCheck, cantTell, doctorUnconfirmed } = view;
   const empty = !hosted && view.state === "no_calls" ? emptyWords(navView, openDental) : null;
   const headline = empty?.head ?? view.headline;
   const more = empty ? empty.more : view.more;
@@ -168,21 +168,27 @@ export function CallbackScreen({
             </section>
           ) : null}
 
-          {couldntCheck.length > 0 ? (
-            <section aria-labelledby="cc-h" className="mt-12">
-              <h2 id="cc-h" className="flex items-center gap-2 text-base font-semibold">
-                <Warn />
-                {PAGE_WORDS.couldntCheckHeading} <span className="font-normal text-report-muted">{couldntCheck.length}</span>
-              </h2>
-              <ul className="mt-2 border-t border-report-line">
-                {couldntCheck.map((r) => (
-                  <RowShell key={r.key} r={r} actions={actions} below={below} couldnt>
-                    <Pair told={r.told} schedule={r.reason} />
-                  </RowShell>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+          {[
+            { id: "dc-h", heading: PAGE_WORDS.doctorHeading, list: doctorUnconfirmed },
+            { id: "cc-h", heading: PAGE_WORDS.couldntCheckHeading, list: couldntCheck },
+            { id: "ct-h", heading: PAGE_WORDS.cantTellHeading, list: cantTell },
+          ].map((g) =>
+            g.list.length > 0 ? (
+              <section key={g.id} aria-labelledby={g.id} className="mt-12">
+                <h2 id={g.id} className="flex items-center gap-2 text-base font-semibold">
+                  <Warn />
+                  {g.heading} <span className="font-normal text-report-muted">{g.list.length}</span>
+                </h2>
+                <ul className="mt-2 border-t border-report-line">
+                  {g.list.map((r) => (
+                    <RowShell key={r.key} r={r} actions={actions} below={below} couldnt>
+                      <Pair told={r.told} schedule={r.reason} />
+                    </RowShell>
+                  ))}
+                </ul>
+              </section>
+            ) : null,
+          )}
           {after}
         </main>
       </div>
