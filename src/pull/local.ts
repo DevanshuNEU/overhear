@@ -81,8 +81,8 @@ export function forbidFraming(headers: Headers): void {
 const SAFE_METHODS = new Set(["GET", "HEAD"]);
 
 // The routes that hold or use the key: the key itself, the Open Dental keys, pulls, per-call refetches, pinned calls, the agent list and test
-// calls, and the files the person opened (/api/files), plus the local-only Open Dental settings page. Hosted copies answer 404.
-const PRODUCT_API_PREFIXES = ["/api/connect", "/api/schedule-keys", "/api/local-data", "/settings/open-dental", "/api/pulls", "/api/calls", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
+// calls, and the files the person opened (/api/files), plus the local-only settings page (and the old Open Dental address under it). Hosted copies answer 404.
+const PRODUCT_API_PREFIXES = ["/api/connect", "/api/schedule-keys", "/api/local-data", "/settings", "/api/pulls", "/api/calls", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
 
 // The routes whose GET no other site may make: nothing here is meant to be opened from a link.
 const NO_CROSS_SITE_READ = ["/api/schedule-keys", "/api/local-data", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];

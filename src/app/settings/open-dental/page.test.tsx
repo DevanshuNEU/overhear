@@ -2,17 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import { writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { openDentalConnected } from "@/schedule/opendental/connected";
 import { ROUTE_CLASSES } from "@/lib/route-classes";
-import { OPEN_DENTAL_WORDS } from "../../OpenDentalSection";
 import OpenDentalSettingsPage from "./page";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), ...(await import("@/test-utils/fakeNavigation")).navigationMock }));
-vi.mock("../../navView", () => ({ navView: async () => "retell" }));
 
 let home: string;
 
@@ -24,14 +21,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   delete process.env.DASHBOARD_PASSWORD;
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-describe("/settings/open-dental", () => {
+describe("/settings/open-dental (the old address)", () => {
   it("is a hosted-404 route", () => {
     expect(ROUTE_CLASSES.find((r) => r.route === "/settings/open-dental")?.class).toBe("hosted-404");
   });
@@ -49,17 +45,14 @@ describe("/settings/open-dental", () => {
     }
   });
 
-  it("renders no page on a hosted copy", async () => {
+  it("renders no page and does not redirect on a hosted copy", () => {
     vi.stubEnv("OVERHEAR_LOCAL", "");
-    await expect(OpenDentalSettingsPage()).rejects.toMatchObject({ digest: expect.stringContaining("NEXT_HTTP_ERROR_FALLBACK;404") });
+    expect(() => OpenDentalSettingsPage()).toThrowError(expect.objectContaining({ digest: expect.stringContaining("NEXT_HTTP_ERROR_FALLBACK;404") }));
   });
 
-  it("renders the Open Dental section in local mode", async () => {
+  it("redirects for good to the Open Dental section of /settings in local mode", () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    render(await OpenDentalSettingsPage());
-    expect(screen.getByRole("heading", { name: new RegExp(OPEN_DENTAL_WORDS.heading) })).toBeInTheDocument();
-    expect(await screen.findByLabelText(OPEN_DENTAL_WORDS.developerLabel)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to your calls" })).toHaveAttribute("href", "/");
+    expect(() => OpenDentalSettingsPage()).toThrowError(expect.objectContaining({ digest: expect.stringMatching(/^NEXT_REDIRECT;[a-z]+;\/settings#open-dental;308;/) }));
   });
 });
 

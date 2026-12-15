@@ -161,7 +161,7 @@ export function OpenDentalSection() {
   const checkedAtMs = phase.kind === "connected" || phase.kind === "removing" || phase.kind === "connected_failed" ? phase.checkedAtMs : null;
 
   return (
-    <section aria-labelledby="open-dental-heading" className="mt-14 border-t border-report-line pt-8">
+    <section id="open-dental" aria-labelledby="open-dental-heading" className="mt-14 border-t border-report-line pt-8">
       <h2 id="open-dental-heading" className="font-display text-xl font-semibold leading-[1.2] tracking-[-0.01em]">
         {OPEN_DENTAL_WORDS.heading} <span className="text-sm font-normal text-report-muted">{OPEN_DENTAL_WORDS.optional}</span>
       </h2>
@@ -195,7 +195,7 @@ export function OpenDentalSection() {
       ) : (
         <form method="post" onSubmit={save} noValidate className="mt-5">
           <details className="mb-5 text-[13px] text-report-muted">
-            <summary className="cursor-pointer text-sm font-semibold text-report-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">{OPEN_DENTAL_WORDS.whereHeading}</summary>
+            <summary className="min-h-6 cursor-pointer text-sm font-semibold text-report-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">{OPEN_DENTAL_WORDS.whereHeading}</summary>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>{OPEN_DENTAL_WORDS.whereDeveloper}</li>
               <li>{OPEN_DENTAL_WORDS.whereCustomer}</li>

@@ -1,31 +1,11 @@
-// /settings/open-dental: the Open Dental keys, reachable at any time in local mode (the first connect screen has the
-// same section). A hosted copy answers 404 (the proxy says so too). Rendered per request.
-import Link from "next/link";
-import { notFound } from "next/navigation";
+// /settings/open-dental: the old address of the Open Dental keys. They now live on /settings, so this sends a person there
+// for good (308), straight to the Open Dental section. A hosted copy answers 404 (the proxy says so too).
+import { notFound, permanentRedirect } from "next/navigation";
 import { isLocalMode } from "@/pull/local";
-import { SettingsSections } from "../../SettingsSections";
-import { ProductNav } from "../../ProductNav";
-import { navView } from "../../navView";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Open Dental - Overhear", robots: { index: false } };
-
-export default async function OpenDentalSettingsPage() {
+export default function OpenDentalSettingsPage(): never {
   if (!isLocalMode()) notFound();
-  return (
-    <div className="report min-h-screen bg-report-canvas font-sans text-report-ink">
-      <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
-        <ProductNav view={await navView()} />
-        <main className="max-w-[640px]">
-          <SettingsSections />
-          <p className="mt-10 text-sm">
-            <Link href="/" className="font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
-              Back to your calls
-            </Link>
-          </p>
-        </main>
-      </div>
-    </div>
-  );
+  return permanentRedirect("/settings#open-dental");
 }

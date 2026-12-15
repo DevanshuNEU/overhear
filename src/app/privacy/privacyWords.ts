@@ -72,7 +72,7 @@ const saved: PlainSection = {
   answer: "A folder called .overhear in your home folder, or the folder named by OVERHEAR_HOME.",
   after: [
     "The folder is closed to other accounts on this computer, and so is every file in it. Overhear will not save inside a folder that is part of a git repository.",
-    "Disconnect on the call list removes only the Retell key. Disconnect in Open Dental settings removes the Open Dental keys and the provider list. To remove all of it, use Remove everything Overhear saved at the bottom of Open Dental settings: it removes both keys, the check files, the call-back files and the kept tests, and empties what Overhear holds in memory. It touches only Overhear’s own files, so your policy file (policy.json) and anything else you keep in that folder stay, and it does nothing in a folder Overhear itself would refuse to save in, such as one inside a git repository or open to other users. Your calls in Retell and your appointments in Open Dental are not touched.",
+    "Disconnect on the call list, or in the Retell section of Settings, removes only the Retell key. Disconnect in the Open Dental section of Settings removes the Open Dental keys and the provider list. To remove all of it, use Remove everything Overhear saved at the bottom of the Settings page, in the nav: it removes both keys, the check files, the call-back files and the kept tests, and empties what Overhear holds in memory. It touches only Overhear’s own files, so your policy file (policy.json) and anything else you keep in that folder stay, and it does nothing in a folder Overhear itself would refuse to save in, such as one inside a git repository or open to other users. Your calls in Retell and your appointments in Open Dental are not touched.",
   ],
   checked: ["src/local-store/private-dir.ts", "src/schedule/check-file.ts", "src/callbacks/store.ts", "src/pinned/store.ts", "src/local-store/forget-all.ts"],
 };
@@ -127,11 +127,11 @@ export const PRIVACY_WORDS = {
   savedFilesLabel: "What each file holds, and how to remove it",
   savedFiles: [
     { name: "config.json", holds: "Your Retell key.", remove: "Remove it with Disconnect on the call list." },
-    { name: "opendental.json", holds: "Your Open Dental developer key and customer key.", remove: "Remove it with Disconnect in Open Dental settings." },
+    { name: "opendental.json", holds: "Your Open Dental developer key and customer key.", remove: "Remove it with Disconnect in the Open Dental section of Settings." },
     {
       name: "checks/providers.json",
       holds: "Your providers: their numbers and the names a caller could hear, such as Dr. Osei. No patients.",
-      remove: "Remove it with Disconnect in Open Dental settings. A copy of the list also sits in each check file.",
+      remove: "Remove it with Disconnect in the Open Dental section of Settings. A copy of the list also sits in each check file.",
     },
     {
       name: "checks/ (one file per booking)",

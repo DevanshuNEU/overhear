@@ -7,7 +7,7 @@ export const OPEN_DENTAL_LINE_WORDS = {
   notConnected: "Open Dental: not connected. Connect it to check bookings against the schedule.",
   linkConnected: "Open Dental settings",
   linkNotConnected: "Connect Open Dental",
-  href: "/settings/open-dental",
+  href: "/settings",
 } as const;
 
 export function OpenDentalLine({ connected }: { connected: boolean }) {

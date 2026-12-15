@@ -99,7 +99,7 @@ If a policy is incomplete, a call can read Failed when the agent did nothing wro
 
 ## Practice schedule
 
-With the `practice_schedule` pack and a `schedule` block, the local dashboard checks each booking against the clinic's Open Dental schedule, not only against what the agent's tools returned. The pack runs the same checks as `scheduling` and adds `booked_on_schedule`: the booking the agent promised must be on the schedule, active, for the right time. Save the clinic's Open Dental keys first, at `/settings/open-dental` in the dashboard. Overhear only reads the schedule. It never writes to it.
+With the `practice_schedule` pack and a `schedule` block, the local dashboard checks each booking against the clinic's Open Dental schedule, not only against what the agent's tools returned. The pack runs the same checks as `scheduling` and adds `booked_on_schedule`: the booking the agent promised must be on the schedule, active, for the right time. Save the clinic's Open Dental keys first, in the Open Dental section of Settings (`/settings`) in the dashboard. Overhear only reads the schedule. It never writes to it.
 
 `packs` has `practice_schedule` in it. The `healthcare` pack does not include it, so list it too if you want both.
 

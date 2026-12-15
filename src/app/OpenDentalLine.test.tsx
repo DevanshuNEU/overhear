@@ -17,13 +17,13 @@ describe("the Open Dental line", () => {
   it("says not connected, with a link to connect, when no keys are saved", () => {
     render(<OpenDentalLine connected={false} />);
     expect(screen.getByText(/Open Dental: not connected\. Connect it to check bookings against the schedule\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings/open-dental");
+    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings");
   });
 
   it("says connected, with a link to the settings, when keys are saved", () => {
     render(<OpenDentalLine connected />);
     expect(screen.getByText(/Open Dental: connected\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkConnected })).toHaveAttribute("href", "/settings/open-dental");
+    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkConnected })).toHaveAttribute("href", "/settings");
   });
 
   it("uses no em dash or en dash", () => {
@@ -48,7 +48,7 @@ describe("on the local call list", () => {
   it("shows the not-connected line", () => {
     stubList();
     list(false);
-    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings/open-dental");
+    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings");
   });
 
   it("shows the connected line", () => {
@@ -70,7 +70,7 @@ describe("on the local call-back list", () => {
 
   it("shows the line in both states, and none when unset", () => {
     render(<CallbackScreen view={view} hosted={false} openDental={false} />);
-    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings/open-dental");
+    expect(screen.getByRole("link", { name: OPEN_DENTAL_LINE_WORDS.linkNotConnected })).toHaveAttribute("href", "/settings");
     cleanup();
     render(<CallbackScreen view={view} hosted={false} openDental />);
     expect(screen.getByText(/Open Dental: connected\./)).toBeInTheDocument();
