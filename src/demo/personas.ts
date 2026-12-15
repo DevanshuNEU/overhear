@@ -4,7 +4,7 @@
 // All synthetic. The first one shown leads the call sheet; the rest are there so a visitor can call as someone like
 // them. Names are short and spelled the way they sound, so speech-to-text writes them down right, and every birth
 // date is different, so two close names never share one. One patient per country. Patients from older lists stay in the database (setup only
-// adds), so a page someone opened before still works.
+// adds), so a page someone opened before still works. The one exception is RETIRED_PERSONAS (src/demo/retired.ts).
 export interface Persona {
   name: string;
   dob: string; // YYYY-MM-DD
@@ -12,7 +12,6 @@ export interface Persona {
 }
 
 export const DEMO_PERSONAS: Persona[] = [
-  { name: "Devanshu Chicholikar", dob: "1994-07-14", phone: "(415) 555-0142" },
   { name: "Maya Shah", dob: "1992-05-14", phone: "(212) 555-0117" }, // India
   { name: "Emily Carter", dob: "1997-01-30", phone: "(617) 555-0163" }, // United States
   { name: "Oliver Hughes", dob: "1982-11-11", phone: "(206) 555-0128" }, // United Kingdom

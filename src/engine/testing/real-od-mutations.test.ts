@@ -32,7 +32,6 @@ describe("the real-call mutations as cases", () => {
     const text = JSON.stringify(c.record);
     expect(text).not.toMatch(/Maya|Shah|1992|14th/);
     const persona = DEMO_PERSONAS.find((p) => text.includes(p.name))!;
-    expect(persona.name).not.toBe("Devanshu Chicholikar");
     expect(text).toContain(`\\"dob\\":\\"${persona.dob}\\"`);
     expect(c.schedule).not.toEqual(parent.schedule);
     expect(c.schedule?.providers).toEqual(parent.schedule?.providers);

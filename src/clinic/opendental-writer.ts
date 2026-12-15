@@ -8,6 +8,10 @@
 // stored on our own row, and every later change requires that EXACT tag and the PatNum stored with it. Patients carry
 // their own tag in ChartNumber (the test database drops a Note sent with a new patient), derived from our patient id.
 //
+// It also retires a patient (retirePatient): the hosted demo calls it from setup when a persona is withdrawn. It breaks the
+// retired patient's still-scheduled appointments that carry our exact tag, then renames the Open Dental patient to a
+// placeholder (name and a placeholder birth date), but only when the row still carries our patient tag in ChartNumber.
+//
 // Rules it keeps:
 // - Fixed base URL (the reader's), the reader's auth header shape, no redirects. Writes time out at 15 s and reads at 5 s,
 //   and a whole tool call has an overall deadline of 10 s. Its own reads are not spaced (0 ms) and never retried; they
@@ -57,6 +61,16 @@ export const SLOT_PATTERN = `//${"X".repeat(SLOT_MINUTES / 5 - 4)}//`;
 const WRITE_TIMEOUT_MS = 15_000;
 const READ_TIMEOUT_MS = 5_000;
 const DEADLINE_MS = 10_000;
+/** Call ids of retirement writes start with this, so their attempts can be counted apart. */
+const RETIRE_PREFIX = "retire:";
+/** Most retirement attempts in one Eastern day, in total. */
+const RETIRE_DAILY_MAX = 3;
+/** Attempts of the daily cap that retirement never takes: they are for visitors. */
+const RETIRE_RESERVE = 5;
+/** What a retired patient is renamed to on Open Dental. A valid date, so the API takes it. */
+const RETIRED_FIRST = "Retired";
+const RETIRED_LAST = "Demo Patient";
+const RETIRED_BIRTHDATE = "1900-01-01";
 /** AptNum is at most 9 digits. */
 export const APT_NUM = /^[1-9]\d{0,8}$/;
 const WALL = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
@@ -206,6 +220,15 @@ export function createOpenDentalWriter(options: WriterOptions) {
       await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
       const [today] = await tx.select({ n: count() }).from(odWriteAttempts).where(gte(odWriteAttempts.createdAt, dayStart));
       if (Number(today?.n ?? 0) >= dailyCap) return "daily_cap_reached";
+      // Retirement writes (setup, not a caller) are a small side budget: at most RETIRE_DAILY_MAX a day in total, and never
+      // into the last RETIRE_RESERVE attempts of the day, which stay for visitors. A write Open Dental keeps refusing
+      // therefore cannot use up the day however often setup retries.
+      if (callId.startsWith(RETIRE_PREFIX)) {
+        if (Number(today?.n ?? 0) >= dailyCap - RETIRE_RESERVE) return "daily_cap_reached";
+        const [retiring] = await tx.select({ n: count() }).from(odWriteAttempts)
+          .where(and(gte(odWriteAttempts.createdAt, dayStart), sql`${odWriteAttempts.callId} like ${RETIRE_PREFIX + "%"}`));
+        if (Number(retiring?.n ?? 0) >= RETIRE_DAILY_MAX) return "daily_cap_reached";
+      }
       const [mine] = await tx.select({ n: count() }).from(odWriteAttempts).where(eq(odWriteAttempts.callId, callId));
       if (Number(mine?.n ?? 0) >= callLimit) return "call_limit_reached";
       await tx.insert(odWriteAttempts).values({ callId, kind, createdAt: at });
@@ -438,6 +461,75 @@ export function createOpenDentalWriter(options: WriterOptions) {
         });
       } catch {
         return putSent ? unconfirmed() : refuse("schedule_unavailable");
+      }
+    },
+
+    /**
+     * Withdraws a demo patient from Open Dental, for setup when a persona is retired. Never logs, and never returns a name,
+     * a date of birth or a PatNum.
+     *   1. For each of our still-booked appointments of this patient: read the row, and only when it carries our exact tag and
+     *      PatNum, break it (PUT /appointments/{AptNum}/Break). A row that is already broken or gone counts as freed. A row
+     *      that is not ours, or is not Scheduled, is left alone and not freed.
+     *   2. For each PatNum: read the patient (GET /patients/{PatNum}). Gone, or no longer carrying our ChartNumber tag (a reset
+     *      handed the number to someone else): nothing of ours is there. Ours: rename it with PUT /patients/{PatNum} and
+     *      { FName, LName, Birthdate } set to a placeholder.
+     * ok: true only when every step is settled. Any step we cannot settle gives ok: false, so the caller keeps its local rows
+     * and tries again later. `freed` lists the AptNums that are no longer active on Open Dental.
+     */
+    async retirePatient(patientId: string, odPatNums: number[], apts: { aptNum: number; odTag: string | null; odPatNum: number | null }[]): Promise<{ ok: true; freed: number[] } | { ok: false }> {
+      const freed: number[] = [];
+      // Attempts are counted per call id, so each try is its own: a retry in the next setup window is not blocked by the last one.
+      const tryId = crypto.randomUUID().slice(0, 8);
+      try {
+        for (const apt of apts) {
+          const run = newRun(`${RETIRE_PREFIX}${patientId}`);
+          const aptNum = String(apt.aptNum);
+          const local = { odTag: apt.odTag, odPatNum: apt.odPatNum } as Local;
+          const checked = await checkOurRow(run, aptNum, local);
+          if (checked.kind === "broken") {
+            freed.push(apt.aptNum);
+            continue;
+          }
+          if (checked.kind === "failed") {
+            const error = checked.result.ok ? undefined : checked.result.error;
+            if (error === "not_found") freed.push(apt.aptNum);
+            else if (error === "schedule_unavailable") return { ok: false };
+            continue; // not_ours or not_changeable: not ours to touch, and its slot is not freed
+          }
+          if ((await reserve(`${RETIRE_PREFIX}${tryId}:${aptNum}`, "cancel")) !== "ok") return { ok: false };
+          const sent = await send("PUT", `/appointments/${aptNum}/Break`, run.signal, { sendToUnscheduledList: "false" });
+          let done = okStatus(sent);
+          if (!done && uncertain(sent)) {
+            const after = await reader.readById(aptNum, recovery());
+            done = after.outcome === "found" && after.note === apt.odTag && after.status === "Broken";
+          }
+          if (!done) return { ok: false };
+          freed.push(apt.aptNum);
+        }
+        const tag = patientTag(patientId);
+        for (const patNum of odPatNums) {
+          const run = newRun(`${RETIRE_PREFIX}${patientId}`);
+          const got = await send("GET", `/patients/${patNum}`, run.signal);
+          if (got.dropped) return { ok: false };
+          if (got.status === 404 && parse(got.text) === PATIENT_MISSING) continue;
+          if (!okStatus(got)) return { ok: false };
+          const row = parse(got.text);
+          if (!isRow(row)) return { ok: false };
+          if (row.ChartNumber !== tag) continue; // not ours (a reset reused the number)
+          if (row.FName === RETIRED_FIRST && row.LName === RETIRED_LAST && row.Birthdate === RETIRED_BIRTHDATE) continue; // already renamed
+          if ((await reserve(`${RETIRE_PREFIX}${tryId}:patient`, "patient")) !== "ok") return { ok: false };
+          const sent = await send("PUT", `/patients/${patNum}`, run.signal, { FName: RETIRED_FIRST, LName: RETIRED_LAST, Birthdate: RETIRED_BIRTHDATE });
+          let done = okStatus(sent);
+          if (!done && uncertain(sent)) {
+            const again = await send("GET", `/patients/${patNum}`, recovery());
+            const after = okStatus(again) ? parse(again.text) : undefined;
+            done = isRow(after) && after.FName === RETIRED_FIRST && after.LName === RETIRED_LAST;
+          }
+          if (!done) return { ok: false };
+        }
+        return { ok: true, freed };
+      } catch {
+        return { ok: false };
       }
     },
 

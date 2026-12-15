@@ -32,20 +32,20 @@ const maya = DEMO_PERSONAS[1];
 
 describe("formatPhone", () => {
   it("writes ten digits, with or without +1, the same way", () => {
-    expect(formatPhone("+14155550142")).toBe("(415) 555-0142");
-    expect(formatPhone("415-555-0142")).toBe("(415) 555-0142");
-    expect(formatPhone("(415) 555-0142")).toBe("(415) 555-0142");
+    expect(formatPhone("+14155550199")).toBe("(415) 555-0199");
+    expect(formatPhone("415-555-0199")).toBe("(415) 555-0199");
+    expect(formatPhone("(415) 555-0199")).toBe("(415) 555-0199");
   });
 });
 
 describe("the phone on a call-back row", () => {
   it("shows caller ID from meta on the row and the view", () => {
     const call = clone(NEVER, "call_a");
-    const meta = phonesFor([call], { call_a: "+14155550142" });
+    const meta = phonesFor([call], { call_a: "+14155550199" });
     const list = callbackList({ reports: [call], nowMs: Date.now(), meta });
-    expect(list.rows[0].phone).toBe("(415) 555-0142");
+    expect(list.rows[0].phone).toBe("(415) 555-0199");
     const view = callbackView({ samples: [], own: [call], nowMs: Date.now(), meta });
-    expect(view.rows[0].phone).toBe("(415) 555-0142");
+    expect(view.rows[0].phone).toBe("(415) 555-0199");
   });
 
   it("falls back to the made-up persona phone on the hosted demo, and caller ID still wins", () => {

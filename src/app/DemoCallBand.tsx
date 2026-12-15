@@ -70,9 +70,6 @@ type Props = {
   heroTransfer?: boolean;
 };
 
-/** A real person's name that stays in the data and never shows on the page. */
-const HIDDEN_PERSONA = "Devanshu Chicholikar";
-const SHOWN_PERSONAS = DEMO_PERSONAS.filter((p) => p.name !== HIDDEN_PERSONA);
 const DOCTOR_NAMES = DEMO_PROVIDERS.map((p) => p.name);
 
 /** Hang up is a critical outline: the same button, with the critical colour for its border and its words. */
@@ -139,8 +136,8 @@ function ResultCard({ row, onAgain, wait }: { row: PullRow; onAgain: () => void;
 
 /** The sheet the caller reads from while talking: the first test patient, spelled, then what the clinic and the agent do. It stays on screen for the whole call. */
 function PatientSheet({ heroTransfer }: { heroTransfer: boolean }) {
-  const first = SHOWN_PERSONAS[0];
-  const others = SHOWN_PERSONAS.slice(1);
+  const first = DEMO_PERSONAS[0];
+  const others = DEMO_PERSONAS.slice(1);
   const FACT = "grid gap-0.5 sm:grid-cols-[7rem_1fr] sm:gap-3";
   return (
     <aside aria-label={WORDS.sheetLabel} className="rounded-xl border border-report-line bg-report-surface p-5 sm:p-6">
@@ -403,7 +400,7 @@ export function DemoCallBand({ pollMs = DEFAULT_POLL_MS, heroTransfer = false }:
           : null;
 
   const reduce = useReducedMotion();
-  const first = SHOWN_PERSONAS[0];
+  const first = DEMO_PERSONAS[0];
 
   /** The left column: it changes with the call. The sheet beside it does not. */
   let left: React.ReactNode;

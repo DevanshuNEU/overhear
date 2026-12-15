@@ -162,7 +162,7 @@ describe("computer formats", () => {
   });
 
   it("does not flag numbers that only look like a time or a date", () => {
-    for (const said of ["Your code is 1234-56-78.", "The ratio is 16:9 on that screen.", "Call 555-0142.", "It costs 2026-11 dollars."]) {
+    for (const said of ["Your code is 1234-56-78.", "The ratio is 16:9 on that screen.", "Call 555-0199.", "It costs 2026-11 dollars."]) {
       expect(texts([agent(said)]), said).toEqual([]);
     }
   });

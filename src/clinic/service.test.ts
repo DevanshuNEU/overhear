@@ -178,14 +178,14 @@ describe("ClinicService", () => {
   it("verifies a misheard name when the date of birth matches exactly", async () => {
     ctx = await createTestDb();
     await ctx.db.insert(patients).values([
-      { name: "Devanshu Chicholikar", dob: "1994-07-14" },
+      { name: "Marisol Vazquez", dob: "1994-03-09" },
       { name: "Aisha Rahman", dob: "1991-08-17" },
     ]);
     const svc = makeClinicService(ctx.db);
     for (const [name, dob] of [
-      ["Divan Chuych Cholikar", "1994-07-14"],
-      ["Divanshu Chulikar", "1994-07-14"],
-      ["divanshu chicholikar ", "1994-07-14"],
+      ["Marisol Vaz Kez", "1994-03-09"],
+      ["Marisol Vasques", "1994-03-09"],
+      ["marisol vazquez ", "1994-03-09"],
       ["Ayushar Rahman", "1991-08-17"],
     ]) {
       const v = await svc.verifyPatient("call_1", { name, dob });
@@ -195,10 +195,10 @@ describe("ClinicService", () => {
 
   it("returns the name on file so the agent can use the right one", async () => {
     ctx = await createTestDb();
-    const [pat] = await ctx.db.insert(patients).values({ name: "Devanshu Chicholikar", dob: "1994-07-14" }).returning();
+    const [pat] = await ctx.db.insert(patients).values({ name: "Marisol Vazquez", dob: "1994-03-09" }).returning();
     const svc = makeClinicService(ctx.db);
-    const v = await svc.verifyPatient("call_1", { name: "Divanshu Chulikar", dob: "1994-07-14" });
-    expect(v.result).toEqual({ verified: true, patientId: pat.id, patientName: "Devanshu Chicholikar", phoneLast4: DEMO_PERSONAS[0].phone.slice(-4) });
+    const v = await svc.verifyPatient("call_1", { name: "Marisol Vasques", dob: "1994-03-09" });
+    expect(v.result).toEqual({ verified: true, patientId: pat.id, patientName: "Marisol Vazquez" });
   });
 
   it("does not verify a different person who shares the date of birth", async () => {
@@ -211,9 +211,9 @@ describe("ClinicService", () => {
 
   it("does not verify the right name with the wrong date of birth", async () => {
     ctx = await createTestDb();
-    await ctx.db.insert(patients).values({ name: "Devanshu Chicholikar", dob: "1994-07-14" });
+    await ctx.db.insert(patients).values({ name: "Marisol Vazquez", dob: "1994-03-09" });
     const svc = makeClinicService(ctx.db);
-    const v = await svc.verifyPatient("call_1", { name: "Devanshu Chicholikar", dob: "1994-08-14" });
+    const v = await svc.verifyPatient("call_1", { name: "Marisol Vazquez", dob: "1994-08-14" });
     expect(v.result.verified).toBe(false);
   });
 

@@ -7,10 +7,12 @@
 // slots to book into, topping slots up only when they run low (they go stale by
 // date and get consumed as people book). Everything here is idempotent and
 // throttled so the dashboard's 5-second auto-refresh does not hammer the DB.
-import { and, eq, gte, inArray, isNotNull, lt, notExists } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, notExists, or, sql } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { actionEvents, appointmentSlots, appointments, calls, patients, providers, qaScores, scheduleReads } from "@/db/schema";
 import { DEMO_PERSONAS } from "./personas";
+import { RETIRED_PERSONAS, normalizeName, retiredKey } from "./retired";
+import { retireOpenDentalPatient } from "@/clinic/service";
 import { inClinicHours, localDate, zonedInstant } from "@/lib/clinic-time";
 
 // Regenerate the rolling window whenever fewer than this many future open slots
@@ -34,6 +36,13 @@ export async function ensureDemoData(db: DB | any, now: () => Date = () => new D
   lastRun = ts;
 
   await purge(db, now());
+  // Its own catch: a failure here (Open Dental down, a database error) must not stop the top-up. Fixed text only: an error
+  // can quote a row, and the row is the thing being removed.
+  try {
+    await retirePersonas(db);
+  } catch {
+    console.warn("demo: could not retire a withdrawn persona; will try again");
+  }
   await ensurePersonas(db);
   await ensureSlots(db, now);
 }
@@ -56,6 +65,66 @@ export async function purge(db: DB | any, nowDate: Date): Promise<void> {
 // A slot an appointment row points at (a cancelled one reopens its slot) cannot be deleted: the foreign key refuses.
 const unreferenced = (db: DB | any) =>
   notExists(db.select({ id: appointments.id }).from(appointments).where(eq(appointments.slotId, appointmentSlots.id)));
+
+type RetireOd = typeof retireOpenDentalPatient;
+
+/**
+ * Removes every patient in RETIRED_PERSONAS (matched by exact name and birth date, so no one else), in foreign-key order:
+ * their calls' request-log rows and schedule reads, their bookings, then the patient.
+ *
+ * The demo may have written this patient to Open Dental's public test database (a patient row and tagged appointments), and the
+ * local row holds the only pointers to them. So Open Dental goes first: the tagged appointments are broken and the patient is
+ * renamed to a placeholder (retirePatient in src/clinic/opendental-writer.ts). Only when Open Dental has settled it are the
+ * local rows deleted. If it cannot be reached, or no writer keys are set, every local row stays and the next setup tries
+ * again. verify_patient refuses a retired name meanwhile (src/clinic/service.ts). A booking's slot reopens only when it had
+ * no Open Dental appointment, or that appointment is now broken or gone, so the next caller is never told "slot taken".
+ * Idempotent. Logs nothing.
+ */
+export async function retirePersonas(db: DB | any, list: { sha256: string }[] = RETIRED_PERSONAS, retireOd: RetireOd = retireOpenDentalPatient): Promise<void> {
+  const retired = new Set(list.map((r) => r.sha256));
+  const all: { id: string; name: string; dob: string; odPatNum: number | null }[] = await db
+    .select({ id: patients.id, name: patients.name, dob: patients.dob, odPatNum: patients.odPatNum })
+    .from(patients);
+  for (const gone of all.filter((p) => retired.has(retiredKey(p.name, p.dob)))) {
+    const appts: { slotId: string; status: string; odAptNum: number | null; odTag: string | null; odPatNum: number | null }[] = await db
+      .select({ slotId: appointments.slotId, status: appointments.status, odAptNum: appointments.odAptNum, odTag: appointments.odTag, odPatNum: appointments.odPatNum })
+      .from(appointments)
+      .where(eq(appointments.patientId, gone.id));
+    const odPatNums = [...new Set([gone.odPatNum, ...appts.map((a) => a.odPatNum)].filter((n): n is number => n !== null))];
+    const odApts = appts.filter((a) => a.status === "booked" && a.odAptNum !== null).map((a) => ({ aptNum: a.odAptNum as number, odTag: a.odTag, odPatNum: a.odPatNum }));
+    let freedApts = new Set<number>();
+    if (odPatNums.length > 0 || odApts.length > 0) {
+      const settled = await retireOd(db, gone.id, odPatNums, odApts);
+      if (!settled.ok) continue; // keep every local row, try again next setup
+      freedApts = new Set(settled.freed);
+    }
+    await db.transaction(async (tx: any) => {
+      // Calls that verified as this patient (the result carries the id), or that said this exact name and birth date.
+      const name = normalizeName(gone.name);
+      const said = and(
+        sql`lower(btrim(regexp_replace(${actionEvents.args}->>'name', '\\s+', ' ', 'g'))) = ${name}`,
+        sql`btrim(${actionEvents.args}->>'dob') = ${gone.dob.trim()}`,
+      );
+      const events = await tx
+        .select({ callId: actionEvents.callId })
+        .from(actionEvents)
+        .where(or(sql`${actionEvents.result}->>'patientId' = ${gone.id}`, said));
+      const callIds = [...new Set<string>(events.map((e: { callId: string }) => e.callId))];
+      if (callIds.length > 0) {
+        await tx.delete(scheduleReads).where(inArray(scheduleReads.callId, callIds));
+        await tx.delete(actionEvents).where(inArray(actionEvents.callId, callIds));
+      }
+      // Delete first and reopen from the rows actually removed, so a booking that commits meanwhile is not missed. A cancelled
+      // row's slot may belong to someone else's live booking now, so it stays as it is.
+      const removed = await tx.delete(appointments).where(eq(appointments.patientId, gone.id)).returning({ slotId: appointments.slotId, status: appointments.status, odAptNum: appointments.odAptNum });
+      const reopen = removed
+        .filter((a: { status: string; odAptNum: number | null }) => a.status === "booked" && (a.odAptNum === null || freedApts.has(a.odAptNum)))
+        .map((a: { slotId: string }) => a.slotId);
+      if (reopen.length > 0) await tx.update(appointmentSlots).set({ status: "open" }).where(inArray(appointmentSlots.id, reopen));
+      await tx.delete(patients).where(eq(patients.id, gone.id));
+    });
+  }
+}
 
 async function ensurePersonas(db: DB | any): Promise<void> {
   for (const persona of DEMO_PERSONAS) {

@@ -28,7 +28,7 @@ describe("ensureDemoData", () => {
 
     const rows = await ctx.db.select().from(patients);
     expect(rows).toHaveLength(DEMO_PERSONAS.length);
-    expect(rows.map((r) => r.name)).toContain("Devanshu Chicholikar");
+    expect(rows.map((r) => r.name)).toContain("Maya Shah");
   });
 
   it("adds a new list of patients to a clinic that has an older one, and keeps the older patients", async () => {

@@ -139,7 +139,7 @@
         "kind": "tool_result",
         "ok": true,
         "payload": {
-          "patientId": "00000000-0000-4000-8000-000000000105",
+          "patientId": "00000000-0000-4000-8000-000000000104",
           "patientName": "Kofi Mensah",
           "verified": true
         },
@@ -323,7 +323,7 @@
       {
         "args": {
           "execution_message": "Great, I'll get that booked for you now.",
-          "patientId": "00000000-0000-4000-8000-000000000105",
+          "patientId": "00000000-0000-4000-8000-000000000104",
           "slotId": "00000000-0000-4000-8000-000000000008"
         },
         "id": "tc_3",

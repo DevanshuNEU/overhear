@@ -86,7 +86,7 @@
         "content": "Um, ",
         "words": [{ "word": "Um, ", "start": 36.524, "end": 36.942 }]
       },
-      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000104\",\"patientName\":\"Diego Hernandez\"}", "time_sec": 36.671 },
+      { "role": "tool_call_result", "tool_call_id": "tc_1", "successful": true, "content": "{\"verified\":true,\"patientId\":\"00000000-0000-4000-8000-000000000103\",\"patientName\":\"Diego Hernandez\"}", "time_sec": 36.671 },
       {
         "role": "agent",
         "content": "let me find you.I found a file for Diego Hernandez. Is that you?",
@@ -154,7 +154,7 @@
         "content": "that works. ",
         "words": [{ "word": "that ", "start": 83.51400000000001, "end": 84.602 }, { "word": "works. ", "start": 84.656, "end": 86.289 }]
       },
-      { "role": "tool_call_invocation", "tool_call_id": "tc_3", "name": "book_appointment", "arguments": "{\"execution_message\":\"Great, I'll get that booked for you now.\",\"patientId\":\"00000000-0000-4000-8000-000000000104\",\"slotId\":\"00000000-0000-4000-8000-000000000008\"}", "time_sec": 88.709, "type": "custom" },
+      { "role": "tool_call_invocation", "tool_call_id": "tc_3", "name": "book_appointment", "arguments": "{\"execution_message\":\"Great, I'll get that booked for you now.\",\"patientId\":\"00000000-0000-4000-8000-000000000103\",\"slotId\":\"00000000-0000-4000-8000-000000000008\"}", "time_sec": 88.709, "type": "custom" },
       { "role": "tool_call_result", "tool_call_id": "tc_3", "successful": true, "content": "{\"ok\":true,\"appointmentId\":\"69\"}", "time_sec": 91.051 },
       {
         "role": "agent",
