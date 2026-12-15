@@ -16,14 +16,17 @@ export type Counts = {
   errored: number;
   /** Calls still waiting for their turn. */
   pending: number;
+  /** Calls whose booking Overhear is still looking up on the clinic's schedule: no verdict yet, so they are in no verdict count. */
+  checking: number;
 };
 
 export function countRows(rows: PullRow[]): Counts {
-  const counts: Counts = { total: rows.length, failed: 0, needsReview: 0, passed: 0, nothingDone: 0, noContent: 0, errored: 0, pending: 0 };
+  const counts: Counts = { total: rows.length, failed: 0, needsReview: 0, passed: 0, nothingDone: 0, noContent: 0, errored: 0, pending: 0, checking: 0 };
   for (const row of rows) {
     if (row.state === "pending") counts.pending++;
     else if (row.state === "no_content") counts.noContent++;
     else if (row.state === "error") counts.errored++;
+    else if (row.checking === true) counts.checking++;
     else if (row.verdict === "failed") counts.failed++;
     else if (row.verdict === "needs_review") counts.needsReview++;
     else if (row.verdict === "nothing_done") counts.nothingDone++;

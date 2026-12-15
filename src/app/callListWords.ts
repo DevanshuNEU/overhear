@@ -10,6 +10,7 @@ export const LIST_WORDS = {
   stopped: (done: number, listed: number) => `Stopped after ${done} of ${listed} calls.`,
   stoppedNext: "The calls already checked are below.",
   failedHeadline: (failed: number, total: number) => `${failed} of ${total} ${total === 1 ? "call" : "calls"} failed.`,
+  stillChecking: (n: number) => `${n} more ${n === 1 ? "is" : "are"} still being checked against the clinic’s schedule.`,
   doneNext: "Each one is checked against what the agent told the caller.",
   noCalls: "No calls yet in this Retell account.",
   noCallsNext: "Calls appear here once your agent has taken one.",
