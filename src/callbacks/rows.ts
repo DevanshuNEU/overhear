@@ -148,6 +148,20 @@ function visitOf(report: CallReport, claim: Detection | undefined): Visit | unde
   return { date: `${String(there.y).padStart(4, "0")}-${pad(there.m)}-${pad(there.d)}`, time: `${pad(there.hh)}:${pad(there.mm)}` };
 }
 
+/**
+ * A visit (a wall date and time in `from`) as the same instant's wall date and time in `to`. A visit with no time moves nothing: it
+ * names a day, and a day has no instant. A time that names no single instant keeps its date and drops the time, as visitOf does.
+ */
+export function visitInZone(visit: Visit, from: string, to: string): Visit {
+  if (from === to || !visit.time) return visit;
+  const [y, m, d] = visit.date.split("-").map(Number);
+  const [h, mi] = visit.time.split(":").map(Number);
+  const instants = wallToInstants(from, { y, m, d, h, mi, s: 0 });
+  const there = instants.length === 1 ? wallClock(instants[0], to) : null;
+  if (!there) return { date: visit.date };
+  return { date: `${String(there.y).padStart(4, "0")}-${pad(there.m)}-${pad(there.d)}`, time: `${pad(there.hh)}:${pad(there.mm)}` };
+}
+
 function urgencyOf(visit: Visit | undefined, nowMs: number, tz: string): Urgency | undefined {
   if (!visit) return undefined;
   const today = visitDateOf(nowMs, tz);

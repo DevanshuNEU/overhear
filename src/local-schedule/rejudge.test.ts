@@ -17,7 +17,7 @@ import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendenta
 import { fileNameFor, listChecks, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
 import { serverClockFor } from "@/schedule/read-helpers";
-import type { CheckFile } from "@/schedule/check-file";
+import { CheckFileSchema, type CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
 import { laterRecordsFor, waitingOnLater } from "./reset";
@@ -698,7 +698,7 @@ describe("providersForCall for a stopped call", () => {
   });
 
   it("loads a file made before the flag existed", async () => {
-    const { CheckFileSchema } = await import("@/schedule/check-file");
+
     const old = JSON.parse(JSON.stringify(stopped()));
     delete old.providersTracked;
     expect(CheckFileSchema.parse(old).providersTracked).toBeUndefined();
@@ -1022,17 +1022,56 @@ describe("laterRecordsFor", () => {
     expect(laterRecordsFor(own, [own, later("call_own", "63", END + 3_550_000)])).toEqual([]);
   });
 
-  it("leaves out a check that is not on the test database, or has no known call start", () => {
+  it("leaves out a check that is not on the test database", () => {
     expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: false })])).toEqual([]);
     expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: undefined })])).toEqual([]);
-    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { callStartMs: undefined })])).toEqual([]);
   });
 
-  it("leaves out a booking whose own call looked up an older record (entered before that call began, the engine's old_record_id)", () => {
-    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 61_000)])).toEqual([]);
-    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 60_000)])).toHaveLength(1);
-    // With an unverified clock the margin is a day.
-    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 3_600_000, { reads: [found("63", END + 3_540_000 - 3_600_000, "offset_unverified")] })])).toHaveLength(1);
+  it("takes a row entered between own's end and the later call's start: A ends 12:00, row 63 made 12:05, B starts 12:10", () => {
+    const twelve = Date.UTC(2027, 0, 20, 20, 0, 0);
+    const a = { ...own, callEndMs: twelve };
+    const b = later("call_b", "63", twelve + 5 * 60_000, { callEndMs: twelve + 15 * 60_000, callStartMs: twelve + 10 * 60_000 });
+    expect(laterRecordsFor(a, [a, b])).toEqual([{ id: "63", createdAtMs: twelve + 5 * 60_000, clock: "offset_verified" }]);
+  });
+
+  it("leaves out a row that was already there when own ended, with the engine's margin (a day when the clock is not verified)", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 1)])).toHaveLength(1);
+    const unverified = (at: number) => later("call_a", "63", at, { reads: [found("63", at, "offset_unverified")] });
+    expect(laterRecordsFor(own, [own, unverified(END + 86_400_000)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, unverified(END + 86_400_001)])).toHaveLength(1);
+  });
+
+  it("keeps at most 200 rows, the lowest ids, so the reset decision is kept", () => {
+    const many = Array.from({ length: 250 }, (_, i) => later(`call_${i}`, String(1000 + i), END + 3_550_000 + i));
+    const out = laterRecordsFor(own, [own, ...many]);
+    expect(out).toHaveLength(200);
+    expect(out[0].id).toBe("1000");
+    expect(out.at(-1)!.id).toBe("1199");
+    // The file with those records is valid, so saving it cannot fail.
+    expect(CheckFileSchema.safeParse({ ...own, resetAtSettle: { records: out } }).success).toBe(true);
+  });
+
+  it("scheduleFor bounds the merged copies the same way", () => {
+    const rec = (i: number) => ({ id: String(1000 + i), createdAtMs: END + 9, clock: "offset_verified" as const });
+    const a = base("call_own", { forSeq: 1, resetAtSettle: { records: Array.from({ length: 150 }, (_, i) => rec(i)) } });
+    const b = base("call_own", { forSeq: 2, resetAtSettle: { records: Array.from({ length: 150 }, (_, i) => rec(i + 150)) } });
+    const out = scheduleFor([a, b], 0).laterRecords!;
+    expect(out).toHaveLength(200);
+    expect(out[0].id).toBe("1000");
+  });
+
+  it("uses the read each row came from: a clinic row read after a switch of keys is not test database evidence", () => {
+    const at = END + 3_550_000;
+    const row = (readAtMs: number) => ({ ...found("63", at), readAtMs });
+    const marked = (testDb: boolean, readAtMs = END + 1) => ({ readsTestDb: [{ readAtMs, testDb }] });
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(true))])).toHaveLength(1);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(false))])).toEqual([]);
+    // Marks that do not include the read: unknown provenance is not test provenance.
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(true, END + 99))])).toEqual([]);
+    // The check began on the test keys, then a clinic read replaced the row: only the test read counts.
+    const switched = later("call_a", "63", at, { reads: [row(END + 1), { ...row(END + 2), row: { ...row(END + 2).row, createdAtMs: at + 5 } }], readsTestDb: [{ readAtMs: END + 1, testDb: true }, { readAtMs: END + 2, testDb: false }] });
+    expect(laterRecordsFor(own, [own, switched])).toEqual([{ id: "63", createdAtMs: at, clock: "offset_verified" }]);
   });
 
   it("heldForReset: a stopped test database check with no copy yet, and nothing else", () => {

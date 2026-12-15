@@ -369,7 +369,7 @@
           "said": [
             8
           ],
-          "text": "The booking is on the schedule. Couldn't check the doctor: the agent named Dr. Nair, and the words fit more than one provider on the practice's list or name another doctor as well, so we can't tell which provider was meant."
+          "text": "The booking is on the schedule at the booked time. Couldn't check the doctor: the agent named Dr. Nair, and the words fit more than one provider on the practice's list or name another doctor as well, so we can't tell which provider was meant."
         }
       ],
       "result": "unverified"

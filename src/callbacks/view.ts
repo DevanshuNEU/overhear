@@ -4,7 +4,7 @@ import { clinicZone, zoneLabel } from "@/lib/zone-label";
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
 import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
-import { callbackList, isPromiseKind, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
+import { callbackList, isPromiseKind, visitInZone, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -163,12 +163,14 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, che
   const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}), ...(checking ? { checking } : {}), ...(notConnected ? { notConnected } : {}) });
   const tzOf = new Map(reports.map((r) => [r.callId, practiceTz(r)] as const));
   const tzFor = (callId: string) => tzOf.get(callId) ?? "UTC";
+  // A row's visit is a wall time in the practice's zone (the schedule's own); every time on the page is the clinic's, so it is moved there first.
+  const dbTzOf = new Map(reports.map((r) => [r.callId, r.policy.schedule?.practiceTz ?? r.timezone] as const));
   const called = (ms: number | null, callId: string) => (ms === null ? {} : { calledText: calledWords(ms, tzFor(callId), nowMs) });
 
   const rows: ViewRow[] = list.rows.map((r) => {
     const sample = sampleIds.has(r.callId);
     const { urgency, ...rest } = r;
-    const when = !sample && r.visit ? visitWords(r.visit, nowMs, tzFor(r.callId)) : null;
+    const when = !sample && r.visit ? visitWords(visitInZone(r.visit, dbTzOf.get(r.callId) ?? tzFor(r.callId), tzFor(r.callId)), nowMs, tzFor(r.callId)) : null;
     const edit = sample && sampleEdits?.[r.callId] ? (r.kind === "booking_failed" ? PAGE_WORDS.editedFailed : sampleEdits[r.callId]) : undefined;
     return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...(edit ? { edit } : {}), ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
   });

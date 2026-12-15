@@ -9,7 +9,7 @@
 // Holds ids and times only, and never writes a file. Nothing here throws.
 import type { EngineOptions } from "@/engine/types";
 import { rejudge, type RejudgeInput } from "@/pull/pull";
-import type { CheckFile } from "@/schedule/check-file";
+import { boundLaterRecords, type CheckFile } from "@/schedule/check-file";
 import { readOpenDentalKeysStamp } from "@/schedule/opendental/keys";
 import { localProvidersStore, type ProvidersStore, type StoredProviders } from "@/schedule/providers-store";
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
@@ -100,7 +100,7 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
   const shared = checks.length > 0 && checks.every((c) => c.testDb === true);
   const later = new Map<string, LaterRecord>();
   for (const c of checks) for (const r of c.resetAtSettle?.records ?? []) later.set(r.id, r);
-  return { reads, asOfMs, ...(shared ? { sharedTestDatabase: true as const, laterRecords: [...later.values()].sort((a, b) => Number(a.id) - Number(b.id)) } : {}), ...(list ? { providers: list } : {}) };
+  return { reads, asOfMs, ...(shared ? { sharedTestDatabase: true as const, laterRecords: boundLaterRecords([...later.values()]) } : {}), ...(list ? { providers: list } : {}) };
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */

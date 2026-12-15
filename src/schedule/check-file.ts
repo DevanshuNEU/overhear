@@ -5,6 +5,14 @@
 import { z } from "zod";
 import { LaterRecordSchema, ScheduleProvidersSchema, ScheduleReadItemSchema } from "@/report/schema";
 
+/** The most later bookings a check freezes for the reset rule. The rule needs one id lower than the missing record's, so the lowest are kept. */
+export const MAX_LATER_RECORDS = 200;
+
+/** The `records` bounded to MAX_LATER_RECORDS, the lowest ids first. Ids are whole numbers (LaterRecordSchema), and the order is by number. */
+export function boundLaterRecords<T extends { id: string }>(records: readonly T[]): T[] {
+  return [...records].sort((a, b) => Number(a.id) - Number(b.id)).slice(0, MAX_LATER_RECORDS);
+}
+
 export const CHECK_STATES = [
   "awaiting_settle", // no read yet: waiting for the call's end plus the settle time
   "on_schedule", // the booking is on the schedule, holding a slot
@@ -20,6 +28,15 @@ export type CheckState = (typeof CHECK_STATES)[number];
 /** Which read this is: the first after settling, the second sample of an absence, the morning read, or a recheck. */
 export const READ_KINDS = ["first", "confirm", "morning", "recheck"] as const;
 export type ReadKind = (typeof READ_KINDS)[number];
+
+/**
+ * Whether one read was made on the published test keys: true or false when known, undefined when it is not. A file with no
+ * per-read marks (made before they existed) answers with the check's own testDb.
+ */
+export function readOnTestDb(check: { testDb?: boolean; readsTestDb?: { readAtMs: number; testDb: boolean }[] }, readAtMs: number): boolean | undefined {
+  if (check.readsTestDb === undefined) return check.testDb;
+  return check.readsTestDb.find((m) => m.readAtMs === readAtMs)?.testDb;
+}
 
 /** A read as the report stores it, without seq (the engine gives that when a report is made). */
 export const ReadEvidenceSchema = ScheduleReadItemSchema.omit({ seq: true });
@@ -56,17 +73,24 @@ export const CheckFileSchema = z.strictObject({
    */
   absentKeys: z.string().max(128).optional(),
   /**
-   * Decided at the check's first read and never changed: true when the keys were Open Dental's published test-database keys (the
-   * shared database that is reset without notice). Only such a check takes part in reset detection. Absent in an older file: no detection.
+   * Decided at the check's first conclusive read (found or absent; a read that could not be made decides nothing) and never changed:
+   * true when the keys were Open Dental's published test-database keys (the shared database that is reset without notice). Only such
+   * a check takes part in reset detection. Absent in an older file: no detection.
    */
   testDb: z.boolean().optional(),
+  /**
+   * Which keys each conclusive read was made under: true for the published test keys. A key switch mid-check means later reads may
+   * come from another database, so a row counts as test database evidence only when the read it came from is marked true here.
+   * Absent in a file made before it existed: the check's own testDb stands for every read.
+   */
+  readsTestDb: z.array(z.strictObject({ readAtMs: z.number(), testDb: z.boolean() })).max(250).optional(),
   /** When the call began, as the report held it. Needs to tell a record the call looked up (made before it) from one made after it. */
   callStartMs: z.number().optional(),
   /**
    * The bookings made after this check's call that the tick saw at the moment this check stopped being checked, frozen then: a booking
    * that shows up later never changes a settled call. Set only on a testDb check. Absent: nothing was frozen, so the rule has nothing.
    */
-  resetAtSettle: z.strictObject({ records: z.array(LaterRecordSchema).max(200) }).optional(),
+  resetAtSettle: z.strictObject({ records: z.array(LaterRecordSchema).max(MAX_LATER_RECORDS) }).optional(),
   /** When the morning read is due (06:00 practice time on visitDate), or null when there is none or it is done. */
   morningAtMs: z.number().nullable(),
   /** A ghost or gone booking is rechecked until this instant. */

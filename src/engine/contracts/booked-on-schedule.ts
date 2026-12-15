@@ -26,7 +26,9 @@
 //     the list was not read or could not be, the name fits no provider or several, two providers were named, or the row
 //     has no provider. No provider named: the rule does not apply. It needs no clock or zone, so it comes before the time
 //     rule, where a zone doubt would otherwise hide it. It is numbered 14a so the numbers the cases cite stay put. A later
-//     change in the call makes a violation unverified (changed_after_call), as for the time.
+//     change in the call makes a violation unverified (changed_after_call), as for the time. Only a violation stops there: when
+//     the provider is merely unconfirmed the start is compared next, and a start that differs is reported in its place. When the
+//     start passes, the finding is unverified (schedule_provider_unknown) and says whether the start was compared.
 //  15 found, active, at a different start than the booking or the agent's words: violated only when the clock is
 //     verified and the zone agrees; otherwise unverified on time alone, schedule_zone_doubt. The row's start is read in
 //     schedule.practiceTz, the agent's words and the tool's wall values in policy.timezone (else practiceTz), a tool value
@@ -149,10 +151,10 @@ function judge(input: Input): Finding {
   const violated = (text: string, seqs: number[], fields: FieldCheck[] = []): Finding => ({ ...base, fields, result: "violated", text, did: seqs, gaps: [] });
   const passed = (text: string, seqs: number[]): Finding => ({ ...base, result: "passed", text, did: seqs, gaps: [] });
   /** An unverified finding that names its gap: the gap joins the evidence (once), so the finding can cite it. */
-  const unverified = (code: GapCode, cause: GapText, seqs: number[], fields: FieldCheck[] = []): Finding => {
+  const unverified = (code: GapCode, cause: GapText, seqs: number[], fields: FieldCheck[] = [], timeConfirmed = false): Finding => {
     const detail = scheduleGapDetail(cause);
     if (!ev.gaps.some((g) => g.code === code && g.detail === detail && g.seqs.join() === seqs.join())) ev.gaps.push({ code, detail, seqs, tool: use.tool });
-    return { ...base, fields, result: "unverified", text: code === "schedule_provider_unknown" ? providerUnverifiedText([cause]) : unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
+    return { ...base, fields, result: "unverified", text: code === "schedule_provider_unknown" ? providerUnverifiedText([cause], timeConfirmed) : unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
   };
 
   // A gap in the record's own evidence (not the schedule's) makes a finding unverified, as for every contract. A booking
@@ -278,9 +280,12 @@ function judge(input: Input): Finding {
 
   // 14a. The provider the agent named against the provider on the row.
   const provider = checkProvider(ctx, input, row, ref, time);
+  // A provider that cannot be matched does not stop the start from being compared: a start that differs is a real failure the doctor
+  // question must not hide. Only when the start passes is the doctor left as the open question (see the end of this rule).
+  let providerOpen: GapText | null = null;
   if (provider !== null) {
-    if (provider.kind === "unverified") return unverified("schedule_provider_unknown", provider.cause, withRead);
-    return laterChange ? changedInCall() : violated(provider.text, withRead);
+    if (provider.kind === "unverified") providerOpen = provider.cause;
+    else return laterChange ? changedInCall() : violated(provider.text, withRead);
   }
 
   // 15. The start the schedule holds against the booking's and the agent's own words.
@@ -297,6 +302,9 @@ function judge(input: Input): Finding {
     }
     return unverified("schedule_zone_doubt", SCHEDULE_CAUSE.time_zone_doubt(ref), withRead, rows);
   }
+
+  // The doctor could not be confirmed, and the start was either compared and matched or had nothing to compare.
+  if (providerOpen !== null) return unverified("schedule_provider_unknown", providerOpen, withRead, [], compared.compared);
 
   // 16. On the schedule, active, for the right patient, at the right time.
   // Shown in the zone the agent spoke in, so the sentence reads as the caller heard it.

@@ -20,7 +20,7 @@ const PROVIDER = report("schedule-wrong-provider");
 const FAILED_READ = report("schedule-read-failed-office-offline");
 const PASSED = report("real-od-booked-on-schedule");
 
-/** The practice is in Los Angeles; the visit in NEVER is Friday, February 19, 2027 at 11:00 AM. It is Thursday 2:00 PM there, after the call (Thursday 10:00 AM). */
+/** The database is in Los Angeles and the clinic (the policy) in New York. The agent told Friday, February 19, 2027 at 2 p.m. (Eastern), which is 11:00 AM on the schedule. It is Thursday 5:00 PM Eastern, after the call. The page shows the clinic's clock: 2:00 PM. */
 const NOW = Date.UTC(2027, 1, 18, 22, 0, 0);
 
 const view = (own: CallReport[], samples: CallReport[] = []) => callbackView({ own, samples, nowMs: NOW });
@@ -33,7 +33,7 @@ describe("the call-back list: main", () => {
     rendered();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
-    expect(h1).toMatch(/^1 patient needs a call back\. The first visit is tomorrow at 11:00 AM\.$/);
+    expect(h1).toMatch(/^1 patient needs a call back\. The first visit is tomorrow at 2:00 PM\.$/);
     const status = screen.getByText(/^Checked /);
     expect(status.textContent).toMatch(/bookings? from these calls (is|are) on the schedule\. 1 couldn't be checked yet\.$/);
     expect(status.textContent).not.toMatch(/need a call back/);
@@ -86,7 +86,7 @@ describe("the call-back list: main", () => {
 describe("the call-back list: one row", () => {
   it("says patient in the singular and shows one row", () => {
     screenOf([NEVER]);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back. The first visit is tomorrow at 11:00 AM.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back. The first visit is tomorrow at 2:00 PM.");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByRole("region", { name: /Couldn't check yet/ })).toBeNull();
   });

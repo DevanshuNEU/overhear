@@ -104,8 +104,12 @@ export async function runDue(store: CheckStore, reader: ScheduleReader, now: num
         const evidence = await readOnce(current, reader);
         summary.read += 1;
         current = next(current, { type: "read", evidence }, clock()).file;
-        // The first read decides, for good, whether this check belongs to the shared test database.
-        if (current.testDb === undefined && options.testDatabase !== undefined) current = { ...current, testDb: options.testDatabase };
+        // Each conclusive read is marked with the keys that made it. The first one also decides, for good, whether this check belongs
+        // to the shared test database: a read that could not be made (a timeout, a 429) says nothing about which database it was.
+        if (options.testDatabase !== undefined && evidence.outcome !== "could_not_read") {
+          const marks = [...(current.readsTestDb ?? []).filter((m) => m.readAtMs !== evidence.readAtMs), { readAtMs: evidence.readAtMs, testDb: options.testDatabase }].slice(-250);
+          current = { ...current, readsTestDb: marks, ...(current.testDb === undefined ? { testDb: options.testDatabase } : {}) };
+        }
         // The samples of an absence are stamped with the keys they were read under.
         if (keyed && current.absentSamples.length > 0 && (current.absentKeys ?? null) !== stamp) {
           current = { ...current, absentKeys: stamp ?? undefined };

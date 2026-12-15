@@ -300,11 +300,16 @@ export function unverifiedText(contract: ContractId, causes: GapText[]): string 
  * The same for a doctor the schedule could not confirm. The schedule read found the record, so the sentence says that first and
  * does not say the schedule could not be checked: only the doctor is open.
  */
-export function providerUnverifiedText(causes: GapText[]): string {
+export function providerUnverifiedText(causes: GapText[], timeConfirmed = false): string {
   const missing = [...new Set(causes.map((c) => c.missing))].join("; ");
   const fix = [...new Set(causes.map((c) => c.fix))].join(" ");
-  return withFix(`The booking is on the schedule. Couldn't check the doctor: ${missing}.`, fix);
+  return withFix(`${timeConfirmed ? PROVIDER_ONLY_OPEN : PROVIDER_AND_TIME_OPEN} Couldn't check the doctor: ${missing}.`, fix);
 }
+
+/** How a doctor finding opens when the booked start was compared with the schedule's and matched: the doctor is the only open question. */
+export const PROVIDER_ONLY_OPEN = "The booking is on the schedule at the booked time.";
+/** How it opens when no start was compared (the booking gave none), so the time is open as well. */
+export const PROVIDER_AND_TIME_OPEN = "The booking is on the schedule.";
 
 /** A time inside the call as minutes and seconds: 142.6 becomes "2:22". */
 function clock(sec: number): string {

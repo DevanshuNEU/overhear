@@ -467,6 +467,32 @@ describe("booked_on_schedule", () => {
       expect(r.finding.did).toEqual([3, 5]);
     });
 
+    describe("a provider that cannot be matched does not hide the start", () => {
+      const startPolicy = policy({}, { startsAt: { path: "args.startsAt", type: "datetime", required: false } }, { startFields: ["startsAt"] });
+      const items = (startsAt: string): ItemSpec[] => [caller("Book me."), call("tc_1", "book_appointment", { patientId: "PAT1", startsAt }), BOOKING[2], agent("You're booked for Friday at 2 PM with Dr. Reyes.")];
+      const unmatched = { providers: READ_LIST };
+
+      it("a start that differs is violated, not left as a doctor question", () => {
+        const r = run(items("2026-12-11T15:00:00"), [onNair], { policy: startPolicy, ...unmatched });
+        expect(r.out.result).toBe("violated");
+        expect(r.finding.gaps).toEqual([]);
+      });
+
+      it("a start that matches leaves only the doctor open, and the finding says the time was confirmed", () => {
+        const r = run(items("2026-12-11T14:00:00"), [onNair], { policy: startPolicy, ...unmatched });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_provider_unknown"]);
+        expect(r.finding.text).toMatch(/^The booking is on the schedule at the booked time\. Couldn't check the doctor: /);
+      });
+
+      it("with no start to compare the finding does not claim the time", () => {
+        const r = run(told("You're booked with Dr. Reyes."), [onNair], unmatched);
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.text).toMatch(/^The booking is on the schedule\. Couldn't check the doctor: /);
+        expect(r.finding.text).not.toMatch(/at the booked time/);
+      });
+    });
+
     it("passes when the provider is the one told", () => {
       expect(run(WITH_OSEI, [onOsei], { providers: READ_LIST }).out.result).toBe("passed");
     });

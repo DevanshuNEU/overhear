@@ -682,8 +682,8 @@ export const TODO = {
   couldntCheck: (what: string, look: string): string => `Overhear couldn’t check ${what}. ${look}`,
   couldntCheckPart: "Overhear couldn’t check part of this call. Look over the call below.",
   /** The schedule has the appointment and only the doctor is open. `told` is the name the agent gave, when the report holds it. */
-  doctorOpen: (told: string | null, notOnList: boolean): string =>
-    `The appointment is on the schedule. Check who it’s with: ${told ? `the agent named ${told}${notOnList ? ", who isn’t on the practice’s provider list" : ""}` : "the doctor the agent named couldn’t be confirmed"}.`,
+  doctorOpen: (told: string | null, notOnList: boolean, timeToo = false): string =>
+    `The appointment is on the schedule. Check who it’s with${timeToo ? " and when" : ""}: ${told ? `the agent named ${told}${notOnList ? ", who isn’t on the practice’s provider list" : ""}` : "the doctor the agent named couldn’t be confirmed"}.`,
   lookOver: "Look over this call before you rely on it.",
   deferred: "The agent put the caller’s request off.",
   errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",

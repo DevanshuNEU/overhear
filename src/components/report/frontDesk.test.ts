@@ -241,8 +241,14 @@ describe("the next step when the schedule has the record and only the doctor is 
 
   it("the finding's own line does not say the schedule could not be checked", () => {
     const finding = doctor().results.flatMap((r) => r.findings).find((f) => f.gaps.includes("schedule_provider_unknown"))!;
-    expect(finding.text).toMatch(/^The booking is on the schedule\. Couldn't check the doctor: /);
+    expect(finding.text).toMatch(/^The booking is on the schedule( at the booked time)?\. Couldn't check the doctor: /);
     expect(finding.text).not.toMatch(/Couldn't check the practice schedule/);
+  });
+
+  it("asks for the time as well when the booked start was not compared", () => {
+    const report = doctor();
+    for (const r of report.results) for (const f of r.findings) if (f.gaps.includes("schedule_provider_unknown")) f.text = f.text.replace("at the booked time", "").replace("  ", " ");
+    expect(whatToDoOf(report)).toMatch(/^The appointment is on the schedule\. Check who it\u2019s with and when: /);
   });
 
   it("keeps the old line when another gap is open too", () => {

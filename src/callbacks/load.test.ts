@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearPulls } from "@/pull/pull";
 import { loadCallbackView } from "./load";
 import { visitWords } from "./view";
+import { visitInZone } from "./rows";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -47,5 +48,28 @@ describe("visitWords", () => {
     expect(visitWords({ date: "2026-12-14", time: "14:00" }, now, tz)).toBe("Monday at 2:00 PM");
     expect(visitWords({ date: "2026-12-20" }, now, tz)).toBe("December 20");
     expect(visitWords({ date: "2026-12-10", time: "09:00" }, now, tz)).toBeNull();
+  });
+});
+
+describe("a visit shown in the clinic zone", () => {
+  const LA = "America/Los_Angeles";
+  const NY = "America/New_York";
+
+  it("moves the schedule's wall time to the clinic's, so 1 PM on the schedule is 4 PM Eastern", () => {
+    expect(visitInZone({ date: "2027-02-19", time: "13:00" }, LA, NY)).toEqual({ date: "2027-02-19", time: "16:00" });
+    expect(visitInZone({ date: "2027-02-19", time: "13:00" }, NY, NY)).toEqual({ date: "2027-02-19", time: "13:00" });
+    expect(visitInZone({ date: "2027-02-19" }, LA, NY)).toEqual({ date: "2027-02-19" });
+  });
+
+  it("near midnight the date moves too, and 'today' and 'tomorrow' follow the clinic's day", () => {
+    // 11:00 PM Friday in Los Angeles is 2:00 AM Saturday in New York.
+    const visit = visitInZone({ date: "2027-02-19", time: "23:00" }, LA, NY);
+    expect(visit).toEqual({ date: "2027-02-20", time: "02:00" });
+    const fridayNoonEastern = Date.UTC(2027, 1, 19, 17);
+    expect(visitWords(visit, fridayNoonEastern, NY)).toBe("tomorrow at 2:00 AM");
+    // Shown unconverted in the clinic zone it would say "today at 11:00 PM".
+    expect(visitWords({ date: "2027-02-19", time: "23:00" }, fridayNoonEastern, NY)).toBe("today at 11:00 PM");
+    expect(visitWords(visit, Date.UTC(2027, 1, 20, 17), NY)).toBe("today at 2:00 AM");
+    expect(visitWords(visit, Date.UTC(2027, 1, 21, 17), NY)).toBeNull();
   });
 });
