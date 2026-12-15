@@ -5,6 +5,8 @@ import ReportsLayout, { dynamic } from "./layout";
 
 const { yourDemoCallIds } = vi.hoisted(() => ({ yourDemoCallIds: vi.fn(async (): Promise<string[]> => []) }));
 vi.mock("@/demo-call/report-source", () => ({ yourDemoCallIds }));
+// The nav reads the key store and the open files; these tests are about the shell, so a key is saved and no file is open.
+vi.mock("@/app/navView", () => ({ navView: async () => "retell" }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), ...(await import("@/test-utils/fakeNavigation")).navigationMock }));
 
 beforeEach(() => {
