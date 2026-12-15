@@ -66,7 +66,7 @@ This is a complete policy for a clinic agent that can look up open slots, verify
 
 `packs` names the groups of checks. Today every call gets the same checks, whatever the file says: that what the agent promised was done, that the details it spoke match what was committed, that a transfer it promised happened, that a notification it claimed was sent, and that the caller was verified before any booking, cancel or reschedule (when the agent has a verify tool). The report records them as `healthcare`, so use that.
 
-`timezone` is an IANA name such as `America/New_York`. It is the zone your tools store times in, and Overhear reads spoken times in it. Leave it out and Overhear uses the zone of the machine running the check, or the one you pass with `--tz`.
+`timezone` is an IANA name such as `America/New_York`. It is the zone the agent speaks clinic times in and your tools store them in, and Overhear reads spoken times in it. It can differ from `schedule.practiceTz` below: the example agent speaks Eastern, while the test database it books into formats times at Pacific. Leave it out and Overhear uses the zone of the machine running the check, or the one you pass with `--tz`.
 
 `success` is a path to a true or false value in a tool's result that says whether the tool worked, used for every tool that does not set its own. Leave it out and Overhear uses what the platform reports, unless the result reads like an error, in which case it says it could not check.
 
@@ -112,13 +112,13 @@ Three optional keys on a tool tell Overhear where to find the booking in the too
 The `schedule` block says how to read the schedule:
 
 - `source` is `opendental`, the only source today.
-- `practiceTz` is the practice's IANA time zone, such as `America/Chicago`. It is the zone the clinic's wall clock is in, and it decides the day of the visit.
+- `practiceTz` is the practice's IANA time zone, such as `America/Chicago`. It is the clinic's wall clock, which is the zone of the office machine running Open Dental, and it decides the day of the visit. If it differs from `timezone`, set both: `timezone` for what the agent says, `practiceTz` for what the schedule holds.
 - `settleMs` is how long to wait after the call ends before the first read, in milliseconds (at least 1000). It gives the booking time to reach the schedule. 60000 is a good start.
 - `startFields` lists the policy fields (of type `date`, `time` or `datetime`) that hold the booking's start. Only these are compared with the start on the schedule. Leave it out and the start is not compared.
 
 A booking is read once the settle time has passed, and Overhear waits for a second read before it says a booking was never made. While a call is waiting, the call list and the report say "Checking the clinic's schedule" and show no verdict, and the call-back list counts it under "Couldn't check yet". A read that fails is tried again after 1, 5 and then 15 minutes. After 8 failed reads in a row, or once the visit's day has passed, Overhear stops and the call reads Couldn't check, never Failed.
 
-A time is never enough to fail a booking until the clinic's clock is known. Open Dental writes times with the offset of the machine that formats them, which may not be the office's. So a read counts as time-verified only when Open Dental's own `serverDateTime` for that read carries the same offset as `practiceTz` at that moment. Until it does, a difference that rests only on a time (a different start, or a removal stamped close to the call's end) reads Couldn't check, with the reason that the time zone is in doubt. A booking that was never made, found absent by two reads with no history at all, still reads Failed.
+A time is never enough to fail a booking until the clinic's clock is known. Open Dental stamps times with the offset of the office machine (verified on a real install on 2026-12-15: an Eastern office PC returns -05:00). So a read counts as time-verified only when Open Dental's own `serverDateTime` for that read carries the same offset as `practiceTz` at that moment. Until it does, a difference that rests only on a time (a different start, or a removal stamped close to the call's end) reads Couldn't check, with the reason that the time zone is in doubt. A booking that was never made, found absent by two reads with no history at all, still reads Failed. One exception: Open Dental's shared test database is reset without notice, and a reset removes old bookings together with their history. When a booking made after the call holds a lower appointment number than the missing one, the counter went back, so the call reads Couldn't check ("The schedule was reset after this call, so Overhear can't tell"), never Failed.
 
 `examples/retell-opendental/policy.json` is a complete policy for a Retell clinic agent that books into Open Dental.
 

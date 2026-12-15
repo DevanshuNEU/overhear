@@ -1,6 +1,6 @@
 {
   "packs": ["practice_schedule"],
-  "timezone": "America/Los_Angeles",
+  "timezone": "America/New_York",
   "success": "result.ok",
   "tools": {
     "verify_patient": {

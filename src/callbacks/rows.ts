@@ -247,6 +247,7 @@ function reasonFor(report: CallReport, finding: Finding, checking: boolean, notC
   if (has("schedule_provider_unknown")) return COULDNT_CHECK_WORDS.providerUnknown;
   if (has("schedule_zone_doubt")) return COULDNT_CHECK_WORDS.zoneDoubt;
   if (has("patient_uncertain")) return COULDNT_CHECK_WORDS.otherPatient;
+  if (has("schedule_reset")) return COULDNT_CHECK_WORDS.scheduleReset;
   if (has("changed_after_call")) return COULDNT_CHECK_WORDS.recordChanged;
   if (has("no_record_id")) return COULDNT_CHECK_WORDS.noRecord;
   if (has("old_record_id")) return COULDNT_CHECK_WORDS.oldRecord;

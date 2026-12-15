@@ -86,6 +86,10 @@ export const GAP_TEXT: Record<GapCode, GapText> = {
     missing: "the {tool} result gave a record id that was made before this call started",
     fix: "Check whether the tool returned an id it looked up, not one it created.",
   },
+  schedule_reset: {
+    missing: "the schedule was reset after this call, so Overhear can't tell whether the record was made",
+    fix: "Book again and check the new call. A reset wipes records and their history together.",
+  },
   schedule_provider_unknown: {
     missing: "the agent named a provider, and the schedule's provider can't be matched to that name",
     fix: "Check the provider on the appointment, and that the practice's provider list was read.",

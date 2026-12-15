@@ -72,7 +72,7 @@ export function providersForCall(checks: CheckFile[], stored: StoredProviders | 
  * later leaves Passed or Failed as it was. (A booking still waiting for its first answer has no later reads.) History is held
  * back as the hosted demo does.
  */
-export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null): Schedule {
+export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null, laterRecordIds: string[] = []): Schedule {
   const reads: Schedule["reads"] = [];
   let asOfMs = nowMs;
   for (const check of [...checks].sort((a, b) => a.forSeq - b.forSeq)) {
@@ -83,18 +83,35 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
   }
   // With no list, `providers` is left out and rule 14a does not apply.
   const list = providersForCall(checks, providers);
-  return { reads, asOfMs, ...(list ? { providers: list } : {}) };
+  return { reads, asOfMs, ...(laterRecordIds.length > 0 ? { laterRecordIds } : {}), ...(list ? { providers: list } : {}) };
+}
+
+/**
+ * The record numbers of bookings made after these checks' call, as the engine's reset rule takes them: the refs of other calls'
+ * checks that ended later and whose booking was seen on the schedule at some read. Open Dental counts AptNums up, so one of these
+ * with a lower number than a missing record means the database was reset since (the shared test database is, without notice).
+ */
+export function laterRecordIdsFor(own: CheckFile[], all: CheckFile[]): string[] {
+  if (own.length === 0) return [];
+  const ownEnd = Math.max(...own.map((c) => c.callEndMs));
+  const ids = new Set<string>();
+  for (const c of all) {
+    if (c.callId === own[0].callId || c.callEndMs <= ownEnd) continue;
+    if (c.reads.some((r) => r.outcome === "found")) ids.add(c.ref);
+  }
+  return [...ids].sort();
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
-function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
+function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null, later: string[] = []): string {
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
   // "u": judged with no check file at all. It is a stop for now, never a settled verdict (see pulledSettled in src/pull/pull.ts), so a
   // later tick still enrols the call.
   const prefix = notConnected ? "n" : checking ? "c" : checks.length === 0 ? "u" : "d";
-  return `${prefix}:${parts.join(",")}${list}`;
+  // A later booking that appears can turn "never made" into "reset", so the ids that reach the engine are part of the input.
+  return `${prefix}:${parts.join(",")}${list}${later.length > 0 ? `|r${later.join(",")}` : ""}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
@@ -139,8 +156,9 @@ async function passOnce(store: CheckStore, nowMs: number, judge: JudgeCall, opti
       const unsettled = own.length === 0 || own.some(isChecking);
       const notConnected = options.notConnected === true && unsettled;
       const checking = !options.notConnected && own.some(isChecking);
+      const later = laterRecordIdsFor(own, checks);
       try {
-        await judge(callId, { schedule: scheduleFor(own, nowMs, providers), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers) });
+        await judge(callId, { schedule: scheduleFor(own, nowMs, providers, later), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers, later) });
         judged += 1;
       } catch {
         // One call that cannot be judged again does not stop the others.

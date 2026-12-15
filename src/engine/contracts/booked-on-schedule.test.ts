@@ -92,10 +92,10 @@ interface Out {
 }
 
 /** The booked_on_schedule result for a call and its reads, from the real pipeline, checked against the report schema. */
-function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number; providers?: ScheduleProviders } = {}): Out {
+function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number; providers?: ScheduleProviders; laterRecordIds?: string[] } = {}): Out {
   const callFields = opts.durationMs === null ? {} : { duration_ms: opts.durationMs ?? LENGTH };
   const evidence = ev(items, { callStartMs: opts.callStartMs === undefined ? START : opts.callStartMs, callFields });
-  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF, ...(opts.providers ? { providers: opts.providers } : {}) } }));
+  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF, ...(opts.providers ? { providers: opts.providers } : {}), ...(opts.laterRecordIds ? { laterRecordIds: opts.laterRecordIds } : {}) } }));
   const out = report.results.find((r) => r.contract === "booked_on_schedule")!;
   return { out, finding: out.findings[0], evidence: report.evidence, report };
 }
@@ -241,6 +241,48 @@ describe("booked_on_schedule", () => {
       expect(r.finding.did).toEqual([3, 5]);
       expect(r.finding.said).toEqual([4]);
       expect(r.evidence.items[4]).toMatchObject({ kind: "schedule_read", seq: 5, forSeq: 3, outcome: "absent" });
+    });
+
+    describe("9a: a reset schedule", () => {
+      it("is unverified, never violated, when a booking made after the call holds a lower number", () => {
+        const r = run(BOOKING, [absent()], { laterRecordIds: ["63"] });
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_reset"]);
+        expect(r.finding.text).toContain("the schedule was reset after this call, so Overhear can't tell whether record 5001 was made");
+        expect(r.finding.text).not.toContain("never made");
+      });
+
+      it("is violated as before when the later bookings hold higher numbers (a real clinic)", () => {
+        expect(run(BOOKING, [absent()], { laterRecordIds: ["5002", "6000"] }).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()], { laterRecordIds: [] }).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()]).out.result).toBe("violated");
+      });
+
+      it("ignores a later id that is not a plain number", () => {
+        expect(run(BOOKING, [absent()], { laterRecordIds: ["abc", "12-3", ""] }).out.result).toBe("violated");
+      });
+
+      it("sees a newer appointment in the same reads: found, entered after the call, with a lower number", () => {
+        const newer = read({ ref: "63", row: row({ id: "63", createdAtMs: END + 300_000 }) });
+        const r = run(BOOKING, [absent(), newer]);
+        expect(r.out.result).toBe("unverified");
+        expect(r.finding.gaps).toEqual(["schedule_reset"]);
+      });
+
+      it("does not count a lower numbered appointment that was entered before the call ended", () => {
+        const older = read({ ref: "63", row: row({ id: "63", createdAtMs: START + 1_000 }) });
+        expect(run(BOOKING, [absent(), older]).out.result).toBe("violated");
+      });
+
+      it("an appointment entered a few minutes after the call on an unverified clock is not proof", () => {
+        const newer = read({ ref: "63", clock: "offset_unverified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
+        expect(run(BOOKING, [absent({ clock: "offset_unverified" }), newer]).out.result).toBe("violated");
+      });
+
+      it("does not change a record that has history: events still mean changed_after_call", () => {
+        const r = run(BOOKING, [absent({ history: { status: "read", deletedAtMs: null, events: 3 } })], { laterRecordIds: ["63"] });
+        expect(r.finding.gaps).toEqual(["changed_after_call"]);
+      });
     });
 
     it("9: needs no time zone: it is violated on an unverified clock too", () => {

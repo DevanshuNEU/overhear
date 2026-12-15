@@ -31,7 +31,7 @@ export interface ContractContext {
    * Set only when the caller gave the engine schedule reads: the instant the call was judged at (the engine reads no
    * clock). A read after it is ignored. booked_on_schedule runs only with it.
    */
-  schedule?: { asOfMs: number; /** The practice's providers, when the caller gave them (rule 14a). Absent: that rule does not run. */ providers?: ScheduleProviders };
+  schedule?: { asOfMs: number; /** Record ids handed out to bookings made after this call (rule 9a). */ laterRecordIds?: string[]; /** The practice's providers, when the caller gave them (rule 14a). Absent: that rule does not run. */ providers?: ScheduleProviders };
 }
 
 /** One contract: the call in, its result and findings out. */

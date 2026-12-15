@@ -72,7 +72,7 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     detections,
     changes: changeList,
     providerNames: providerNames(evidence, policy),
-    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs, ...(schedule.providers ? { providers: schedule.providers } : {}) } } : {}),
+    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs, ...(schedule.laterRecordIds ? { laterRecordIds: schedule.laterRecordIds } : {}), ...(schedule.providers ? { providers: schedule.providers } : {}) } } : {}),
   };
   // practice_schedule runs alongside healthcare, so verified_before_change keeps running.
   const contracts = schedule ? contractsFor(["healthcare", "practice_schedule"]) : M1_CONTRACTS;

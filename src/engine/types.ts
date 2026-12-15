@@ -49,7 +49,7 @@ export interface EngineOptions {
    * providers is the practice's provider list as the caller read it (or could not): only with it does the engine compare
    * the provider the agent named with the one on the schedule (booked_on_schedule rule 14a). Without it that rule does not run.
    */
-  schedule?: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders };
+  schedule?: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders; laterRecordIds?: string[] };
 }
 
 /**

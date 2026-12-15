@@ -35,6 +35,8 @@ export const GAP_CODES = [
   // A provider was told to the caller and the schedule's provider can't be checked against it: the list was not read, the
   // name fits no provider or several, or the row has none. Added after the first schedule release (see ScheduleProvidersSchema).
   "schedule_provider_unknown",
+  // The schedule was reset after the call (a shared test database): the record is gone with its history, so "never made" cannot be told.
+  "schedule_reset",
 ] as const;
 // The gap codes of the practice-schedule check. They belong to booked_on_schedule alone.
 export const SCHEDULE_GAPS = [
@@ -47,6 +49,7 @@ export const SCHEDULE_GAPS = [
   "patient_uncertain",
   "old_record_id",
   "schedule_provider_unknown",
+  "schedule_reset",
 ] as const satisfies readonly (typeof GAP_CODES)[number][];
 export const RESULTS = ["violated", "passed", "unverified", "not_applicable", "not_run"] as const;
 export const VERDICTS = ["failed", "needs_review", "passed", "nothing_done"] as const;

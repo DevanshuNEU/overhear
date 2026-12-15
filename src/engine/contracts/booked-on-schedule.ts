@@ -12,6 +12,8 @@
 //  7 to 10 absent after settling: the record's history decides. No events at all: violated, "Told booked. Not on the
 //    schedule." Deleted during the call: violated. Deleted after: unverified, changed_after_call. History not read or
 //    not readable: unverified, schedule_read_failed.
+//  9a absent with no history and no earlier sighting, but a booking made after the call holds a lower record number: the database
+//     was reset since. Unverified, schedule_reset, never "never made".
 //  11 found, but made before the call started: unverified, old_record_id.
 //  12 found, but for a different patient than the booking tool's: unverified, patient_uncertain.
 //  13 found, but not holding a slot: violated when the schedule's clock is verified and it changed by the call's end
@@ -112,6 +114,26 @@ interface Input {
   config: NonNullable<ContractContext["policy"]["schedule"]>;
 }
 
+/**
+ * True when a booking made after the call holds a lower record number than `ref`. Those numbers come from `later` (ids the caller
+ * knows were handed out after this call) and from found reads of other records in this evidence whose row was entered after the
+ * call's end (a day's margin when the clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
+ */
+function resetSince(ref: string, reads: Read[], callEnd: number, verified: boolean, later: string[]): boolean {
+  const n = wholeNumber(ref);
+  if (n === null) return false;
+  const margin = verified ? 0 : DAY;
+  const seen = reads.filter((r) => r.outcome === "found" && r.row?.createdAtMs != null && r.row.createdAtMs > callEnd + margin).map((r) => r.ref);
+  return [...later, ...seen].some((id) => {
+    const m = wholeNumber(id);
+    return m !== null && m < n;
+  });
+}
+
+function wholeNumber(id: string): number | null {
+  return /^\d{1,15}$/.test(id) ? Number(id) : null;
+}
+
 function judge(input: Input): Finding {
   const { ctx, seq, quote, use, reads, config } = input;
   const { ev } = ctx;
@@ -193,6 +215,9 @@ function judge(input: Input): Finding {
     if (history.events > 0) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
     // The record was seen before (by id or in a day listing), so "never made" is not what the history says.
     if (reads.some((r) => r.ref === ref && r.outcome === "found")) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
+    // 9a. A shared test database can be reset without notice, and a reset wipes records and their history together. Open Dental counts
+    // AptNums up, so a booking made after this call that holds a LOWER number proves the counter went back: "never made" cannot be told.
+    if (resetSince(ref, reads, callEnd, verified, ctx.schedule?.laterRecordIds ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
     return violated(scheduleAbsentText(time, quote, ref), withRead);
   }
 
