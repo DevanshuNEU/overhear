@@ -11,7 +11,10 @@ import { toRetell } from "@/engine/testing/retell";
 import { localRecheckState } from "@/callbacks/local-recheck";
 import { appendDeskEvent } from "@/callbacks/store";
 import { addProblem, hasFiles } from "@/files/store";
-import { resetTickForTests, scheduleTick } from "@/local-schedule/tick";
+import { kickScheduleTick, resetTickForTests, scheduleTick, whenTickIdle } from "@/local-schedule/tick";
+import { parseCase } from "@/engine/eval/case";
+import { pinIdFor } from "@/pinned/pin-id";
+import { savePin } from "@/pinned/store";
 import { writeKey } from "@/pull/key-store";
 import { pulledReports } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
@@ -20,6 +23,7 @@ import { appointmentRow, createFakeOpenDental } from "@/schedule/opendental/fake
 import { writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { checksDir, listChecks, localCheckStore } from "@/schedule/store";
 import { removeEverything } from "./forget-all";
+import { finishRemoval, startRemoval } from "./removal-epoch";
 
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
@@ -256,5 +260,161 @@ describe("a tick that is reading when everything is removed", () => {
     await removeEverything();
     await enrollOne();
     expect((await listChecks()).checks).toHaveLength(1);
+  });
+});
+
+describe("a tick kicked while everything is being removed", () => {
+  it("does not start, and no file is left after the removal", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
+    await writeOpenDentalKeys({ developerKey: "dev-key-value", customerKey: "cust-key-value" });
+    const fake = createFakeOpenDental({ now: () => DUE, developerKey: "dev-key-value", customerKey: "cust-key-value" });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const reader = (keys: { developerKey: string; customerKey: string }) => createOpenDentalReader({ keys, fetch: fake.fetch, now: () => DUE, sleep: async () => undefined, minGapMs: 0, maxAttempts: 1 });
+    const t1 = scheduleTick({
+      reports: () => [makeReport()],
+      keys: async () => {
+        await gate;
+        return KEYS;
+      },
+      reader,
+      now: () => END + 10_000,
+    });
+    await new Promise((r) => setImmediate(r));
+    const removal = removeEverything();
+    // The removal waits for the first tick. A kick now (a pull poll, a page load) must not start a second one.
+    const t2 = await scheduleTick({ reports: () => [makeReport()], reader, now: () => END + 40_000 });
+    expect(t2).toMatchObject({ ran: false, why: "busy" });
+    kickScheduleTick({ reports: () => [makeReport()], reader, now: () => END + 40_000 });
+    release();
+    await t1;
+    const out = await removal;
+    await whenTickIdle();
+    expect(out.failed).toEqual([]);
+    expect(fs.existsSync(path.join(home, "checks"))).toBe(false);
+    expect(fs.existsSync(path.join(home, "opendental.json"))).toBe(false);
+    resetTickForTests();
+  });
+});
+
+describe("while a removal is running", () => {
+  it("no tick starts, even when none is running; one starts again once it ends", async () => {
+    const fake = createFakeOpenDental({ now: () => DUE, ...KEYS });
+    const deps = {
+      reports: () => [makeReport()],
+      keys: async () => KEYS,
+      reader: (keys: typeof KEYS) => createOpenDentalReader({ keys, fetch: fake.fetch, now: () => DUE, sleep: async () => undefined, minGapMs: 0, maxAttempts: 1 }),
+      now: () => END + 10_000,
+    };
+    startRemoval();
+    expect(await scheduleTick(deps)).toMatchObject({ ran: false, why: "busy" });
+    expect(fs.existsSync(path.join(home, "checks"))).toBe(false);
+    finishRemoval();
+    expect(await scheduleTick(deps)).toMatchObject({ ran: true });
+    expect((await listChecks()).checks).toHaveLength(1);
+  });
+});
+
+describe("what runs before the removal cannot write after it", () => {
+  it("a call-back mark already queued writes nothing", async () => {
+    const mark = appendDeskEvent("call_a:booked_on_schedule:0", { type: "claimed", atMs: 1 });
+    const removal = removeEverything();
+    await expect(mark).rejects.toMatchObject({ code: "removed" });
+    await removal;
+    expect(fs.existsSync(path.join(home, "callbacks"))).toBe(false);
+  });
+
+  it("a pin save already queued writes nothing", async () => {
+    const callId = "call_8f2a9c";
+    const pin = parseCase({
+      schemaVersion: 1,
+      id: pinIdFor(callId),
+      source: "real",
+      independent: false,
+      platform: "retell",
+      locked: true,
+      label: { by: "you", at: "2026-11-08T10:15:00-05:00" },
+      tz: "America/New_York",
+      pin: { callId, agentId: "agent_1", agentVersion: "3", pinnedWith: "0.1.0" },
+      expect: { verdict: "failed", contracts: { transfer_kept: "violated" } },
+      record: { call_id: callId, agent_id: "agent_1", transcript_with_tool_calls: [{ role: "agent", content: "hello" }] },
+    });
+    const save = savePin(pin);
+    const removal = removeEverything();
+    await expect(save).rejects.toMatchObject({ code: "removed" });
+    await removal;
+    expect(fs.existsSync(path.join(home, "pinned"))).toBe(false);
+    // Once the removal is over, a new save works.
+    await expect(savePin(pin)).resolves.toEqual({ id: pinIdFor(callId) });
+  });
+
+  it("a mark made after the removal is kept", async () => {
+    await removeEverything();
+    await appendDeskEvent("call_a:booked_on_schedule:0", { type: "claimed", atMs: 1 });
+    expect(names("callbacks")).toHaveLength(1);
+  });
+});
+
+describe("the home folder guard", () => {
+  it("removes nothing when the home folder is inside a git repository, and reports every group failed", async () => {
+    const repo = path.join(root, "repo");
+    fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
+    home = path.join(repo, "home");
+    fs.mkdirSync(home, { mode: 0o700 });
+    vi.stubEnv("OVERHEAR_HOME", home);
+    write("config.json");
+    write("opendental.json");
+    write("checks/call_a-1.json");
+    write("pinned/pin-abc.json");
+    const out = await removeEverything();
+    expect(out.removed).toEqual([]);
+    expect(out.failed.sort()).toEqual(["call_backs", "checks", "kept_tests", "open_dental_keys", "retell_key"]);
+    expect(names()).toEqual(["checks", "config.json", "opendental.json", "pinned"]);
+    expect(names("checks")).toEqual(["call_a-1.json"]);
+  });
+
+  it("removes nothing when the home folder is open to other users", async () => {
+    await fillHome();
+    fs.chmodSync(home, 0o750);
+    const out = await removeEverything();
+    expect(out.removed).toEqual([]);
+    expect(out.failed).toHaveLength(5);
+    expect(names()).toContain("config.json");
+    expect(names("checks")).toContain("call_a-1.json");
+  });
+
+  it("leaves a folder planted under a key file's name, and unlinks a symlink under it without following it", async () => {
+    await fillHome();
+    fs.rmSync(path.join(home, "config.json"));
+    fs.mkdirSync(path.join(home, "config.json"));
+    const target = path.join(root, "target.txt");
+    fs.writeFileSync(target, "mine");
+    fs.rmSync(path.join(home, "opendental.json"));
+    fs.symlinkSync(target, path.join(home, "opendental.json"));
+    const out = await removeEverything();
+    expect(out.failed).toEqual(["retell_key"]);
+    expect(out.removed).toContain("open_dental_keys");
+    expect(fs.statSync(path.join(home, "config.json")).isDirectory()).toBe(true);
+    expect(fs.existsSync(path.join(home, "opendental.json"))).toBe(false);
+    expect(fs.readFileSync(target, "utf8")).toBe("mine");
+  });
+
+  it("leaves a file that is not this user's alone", async () => {
+    await fillHome();
+    const uid = process.getuid?.();
+    if (uid === undefined) return;
+    // Another user's file cannot be made without root, so make this process look like another user to the file check only.
+    const real = fs.promises.lstat;
+    const spy = vi.spyOn(fs.promises, "lstat").mockImplementation(async (p, o) => {
+      const st = await real(p as string, o as never);
+      return String(p).endsWith("config.json") ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: uid + 1 }) : st;
+    });
+    try {
+      const out = await removeEverything();
+      expect(out.failed).toEqual(["retell_key"]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(fs.existsSync(path.join(home, "config.json"))).toBe(true);
   });
 });

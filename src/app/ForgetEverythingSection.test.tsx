@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { FORGET_WORDS, ForgetEverythingSection } from "./ForgetEverythingSection";
+import { FORGET_WORDS, ForgetEverythingSection, failedSentence } from "./ForgetEverythingSection";
 
 const calls: { url: string; method: string; body: unknown }[] = [];
 let answer: () => Response | Promise<Response>;
@@ -70,6 +70,44 @@ describe("the remove-everything section", () => {
     await waitFor(() => expect(start()).toHaveFocus());
   });
 
+  async function failWith(status: number, body: unknown) {
+    answer = () => new Response(JSON.stringify(body), { status });
+    render(<ForgetEverythingSection />);
+    fireEvent.click(start());
+    fireEvent.click(screen.getByRole("button", { name: FORGET_WORDS.confirm }));
+    return screen.findByRole("alert");
+  }
+
+  it("names what is still there when the server lists the groups it could not empty", async () => {
+    expect(await failWith(500, { ok: false, failed: ["checks"] })).toHaveTextContent("Couldn’t remove the schedule checks. Everything else is gone.");
+  });
+
+  it("joins two or three groups in plain words", async () => {
+    expect(await failWith(500, { ok: false, failed: ["call_backs", "retell_key"] })).toHaveTextContent("Couldn’t remove your Retell key and the call-back marks. Everything else is gone.");
+    cleanup();
+    expect(await failWith(500, { ok: false, failed: ["kept_tests", "open_dental_keys", "checks"] })).toHaveTextContent("Couldn’t remove your Open Dental keys, the schedule checks and the kept tests. Everything else is gone.");
+  });
+
+  it("says nothing was removed when every group failed", async () => {
+    const all = ["retell_key", "open_dental_keys", "checks", "call_backs", "kept_tests"];
+    const alert = await failWith(500, { ok: false, failed: all });
+    expect(alert).toHaveTextContent(FORGET_WORDS.failedNothing);
+    expect(alert).not.toHaveTextContent("Everything else is gone");
+  });
+
+  it("uses the general sentence when the 500 names nothing it knows", async () => {
+    expect(await failWith(500, { ok: false, failed: ["something_else"] })).toHaveTextContent(FORGET_WORDS.failed);
+  });
+
+  it("says Overhear refused, not that it could not be reached, on a 4xx", async () => {
+    for (const status of [400, 403, 404]) {
+      const alert = await failWith(status, "x");
+      expect(alert).toHaveTextContent(FORGET_WORDS.refused);
+      expect(alert).not.toHaveTextContent("reach");
+      cleanup();
+    }
+  });
+
   it("says when it could not reach Overhear", async () => {
     answer = () => {
       throw new Error("offline");
@@ -81,7 +119,7 @@ describe("the remove-everything section", () => {
   });
 
   it("uses no dashes and no straight apostrophes in what it says", () => {
-    const text = Object.values(FORGET_WORDS).flat().join(" ");
+    const text = [...Object.values(FORGET_WORDS).flat(), failedSentence(["checks", "kept_tests"])].join(" ");
     expect(text).not.toMatch(/[—–]/);
     expect(text).not.toContain("'");
   });

@@ -21,6 +21,7 @@ import { minimizeRecord } from "@/pinned/minimize";
 import { pinIdFor } from "@/pinned/pin-id";
 import { PinStoreError, savePin } from "@/pinned/store";
 import { PrivateStoreError } from "@/local-store/private-dir";
+import { removalEpoch } from "@/local-store/removal-epoch";
 import { CONTRACT_IDS, EXPERIENCE_CHECKS, RESULTS, VERDICTS, type ContractId, type ExperienceCheckId, type Result } from "@/report/schema";
 import pkg from "../../package.json";
 import { machineZone } from "./analyzer";
@@ -164,6 +165,8 @@ export function storeFailure(err: unknown): PinErrorCode {
 
 /** Pins one call. Never throws: every way it can stop is a code. */
 export async function pinCall(input: PinInput, deps: { tuning?: PullTuning; now?: Date } = {}): Promise<PinOutcome> {
+  // The removal number this pin began under: a "remove everything" while it fetches means it keeps nothing.
+  const epoch = removalEpoch();
   try {
     if (!CALL_ID.test(input.callId)) return refuse("bad_call_id");
     const key = await readStoredKey();
@@ -217,7 +220,7 @@ export async function pinCall(input: PinInput, deps: { tuning?: PullTuning; now?
     };
     if (holdsKey(pin, key)) return refuse("key_in_call");
 
-    const { id } = await savePin(pin);
+    const { id } = await savePin(pin, { epoch });
     return { ok: true, id };
   } catch (err) {
     // The store says why in a fixed sentence. Anything else (a thrown message can quote the call) is only "failed".

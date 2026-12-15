@@ -20,16 +20,42 @@ export const FORGET_WORDS = {
   done: "Everything Overhear saved is removed from this computer.",
   doneNext: "Go to your calls to set it up again.",
   failed: "Couldn’t remove everything. Some of what Overhear saved may still be on this computer. Try again, or check that the Overhear folder is yours.",
+  failedNothing: "Couldn’t remove anything. Check that the Overhear folder is yours and closed to other users, then try again.",
+  refused: "Overhear didn’t accept the request. Reload this page, then try again.",
   serverDown: "Couldn’t reach Overhear on this computer. Check that it is still running, then try again.",
 } as const;
 
-type Phase = "idle" | "asking" | "removing" | "done" | "failed" | "down";
+/** The groups the route can name, in plain words. */
+const GROUP_WORDS: Record<string, string> = {
+  retell_key: "your Retell key",
+  open_dental_keys: "your Open Dental keys",
+  checks: "the schedule checks",
+  call_backs: "the call-back marks",
+  kept_tests: "the kept tests",
+};
+
+/** "a", "a and b", "a, b and c". */
+function listOf(items: string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** The sentence for a failed removal that names what is still there, from the route's `failed` list. Null when it names none we know. */
+export function failedSentence(failed: unknown): string | null {
+  if (!Array.isArray(failed)) return null;
+  const names = Object.keys(GROUP_WORDS).filter((g) => failed.includes(g));
+  if (names.length === 0) return null;
+  if (names.length === Object.keys(GROUP_WORDS).length) return FORGET_WORDS.failedNothing;
+  return `Couldn’t remove ${listOf(names.map((g) => GROUP_WORDS[g]))}. Everything else is gone.`;
+}
+
+type Phase = "idle" | "asking" | "removing" | "done" | "failed" | "refused" | "down";
 
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent disabled:cursor-default disabled:text-report-muted";
 
 export function ForgetEverythingSection() {
   const [phase, setPhase] = useState<Phase>("idle");
+  const [failedText, setFailedText] = useState<string>(FORGET_WORDS.failed);
   const touched = useRef(false);
   const confirmButton = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
@@ -38,7 +64,7 @@ export function ForgetEverythingSection() {
   useEffect(() => {
     if (!touched.current) return;
     if (phase === "asking") confirmButton.current?.focus();
-    if (phase === "idle" || phase === "failed" || phase === "down") startButton.current?.focus();
+    if (phase === "idle" || phase === "failed" || phase === "refused" || phase === "down") startButton.current?.focus();
   }, [phase]);
 
   async function remove() {
@@ -52,13 +78,23 @@ export function ForgetEverythingSection() {
         body: JSON.stringify({ confirm: CONFIRM_PHRASE }),
         cache: "no-store",
       });
-      setPhase(res.ok ? "done" : res.status >= 500 ? "failed" : "down");
+      if (res.ok) {
+        setPhase("done");
+      } else if (res.status >= 500) {
+        const body: unknown = await res.json().catch(() => null);
+        const named = typeof body === "object" && body !== null ? failedSentence((body as { failed?: unknown }).failed) : null;
+        setFailedText(named ?? FORGET_WORDS.failed);
+        setPhase("failed");
+      } else {
+        // Overhear answered, so it is running: it refused this request.
+        setPhase("refused");
+      }
     } catch {
       setPhase("down");
     }
   }
 
-  const problem = phase === "failed" ? FORGET_WORDS.failed : phase === "down" ? FORGET_WORDS.serverDown : null;
+  const problem = phase === "failed" ? failedText : phase === "refused" ? FORGET_WORDS.refused : phase === "down" ? FORGET_WORDS.serverDown : null;
 
   return (
     <section aria-labelledby="forget-heading" className="mt-14 border-t border-report-line pt-8">
