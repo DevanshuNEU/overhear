@@ -236,6 +236,15 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
 
 /** How many different patients the rows are for. Two rows for one verified patient are one patient; a row with no identity counts on its own, and two names alone are never merged. */
 function patientsIn(rows: readonly ViewRow[]): number {
-  // The same id under two different names is two patients: the list shows two names, so the count says two.
-  return new Set(rows.map((r) => (r.patientKey ? `${r.patientKey}|${(r.patient ?? "").toLowerCase()}` : `call:${r.callId}`))).size;
+  // The same id under two different names is two patients: the list shows two names, so the count says two. A row with no name
+  // on the call is not told apart from a named one, so it is never split off by that alone.
+  const seen: { key: string; name?: string }[] = [];
+  for (const r of rows) {
+    const key = r.patientKey ?? `call:${r.callId}`;
+    const name = r.patient?.toLowerCase();
+    const same = seen.find((s) => s.key === key && (s.name === undefined || name === undefined || s.name === name));
+    if (same) same.name ??= name;
+    else seen.push({ key, ...(name !== undefined ? { name } : {}) });
+  }
+  return seen.length;
 }

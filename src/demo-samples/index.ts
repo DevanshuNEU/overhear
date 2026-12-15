@@ -39,10 +39,18 @@ function withCleanEnding(c: SampleCase): SampleCase {
   const endSec = last.words?.at(-1)?.end;
   return {
     ...c,
+    id: `${c.id}-clean`,
+    source: "mutation",
+    derivedFrom: c.id,
     record: { ...c.record, transcript_with_tool_calls: transcript.slice(0, firstBye + 1), disconnection_reason: "user_hangup", ...(endSec === undefined ? {} : { duration_ms: Math.round(endSec * 1000) + 1500 }) },
     expect: { verdict: "passed" },
-    label: { ...c.label, note: "Scrubbed demo call. The booking succeeded before the agent confirmed it, and the spoken details match. The transcript stops after the caller's first goodbye, so the agent said goodbye twice and the call ends cleanly." },
+    label: { ...c.label, note: "The call stops after the caller's first goodbye, so the agent says goodbye twice, not five times. The booking and the spoken details are as in the real call." },
   };
+}
+
+/** The raw call under another call id, so it can sit beside its tidied copy. It is the one the copy says it came from. */
+function renamed(c: SampleCase, callId: string): SampleCase {
+  return { ...c, record: { ...c.record, call_id: callId } };
 }
 
 /** The sample cases the home page lists, in the order it shows them. */
@@ -65,8 +73,15 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
  */
 export const CALLBACK_SAMPLE_CASES: readonly SampleCase[] = [mutRealOdNeverMade, mutRealOdWrongProvider, mutRealOdTimeMoved, mutRealOdBookedTwice] as SampleCase[];
 
+/**
+ * The raw real call behind the tidied Passed sample, kept so the sample can link to it ("See the original, unedited call") and the
+ * edits of it can name their source. It still ends in the goodbye loop, so it reads Needs review. Reports and the call-back list
+ * know it; the home page does not list it.
+ */
+export const SOURCE_CASES: readonly SampleCase[] = [renamed(samplePassed as SampleCase, "call_sample_goodbye_loop")];
+
 /** Every sample case: the home page's, then the call-back list's own. The first SAMPLE_CASES.length are the home page's. */
-const ALL_CASES: readonly SampleCase[] = [...SAMPLE_CASES, ...CALLBACK_SAMPLE_CASES];
+const ALL_CASES: readonly SampleCase[] = [...SAMPLE_CASES, ...CALLBACK_SAMPLE_CASES, ...SOURCE_CASES];
 
 export type DemoSample = { id: string; report: CallReport; row: PullRow };
 

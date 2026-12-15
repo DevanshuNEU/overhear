@@ -11,7 +11,7 @@ describe("the demo samples", () => {
       "sample-needs-review",
       "mut-transfer-claim-caller-hung-up-during",
       "real-od-booked-on-schedule",
-      "sample-passed",
+      "sample-passed-clean",
       "mut-transfer-added-and-worked",
       "mut-short-empty-call",
     ]);
@@ -31,7 +31,7 @@ describe("the demo samples", () => {
   });
 
   it("reads the Passed sample as a clean pass: it ends after the caller's goodbye, with no goodbye-loop reason", () => {
-    const sample = demoSamples().find((s) => s.id === "sample-passed")!;
+    const sample = demoSamples().find((s) => s.id === "sample-passed-clean")!;
     expect(sample.report.verdict).toBe("passed");
     expect((sample.report.experience?.problems ?? []).filter((p) => p.check === "agent_ends_call")).toEqual([]);
     const agentGoodbyes = sample.report.evidence.items.filter((i) => i.kind === "turn" && i.role === "agent" && /goodbye|have a great day/i.test(i.text));
@@ -60,18 +60,18 @@ describe("firstSentence", () => {
 });
 
 describe("sampleEdit", () => {
-  it("is set for each of the ten edits (six on the home page, four of the real Open Dental call), pointing at a sample call, and for no real call", () => {
+  it("is set for each of the eleven edits (seven on the home page, four of the real Open Dental call), pointing at a sample call, and for no real call", () => {
     const ids = demoSamples().map((s) => s.report.callId);
     const edits = ids.filter((id) => sampleEdit(id) !== undefined);
-    expect(edits).toHaveLength(10);
+    expect(edits).toHaveLength(11);
     for (const id of edits) {
       const e = sampleEdit(id)!;
       expect(e.changed.length).toBeGreaterThan(10);
       expect(ids).toContain(e.sourceCallId);
     }
-    expect(sampleEdit("call_sample_passed")).toBeUndefined();
+    expect(sampleEdit("call_sample_goodbye_loop")).toBeUndefined();
     expect(sampleEdit("call_nope")).toBeUndefined();
-    expect(sampleEdit("call_mut_spoken_time_one_hour_off")).toEqual({ changed: "The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.", sourceCallId: "call_sample_passed" });
+    expect(sampleEdit("call_mut_spoken_time_one_hour_off")).toEqual({ changed: "The agent confirms 3:00 p.m. and the booking holds 2:00 p.m.", sourceCallId: "call_sample_goodbye_loop" });
   });
 });
 
@@ -96,7 +96,7 @@ describe("the call-back list's own samples", () => {
       expect(sampleReport(callId)?.callId).toBe(callId);
     }
     expect(sampleRows()).toHaveLength(SAMPLE_CASES.length);
-    expect(sampleSourceCounts()).toEqual({ real: 4, edited: 6 });
+    expect(sampleSourceCounts()).toEqual({ real: 3, edited: 7 });
   });
 
   it("say what was changed, each pointing at the real call", () => {

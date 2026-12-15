@@ -271,6 +271,28 @@ function compareRows(a: { visit?: Visit; calledAtMs: number | null }, b: { visit
 }
 
 /**
+ * Why a promise that is not a booking was not backed, read from the tool calls and not from any text: "not_attempted" (no change
+ * tool of that kind ran), "failed" (one ran before the claim and said no), or "other" (it ran only later, or had not finished when
+ * the agent spoke). Only the first two leave a patient waiting on something that the record shows did not happen.
+ */
+function promiseWhy(report: CallReport, claim: Detection | undefined): "not_attempted" | "failed" | "other" {
+  const { items } = report.evidence;
+  const calls = items.filter((it): it is ToolCall => it.kind === "tool_call" && report.policy.tools[it.name]?.role === "change" && (!claim?.kind || report.policy.tools[it.name]?.kind === claim.kind));
+  if (calls.length === 0) return "not_attempted";
+  if (!claim) return "other";
+  const before = calls.filter((c) => c.seq < claim.seq);
+  if (before.length === 0) return "other";
+  const result = (c: ToolCall) => items.find((it) => it.kind === "tool_result" && it.id === c.id);
+  if (before.some((c) => (result(c)?.seq ?? -Infinity) > claim.seq)) return "other";
+  return before.some((c) => {
+    const r = result(c);
+    return r?.kind === "tool_result" && r.ok === false;
+  })
+    ? "failed"
+    : "other";
+}
+
+/**
  * The list of patients to call back, from stored reports. Sorted soonest promised visit first, then the earliest call.
  * Never reads a finding's text: the kind comes from the schedule reads, the provider list and the claim's words.
  */
@@ -326,9 +348,13 @@ export function callbackList({ reports, nowMs, meta, desk, checking, notConnecte
       if (finding.result !== "violated" || finding.said.some((s) => checkedSeqs.has(s))) return;
       const claim = claimOf(report, finding, "promise_backed");
       const key = rowKey(callId, findingIndex, "promise_backed");
-      if (claim?.kind !== "book") {
+      // A claim with no kind ("you're all set") after a booking tool failed is about that booking: it takes the booking path.
+      const booking = claim?.kind === "book" || (claim?.kind === undefined && bookingToolFailed(report));
+      if (!booking) {
         // The caller was told a change was made (a cancel, an update) and the call record shows none. There is no schedule to
-        // check it against, so it is a call-back that says only what the record shows. It is not counted as a booking.
+        // check it against, so it is a call-back that says only what the record shows. It is not counted as a booking. Only when
+        // the record shows the change was never tried or failed: one that ran later or had not finished is not a broken promise.
+        if (promiseWhy(report, claim) === "other") return;
         if (desk?.isClosed?.(key)) return;
         rows.push({ ...who, findingIndex, key, schedule: SCHEDULE_WORDS.promiseNotKept, kind: "promise_not_kept", calledAtMs });
         counts.needCallback++;
@@ -363,8 +389,9 @@ export function callbackList({ reports, nowMs, meta, desk, checking, notConnecte
     const patientKey = patientIdentity(report);
     const who = { callId, ...(patient ? { patient } : {}), ...(patientKey ? { patientKey } : {}), ...(phone ? { phone } : {}) };
     // One row for the call, however many times the agent said it: the patient is waiting on one transfer.
+    // Only a finding about words ("I'm transferring you") counts: a call that read `transfer_call()` aloud may well have transferred.
     const findings = report.results.find((r) => r.contract === "transfer_kept")?.findings ?? [];
-    const findingIndex = findings.findIndex((f) => f.result === "violated");
+    const findingIndex = findings.findIndex((f) => f.result === "violated" && report.detections.some((d) => d.cls === "transfer" && f.said.includes(d.seq)));
     if (findingIndex === -1) continue;
     const key = rowKey(callId, findingIndex, "transfer_kept");
     if (desk?.isClosed?.(key)) continue;

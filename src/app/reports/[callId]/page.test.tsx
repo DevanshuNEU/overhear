@@ -109,8 +109,8 @@ describe("/reports/[callId]", () => {
     });
 
     it("explains each edited case: what was changed and a link to the original, unedited call", async () => {
-      // Six edits of the sample calls, and the four edits of the real Open Dental call the call-back list lists.
-      expect(ids("edit")).toHaveLength(10);
+      // Seven edits of the sample calls (one is the Passed sample with its ending tidied), and the four edits of the real Open Dental call the call-back list lists.
+      expect(ids("edit")).toHaveLength(11);
       const known = new Set(Object.keys(sampleKinds()));
       for (const id of ids("edit")) {
         const { container, unmount } = render(await ReportPage(params(id)));

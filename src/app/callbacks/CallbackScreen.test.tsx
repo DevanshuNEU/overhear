@@ -257,6 +257,23 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
   });
 
+  it("does not split a verified patient in two because one call has no name on it", () => {
+    const nameless = structuredClone(EDITS.never);
+    nameless.callId = `${EDITS.never.callId}_nameless`;
+    for (const it of nameless.evidence.items) {
+      if (it.kind === "tool_call" && nameless.policy.tools[it.name]?.role === "verify") it.args = {};
+      if (it.kind === "tool_result" && it.payload && typeof it.payload === "object") {
+        const { patientName: _gone, ...rest } = it.payload as Record<string, unknown>;
+        void _gone;
+        it.payload = rest;
+      }
+    }
+    const v = callbackView({ own: [], samples: [EDITS.never, nameless], nowMs: NOW, sampleEdits });
+    expect(v.rows).toHaveLength(2);
+    expect(v.rows.some((r) => r.patient === undefined)).toBe(true);
+    expect(v.headline).toBe("1 patient needs a call back.");
+  });
+
   it("never merges two patients by name alone: the same name with another birth date is a second patient", () => {
     const other = structuredClone(EDITS.never);
     other.callId = `${EDITS.never.callId}_namesake`;
