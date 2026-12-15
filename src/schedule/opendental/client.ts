@@ -7,6 +7,7 @@
 // - A read that could not be made (400 with no complaint about our request, 429, 504, 5xx, network, timeout) is retried
 //   with backoff, then reported as could_not_read. It is never reported as absent. Only a 404 saying
 //   "Appointment not found." is absent. Our own bad request (a 400 naming a parameter) is not retried.
+import { isLocalMode } from "@/pull/local";
 import type { ScheduleReader } from "../reader";
 import type { CouldNotReadReason, DayListing, HistoryRead, ProvidersRead, ScheduleRead } from "../types";
 import { isOpenDentalKeyShaped, OpenDentalKeysError, type OpenDentalKeys } from "./keys";
@@ -49,19 +50,26 @@ const realSleep: Sleep = (ms, signal) =>
 /** Lets one request through at a time, each starting at least `minGapMs` after the one before. */
 export class RequestGate {
   private nextAt: number | null = null;
+  /** True when the last request through this gate was a keys check (see `check` in `run`). */
+  private lastWasCheck = false;
   private line: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly minGapMs: number,
+    private minGapMs: number,
     private readonly now: () => number,
     private readonly sleep: Sleep,
   ) {}
+
+  /** Raises the gap to at least `ms`. Never lowers it: a gate shared by several readers keeps the widest spacing any of them asked for. */
+  raiseGap(ms: number): void {
+    if (ms > this.minGapMs) this.minGapMs = ms;
+  }
 
   /**
    * Runs `task` when it is this caller's turn and holds the line until it finishes, so only one request is ever in
    * flight. Rejects without running `task` if `signal` aborts first; the line then moves on.
    */
-  async run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  async run<T>(task: () => Promise<T>, signal?: AbortSignal, options: { check?: boolean } = {}): Promise<T> {
     const before = this.line;
     let release!: () => void;
     this.line = new Promise<void>((r) => (release = r));
@@ -87,12 +95,15 @@ export class RequestGate {
     }
     try {
       if (signal?.aborted) throw signal.reason ?? new Error("aborted");
-      if (this.nextAt !== null) {
+      // A keys check waits out the spacing of every read before it, but not that of the check before it: pasting the keys again is not
+      // a read of the schedule. It still goes through the same line, so it never runs beside another request.
+      if (this.nextAt !== null && !(options.check === true && this.lastWasCheck)) {
         const wait = this.nextAt - this.now();
         if (wait > 0) await this.sleep(wait, signal);
       }
       if (signal?.aborted) throw signal.reason ?? new Error("aborted");
       this.nextAt = this.now() + this.minGapMs;
+      this.lastWasCheck = options.check === true;
       return await task();
     } finally {
       release();
@@ -105,26 +116,39 @@ let gates = new Map<string, RequestGate>();
 const MAX_GATES = 8;
 
 /**
- * One gate per gate name and customer key for the whole process, so two readers with the same name on one key share the
- * same spacing instead of doubling the load on that office. The first reader to use a name and key fixes the gap, clock
- * and sleep for it. Monitoring readers share the default name; the clinic writer uses its own.
+ * The gate for a customer key. Open Dental documents one request every 5 seconds per customer key, whatever asked for it.
+ * - On the clinic's own copy (local mode) there is one gate per customer key whatever the name: the schedule reader, the recheck and the
+ *   keys check all queue behind each other, so there is one request in flight and the spacing holds across them.
+ * - On a hosted copy there is one gate per gate name and key pair, so the demo's clinic writer keeps its own spacing.
+ * The first reader to use a gate fixes its clock and sleep; its gap only ever goes up (a later reader may widen it, none narrows it).
  */
+function gateIdFor(keys: OpenDentalKeys, name: string): string {
+  return isLocalMode() ? `local:${keys.customerKey}` : `${name}:${keys.developerKey}/${keys.customerKey}`;
+}
+
 function gateFor(keys: OpenDentalKeys, minGapMs: number, now: () => number, sleep: Sleep, name: string): RequestGate {
-  const id = `${name}:${keys.developerKey}/${keys.customerKey}`;
+  const id = gateIdFor(keys, name);
   let gate = gates.get(id);
   if (gate === undefined) {
     gate = new RequestGate(minGapMs, now, sleep);
     gates.set(id, gate);
     // Map keeps insertion order: rebuild it from the newest MAX_GATES entries.
     if (gates.size > MAX_GATES) gates = new Map([...gates].slice(-MAX_GATES));
+  } else {
+    gate.raiseGap(minGapMs);
   }
   return gate;
 }
 
-/** Forgets the gates of one key pair: under one gate name, or under every name (Disconnect). */
+/**
+ * Forgets the gates of one key pair: under one gate name, or under every name (Disconnect). In local mode the gate is shared by every
+ * name, so forgetting it by a name does nothing (the pacing must outlast a one-off check) and forgetting it without a name drops it.
+ */
 export function forgetGatesFor(keys: OpenDentalKeys, name?: string): void {
+  if (isLocalMode() && name !== undefined) return;
   const suffix = `:${keys.developerKey}/${keys.customerKey}`;
-  gates = new Map([...gates].filter(([id]) => !(id.endsWith(suffix) && (name === undefined || id === `${name}${suffix}`))));
+  const shared = `local:${keys.customerKey}`;
+  gates = new Map([...gates].filter(([id]) => !(id === shared || (id.endsWith(suffix) && (name === undefined || id === `${name}${suffix}`)))));
 }
 
 /** Forgets every shared gate, and with them the keys they are named by. Used when everything Overhear saved is removed. */
@@ -164,6 +188,11 @@ export type OpenDentalReaderOptions = {
    * uses. The clinic writer's own reads use another, so its spacing never changes how a monitoring reader is paced.
    */
   gateName?: string;
+  /**
+   * This reader is the one-off check of a pasted pair of keys. In local mode it still queues behind every other request on the customer
+   * key and waits out the spacing after them, and its own gap is at least the shared 5 s so a read after it waits too.
+   */
+  check?: boolean;
   timeoutMs?: number;
   maxAttempts?: number;
   backoffBaseMs?: number;
@@ -184,7 +213,8 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
   if (!isOpenDentalKeyShaped(options.keys?.developerKey) || !isOpenDentalKeyShaped(options.keys?.customerKey)) {
     throw new OpenDentalKeysError("keys_invalid", "The Open Dental keys are not usable: each must be 1 to 256 printable characters with no spaces or slashes.", "Read them with readOpenDentalKeys, or copy the developer key and the customer key again.");
   }
-  const gate = gateFor(options.keys, options.minGapMs ?? MIN_GAP_MS, now, sleep, options.gateName ?? "reader");
+  const gap = options.minGapMs ?? MIN_GAP_MS;
+  const gate = gateFor(options.keys, options.check === true && isLocalMode() ? Math.max(gap, MIN_GAP_MS) : gap, now, sleep, options.gateName ?? "reader");
   // Held in this closure only. Not a property of the reader, so nothing that prints the reader can print the key.
   const authorization = `ODFHIR ${options.keys.developerKey}/${options.keys.customerKey}`;
 
@@ -213,7 +243,7 @@ export function createOpenDentalReader(options: OpenDentalReaderOptions): OpenDe
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       let sent: Sent;
       try {
-        sent = await gate.run(() => send(pathAndQuery, callerSignal), callerSignal);
+        sent = await gate.run(() => send(pathAndQuery, callerSignal), callerSignal, { check: options.check === true });
       } catch {
         return { ok: false, reason: "aborted" };
       }

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createOpenDentalReader, OPEN_DENTAL_BASE, RequestGate, resetGatesForTests } from "./client";
+import { createOpenDentalReader, gateCountForTests, OPEN_DENTAL_BASE, RequestGate, resetGatesForTests } from "./client";
 import { OpenDentalKeysError } from "./keys";
 import { appointmentRow, createFakeOpenDental, fakeClock, PAGE_SIZE, providerRow } from "./fake";
 
@@ -321,6 +321,91 @@ describe("request gate", () => {
     const b = createOpenDentalReader({ keys: { developerKey: KEYS.developerKey, customerKey: "OTHERcustomer" }, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
     await Promise.all([a.readById("1"), b.readById("2")]);
     expect(fake.requests.map((r) => r.atMs)).toEqual([START, START]);
+  });
+
+  describe("one gate per customer key", () => {
+    const readers = (names: (string | undefined)[], extra: Record<string, unknown> = {}) => {
+      const clock = fakeClock(START);
+      const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+      return { clock, fake, made: names.map((gateName) => createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, ...(gateName ? { gateName } : {}), ...extra })) };
+    };
+
+    it("in local mode, the reader and the recheck wait for each other, whatever their names", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      try {
+        const { fake, made } = readers([undefined, "recheck"]);
+        await Promise.all([made[0].readById("1"), made[1].readById("2"), made[0].readById("3")]);
+        expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 5000, START + 10_000]);
+        expect(gateCountForTests()).toBe(1);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("on a hosted copy, each gate name keeps its own spacing", async () => {
+      const { fake, made } = readers([undefined, "clinic-writer"]);
+      await Promise.all([made[0].readById("1"), made[1].readById("2")]);
+      expect(fake.requests.map((r) => r.atMs)).toEqual([START, START]);
+      expect(gateCountForTests()).toBe(2);
+    });
+
+    it("in local mode, a keys check waits out a read before it, and a read waits out the check", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      try {
+        const clock = fakeClock(START);
+        const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+        const reader = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+        const check = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, gateName: "keys-check", minGapMs: 0, maxAttempts: 1, check: true });
+        await Promise.all([reader.readById("1"), check.readById("9999999999"), reader.readById("2")]);
+        expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 5000, START + 10_000]);
+        expect(gateCountForTests()).toBe(1);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("in local mode, a keys check that comes first still leaves the next read 5 s behind it", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      try {
+        const clock = fakeClock(START);
+        const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+        const check = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, gateName: "keys-check", minGapMs: 0, maxAttempts: 1, check: true });
+        const reader = createOpenDentalReader({ keys: KEYS, fetch: fake.fetch, now: clock.now, sleep: clock.sleep });
+        await check.readById("9999999999");
+        await Promise.all([reader.readById("1"), check.readById("9999999999")]);
+        expect(fake.requests.map((r) => r.atMs)).toEqual([START, START + 5000, START + 10_000]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("never has two requests in flight on one customer key", async () => {
+      vi.stubEnv("OVERHEAR_LOCAL", "1");
+      try {
+        let inFlight = 0;
+        let most = 0;
+        const clock = fakeClock(START);
+        const fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+        const slow = (async (...args: Parameters<typeof fetch>) => {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          await new Promise((r) => setTimeout(r, 5));
+          try {
+            return await fake.fetch(...args);
+          } finally {
+            inFlight -= 1;
+          }
+        }) as typeof fetch;
+        const mk = (over: Record<string, unknown>) => createOpenDentalReader({ keys: KEYS, fetch: slow, now: clock.now, sleep: clock.sleep, ...over });
+        const a = mk({});
+        const b = mk({ gateName: "recheck" });
+        const c = mk({ gateName: "keys-check", minGapMs: 0, maxAttempts: 1, check: true });
+        await Promise.all([a.readById("1"), b.readById("2"), c.readById("9999999999"), a.readById("3")]);
+        expect(most).toBe(1);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 
   it("stops waiting in the queue the moment the caller aborts, without sending", async () => {

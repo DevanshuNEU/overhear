@@ -156,9 +156,7 @@ export function resetForNewKeys(file: CheckFile, keysStamp: string | null, nowMs
   if (file.absentSamples.length === 0 || (file.absentKeys ?? null) === keysStamp) return null;
   const waiting = (s: CheckState) => s === "awaiting_settle" || s === "pending";
   if (!waiting(file.retry !== null ? file.retry.resume : file.state)) return null;
-  const f: CheckFile = { ...file, absentSamples: [] };
-  if (keysStamp === null) delete f.absentKeys;
-  else f.absentKeys = keysStamp;
+  const f: CheckFile = { ...file, absentSamples: [], absentKeys: keysStamp ?? undefined };
   if (f.retry !== null) return { ...f, retry: { ...f.retry, resume: "awaiting_settle", kind: f.retry.kind === "confirm" ? "first" : f.retry.kind } };
   return moveTo(f, "awaiting_settle", "keys_changed", nowMs);
 }

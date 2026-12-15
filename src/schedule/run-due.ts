@@ -104,9 +104,7 @@ export async function runDue(store: CheckStore, reader: ScheduleReader, now: num
         current = next(current, { type: "read", evidence }, clock()).file;
         // The samples of an absence are stamped with the keys they were read under.
         if (keyed && current.absentSamples.length > 0 && (current.absentKeys ?? null) !== stamp) {
-          current = { ...current };
-          if (stamp === null) delete current.absentKeys;
-          else current.absentKeys = stamp;
+          current = { ...current, absentKeys: stamp ?? undefined };
         }
         await store.save(current);
       } catch {

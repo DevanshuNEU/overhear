@@ -22,6 +22,7 @@ export async function checkOpenDentalKeys(keys: OpenDentalKeys, options: { fetch
       maxAttempts: 1,
       minGapMs: 0,
       gateName: GATE_NAME,
+      check: true,
     });
     const read = await reader.readById(NO_SUCH_APPOINTMENT);
     if (read.outcome === "absent" || read.outcome === "found") return "ok";
