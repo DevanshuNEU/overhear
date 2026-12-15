@@ -319,7 +319,9 @@ describe("defaultSource through getReport", () => {
   it("the samples and demo states win over the pull store and never touch Retell", async () => {
     const retell = fakeRetell({});
     for (const sample of [failedSample, needsReviewSample, goodbyeLoopSample]) {
-      expect(await getReport(sample.callId)).toMatchObject({ status: "found", report: { callId: sample.callId, verdict: sample.verdict } });
+      // The demo's Passed sample is the goodbye loop call with its ending tidied, so it reads Passed where the raw call reads Needs review.
+      const verdict = sample === goodbyeLoopSample ? "passed" : sample.verdict;
+      expect(await getReport(sample.callId)).toMatchObject({ status: "found", report: { callId: sample.callId, verdict } });
     }
     vi.stubEnv("OVERHEAR_DEMO_STATES", "1");
     vi.stubEnv("NODE_ENV", "development");

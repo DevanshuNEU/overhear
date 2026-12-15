@@ -6,13 +6,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PAGE_WORDS, type CallbackView, type ViewCouldnt, type ViewRow } from "@/callbacks/view";
+import { isPromiseKind } from "@/callbacks/rows";
 import { URGENCY_WORDS } from "@/callbacks/words";
 import { OpenDentalLine } from "../OpenDentalLine";
 import { ProductNav, type NavView } from "../ProductNav";
 
 const LINK_FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent";
 
-export type RowInfo = { key: string; callId: string; patient?: string; sample: boolean; couldnt: boolean };
+/** `promise`: the row is about a promise that is not a booking (a transfer, a change), so booking actions do not fit it. */
+export type RowInfo = { key: string; callId: string; patient?: string; sample: boolean; couldnt: boolean; promise?: boolean };
 type RowSlot = (row: RowInfo) => ReactNode;
 
 function Clock() {
@@ -34,7 +36,7 @@ function Warn() {
   );
 }
 
-function Pair({ told, schedule }: { told?: string; schedule: string }) {
+function Pair({ told, schedule, label = PAGE_WORDS.schedule }: { told?: string; schedule: string; label?: string }) {
   return (
     <dl className="mt-2">
       {told ? (
@@ -44,7 +46,7 @@ function Pair({ told, schedule }: { told?: string; schedule: string }) {
         </div>
       ) : null}
       <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 py-0.5 sm:grid-cols-[76px_minmax(0,1fr)]">
-        <dt className="text-[13px] leading-[21px] text-report-muted">{PAGE_WORDS.schedule}</dt>
+        <dt className="text-[13px] leading-[21px] text-report-muted">{label}</dt>
         <dd className="font-medium [overflow-wrap:anywhere]">{schedule}</dd>
       </div>
     </dl>
@@ -52,7 +54,7 @@ function Pair({ told, schedule }: { told?: string; schedule: string }) {
 }
 
 function RowShell({ r, children, actions, below, badge, couldnt = false }: { r: ViewRow | ViewCouldnt; children: ReactNode; actions?: RowSlot; below?: RowSlot; badge?: ReactNode; couldnt?: boolean }) {
-  const info: RowInfo = { key: r.key, callId: r.callId, ...(r.patient ? { patient: r.patient } : {}), sample: r.sample, couldnt };
+  const info: RowInfo = { key: r.key, callId: r.callId, ...(r.patient ? { patient: r.patient } : {}), sample: r.sample, couldnt, ...("kind" in r && isPromiseKind(r.kind) ? { promise: true } : {}) };
   const slot = actions?.(info);
   return (
     <li data-row={r.key} className={`grid gap-4 border-b border-report-line py-6 ${slot ? "md:grid-cols-[minmax(0,1fr)_232px] md:gap-8" : ""}`}>
@@ -95,6 +97,16 @@ function Badge({ urgency }: { urgency: NonNullable<ViewRow["urgency"]> }) {
   );
 }
 
+/** The empty state of a copy on the clinic's computer, said from what is connected. Null when everything is: then the usual words stand. */
+function emptyWords(navView: NavView | undefined, openDental: boolean | undefined): { head: string; more: string; toSettings: boolean } | null {
+  const W = PAGE_WORDS.empty;
+  if (navView === "none") return { head: W.nothingHead, more: W.nothingMore, toSettings: true };
+  if (navView === "files") return { head: W.noRetellHead, more: W.noRetellMore, toSettings: true };
+  // The Open Dental line above the heading already links to Settings for this one.
+  if (openDental === false) return { head: PAGE_WORDS.noCallsHead, more: W.noOpenDentalMore, toSettings: false };
+  return null;
+}
+
 export function CallbackScreen({
   view,
   actions,
@@ -116,6 +128,9 @@ export function CallbackScreen({
   openDental?: boolean;
 }) {
   const { rows, couldntCheck } = view;
+  const empty = !hosted && view.state === "no_calls" ? emptyWords(navView, openDental) : null;
+  const headline = empty?.head ?? view.headline;
+  const more = empty ? empty.more : view.more;
   return (
     <div className="report min-h-screen bg-report-canvas font-sans text-[14px] leading-normal text-report-ink">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:rounded-md focus:bg-report-surface focus:px-3 focus:py-2 focus:text-sm focus:outline-2 focus:outline-report-accent">
@@ -126,9 +141,14 @@ export function CallbackScreen({
         {!hosted && openDental !== undefined ? <OpenDentalLine connected={openDental} /> : null}
         <main id="main" tabIndex={-1} className="outline-none">
           <h1 className="max-w-[30em] text-balance font-display text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-[32px] sm:leading-[1.2]">
-            {view.headline}
-            {view.more ? <span className="font-medium text-report-muted">{view.more}</span> : null}
+            {headline}
+            {more ? <span className="font-medium text-report-muted">{more}</span> : null}
           </h1>
+          {empty?.toSettings ? (
+            <Link href="/settings" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-md border border-report-line-strong bg-report-surface px-4 text-sm font-semibold hover:bg-report-calm-mark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent">
+              {PAGE_WORDS.empty.settings}
+            </Link>
+          ) : null}
           {view.status ? <p className="mt-4 max-w-[46em] text-sm text-report-ink-2 sm:text-base">{view.status}</p> : null}
           {view.hasSamples ? <p className="mt-2 max-w-[46em] text-[13px] text-report-muted">{PAGE_WORDS.madeUp}</p> : null}
           {notice}
@@ -141,7 +161,7 @@ export function CallbackScreen({
               <ul className="border-t border-report-line">
                 {rows.map((r) => (
                   <RowShell key={r.key} r={r} actions={actions} below={below} badge={r.urgency ? <Badge urgency={r.urgency} /> : undefined}>
-                    <Pair told={r.told} schedule={r.schedule} />
+                    <Pair told={r.told} schedule={r.schedule} label={isPromiseKind(r.kind) ? PAGE_WORDS.happened : PAGE_WORDS.schedule} />
                   </RowShell>
                 ))}
               </ul>

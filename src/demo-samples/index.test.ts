@@ -30,6 +30,14 @@ describe("the demo samples", () => {
     expect(sample.report.evidence.items.some((i) => i.kind === "schedule_read" && i.ref === "69" && i.outcome === "found")).toBe(true);
   });
 
+  it("reads the Passed sample as a clean pass: it ends after the caller's goodbye, with no goodbye-loop reason", () => {
+    const sample = demoSamples().find((s) => s.id === "sample-passed")!;
+    expect(sample.report.verdict).toBe("passed");
+    expect((sample.report.experience?.problems ?? []).filter((p) => p.check === "agent_ends_call")).toEqual([]);
+    const agentGoodbyes = sample.report.evidence.items.filter((i) => i.kind === "turn" && i.role === "agent" && /goodbye|have a great day/i.test(i.text));
+    expect(agentGoodbyes.length).toBeLessThan(3);
+  });
+
   it("is checked once and kept", () => {
     expect(demoSamples()).toBe(demoSamples());
   });

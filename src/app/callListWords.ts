@@ -68,6 +68,7 @@ export const LIST_WORDS = {
 
   // The connection bar.
   connected: "Connected to Retell.",
+  notConnected: "Nothing connected yet.",
   keySavedIn: "Your key is saved in",
   disconnect: "Disconnect",
   disconnecting: "Disconnecting",

@@ -201,7 +201,7 @@ describe("the demo call band", () => {
     const sheet = screen.getByRole("complementary");
     const details = sheet.querySelector("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    expect(details.querySelector("summary")).toHaveTextContent("7 more test patients");
+    expect(details.querySelector("summary")).toHaveTextContent("8 more test patients");
     const lines = Array.from(details.querySelectorAll("li")).map((li) => li.textContent);
     expect(lines).toEqual([
       "Emily Carter, born January 30, 1997",
@@ -211,6 +211,7 @@ describe("the demo call band", () => {
       "Zara Okafor, born February 26, 1993",
       "Luca Rossi, born September 12, 1990",
       "Lena Fischer, born June 19, 1986",
+      "Jordan Ellis, born March 14, 1985",
     ]);
     expect(within(details).getByText("If the agent can’t find the file, it will ask you to spell the name.")).toBeInTheDocument();
   });

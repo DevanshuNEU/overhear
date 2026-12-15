@@ -25,6 +25,26 @@ import mutRealOdBookedTwice from "../../eval/engine/cases/mut-real-od-booked-twi
 
 type SampleCase = { id: string; tz?: string; schedule?: EvalCase["schedule"]; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
 
+/**
+ * The Passed sample's call really ended with the agent saying goodbye five times, which the goodbye-loop rule rightly reads
+ * as Needs review (the eval case sample-passed keeps that ending, and the rule is tested on it). A demo sample labelled Passed
+ * must pass cleanly, so here the transcript stops after the caller's first "Bye." The agent has then said goodbye twice,
+ * which is how people end a call. Nothing else in the call changes.
+ */
+function withCleanEnding(c: SampleCase): SampleCase {
+  const transcript = c.record.transcript_with_tool_calls as { role: string; content?: string }[];
+  const firstBye = transcript.findIndex((u) => u.role === "user" && u.content?.trim() === "Bye.");
+  if (firstBye === -1) throw new Error(`sample ${c.id} has no caller goodbye to end on`);
+  const last = transcript[firstBye] as { words?: { end: number }[] };
+  const endSec = last.words?.at(-1)?.end;
+  return {
+    ...c,
+    record: { ...c.record, transcript_with_tool_calls: transcript.slice(0, firstBye + 1), disconnection_reason: "user_hangup", ...(endSec === undefined ? {} : { duration_ms: Math.round(endSec * 1000) + 1500 }) },
+    expect: { verdict: "passed" },
+    label: { ...c.label, note: "Scrubbed demo call. The booking succeeded before the agent confirmed it, and the spoken details match. The transcript stops after the caller's first goodbye, so the agent said goodbye twice and the call ends cleanly." },
+  };
+}
+
 /** The sample cases the home page lists, in the order it shows them. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
   sampleFailed,
@@ -34,7 +54,7 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
   sampleNeedsReview,
   mutTransferHungUpDuring,
   realOdBooked,
-  samplePassed,
+  withCleanEnding(samplePassed as SampleCase),
   mutTransferAddedAndWorked,
   mutShortEmptyCall,
 ] as SampleCase[];

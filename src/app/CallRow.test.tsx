@@ -36,4 +36,13 @@ describe("CallRow", () => {
     expect(screen.getByText("The agent read a system error to the caller. Listen to the call.")).toBeInTheDocument();
     expect(screen.getByText("Call experience: 1 problem")).toBeInTheDocument();
   });
+
+  it("prints a file's call in the zone its report uses, and names the zone", () => {
+    render(
+      <ul>
+        <CallRow row={{ ...row, timeZone: "UTC" }} timeZone="America/New_York" settled retrying={false} retryFailed={false} source="files" />
+      </ul>,
+    );
+    expect(screen.getByText("Nov 5, 20:42 UTC")).toBeInTheDocument();
+  });
 });

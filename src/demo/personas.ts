@@ -21,6 +21,7 @@ export const DEMO_PERSONAS: Persona[] = [
   { name: "Zara Okafor", dob: "1993-02-26", phone: "(512) 555-0191" }, // Nigeria
   { name: "Luca Rossi", dob: "1990-09-12", phone: "(303) 555-0104" }, // Italy
   { name: "Lena Fischer", dob: "1986-06-19", phone: "(718) 555-0158" }, // Germany
+  { name: "Jordan Ellis", dob: "1985-03-14", phone: "(646) 555-0183" }, // the patient in the sample calls
 ];
 
 const digits = (v: string) => v.replace(/\D/g, "");

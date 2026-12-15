@@ -21,7 +21,7 @@ function Lane({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="group" aria-labelledby={id} className="min-w-0">
       <p id={id} className="mb-2 text-[13px] font-medium text-report-muted">
-        {label}
+        {label}{" "}
       </p>
       {children}
     </div>
@@ -32,13 +32,13 @@ function Lane({ label, children }: { label: string; children: ReactNode }) {
 // negative margins, and the extra width on a coarse pointer with padding and matching negative margins, so the number
 // sits where it sat and the line around it keeps its height. It looks the same as a link of its own size.
 const TIME_LINK =
-  "mr-2 -my-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded text-[13px] tabular-nums text-report-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent pointer-coarse:-my-3.5 pointer-coarse:-ml-2.5 pointer-coarse:-mr-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5";
+  "mr-1 -my-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded text-[13px] tabular-nums text-report-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent pointer-coarse:-my-3.5 pointer-coarse:-ml-2.5 pointer-coarse:-mr-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-2.5";
 
 /** A turn's time. With `jump` it is the link to that turn in the call, named for the moment it shows. */
 function Time({ sec, seq, jump }: { sec: number | null; seq: number; jump: boolean }) {
   if (sec === null) return null;
   const clock = formatClock(sec);
-  if (!jump) return <span className="mr-2 text-[13px] tabular-nums text-report-muted">{clock}</span>;
+  if (!jump) return <span className="mr-1 text-[13px] tabular-nums text-report-muted">{clock}</span>;
   return (
     <a
       href={`#item-${seq}`}
@@ -60,7 +60,7 @@ function Turns({ turns, quotes, markClass, hideWholeTurn = false, jump = false }
         return (
           <div key={i} className="text-[15px] leading-relaxed">
             <p className="break-words">
-              <Time sec={t.startSec} seq={t.seq} jump={jump} />
+              <Time sec={t.startSec} seq={t.seq} jump={jump} />{" "}
               <span data-preview>{markQuotesReadable(window ? window.text : t.text, claim, markClass)}</span>
             </p>
             {window && !hideWholeTurn ? (

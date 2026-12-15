@@ -1,6 +1,7 @@
 // /privacy, the clinic's trust page: where patient information goes, in plain words (privacyWords.ts). Public on a hosted copy (src/lib/auth-gate.ts).
 import type { Metadata } from "next";
 import { isLocalMode } from "@/pull/local";
+import { navView } from "../navView";
 import { ProductNav } from "../ProductNav";
 import { CONTACT_URL, SAMPLE_WORDS } from "../sampleListWords";
 import { HOSTED_ORDER, LOCAL_ORDER, PRIVACY_WORDS as WORDS, type PlainSection } from "./privacyWords";
@@ -72,7 +73,7 @@ function SavedFiles() {
   );
 }
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
   const local = isLocalMode();
   const order = local ? LOCAL_ORDER : HOSTED_ORDER;
   return (
@@ -84,7 +85,7 @@ export default function PrivacyPage() {
         {SAMPLE_WORDS.skipToMain}
       </a>
       <div className="mx-auto max-w-[1224px] px-4 pb-16 pt-6 sm:px-6">
-        {local ? <ProductNav /> : <ProductNav hosted />}
+        {local ? <ProductNav view={await navView()} /> : <ProductNav hosted />}
         <main id="main" tabIndex={-1} className="max-w-[68ch] outline-none">
           <h1 className="font-display text-[34px] font-semibold leading-[1.1] tracking-[-0.02em] sm:text-[46px]">{WORDS.headline}</h1>
           <p className="mt-4 text-[18px] leading-relaxed text-report-ink-2">{WORDS.lead}</p>

@@ -107,6 +107,12 @@ describe("formatCallTime", () => {
     expect(formatCallTime(ms, "America/New_York")).toBe("Nov 6, 10:42");
   });
 
+  it("names the zone when asked, so a list and a report that print the same time say the same zone", () => {
+    const ms = Date.UTC(2026, 10, 6, 15, 42);
+    expect(formatCallTime(ms, "UTC", true)).toBe("Nov 6, 15:42 UTC");
+    expect(formatCallTime(ms, "America/New_York", true)).toBe("Nov 6, 10:42 EST");
+  });
+
   it("gives null for a time it cannot print", () => {
     expect(formatCallTime(Number.NaN, "UTC")).toBeNull();
   });

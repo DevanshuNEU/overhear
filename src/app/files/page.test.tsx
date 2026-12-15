@@ -112,11 +112,22 @@ describe("the shell on a report opened from files", () => {
     expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Calls", "/"], ["Files", "/files"], ["Test call", "/test-call"], ["Call-backs", "/callbacks"], ["Settings", "/settings"]]);
   });
 
-  it("reads no key when no file is open", async () => {
+  it("says Connected to Retell when a key is saved and no file is open", async () => {
+    vi.stubEnv("OVERHEAR_LOCAL", "1");
+    hasKey.mockResolvedValue(true);
+    visit("/reports/x", { callId: "x" });
+    await shell();
+    expect(screen.getByText("Connected to Retell.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Test call" })).toBeInTheDocument();
+  });
+
+  it("says nothing is connected, and offers no Calls or Test call, when there is no key and no file", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
     visit("/reports/x", { callId: "x" });
     await shell();
-    expect(hasKey).not.toHaveBeenCalled();
-    expect(screen.getByText("Connected to Retell.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing connected yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Connected to Retell.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Calls" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Test call" })).toBeNull();
   });
 });

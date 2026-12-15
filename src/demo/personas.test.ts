@@ -19,7 +19,8 @@ describe("the demo patients", () => {
     expect(personaPhone("Maya Shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone);
     expect(personaPhone("maya  shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone);
     expect(personaPhone("Maya Shah", "1990-01-01")).toBeUndefined();
-    expect(personaPhone("Jordan Ellis", "1985-03-14")).toBeUndefined();
+    expect(personaPhone("Jordan Ellis", "1985-03-14")).toBe("(646) 555-0183");
+    expect(personaPhone("Jordan Ellis", "1985-03-15")).toBeUndefined();
     expect(personaPhone(undefined, undefined)).toBeUndefined();
     expect(personaPhoneLast4("Maya Shah", "1992-05-14")).toBe(DEMO_PERSONAS[1].phone.slice(-4));
   });

@@ -39,6 +39,8 @@ export type PullRow = {
   platform?: Platform;
   /** The file the call was read from. Set only when another file holds a call with the same id. */
   file?: string;
+  /** The zone the call's report shows its times in. Set for calls read from files, so the list and the report agree and the list can name the zone. */
+  timeZone?: string;
 };
 
 export type PullProgress = {

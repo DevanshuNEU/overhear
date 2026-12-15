@@ -64,10 +64,10 @@ export function filterRows(rows: PullRow[], filter: Filter): PullRow[] {
   return filter === "all" ? ordered : ordered.filter((row) => row.state === "report" && row.verdict === filter);
 }
 
-/** A call's start as "Nov 6, 15:42" in the reader's zone (or the one given). Null when the time cannot be printed. */
-export function formatCallTime(ms: number, timeZone?: string): string | null {
+/** A call's start as "Nov 6, 15:42" in the reader's zone (or the one given). With `named`, the zone is said too: "Nov 6, 15:42 UTC". Null when the time cannot be printed. */
+export function formatCallTime(ms: number, timeZone?: string, named = false): string | null {
   try {
-    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(ms);
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone, ...(named ? { timeZoneName: "short" as const } : {}) }).format(ms);
   } catch {
     return null;
   }
