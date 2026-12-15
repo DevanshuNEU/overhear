@@ -208,6 +208,10 @@ const ProviderName = z
   .max(80)
   .regex(/\S/, "must not be blank")
   .regex(/^[^\p{C}]*$/u, "must not hold control or invisible characters");
+/** A booking made after the call, as the reset rule compares it: its record number, when it was entered, and the clock that stamp came with. */
+export const LaterRecordSchema = z.strictObject({ id: z.string().regex(/^\d{1,15}$/), createdAtMs: z.number(), clock: z.enum(["offset_verified", "offset_unverified"]) });
+export type LaterRecord = z.infer<typeof LaterRecordSchema>;
+
 export const ScheduleProvidersSchema = z.discriminatedUnion("status", [
   z.strictObject({
     v: z.literal(1),
@@ -457,6 +461,9 @@ export const CallReportSchema = z
         source: z.enum(SCHEDULE_SOURCES),
         // Absent in a report made before the provider check: the check did not run (see ScheduleProvidersSchema).
         providers: ScheduleProvidersSchema.optional(),
+        // Present only when the reset rule ran (the shared test database). The records it compared with, so a replay gives the same answer.
+        sharedTestDatabase: z.literal(true).optional(),
+        laterRecords: z.array(LaterRecordSchema).max(200).optional(),
       })
       .optional(),
     detections: z.array(DetectionSchema),

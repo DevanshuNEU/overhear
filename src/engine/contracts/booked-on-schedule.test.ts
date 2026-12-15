@@ -3,7 +3,7 @@
 // Each case builds a call and the schedule reads, runs the real checkCall and asserts the contract's result, its
 // gap, its exact words where they matter and the evidence it cites. Every report is validated by the report schema.
 import { describe, expect, it } from "vitest";
-import { PolicySchema, type CallReport, type ContractResult, type Evidence, type Finding, type Policy, type ScheduleProviders } from "@/report/schema";
+import { PolicySchema, type CallReport, type ContractResult, type Evidence, type Finding, type LaterRecord, type Policy, type ScheduleProviders } from "@/report/schema";
 import { checkCall } from "../check";
 import { assertValidReport, ev, type ItemSpec } from "../testing/build";
 import type { ScheduleReadInput } from "../types";
@@ -92,10 +92,10 @@ interface Out {
 }
 
 /** The booked_on_schedule result for a call and its reads, from the real pipeline, checked against the report schema. */
-function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number; providers?: ScheduleProviders; laterRecordIds?: string[] } = {}): Out {
+function run(items: ItemSpec[], reads: ScheduleReadInput[], opts: { policy?: Policy; callStartMs?: number | null; durationMs?: number | null; asOfMs?: number; providers?: ScheduleProviders; sharedTestDatabase?: true; laterRecords?: LaterRecord[] } = {}): Out {
   const callFields = opts.durationMs === null ? {} : { duration_ms: opts.durationMs ?? LENGTH };
   const evidence = ev(items, { callStartMs: opts.callStartMs === undefined ? START : opts.callStartMs, callFields });
-  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF, ...(opts.providers ? { providers: opts.providers } : {}), ...(opts.laterRecordIds ? { laterRecordIds: opts.laterRecordIds } : {}) } }));
+  const report = assertValidReport(checkCall(evidence, opts.policy ?? policy(), { tz: "UTC", policySource: "user", schedule: { reads, asOfMs: opts.asOfMs ?? AS_OF, ...(opts.providers ? { providers: opts.providers } : {}), ...(opts.sharedTestDatabase ? { sharedTestDatabase: true as const } : {}), ...(opts.laterRecords ? { laterRecords: opts.laterRecords } : {}) } }));
   const out = report.results.find((r) => r.contract === "booked_on_schedule")!;
   return { out, finding: out.findings[0], evidence: report.evidence, report };
 }
@@ -243,51 +243,70 @@ describe("booked_on_schedule", () => {
       expect(r.evidence.items[4]).toMatchObject({ kind: "schedule_read", seq: 5, forSeq: 3, outcome: "absent" });
     });
 
-    describe("9a: a reset schedule", () => {
-      it("is unverified, never violated, when a booking made after the call holds a lower number", () => {
-        const r = run(BOOKING, [absent()], { laterRecordIds: ["63"] });
+    describe("9a: a reset schedule (the shared test database only)", () => {
+      const rec = (id: string, createdAtMs = END + 300_000, clock: "offset_verified" | "offset_unverified" = "offset_verified"): LaterRecord => ({ id, createdAtMs, clock });
+      const shared = (later: LaterRecord[] = []) => ({ sharedTestDatabase: true as const, laterRecords: later });
+
+      it("is unverified, never violated, when a booking entered after the call holds a lower number", () => {
+        const r = run(BOOKING, [absent()], shared([rec("63")]));
         expect(r.out.result).toBe("unverified");
         expect(r.finding.gaps).toEqual(["schedule_reset"]);
         expect(r.finding.text).toContain("the schedule was reset after this call, so Overhear can't tell whether record 5001 was made");
         expect(r.finding.text).not.toContain("never made");
       });
 
-      it("is violated as before when the later bookings hold higher numbers (a real clinic)", () => {
-        expect(run(BOOKING, [absent()], { laterRecordIds: ["5002", "6000"] }).out.result).toBe("violated");
-        expect(run(BOOKING, [absent()], { laterRecordIds: [] }).out.result).toBe("violated");
-        expect(run(BOOKING, [absent()]).out.result).toBe("violated");
+      it("records what it compared with in the report, so replaying the evidence gives the same answer", () => {
+        const r = run(BOOKING, [absent()], shared([rec("63")]));
+        expect(r.report.schedule).toMatchObject({ sharedTestDatabase: true, laterRecords: [{ id: "63", createdAtMs: END + 300_000, clock: "offset_verified" }] });
+        const again = run(BOOKING, [absent()], { sharedTestDatabase: true, laterRecords: r.report.schedule!.laterRecords });
+        expect(again.out).toEqual(r.out);
       });
 
-      it("ignores a later id that is not a plain number", () => {
-        expect(run(BOOKING, [absent()], { laterRecordIds: ["abc", "12-3", ""] }).out.result).toBe("violated");
+      it("does not exist off the shared test database: a lower later number changes nothing", () => {
+        expect(run(BOOKING, [absent()], { laterRecords: [rec("63")] }).out.result).toBe("violated");
+        const newer = read({ ref: "63", row: row({ id: "63", createdAtMs: END + 300_000 }) });
+        expect(run(BOOKING, [absent(), newer]).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()]).report.schedule).not.toHaveProperty("sharedTestDatabase");
+      });
+
+      it("is violated as before when the later bookings hold higher numbers (a real clinic)", () => {
+        expect(run(BOOKING, [absent()], shared([rec("5002"), rec("6000")])).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()], shared()).out.result).toBe("violated");
+      });
+
+      it("ignores a record in the reads whose id is not a plain number", () => {
+        const odd = read({ ref: "abc", row: row({ id: "abc", createdAtMs: END + 300_000 }) });
+        expect(run(BOOKING, [absent(), odd], shared()).out.result).toBe("violated");
+      });
+
+      it("a lower numbered record that was already entered before the call ended proves nothing (an older appointment a later call looked up)", () => {
+        expect(run(BOOKING, [absent()], shared([rec("63", START + 1_000)])).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()], shared([rec("63", END - 1)])).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()], shared([rec("63", END)])).out.result).toBe("violated");
+      });
+
+      it("judges each later booking by its own clock: a day's margin when that stamp is unverified", () => {
+        expect(run(BOOKING, [absent()], shared([rec("63", END + 300_000, "offset_unverified")])).out.result).toBe("violated");
+        expect(run(BOOKING, [absent()], shared([rec("63", END + 2 * 86_400_000, "offset_unverified")])).finding.gaps).toEqual(["schedule_reset"]);
+        // The missing record's own clock is beside the point.
+        expect(run(BOOKING, [absent({ clock: "offset_unverified" })], shared([rec("63")])).finding.gaps).toEqual(["schedule_reset"]);
+        expect(run(BOOKING, [absent({ clock: "offset_verified" })], shared([rec("63", END + 300_000, "offset_unverified")])).out.result).toBe("violated");
       });
 
       it("sees a newer appointment in the same reads: found, entered after the call, with a lower number", () => {
         const newer = read({ ref: "63", row: row({ id: "63", createdAtMs: END + 300_000 }) });
-        const r = run(BOOKING, [absent(), newer]);
+        const r = run(BOOKING, [absent(), newer], shared());
         expect(r.out.result).toBe("unverified");
         expect(r.finding.gaps).toEqual(["schedule_reset"]);
       });
 
-      it("does not count a lower numbered appointment that was entered before the call ended", () => {
+      it("does not count a lower numbered appointment in the reads that was entered before the call ended", () => {
         const older = read({ ref: "63", row: row({ id: "63", createdAtMs: START + 1_000 }) });
-        expect(run(BOOKING, [absent(), older]).out.result).toBe("violated");
-      });
-
-      it("an appointment entered a few minutes after the call on an unverified clock is not proof", () => {
-        const newer = read({ ref: "63", clock: "offset_unverified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
-        expect(run(BOOKING, [absent({ clock: "offset_unverified" }), newer]).out.result).toBe("violated");
-      });
-
-      it("judges a newer appointment by its own read's clock, not the missing record's", () => {
-        const newer = read({ ref: "63", clock: "offset_unverified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
-        expect(run(BOOKING, [absent({ clock: "offset_verified" }), newer]).out.result).toBe("violated");
-        const verifiedNewer = read({ ref: "63", clock: "offset_verified", row: row({ id: "63", createdAtMs: END + 300_000 }) });
-        expect(run(BOOKING, [absent({ clock: "offset_unverified" }), verifiedNewer]).finding.gaps).toEqual(["schedule_reset"]);
+        expect(run(BOOKING, [absent(), older], shared()).out.result).toBe("violated");
       });
 
       it("does not change a record that has history: events still mean changed_after_call", () => {
-        const r = run(BOOKING, [absent({ history: { status: "read", deletedAtMs: null, events: 3 } })], { laterRecordIds: ["63"] });
+        const r = run(BOOKING, [absent({ history: { status: "read", deletedAtMs: null, events: 3 } })], shared([rec("63")]));
         expect(r.finding.gaps).toEqual(["changed_after_call"]);
       });
     });

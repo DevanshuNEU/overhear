@@ -3,7 +3,7 @@
 // It holds ids and times only. It never holds transcript text or a patient name: a read is stored as its report item,
 // and that item leaves out the row's note.
 import { z } from "zod";
-import { ScheduleProvidersSchema, ScheduleReadItemSchema } from "@/report/schema";
+import { LaterRecordSchema, ScheduleProvidersSchema, ScheduleReadItemSchema } from "@/report/schema";
 
 export const CHECK_STATES = [
   "awaiting_settle", // no read yet: waiting for the call's end plus the settle time
@@ -56,10 +56,17 @@ export const CheckFileSchema = z.strictObject({
    */
   absentKeys: z.string().max(128).optional(),
   /**
-   * The stamp of the Open Dental keys the latest read was made under. Record numbers are only comparable inside one database, so the
-   * reset rule (a later booking with a lower number) uses only checks read under the same stamp. Absent in a file made before it existed.
+   * Decided at the check's first read and never changed: true when the keys were Open Dental's published test-database keys (the
+   * shared database that is reset without notice). Only such a check takes part in reset detection. Absent in an older file: no detection.
    */
-  readKeys: z.string().max(128).optional(),
+  testDb: z.boolean().optional(),
+  /** When the call began, as the report held it. Needs to tell a record the call looked up (made before it) from one made after it. */
+  callStartMs: z.number().optional(),
+  /**
+   * The bookings made after this check's call that the tick saw at the moment this check stopped being checked, frozen then: a booking
+   * that shows up later never changes a settled call. Set only on a testDb check. Absent: nothing was frozen, so the rule has nothing.
+   */
+  resetAtSettle: z.strictObject({ records: z.array(LaterRecordSchema).max(200) }).optional(),
   /** When the morning read is due (06:00 practice time on visitDate), or null when there is none or it is done. */
   morningAtMs: z.number().nullable(),
   /** A ghost or gone booking is rechecked until this instant. */

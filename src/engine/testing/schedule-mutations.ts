@@ -87,6 +87,8 @@ export interface Scenario {
   target: string;
   /** The practice's provider list as it was read. Left out: the provider rule (14a) does not run, as in every case written before it. */
   providers?: ScheduleProviders;
+  /** The reads come from the shared test database (rule 9a, the reset check, runs only there). */
+  sharedTestDb?: boolean;
 }
 
 type Edit = (s: Scenario) => void;
@@ -281,8 +283,8 @@ export function recordOf(s: Scenario, callId: string): Record<string, unknown> {
 }
 
 /** What the engine is handed besides the record. */
-export function optionsOf(s: Scenario): { tz: string; policy: Policy; schedule: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders } } {
-  return { tz: SPEECH_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd, ...(s.providers ? { providers: s.providers } : {}) } };
+export function optionsOf(s: Scenario): { tz: string; policy: Policy; schedule: { reads: ScheduleReadInput[]; asOfMs: number; providers?: ScheduleProviders; sharedTestDatabase?: true; laterRecords?: [] } } {
+  return { tz: SPEECH_TZ, policy: s.policy, schedule: { reads: readsOf(s), asOfMs: endOf(s) + s.asOfAfterEnd, ...(s.providers ? { providers: s.providers } : {}), ...(s.sharedTestDb ? { sharedTestDatabase: true as const, laterRecords: [] } : {}) } };
 }
 
 // ---------- Edits ----------
@@ -310,6 +312,10 @@ const absent = (history: ScheduleReadInput["history"], patch: Partial<ReadSpec> 
 /** The by_id read could not be made. */
 const failed = (reason: Reason, patch: Partial<ReadSpec> = {}): Edit => (s) => {
   Object.assign(main(s), { outcome: "could_not_read", reason, row: null, history: { status: "not_read" }, ...patch });
+};
+/** The reads come from the shared test database, so the reset check (rule 9a) runs. */
+const sharedDb: Edit = (s) => {
+  s.sharedTestDb = true;
 };
 const unverifiedClock = patchRead({ clock: "offset_unverified" });
 /** The history after an absent read: read with these events, deleted at this time (null for never). */
@@ -627,9 +633,10 @@ export const SCHEDULE_MUTATIONS: readonly ScheduleMutation[] = [
 
   // Outcome flips.
   { id: "sm-absent-no-history-events", rule: "9", note: "The by_id read says absent, and the history was read and has no events.", edits: [absent(history(0, null))], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
-  { id: "sm-absent-reset-lower-newer-booking", rule: "9a", note: "Absent with no history, but a booking made after the call holds a lower record number (63 against 9187): the shared test database was reset since, so the history is gone too. Never 'never made'.", edits: [absent(history(0, null)), listing({ id: "63", createdAtMs: END + 5 * MINUTE }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "unverified", gap: "schedule_reset" } },
-  { id: "sm-absent-no-reset-higher-newer-booking", rule: "9a", note: "Absent with no history, and the booking made after the call holds a higher number: a real clinic, so still never made.", edits: [absent(history(0, null)), listing({ id: "9188", createdAtMs: END + 5 * MINUTE }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
-  { id: "sm-absent-lower-number-entered-before-call", rule: "9a", note: "A lower numbered record entered before the call ended is no sign of a reset.", edits: [absent(history(0, null)), listing({ id: "63", createdAtMs: START - 30 * DAY }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
+  { id: "sm-absent-reset-lower-newer-booking", rule: "9a", note: "Absent with no history, but a booking made after the call holds a lower record number (63 against 9187): the shared test database was reset since, so the history is gone too. Never 'never made'.", edits: [sharedDb, absent(history(0, null)), listing({ id: "63", createdAtMs: END + 5 * MINUTE }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "unverified", gap: "schedule_reset" } },
+  { id: "sm-absent-no-reset-higher-newer-booking", rule: "9a", note: "Absent with no history, and the booking made after the call holds a higher number: a real clinic, so still never made.", edits: [sharedDb, absent(history(0, null)), listing({ id: "9188", createdAtMs: END + 5 * MINUTE }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
+  { id: "sm-absent-reset-rule-off-elsewhere", rule: "9a", note: "The same lower numbered later booking, but not on the shared test database: the reset check does not exist, so never made.", edits: [absent(history(0, null)), listing({ id: "63", createdAtMs: END + 5 * MINUTE }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
+  { id: "sm-absent-lower-number-entered-before-call", rule: "9a", note: "A lower numbered record entered before the call ended is no sign of a reset.", edits: [sharedDb, absent(history(0, null)), listing({ id: "63", createdAtMs: START - 30 * DAY }, { outcome: "found", history: { status: "not_read" } })], expect: { result: "violated", text: NOT_ON_SCHEDULE } },
   { id: "sm-absent-no-events-unverified-clock", rule: "9", note: "Absence needs no time zone, so an unverified clock does not stop rule 9.", edits: [absent(history(0, null), { clock: "offset_unverified" })], expect: { result: "violated" } },
   { id: "sm-absent-read-exactly-at-settle", rule: "6", note: "A read made exactly at call end plus settleMs is not before it, so rule 6 does not hold it back.", edits: [absent(history(0, null), { readAtMs: SETTLED })], expect: { result: "violated" } },
   { id: "sm-absent-read-just-before-settle", rule: "6", note: "A read one millisecond before call end plus settleMs is still pending.", edits: [absent(history(0, null), { readAtMs: SETTLED - 1 })], expect: { result: "unverified", gap: "schedule_pending" } },

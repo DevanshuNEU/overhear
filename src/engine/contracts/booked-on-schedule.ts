@@ -36,7 +36,7 @@
 //
 // Absence (rule 9) needs no time zone and no reading of speech, so it is the most trustworthy finding. Time is data:
 // asOfMs and the call's start and duration come in with the evidence, never from a clock.
-import { SCHEDULE_GAPS, type FieldCheck, type Finding, type GapCode, type Item, type ScheduleClock } from "@/report/schema";
+import { SCHEDULE_GAPS, type LaterRecord, type FieldCheck, type Finding, type GapCode, type Item, type ScheduleClock } from "@/report/schema";
 import { committedDetails, type ToolUse } from "../committed";
 import { readPath } from "../paths";
 import { toolPolicy } from "../policy";
@@ -115,18 +115,21 @@ interface Input {
 }
 
 /**
- * True when a booking made after the call holds a lower record number than `ref`. Those numbers come from `later` (ids the caller
- * knows were handed out after this call) and from found reads of other records in this evidence whose row was entered after the
- * call's end (a day's margin when that read's clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
+ * True when a booking entered after the call's end holds a lower record number than `ref`. Those bookings come from `later` (what the
+ * caller saw) and from found reads of other records in this evidence. Each counts only if its own entry stamp is after the call's end
+ * (a day's margin when its clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
+ * Runs only for the shared test database (schedule.sharedTestDatabase): anywhere else AptNums can be reused or not rise, and a
+ * missing record with no history is simply never made.
  */
-function resetSince(ref: string, reads: Read[], callEnd: number, later: string[]): boolean {
+function resetSince(ref: string, reads: Read[], callEnd: number, later: readonly LaterRecord[]): boolean {
   const n = wholeNumber(ref);
   if (n === null) return false;
-  // Each candidate is judged by its own read's clock: the missing record's clock says nothing about when another record was entered.
-  const seen = reads.filter((r) => r.outcome === "found" && r.row?.createdAtMs != null && r.row.createdAtMs > callEnd + (r.clock === "offset_verified" ? 0 : DAY)).map((r) => r.ref);
-  return [...later, ...seen].some((id) => {
-    const m = wholeNumber(id);
-    return m !== null && m < n;
+  // Each candidate is entered after the call's end by ITS OWN clock: the missing record's clock says nothing about it. A record that
+  // was already there before the call ended (an older appointment a later call looked up) proves nothing.
+  const seen: LaterRecord[] = reads.flatMap((r) => (r.outcome === "found" && r.row?.createdAtMs != null ? [{ id: r.ref, createdAtMs: r.row.createdAtMs, clock: r.clock }] : []));
+  return [...later, ...seen].some((c) => {
+    const m = wholeNumber(c.id);
+    return m !== null && m < n && c.createdAtMs > callEnd + (c.clock === "offset_verified" ? 0 : DAY);
   });
 }
 
@@ -217,7 +220,7 @@ function judge(input: Input): Finding {
     if (reads.some((r) => r.ref === ref && r.outcome === "found")) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
     // 9a. A shared test database can be reset without notice, and a reset wipes records and their history together. Open Dental counts
     // AptNums up, so a booking made after this call that holds a LOWER number proves the counter went back: "never made" cannot be told.
-    if (resetSince(ref, reads, callEnd, ctx.schedule?.laterRecordIds ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
+    if (ctx.schedule?.sharedTestDatabase === true && resetSince(ref, reads, callEnd, ctx.schedule.laterRecords ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
     return violated(scheduleAbsentText(time, quote, ref), withRead);
   }
 

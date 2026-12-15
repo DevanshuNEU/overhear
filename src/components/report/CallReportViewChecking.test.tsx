@@ -11,9 +11,10 @@ import type { CallReport } from "@/report/schema";
 
 // A first-pass report of a call whose booking is still being looked up: the engine's provisional result for the schedule rule is
 // Couldn't check, and the call's verdict is whatever the first pass said. None of that is shown while the call is being checked.
+const firstSeq = failedSample.evidence.items.find((i) => i.kind === "turn")!.seq;
 const report: CallReport = {
   ...failedSample,
-  results: [...failedSample.results.filter((c) => c.contract !== "booked_on_schedule"), { contract: "booked_on_schedule", result: "unverified", findings: [] }],
+  results: [...failedSample.results.filter((c) => c.contract !== "booked_on_schedule"), { contract: "booked_on_schedule", result: "unverified", findings: [{ result: "unverified", text: "The schedule had not shown the record yet.", said: [firstSeq], did: [], asked: [], fields: [], gaps: [] }] }],
 };
 
 beforeEach(() => {
@@ -40,7 +41,7 @@ describe("the report page of a local call still being checked on the schedule", 
     const rule = document.querySelector("[data-pending-rule]")!;
     expect(rule).toHaveTextContent("On the practice schedule");
     expect(rule).toHaveTextContent("Checking");
-    expect(rule).toHaveTextContent("Waiting for the clinic’s schedule.");
+    expect(rule).not.toHaveTextContent("Waiting");
     expect(document.body).toHaveTextContent("The verdict shows here once the schedule has been read.");
     expect(document.body).not.toHaveTextContent("Couldn’t check");
   });
@@ -69,6 +70,13 @@ describe("the report page of a local call still being checked on the schedule", 
     // The page rendered again: the server now says 15 seconds are left.
     rerender(<CallReportView report={report} checking={{ dueInSec: 15 }} />);
     expect(document.body).toHaveTextContent("checked in 15 seconds.");
+  });
+
+  it("links no mark in the timeline to a rule, reason or gap that is not shown", () => {
+    render(<CallReportView report={report} checking={{}} />);
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].map((a) => a.getAttribute("href")!.slice(1));
+    for (const id of links) expect(document.getElementById(id), id).not.toBeNull();
+    expect(document.body).not.toHaveTextContent("The schedule had not shown the record yet.");
   });
 
   it("is the ordinary report, verdict and all, when nothing is being checked", () => {

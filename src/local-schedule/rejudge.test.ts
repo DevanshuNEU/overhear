@@ -20,7 +20,8 @@ import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
-import { laterRecordIdsFor, providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
+import { laterRecordsFor } from "./reset";
+import { providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -827,20 +828,30 @@ describe("a save that fails once", () => {
 });
 
 describe("a reset shared test database", () => {
-  async function ghostCall() {
+  // Open Dental's published test keys: the one database that is reset without notice.
+  const TEST_KEYS = { developerKey: "NFF6i0KrXrxDkZHt", customerKey: "VzkmZEaUWOjnQX2z" };
+  const testDeps = () => deps({ keys: async () => TEST_KEYS });
+
+  beforeEach(() => {
+    fake = createFakeOpenDental({ now: clock.now, ...TEST_KEYS });
+    fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" }), providerRow(4, { FName: "Samuel", LName: "Osei" })]);
+  });
+
+  /** Runs the ghost call up to the tick just before it settles. `between` runs before that last tick. */
+  async function ghostCall(d: TickDeps = testDeps(), between: () => Promise<void> = async () => undefined) {
     await pullOne();
-    await scheduleTick(deps());
+    await scheduleTick(d);
     clock.advance(40_000);
-    await scheduleTick(deps());
+    await scheduleTick(d);
     clock.advance(16_000);
-    await scheduleTick(deps());
+    await scheduleTick(d);
     clock.advance(31_000);
-    await scheduleTick(deps());
-    expect((await listChecks()).checks[0].state).toBe("ghost");
-    expect(verdictOf()).toBe("failed");
+    await between();
+    await scheduleTick(d);
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.state).toBe("ghost");
   }
   /** A later call's booking that was seen on the schedule, as its check file holds it. */
-  const laterBooking = (ref: string): CheckFile => {
+  const laterBooking = (ref: string, over: Partial<CheckFile> = {}, enteredAtMs = END + 3_600_000 + 1_000): CheckFile => {
     const base = newCheck({ callId: "call_later", forSeq: 1, ref, practiceTz: "America/Los_Angeles", callEndMs: END + 3_600_000, settleMs: 60_000, visitDate: null, nowMs: END + 3_600_000 });
     const found = {
       kind: "schedule_read" as const,
@@ -848,49 +859,101 @@ describe("a reset shared test database", () => {
       via: "by_id" as const,
       ref,
       forSeq: 1,
-      clock: "offset_unverified" as const,
+      clock: "offset_verified" as const,
       readAtMs: END + 3_700_000,
       outcome: "found" as const,
       reason: null,
       serverTimeMs: null,
-      row: { id: ref, patientRef: "9", status: "Scheduled", active: true, startLocal: null, startOffsetMinutes: null, createdAtMs: null, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null },
+      row: { id: ref, patientRef: "9", status: "Scheduled", active: true, startLocal: null, startOffsetMinutes: null, createdAtMs: enteredAtMs, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null },
       history: { status: "not_read" as const },
     };
-    return { ...base, state: "on_schedule", reads: [found], lastReadAtMs: found.readAtMs };
+    return { ...base, state: "on_schedule", reads: [found], lastReadAtMs: found.readAtMs, testDb: true, callStartMs: END + 3_600_000 - 60_000, ...over };
+  };
+  const finding = () => {
+    const out = getOutcome(CALL)?.outcome;
+    return out?.kind === "report" ? out.report.results.flatMap((r) => r.findings).find((f) => f.gaps.includes("schedule_reset")) : undefined;
   };
 
-  it("reads Couldn't check, never Failed, once a later booking holds a lower number than the missing one", async () => {
-    await ghostCall();
-    await localCheckStore.save(laterBooking("63"));
-    await rejudgeStored([CALL], clock.now());
+  it("reads Couldn't check, never Failed, when a booking made after the call holds a lower number, and saves the proof", async () => {
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("63")));
     expect(verdictOf()).toBe("needs_review");
+    expect(finding()?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
     const out = getOutcome(CALL)?.outcome;
-    const finding = out?.kind === "report" ? out.report.results.flatMap((r) => r.findings).find((f) => f.gaps.includes("schedule_reset")) : undefined;
-    expect(finding?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
+    expect(out?.kind === "report" ? out.report.schedule : undefined).toMatchObject({ sharedTestDatabase: true, laterRecords: [{ id: "63", clock: "offset_verified" }] });
+    // The check keeps its frozen copy.
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle?.records.map((r) => r.id)).toEqual(["63"]);
+  });
+
+  it("never flips a settled call: a lower booking that shows up after it settled changes nothing", async () => {
+    await ghostCall();
+    expect(verdictOf()).toBe("failed");
+    await localCheckStore.save(laterBooking("63"));
+    clock.advance(60_000);
+    await scheduleTick(testDeps());
+    await rejudgeStored([CALL], clock.now());
+    expect(verdictOf()).toBe("failed");
+    expect(finding()).toBeUndefined();
+  });
+
+  it("does not read a later booking under other keys as a reset: on a real clinic's keys the rule does not exist", async () => {
+    fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+    fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" })]);
+    await ghostCall(deps(), () => localCheckStore.save(laterBooking("63")));
+    expect(verdictOf()).toBe("failed");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.testDb).toBe(false);
   });
 
   it("still reads Failed when the later booking holds a higher number: a real clinic", async () => {
-    await ghostCall();
-    await localCheckStore.save(laterBooking("9000"));
-    await rejudgeStored([CALL], clock.now());
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("9000")));
     expect(verdictOf()).toBe("failed");
   });
 
-  it("ignores a later booking read under other Open Dental keys: its numbers come from another database", () => {
-    const own = [{ ...laterBooking("5001"), readKeys: "A" }];
-    const later = (keys?: string) => ({ ...laterBooking("63"), callId: "call_next", callEndMs: own[0].callEndMs + 1, ...(keys ? { readKeys: keys } : {}) });
-    expect(laterRecordIdsFor(own, [...own, later("B")])).toEqual([]);
-    expect(laterRecordIdsFor(own, [...own, later("A")])).toEqual(["63"]);
+  it("a later call that only looked up an older appointment is not evidence: that record was entered before the call began", async () => {
+    // The record was entered a day before the later call started, so that call's own result is old_record_id.
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("63", {}, END - 86_400_000)));
+    expect(verdictOf()).toBe("failed");
+  });
+});
+
+describe("laterRecordsFor", () => {
+  const base = (id: string, over: Partial<CheckFile> = {}): CheckFile => ({ ...newCheck({ callId: id, forSeq: 1, ref: "5001", practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: null, nowMs: END }), testDb: true, callStartMs: END - 60_000, ...over });
+  const found = (ref: string, createdAtMs: number | null, clock: "offset_verified" | "offset_unverified" = "offset_verified") => ({
+    kind: "schedule_read" as const, source: "opendental" as const, via: "by_id" as const, ref, forSeq: 1, clock, readAtMs: END + 1, outcome: "found" as const, reason: null, serverTimeMs: null,
+    row: { id: ref, patientRef: "9", status: "Scheduled", active: true, startLocal: null, startOffsetMinutes: null, createdAtMs, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null },
+    history: { status: "not_read" as const },
+  });
+  const later = (id: string, ref: string, createdAtMs: number | null, over: Partial<CheckFile> = {}) => base(id, { ref, callEndMs: END + 3_600_000, callStartMs: END + 3_540_000, reads: [found(ref, createdAtMs)], ...over });
+  const own = base("call_own");
+
+  it("takes a later call's booking that was seen on the schedule, with its entry time and clock", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000)])).toEqual([{ id: "63", createdAtMs: END + 3_550_000, clock: "offset_verified" }]);
   });
 
-  it("only a booking of a later call that was seen on the schedule counts", () => {
-    const own = [laterBooking("5001")];
-    const earlier = { ...laterBooking("63"), callId: "call_earlier", callEndMs: own[0].callEndMs - 1 };
-    const unseen = { ...laterBooking("64"), callId: "call_unseen", callEndMs: own[0].callEndMs + 5, reads: [] };
-    const later = { ...laterBooking("63"), callId: "call_next", callEndMs: own[0].callEndMs + 1 };
-    expect(laterRecordIdsFor(own, [...own, earlier, unseen])).toEqual([]);
-    expect(laterRecordIdsFor(own, [...own, earlier, unseen, later])).toEqual(["63"]);
-    expect(scheduleFor(own, 0, null, ["63"]).laterRecordIds).toEqual(["63"]);
-    expect(scheduleFor(own, 0).laterRecordIds).toBeUndefined();
+  it("leaves out an earlier call, the same call, an unseen booking and one with no entry time", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { callEndMs: END - 1 })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { reads: [] })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", null)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_own", "63", END + 3_550_000)])).toEqual([]);
+  });
+
+  it("leaves out a check that is not on the test database, or has no known call start", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: false })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: undefined })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { callStartMs: undefined })])).toEqual([]);
+  });
+
+  it("leaves out a booking whose own call looked up an older record (entered before that call began, the engine's old_record_id)", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 61_000)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 60_000)])).toHaveLength(1);
+    // With an unverified clock the margin is a day.
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 3_600_000, { reads: [found("63", END + 3_540_000 - 3_600_000, "offset_unverified")] })])).toHaveLength(1);
+  });
+
+  it("scheduleFor hands the engine only the frozen copy, and only for a call whose bookings are all test database checks", () => {
+    const frozen = base("call_own", { resetAtSettle: { records: [{ id: "63", createdAtMs: END + 9, clock: "offset_verified" }] } });
+    expect(scheduleFor([frozen], 0)).toMatchObject({ sharedTestDatabase: true, laterRecords: [{ id: "63" }] });
+    expect(scheduleFor([base("call_own")], 0)).toMatchObject({ sharedTestDatabase: true, laterRecords: [] });
+    expect(scheduleFor([{ ...frozen, testDb: false }], 0)).not.toHaveProperty("sharedTestDatabase");
+    expect(scheduleFor([{ ...frozen, testDb: undefined }], 0)).not.toHaveProperty("laterRecords");
   });
 });

@@ -72,7 +72,7 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     detections,
     changes: changeList,
     providerNames: providerNames(evidence, policy),
-    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs, ...(schedule.laterRecordIds ? { laterRecordIds: schedule.laterRecordIds } : {}), ...(schedule.providers ? { providers: schedule.providers } : {}) } } : {}),
+    ...(schedule ? { schedule: { asOfMs: schedule.asOfMs, ...(schedule.sharedTestDatabase ? { sharedTestDatabase: true as const, laterRecords: schedule.laterRecords ?? [] } : {}), ...(schedule.providers ? { providers: schedule.providers } : {}) } } : {}),
   };
   // practice_schedule runs alongside healthcare, so verified_before_change keeps running.
   const contracts = schedule ? contractsFor(["healthcare", "practice_schedule"]) : M1_CONTRACTS;
@@ -92,7 +92,7 @@ export function checkCall(input: Evidence, policy: Policy, opts: CheckOptions): 
     results,
     // Present exactly when the evidence holds a schedule read (the report schema's rule).
     ...(reads.length > 0 && policy.schedule
-      ? { schedule: { asOfMs: schedule!.asOfMs, source: policy.schedule.source, ...(schedule!.providers ? { providers: structuredClone(schedule!.providers) } : {}) } }
+      ? { schedule: { asOfMs: schedule!.asOfMs, source: policy.schedule.source, ...(schedule!.sharedTestDatabase ? { sharedTestDatabase: true as const, laterRecords: structuredClone(schedule!.laterRecords ?? []) } : {}), ...(schedule!.providers ? { providers: structuredClone(schedule!.providers) } : {}) } }
       : {}),
     detections,
     llmUsed: false,

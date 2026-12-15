@@ -66,7 +66,6 @@ function ReportBody({ report, keep, narrow, provenance, edit, checking }: { repo
             <section aria-label={capitalize(CONTRACT_TITLE.booked_on_schedule)} data-pending-rule className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-y border-report-line py-3">
               <h2 className="min-w-0 flex-1 text-base font-medium">{capitalize(CONTRACT_TITLE.booked_on_schedule)}</h2>
               <Badge tone="muted" label={CHECKING_REPORT.badge} />
-              <p className="w-full text-sm text-report-muted">{CHECKING_REPORT.rule}</p>
             </section>
           ) : (
             <>
@@ -102,7 +101,8 @@ function ReportBody({ report, keep, narrow, provenance, edit, checking }: { repo
         </div>
         <ReportAside report={report} narrow={narrow} checking={checking !== undefined} className={narrow ? "min-w-0" : "min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"} />
         <div className="min-w-0 xl:col-start-1 xl:row-start-3">
-          <CallTimeline report={report} />
+          {/* The timeline links its marks to the rules, reasons and gaps shown above it. While checking only the rules in `results` are shown, so it is given only those. */}
+          <CallTimeline report={checking ? { ...report, results, reasons: [], evidence: { ...report.evidence, gaps: [] } } : report} />
         </div>
       </div>
     </div>

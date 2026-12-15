@@ -15,7 +15,7 @@ import { localProvidersStore, type ProvidersStore, type StoredProviders } from "
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
 import { latestProviders, loadStored, providersStamp } from "./providers";
-import type { ScheduleProviders } from "@/report/schema";
+import type { LaterRecord, ScheduleProviders } from "@/report/schema";
 
 type Schedule = NonNullable<EngineOptions["schedule"]>;
 
@@ -72,7 +72,7 @@ export function providersForCall(checks: CheckFile[], stored: StoredProviders | 
  * later leaves Passed or Failed as it was. (A booking still waiting for its first answer has no later reads.) History is held
  * back as the hosted demo does.
  */
-export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null, laterRecordIds: string[] = []): Schedule {
+export function scheduleFor(checks: CheckFile[], nowMs: number, providers: StoredProviders | null = null): Schedule {
   const reads: Schedule["reads"] = [];
   let asOfMs = nowMs;
   for (const check of [...checks].sort((a, b) => a.forSeq - b.forSeq)) {
@@ -83,38 +83,24 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
   }
   // With no list, `providers` is left out and rule 14a does not apply.
   const list = providersForCall(checks, providers);
-  return { reads, asOfMs, ...(laterRecordIds.length > 0 ? { laterRecordIds } : {}), ...(list ? { providers: list } : {}) };
-}
-
-/**
- * The record numbers of bookings made after these checks' call, as the engine's reset rule takes them: the refs of other calls'
- * checks that ended later and whose booking was seen on the schedule at some read. Open Dental counts AptNums up, so one of these
- * with a lower number than a missing record means the database was reset since (the shared test database is, without notice).
- */
-export function laterRecordIdsFor(own: CheckFile[], all: CheckFile[]): string[] {
-  if (own.length === 0) return [];
-  const ownEnd = Math.max(...own.map((c) => c.callEndMs));
-  // Numbers only compare inside one database: a booking read under other Open Dental keys says nothing about this one.
-  const keysOf = (c: CheckFile) => c.readKeys ?? c.absentKeys ?? null;
-  const ownKeys = new Set(own.map(keysOf));
-  const ids = new Set<string>();
-  for (const c of all) {
-    if (c.callId === own[0].callId || c.callEndMs <= ownEnd || !ownKeys.has(keysOf(c))) continue;
-    if (c.reads.some((r) => r.outcome === "found")) ids.add(c.ref);
-  }
-  return [...ids].sort();
+  // The reset rule (9a) runs for a call only when every one of its bookings was first read on the shared test database. The bookings made
+  // after the call are the ones each check froze when it stopped being checked (freezeReset in tick.ts), never a fresh look, so a
+  // settled call never changes because a later booking appeared.
+  const shared = checks.length > 0 && checks.every((c) => c.testDb === true);
+  const later = new Map<string, LaterRecord>();
+  for (const c of checks) for (const r of c.resetAtSettle?.records ?? []) later.set(r.id, r);
+  return { reads, asOfMs, ...(shared ? { sharedTestDatabase: true as const, laterRecords: [...later.values()].sort((a, b) => Number(a.id) - Number(b.id)) } : {}), ...(list ? { providers: list } : {}) };
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
-function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null, later: string[] = []): string {
+function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
   // "u": judged with no check file at all. It is a stop for now, never a settled verdict (see pulledSettled in src/pull/pull.ts), so a
   // later tick still enrols the call.
   const prefix = notConnected ? "n" : checking ? "c" : checks.length === 0 ? "u" : "d";
-  // A later booking that appears can turn "never made" into "reset", so the ids that reach the engine are part of the input.
-  return `${prefix}:${parts.join(",")}${list}${later.length > 0 ? `|r${later.join(",")}` : ""}`;
+  return `${prefix}:${parts.join(",")}${list}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
@@ -159,9 +145,8 @@ async function passOnce(store: CheckStore, nowMs: number, judge: JudgeCall, opti
       const unsettled = own.length === 0 || own.some(isChecking);
       const notConnected = options.notConnected === true && unsettled;
       const checking = !options.notConnected && own.some(isChecking);
-      const later = laterRecordIdsFor(own, checks);
       try {
-        await judge(callId, { schedule: scheduleFor(own, nowMs, providers, later), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers, later) });
+        await judge(callId, { schedule: scheduleFor(own, nowMs, providers), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers) });
         judged += 1;
       } catch {
         // One call that cannot be judged again does not stop the others.

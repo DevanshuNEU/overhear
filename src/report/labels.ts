@@ -29,8 +29,7 @@ export const CONTRACT_TITLE: Record<ContractId, string> = {
 
 /** The report page of a call whose booking is still being looked up on the clinic's schedule: no verdict yet, the call itself is shown. */
 export const CHECKING_REPORT = {
-  note: "The verdict shows here once the schedule has been read. The call is below.",
-  rule: "Waiting for the clinic’s schedule.",
+  note: "The verdict shows here once the schedule has been read.",
   badge: "Checking",
 };
 

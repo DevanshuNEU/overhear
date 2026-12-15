@@ -219,8 +219,18 @@ describe("runDue and the keys stamp", () => {
     const f = (await loadCheck("call_1", 3)) as CheckFile;
     expect(f.state).toBe("pending");
     expect(f.absentKeys).toBe("A");
-    // Every read leaves the stamp of the keys it was made under, so record numbers are only compared inside one database.
-    expect(f.readKeys).toBe("A");
+    expect(f.testDb).toBeUndefined();
+  });
+
+  it("decides at the first read whether a check belongs to the shared test database, and never changes it", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A", testDatabase: true });
+    expect(((await loadCheck("call_1", 3)) as CheckFile).testDb).toBe(true);
+    clock.advance(MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B", testDatabase: false });
+    expect(((await loadCheck("call_1", 3)) as CheckFile).testDb).toBe(true);
   });
 
   it("makes a ghost from two samples under the same keys", async () => {
