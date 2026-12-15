@@ -508,13 +508,27 @@ describe("cancel and reschedule", () => {
     expect((await svc.cancelAppointment("c1", { appointmentId: aptNum })).result).toEqual({ ok: true, appointmentId: aptNum });
   });
 
+  it("answers the same not-found to a booking of another persona on another call, so appointment numbers cannot be probed", async () => {
+    const { svc, aptNum } = await booked();
+    await db().insert(patients).values({ name: "Morgan Reyes", dob: "1990-07-22" });
+    await svc.verifyPatient("c2", { name: "Morgan Reyes", dob: "1990-07-22" });
+    const other = (await svc.cancelAppointment("c2", { appointmentId: aptNum })).result;
+    await svc.verifyPatient("c3", { name: "Jordan Ellis", dob: "1985-03-14" });
+    const samePersona = (await svc.cancelAppointment("c3", { appointmentId: aptNum })).result;
+    const none = (await svc.cancelAppointment("c2", { appointmentId: "99999" })).result;
+    expect(other).toEqual({ ok: false });
+    expect(samePersona).toEqual(other);
+    expect(none).toEqual(other);
+    expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
+  });
+
   it("refuses to change another patient's booking", async () => {
     const { svc, aptNum } = await booked();
     const [other] = await db().insert(patients).values({ name: "Morgan Reyes", dob: "1990-07-22" }).returning();
     expect(other.id).toBeTruthy();
     await svc.verifyPatient("c2", { name: "Morgan Reyes", dob: "1990-07-22" });
     const { result } = await svc.cancelAppointment("c2", { appointmentId: aptNum });
-    expect(result).toEqual({ ok: false, error: "not_owner" });
+    expect(result).toEqual({ ok: false });
     expect(fake.writes.filter((w) => w.method === "PUT")).toHaveLength(0);
   });
 });

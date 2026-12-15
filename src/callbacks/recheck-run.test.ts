@@ -181,3 +181,25 @@ describe("allowedVisits", () => {
     expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, b.deps)).toEqual({ status: "missing" });
   });
 });
+
+describe("an unreadable row under an allowed list", () => {
+  const named = (id: string | null): ScheduleRead => ({ ...(unreadable as object), recordId: id } as ScheduleRead);
+  const run = (allowed: string[], ...reads: ScheduleRead[]) => recheckThrottled(newThrottleState(), NEVER.callId, KEY, setup({ allowedVisits: () => allowed }, listed(...reads)).deps);
+
+  it("does not fail the answer over another visitor's unreadable row", async () => {
+    expect(await run(["801"], named("999"))).toEqual({ status: "missing" });
+  });
+
+  it("fails the answer over an unreadable row with no record id", async () => {
+    expect(await run(["801"], named(null))).toEqual({ status: "read_failed" });
+  });
+
+  it("fails the answer over an unreadable row that is in the allowed list", async () => {
+    expect(await run(["801"], named("801"))).toEqual({ status: "read_failed" });
+  });
+
+  it("without an allowed list (local) any unreadable row still fails the answer", async () => {
+    const { deps } = setup({}, listed(named("999")));
+    expect(await recheckThrottled(newThrottleState(), NEVER.callId, KEY, deps)).toEqual({ status: "read_failed" });
+  });
+});

@@ -407,9 +407,10 @@ export function createOpenDentalWriter(options: WriterOptions) {
       try {
         const local = await ownRow(aptNum);
         if (!local) return { ok: false };
-        if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
-        // Everyone who verifies as a persona is that persona, so the booking must also be this call's own. Same answer as not found.
+        // Everyone who verifies as a persona is that persona, so the booking must be this call's own. Checked first, so any
+        // booking that is not this call's gets the same answer as no booking, whoever it belongs to.
         if (local.odCallId !== callId) return { ok: false };
+        if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
         const checked = await checkOurRow(run, aptNum, local);
         if (checked.kind === "failed") return checked.result;
         if (checked.kind === "broken") {
@@ -448,9 +449,10 @@ export function createOpenDentalWriter(options: WriterOptions) {
       try {
         const local = await ownRow(aptNum);
         if (!local) return { ok: false };
-        if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
-        // Everyone who verifies as a persona is that persona, so the booking must also be this call's own. Same answer as not found.
+        // Everyone who verifies as a persona is that persona, so the booking must be this call's own. Checked first, so any
+        // booking that is not this call's gets the same answer as no booking, whoever it belongs to.
         if (local.odCallId !== callId) return { ok: false };
+        if (local.patientId.toLowerCase() !== verifiedPatientId) return { ok: false, error: "not_owner" };
         const [claimed] = await db.update(appointmentSlots).set({ status: "booked" })
           .where(and(eq(appointmentSlots.id, newSlotId), eq(appointmentSlots.status, "open"))).returning();
         if (!claimed) return { ok: false };

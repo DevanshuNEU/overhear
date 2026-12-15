@@ -11,6 +11,7 @@ import { findRebooking } from "@/callbacks/recheck";
 import { visitDateOf } from "@/schedule/lifecycle";
 import { callEndMs } from "@/schedule/read-helpers";
 import type { ScheduleReader } from "@/schedule/reader";
+import type { ScheduleRead } from "@/schedule/types";
 import type { CallReport, ScheduleProviders } from "@/report/schema";
 
 export const MIN_RECHECK_MS = 30_000;
@@ -128,9 +129,12 @@ async function look(callId: string, key: string, deps: RunDeps, now: number): Pr
     const listing = await reader.listRange(today, addDays(today, WINDOW_DAYS), undefined, patientRef);
     if (listing.outcome !== "listed") return FAILED;
 
-    const hit = findRebooking(listing.reads, patientRef, anchor, { nowMs: now, exclude: bookedByCall(report), ...(deps.allowedVisits ? { only: deps.allowedVisits(now) } : {}) });
-    // A row that could not be read might be the new visit, so "not there yet" is not said over it.
-    if (!hit) return listing.reads.some((r) => r.outcome === "could_not_read") ? FAILED : { status: "missing" };
+    const only = deps.allowedVisits ? deps.allowedVisits(now) : undefined;
+    const hit = findRebooking(listing.reads, patientRef, anchor, { nowMs: now, exclude: bookedByCall(report), ...(only ? { only } : {}) });
+    // A row that could not be read might be the new visit, so "not there yet" is not said over it. With an allowed list, a row
+    // that names an appointment outside it cannot be the new visit, so only an unnamed row or an allowed one counts.
+    const unsure = (r: ScheduleRead) => r.outcome === "could_not_read" && (only === undefined || r.recordId === null || only.includes(r.recordId));
+    if (!hit) return listing.reads.some(unsure) ? FAILED : { status: "missing" };
 
     const providers = deps.providers === "none" ? null : await deps.providers();
     const provider = hit.provNum !== null && providers?.status === "read" ? providers.list.find((p) => p.id === String(hit.provNum))?.names[0] : undefined;

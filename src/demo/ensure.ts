@@ -7,7 +7,7 @@
 // slots to book into, topping slots up only when they run low (they go stale by
 // date and get consumed as people book). Everything here is idempotent and
 // throttled so the dashboard's 5-second auto-refresh does not hammer the DB.
-import { and, eq, gte, inArray, lt, notExists } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, notExists } from "drizzle-orm";
 import type { DB } from "@/db/client";
 import { actionEvents, appointmentSlots, appointments, calls, patients, providers, qaScores, scheduleReads } from "@/db/schema";
 import { DEMO_PERSONAS } from "./personas";
@@ -42,11 +42,13 @@ export async function ensureDemoData(db: DB | any, now: () => Date = () => new D
 // `calls` and `qa_scores` are unused tables kept only for a future migration, so anything left in them is old data.
 const EVENT_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Deletes request-log rows older than a day and empties the unused tables. Runs on every top-up and on its own timer (src/instrumentation.ts). */
+/** Deletes request-log rows older than a day, clears the call id on bookings older than a day, and empties the unused tables. Runs on every top-up and on its own timer (src/instrumentation.ts). */
 export async function purge(db: DB | any, nowDate: Date): Promise<void> {
   await db.delete(actionEvents).where(lt(actionEvents.ts, new Date(nowDate.getTime() - EVENT_TTL_MS)));
   // The schedule reads of the demo's calls go with the request log, on the same clock.
   await db.delete(scheduleReads).where(lt(scheduleReads.readAt, new Date(nowDate.getTime() - EVENT_TTL_MS)));
+  // A booking keeps the call id that made it only while that call can still change it. After a day the link to the call is cut.
+  await db.update(appointments).set({ odCallId: null }).where(and(lt(appointments.createdAt, new Date(nowDate.getTime() - EVENT_TTL_MS)), isNotNull(appointments.odCallId)));
   await db.delete(calls);
   await db.delete(qaScores);
 }
