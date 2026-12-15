@@ -17,6 +17,8 @@ import { providersDue } from "./providers";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
 import { checksDir, listChecks, loadCheck, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
+import { finishRemoval, startRemoval } from "@/local-store/removal-epoch";
+import { newCheck } from "@/schedule/lifecycle";
 import { kickScheduleTick, MIN_TICK_GAP_MS, resetTickForTests, scheduleTick, whenTickIdle, type TickDeps } from "./tick";
 
 const KEYS = { developerKey: "DEVKEYabc123", customerKey: "CUSTKEYdef456" };
@@ -295,6 +297,67 @@ describe("scheduleTick", () => {
   it("never throws, even when the store is broken", async () => {
     const broken = { list: async () => Promise.reject(new Error("boom")), save: async () => Promise.reject(new Error("boom")) };
     await expect(scheduleTick(deps({ store: broken }))).resolves.toMatchObject({ ran: true });
+  });
+});
+
+describe("a tick that is reading when something is removed", () => {
+  const twoDue = async () => {
+    await scheduleTick(deps());
+    await localCheckStore.save(newCheck({ callId: "call_two", forSeq: 1, ref: "5002", practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", nowMs: START }));
+    clock.advance(40_000);
+  };
+
+  it("makes no read after a removal starts", async () => {
+    found();
+    await twoDue();
+    let reads = 0;
+    const out = await scheduleTick(
+      deps({
+        reader: (keys) => {
+          const inner = createOpenDentalReader({ keys, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, minGapMs: 0, maxAttempts: 1 });
+          return {
+            ...inner,
+            readById: async (ref: string) => {
+              reads += 1;
+              // Remove everything begins while this read is under way.
+              startRemoval();
+              return inner.readById(ref);
+            },
+          };
+        },
+      }),
+    );
+    try {
+      expect(out).toMatchObject({ ran: true });
+      expect(reads).toBe(1);
+      expect(appointmentRequests()).toHaveLength(1);
+    } finally {
+      finishRemoval();
+    }
+  });
+
+  it("makes no read after the Open Dental keys were removed or replaced", async () => {
+    found();
+    await twoDue();
+    let stamp: string | null = "keys-1";
+    let reads = 0;
+    await scheduleTick(
+      deps({
+        keysStamp: async () => stamp,
+        reader: (keys) => {
+          const inner = createOpenDentalReader({ keys, fetch: fake.fetch, now: clock.now, sleep: clock.sleep, minGapMs: 0, maxAttempts: 1 });
+          return {
+            ...inner,
+            readById: async (ref: string) => {
+              reads += 1;
+              stamp = null;
+              return inner.readById(ref);
+            },
+          };
+        },
+      }),
+    );
+    expect(reads).toBe(1);
   });
 });
 

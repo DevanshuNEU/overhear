@@ -150,7 +150,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     const before = await checkingNow(store);
     await refreshProviders(providers, reader, enrolled.enrolled > 0 || before.size > 0, now, stamp, async () => (await stampNow()) === stamp);
     const held = await loadStored(providers, stamp);
-    const reads = await runDue(store, reader, now);
+    // Before each read: stop when a removal began, or when the keys changed (new keys, or none) since this tick started.
+    const reads = await runDue(store, reader, now, { keysStamp: stamp, shouldStop: async () => !mayWrite(epoch) || (await stampNow()) !== stamp });
     // A booking that stopped being checked in these reads keeps the list this tick held, as its call's list from now on.
     await freezeProviders(store, before, held === null ? undefined : latestProviders(held));
     // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.

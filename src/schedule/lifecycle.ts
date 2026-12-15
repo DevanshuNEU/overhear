@@ -146,6 +146,23 @@ function moveTo(file: CheckFile, to: CheckState, why: string, nowMs: number): Ch
   return { ...file, state: to, history: [...file.history, { atMs: nowMs, from: file.state, to, why }] };
 }
 
+/**
+ * A check that is still waiting for its first answer (or the second sample of an absence) and holds absent samples read under other
+ * Open Dental keys than `keysStamp`: the same check with those samples cleared and sent back to awaiting_settle, so the next read
+ * is a first read of the new pair's database. Null when nothing needs to change: a check that has no samples, was read under this
+ * pair (an old file with no stamp counts as an unknown pair), or is settled. A settled check is never touched.
+ */
+export function resetForNewKeys(file: CheckFile, keysStamp: string | null, nowMs: number): CheckFile | null {
+  if (file.absentSamples.length === 0 || (file.absentKeys ?? null) === keysStamp) return null;
+  const waiting = (s: CheckState) => s === "awaiting_settle" || s === "pending";
+  if (!waiting(file.retry !== null ? file.retry.resume : file.state)) return null;
+  const f: CheckFile = { ...file, absentSamples: [] };
+  if (keysStamp === null) delete f.absentKeys;
+  else f.absentKeys = keysStamp;
+  if (f.retry !== null) return { ...f, retry: { ...f.retry, resume: "awaiting_settle", kind: f.retry.kind === "confirm" ? "first" : f.retry.kind } };
+  return moveTo(f, "awaiting_settle", "keys_changed", nowMs);
+}
+
 /** True once the practice-local day is past the day of the visit. False when the visit day is unknown. */
 function visitDayOver(file: CheckFile, nowMs: number): boolean {
   const today = visitDateOf(nowMs, file.practiceTz);

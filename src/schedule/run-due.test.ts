@@ -209,3 +209,111 @@ describe("runDue with a clock, and the visit day", () => {
     expect(dueOf(after)).toBeNull();
   });
 });
+
+describe("runDue and the keys stamp", () => {
+  it("stamps the absent samples with the keys they were read under", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A" });
+    const f = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(f.state).toBe("pending");
+    expect(f.absentKeys).toBe("A");
+  });
+
+  it("makes a ghost from two samples under the same keys", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A" });
+    clock.advance(31_000);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A" });
+    expect(await stateOf()).toBe("ghost");
+  });
+
+  it("does not make a ghost from samples read under two different keys: the first sample is dropped, the check starts again", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A" });
+    clock.advance(31_000);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B" });
+    const f = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(f.state).toBe("pending");
+    expect(f.absentSamples).toHaveLength(1);
+    expect(f.absentKeys).toBe("B");
+    expect(f.history.some((h) => h.why === "keys_changed" && h.to === "awaiting_settle")).toBe(true);
+    // The new pair's own second sample, 30 s later, is what makes the ghost.
+    clock.advance(31_000);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B" });
+    expect(await stateOf()).toBe("ghost");
+  });
+
+  it("sends a check back to awaiting_settle when its retry was waiting on a second sample", async () => {
+    const { clock, reader } = setup();
+    const waiting = { ...booking(), state: "read_failed" as const, absentSamples: [START + 3 * MIN], absentKeys: "A", retry: { attempts: 1, nextAtMs: START + 100 * MIN, kind: "confirm" as const, resume: "pending" as const } };
+    await saveCheck(waiting);
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B" });
+    const f = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(f.absentSamples).toEqual([]);
+    expect(f.retry).toMatchObject({ resume: "awaiting_settle", kind: "first" });
+  });
+
+  it("leaves a settled check alone, samples and all", async () => {
+    const { clock, reader } = setup();
+    const ghost: CheckFile = { ...booking(), state: "ghost", absentSamples: [START + 1, START + 40_000], absentKeys: "A", lastReadAtMs: START + 40_000, morningAtMs: null, recheckUntilMs: null };
+    await saveCheck(ghost);
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B" });
+    const f = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(f.state).toBe("ghost");
+    expect(f.absentSamples).toEqual(ghost.absentSamples);
+    expect(f.absentKeys).toBe("A");
+  });
+
+  it("treats an old file with samples and no stamp as an unknown pair, and still loads it", async () => {
+    const { clock, reader } = setup();
+    const old = { ...booking(), state: "pending" as const, absentSamples: [START + 3 * MIN], lastReadAtMs: START + 3 * MIN };
+    await saveCheck(old);
+    expect(((await loadCheck("call_1", 3)) as CheckFile).absentKeys).toBeUndefined();
+    clock.advance(4 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A" });
+    const f = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(f.state).toBe("pending");
+    expect(f.absentSamples).toHaveLength(1);
+  });
+
+  it("makes no change when no stamp is given", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now());
+    expect(((await loadCheck("call_1", 3)) as CheckFile).absentKeys).toBeUndefined();
+  });
+});
+
+describe("runDue and shouldStop", () => {
+  it("makes no read once it says stop, and leaves the checks it did not reach as they were", async () => {
+    const { clock, fake, reader } = setup();
+    fake.upsert(appointmentRow(85));
+    fake.upsert(appointmentRow(86));
+    await saveCheck(booking());
+    await saveCheck(booking({ callId: "call_2", ref: "86" }));
+    clock.advance(3 * MIN);
+    let asked = 0;
+    const summary = await runDue(localCheckStore, reader, clock.now(), { shouldStop: () => ++asked > 2 });
+    expect(summary.read).toBe(1);
+    expect(fake.requests).toHaveLength(1);
+    expect(await stateOf("call_2")).toBe("awaiting_settle");
+  });
+
+  it("makes no read at all when it says stop at once", async () => {
+    const { clock, fake, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    const summary = await runDue(localCheckStore, reader, clock.now(), { shouldStop: async () => true });
+    expect(summary.read).toBe(0);
+    expect(fake.requests).toHaveLength(0);
+  });
+});

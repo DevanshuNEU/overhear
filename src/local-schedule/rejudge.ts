@@ -114,7 +114,17 @@ export type JudgeOptions = {
  * handed to the second pass. With `notConnected`, a call that has no conclusive check (or none at all) stops "Checking": it
  * reads Couldn't check, with the reason that Open Dental is not connected.
  */
-export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
+export function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
+  // One pass at a time: a pass lists the files once and then awaits each judge, so two at once could commit a snapshot that the
+  // other has already moved past. A pass starts only after the one before it has ended, and lists the files then.
+  const run = passes.then(() => passOnce(store, nowMs, judge, options));
+  passes = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+let passes: Promise<void> = Promise.resolve();
+
+async function passOnce(store: CheckStore, nowMs: number, judge: JudgeCall, options: JudgeOptions): Promise<number> {
   let judged = 0;
   try {
     const providers = await loadStored(options.providers ?? localProvidersStore, options.keysStamp !== undefined ? options.keysStamp : await readOpenDentalKeysStamp());

@@ -79,6 +79,23 @@ describe("GET and POST /api/callbacks/[id]", () => {
     expect((await post(JSON.stringify({ type: "claimed", atMs: 1, pad: "x".repeat(600) }))).status).toBe(413);
   });
 
+  it("refuses a chunked body over the cap with a 413, and stops reading it", async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new TextEncoder().encode("x".repeat(100)));
+        if (pulled > 1000) controller.close();
+      },
+    });
+    const res = await POST(
+      new Request(url(KEY), { method: "POST", headers: { host: HOST, origin: ORIGIN, "content-type": "application/json" }, body: stream, duplex: "half" } as RequestInit),
+      ctx(KEY),
+    );
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(50);
+  });
+
   it("refuses a fifty-first event with a 409 once the row is full", async () => {
     for (let i = 0; i < 50; i++) expect((await post({ type: "claimed", atMs: i + 1 })).status).toBe(201);
     const res = await post({ type: "claimed", atMs: 99 });

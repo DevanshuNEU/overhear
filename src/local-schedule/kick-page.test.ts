@@ -10,8 +10,8 @@ import { GET as progress } from "@/app/api/pulls/[id]/route";
 import { mayKickTick } from "@/pull/local";
 import { kickScheduleTickForPage } from "./kick-page";
 
-const ALLOWED = [{ "sec-fetch-site": "same-origin" }, { "sec-fetch-site": "none" }, {}];
-const REFUSED = [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }];
+const ALLOWED: Record<string, string>[] = [{ "sec-fetch-site": "same-origin" }, { "sec-fetch-site": "none" }, {}];
+const REFUSED: Record<string, string>[] = [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }];
 
 beforeEach(() => {
   seen.kicks = 0;

@@ -20,7 +20,7 @@ import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
-import { providersForCall, rejudgeStored, scheduleFor } from "./rejudge";
+import { providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -746,5 +746,34 @@ describe("a lost check file", () => {
     expect(verdictOf()).toBe("passed");
     expect(fake.requests.length).toBe(readsBefore);
     expect((await listChecks()).checks).toHaveLength(0);
+  });
+});
+
+describe("two second passes at once", () => {
+  it("run one after another, each listing the files when it starts", async () => {
+    const mk = (callId: string): CheckFile => ({ ...newCheck({ callId, forSeq: 1, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", nowMs: START }), state: "on_schedule", lastReadAtMs: DUE });
+    let lists = 0;
+    const store = { list: async () => (lists++, { checks: [mk("call_a"), mk("call_b")], problems: [] }), save: async () => undefined };
+    let running = 0;
+    let most = 0;
+    const events: string[] = [];
+    const judge = async (id: string) => {
+      running += 1;
+      most = Math.max(most, running);
+      events.push(`start ${lists} ${id}`);
+      await new Promise((r) => setTimeout(r, 15));
+      running -= 1;
+    };
+    const [one, two] = await Promise.all([rejudgeChecked(store, DUE, judge, { keysStamp: null }), rejudgeChecked(store, DUE, judge, { keysStamp: null })]);
+    expect([one, two]).toEqual([2, 2]);
+    expect(most).toBe(1);
+    // The second pass listed after the first had finished: its judgments saw the second listing.
+    expect(events.map((e) => e.split(" ")[1])).toEqual(["1", "1", "2", "2"]);
+  });
+
+  it("keeps going after a pass whose judge throws, and never throws itself", async () => {
+    const store = { list: async () => Promise.reject(new Error("unreadable")), save: async () => undefined };
+    await expect(rejudgeChecked(store, DUE, async () => undefined, { keysStamp: null })).resolves.toBe(0);
+    await expect(rejudgeChecked(store, DUE, async () => undefined, { keysStamp: null })).resolves.toBe(0);
   });
 });
