@@ -14,9 +14,11 @@ type Props = {
   beforeDisconnect: () => Promise<void>;
   /** The key is gone. */
   onDisconnected: () => void;
+  /** Show the saved path at every width (the settings page). The call list hides it on a phone to save room. */
+  alwaysShowLocation?: boolean;
 };
 
-export function ConnectionBar({ location, beforeDisconnect, onDisconnected }: Props) {
+export function ConnectionBar({ location, beforeDisconnect, onDisconnected, alwaysShowLocation = false }: Props) {
   const [phase, setPhase] = useState<"ready" | "removing" | "failed" | "unreachable">("ready");
   const removing = phase === "removing";
 
@@ -39,7 +41,7 @@ export function ConnectionBar({ location, beforeDisconnect, onDisconnected }: Pr
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-[13px] text-report-muted">
             {LIST_WORDS.connected}
-            <span className="hidden sm:inline">
+            <span className={alwaysShowLocation ? undefined : "hidden sm:inline"}>
               {" "}
               {LIST_WORDS.keySavedIn} <span data-mono className="break-all font-mono tabular-nums">{location}</span>.
             </span>

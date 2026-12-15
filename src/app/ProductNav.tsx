@@ -13,6 +13,7 @@ export const NAV_WORDS = {
   testCall: "Test call",
   files: "Files",
   callbacks: "Call-backs",
+  settings: "Settings",
 } as const;
 
 /** Where the calls come from: a Retell key, session report files, or both. With both, Calls is the key's and Files is the files'. */
@@ -20,10 +21,10 @@ export type NavView = "retell" | "files" | "both";
 
 type Props = {
   /** Which link is the page the person is on. None on a call's report. */
-  current?: "calls" | "test-call" | "files" | "callbacks";
+  current?: "calls" | "test-call" | "files" | "callbacks" | "settings";
   /** A page inside the Calls section (a call report): Calls shows as current, but is not the page itself. */
   section?: "calls";
-  /** The right side. Without it: "Connected to Retell." in muted text. */
+  /** The right side. Without it: "Connected to Retell." in muted text. Null: nothing. */
   right?: React.ReactNode;
   /** Room below the shell, set by the screen. */
   className?: string;
@@ -63,7 +64,7 @@ export function WordmarkMark() {
 
 export function ProductNav({ current, section, right, className = "mb-10 sm:mb-14", hosted = false, home = false, view = "retell" }: Props) {
   const anchor = (id: string) => `${home ? "" : "/"}#${id}`;
-  const item = (id: "calls" | "test-call" | "files" | "callbacks", href: string, label: string) => {
+  const item = (id: "calls" | "test-call" | "files" | "callbacks" | "settings", href: string, label: string) => {
     const page = current === id;
     const here = page || (id === "calls" && section === "calls");
     return (
@@ -75,17 +76,18 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
   return (
     <header className={`-mt-3 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-        <div className="flex items-center gap-x-4">
+        <div className="flex flex-wrap items-center gap-x-4">
           <Link href="/" className={`inline-flex min-h-11 items-center gap-2 rounded-md font-display text-[18px] font-semibold tracking-[-0.01em] text-report-ink ${FOCUS}`}>
             <WordmarkMark />
             {PAGE_NAME}
           </Link>
           {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
-          <nav aria-label={NAV_WORDS.label} hidden={hosted} className="flex items-center gap-x-1">
+          <nav aria-label={NAV_WORDS.label} hidden={hosted} className="flex flex-wrap items-center gap-x-1">
             {hosted ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
             {!hosted && view === "both" ? item("files", "/files", NAV_WORDS.files) : null}
             {hosted || view === "files" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
             {hosted ? null : item("callbacks", "/callbacks", NAV_WORDS.callbacks)}
+            {hosted ? null : item("settings", "/settings", NAV_WORDS.settings)}
           </nav>
         </div>
         {hosted ? (
@@ -112,7 +114,7 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
             </a>
           </div>
         ) : (
-          (right ?? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : LIST_WORDS.connected}</p>)
+          (right === undefined ? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : LIST_WORDS.connected}</p> : right)
         )}
       </div>
     </header>

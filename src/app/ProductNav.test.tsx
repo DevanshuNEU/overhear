@@ -27,3 +27,29 @@ describe("Call-backs in the top nav", () => {
     expect(screen.getByRole("link", { name: "Calls" })).not.toHaveAttribute("aria-current");
   });
 });
+
+describe("Settings in the top nav", () => {
+  it("is the last link on a copy on the clinic's computer, linked to /settings", () => {
+    render(<ProductNav />);
+    const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
+    expect(links[links.length - 1]).toHaveTextContent("Settings");
+    expect(links[links.length - 1]).toHaveAttribute("href", "/settings");
+    expect(links[links.length - 1]).not.toHaveAttribute("aria-current");
+  });
+
+  it("is not on the hosted copy", () => {
+    render(<ProductNav hosted home />);
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+  });
+
+  it("is the current page when the person is on it", () => {
+    render(<ProductNav current="settings" />);
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Calls" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows nothing on the right when told so", () => {
+    render(<ProductNav right={null} />);
+    expect(screen.queryByText("Connected to Retell.")).toBeNull();
+  });
+});
