@@ -80,10 +80,20 @@ describe("retired personas", () => {
     expect(await ctx.db.select().from(patients)).toHaveLength(2);
   });
 
-  it("runs as part of ensureDemoData with the real list and leaves the demo personas in place", async () => {
-    ctx = await createTestDb();
-    await ensureDemoData(ctx.db, () => at);
+  it("runs as part of ensureDemoData with the real list: a patient on it goes, the demo personas stay", async () => {
+    const { sameName, sameDob } = await seed();
+    // Stand in a made-up entry for the real digest, so the test never spells the real name.
+    RETIRED_PERSONAS.push(LIST[0]);
+    try {
+      await ensureDemoData(ctx.db, () => at);
+    } finally {
+      RETIRED_PERSONAS.pop();
+    }
     const rows = await ctx.db.select().from(patients);
-    expect(rows).toHaveLength(DEMO_PERSONAS.length);
+    const names = rows.map((p) => p.name);
+    expect(rows.some((r) => r.name === GONE.name && r.dob === GONE.dob)).toBe(false);
+    expect(rows.some((r) => r.id === sameName.id)).toBe(true);
+    expect(rows.some((r) => r.id === sameDob.id)).toBe(true);
+    for (const p of DEMO_PERSONAS) expect(names).toContain(p.name);
   });
 });

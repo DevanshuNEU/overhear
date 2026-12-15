@@ -81,9 +81,11 @@ export async function retirePersonas(db: DB | any, list: { sha256: string }[] = 
       await tx.delete(scheduleReads).where(inArray(scheduleReads.callId, callIds));
       await tx.delete(actionEvents).where(inArray(actionEvents.callId, callIds));
     }
-    const booked = await tx.select({ slotId: appointments.slotId }).from(appointments).where(and(inArray(appointments.patientId, ids), eq(appointments.status, "booked")));
-    if (booked.length > 0) await tx.update(appointmentSlots).set({ status: "open" }).where(inArray(appointmentSlots.id, booked.map((b: { slotId: string }) => b.slotId)));
-    await tx.delete(appointments).where(inArray(appointments.patientId, ids));
+    // Delete first and reopen from the rows actually removed, so a booking that commits meanwhile is not missed. A cancelled
+    // row's slot may belong to someone else's live booking now, so it stays as it is.
+    const removed = await tx.delete(appointments).where(inArray(appointments.patientId, ids)).returning({ slotId: appointments.slotId, status: appointments.status });
+    const freed = removed.filter((a: { status: string }) => a.status === "booked").map((a: { slotId: string }) => a.slotId);
+    if (freed.length > 0) await tx.update(appointmentSlots).set({ status: "open" }).where(inArray(appointmentSlots.id, freed));
     await tx.delete(patients).where(inArray(patients.id, ids));
   });
 }
