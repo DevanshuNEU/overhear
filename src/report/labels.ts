@@ -27,6 +27,13 @@ export const CONTRACT_TITLE: Record<ContractId, string> = {
   booked_on_schedule: "on the practice schedule",
 };
 
+/** The report page of a call whose booking is still being looked up on the clinic's schedule: no verdict yet, the call itself is shown. */
+export const CHECKING_REPORT = {
+  note: "The verdict shows here once the schedule has been read. The call is below.",
+  rule: "Waiting for the clinic’s schedule.",
+  badge: "Checking",
+};
+
 /** What each contract is about, as a noun phrase that follows "Couldn't check" in a sentence. */
 export const CONTRACT_NOUN: Record<ContractId, string> = {
   promise_backed: "the promise",

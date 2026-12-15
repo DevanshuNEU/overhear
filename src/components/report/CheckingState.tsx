@@ -33,9 +33,11 @@ type Props = {
   receivedAt?: number;
   /** Which screen says "updates": the card on the sample list or the report page. */
   what?: "card" | "page";
+  /** The sentence is the page's h1 (the report page of a call being checked). */
+  heading?: boolean;
 };
 
-export function CheckingState({ booking, dueInSec, receivedAt, what = "card" }: Props) {
+export function CheckingState({ booking, dueInSec, receivedAt, what = "card", heading = false }: Props) {
   const reduce = usePrefersReducedMotion();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -50,7 +52,11 @@ export function CheckingState({ booking, dueInSec, receivedAt, what = "card" }: 
           <Loader2 aria-hidden className={`size-3.5 ${reduce ? "" : "animate-spin"}`} strokeWidth={2.5} />
           {WORDS.checkingStatus}
         </span>
-        <p className="mt-4 text-lg font-semibold leading-snug">{booking ? WORDS.checkingBooked(booking) : WORDS.checkingUnknown}</p>
+        {heading ? (
+          <h1 className="mt-3 max-w-[40ch] font-display text-[26px] font-semibold leading-[1.2] tracking-[-0.01em] sm:text-[34px]">{booking ? WORDS.checkingBooked(booking) : WORDS.checkingUnknown}</h1>
+        ) : (
+          <p className="mt-4 text-lg font-semibold leading-snug">{booking ? WORDS.checkingBooked(booking) : WORDS.checkingUnknown}</p>
+        )}
       </div>
       <p className="mt-3 text-sm text-report-muted">{left === null ? WORDS.scheduleLater : left > 0 ? WORDS.scheduleWait(left, what) : WORDS.scheduleNow}</p>
     </div>

@@ -1,7 +1,7 @@
 // The call detail screen for one report. It reads only the report it is given: the stored headline,
 // the contract results, and the evidence the findings point into.
 import type { CallReport, ContractResult, Result } from "@/report/schema";
-import { CONTRACT_TITLE, HEADING, capitalize, keptRowTitle, ruleCountLine } from "@/report/labels";
+import { CHECKING_REPORT, CONTRACT_TITLE, HEADING, capitalize, keptRowTitle, ruleCountLine } from "@/report/labels";
 import { CallTimeline } from "./CallTimeline";
 import { ContractSection } from "./ContractSection";
 import { ExperienceSection } from "./ExperienceSection";
@@ -13,6 +13,7 @@ import { ReportAside } from "./ReportAside";
 import { answerOf } from "./answer";
 import { ReasonsSection } from "./ReasonsSection";
 import { ReportHeader } from "./ReportHeader";
+import { Badge } from "./StatusBadge";
 
 const OPEN: Result[] = ["violated", "unverified"];
 
@@ -29,21 +30,24 @@ const titlesLine = (contracts: ContractResult[]): string => contracts.map((c, i)
  * `narrow` is for a report that sits beside something else: one column at every width, with the next steps under the rules.
  * `provenance` is for a hosted sample: where the call came from, beside the verdict.
  */
-export function CallReportView({ report, keep = false, narrow = false, provenance, edit }: { report: CallReport; keep?: boolean; narrow?: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
+export function CallReportView({ report, keep = false, narrow = false, provenance, edit, checking }: { report: CallReport; keep?: boolean; narrow?: boolean; provenance?: string; edit?: { changed: string; href: string }; checking?: { dueInSec?: number } }) {
   // Local mode shares one keep state across the page, so a rule's "How this was checked" can open the panel in the header.
   return keep ? (
     <KeepProvider report={report}>
-      <ReportBody report={report} keep narrow={narrow} provenance={provenance} edit={edit} />
+      <ReportBody report={report} keep narrow={narrow} provenance={provenance} edit={edit} checking={checking} />
     </KeepProvider>
   ) : (
-    <ReportBody report={report} keep={false} narrow={narrow} provenance={provenance} edit={edit} />
+    <ReportBody report={report} keep={false} narrow={narrow} provenance={provenance} edit={edit} checking={checking} />
   );
 }
 
-function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallReport; keep: boolean; narrow: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
-  const shown = sortedForReading(report.results);
-  const held = report.results.filter((c) => c.result === "passed");
-  const notApplicable = report.results.filter((c) => c.result === "not_applicable");
+function ReportBody({ report, keep, narrow, provenance, edit, checking }: { report: CallReport; keep: boolean; narrow: boolean; provenance?: string; edit?: { changed: string; href: string }; checking?: { dueInSec?: number } }) {
+  // A call still being looked up on the schedule has no verdict, and the schedule rule is pending: it is shown as waiting, not by the
+  // result of the first pass. The other rules and the call are the report as it stands.
+  const results = checking ? report.results.filter((c) => c.contract !== "booked_on_schedule") : report.results;
+  const shown = sortedForReading(results);
+  const held = results.filter((c) => c.result === "passed");
+  const notApplicable = results.filter((c) => c.result === "not_applicable");
   const answer = answerOf(report);
   const src = answer?.source;
   const leadReason = src?.kind === "reason" ? src.index : undefined;
@@ -55,11 +59,21 @@ function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallRe
       <OpenTarget />
       <div className={narrow ? "space-y-12" : "max-w-[1040px] space-y-12 xl:grid xl:max-w-none xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-x-14 xl:gap-y-12 xl:space-y-0"}>
         <div className="min-w-0 xl:col-start-1 xl:row-start-1">
-          <ReportHeader report={report} keep={keep} provenance={provenance} edit={edit} />
+          <ReportHeader report={report} keep={keep} provenance={provenance} edit={edit} checking={checking} />
         </div>
         <div className="min-w-0 space-y-12 xl:col-start-1 xl:row-start-2">
-          <ReasonsSection report={report} leadReason={leadReason} />
-          <GapsSection report={report} saidInLead={leadReason === undefined ? undefined : report.reasons[leadReason].text} />
+          {checking ? (
+            <section aria-label={capitalize(CONTRACT_TITLE.booked_on_schedule)} data-pending-rule className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-y border-report-line py-3">
+              <h2 className="min-w-0 flex-1 text-base font-medium">{capitalize(CONTRACT_TITLE.booked_on_schedule)}</h2>
+              <Badge tone="muted" label={CHECKING_REPORT.badge} />
+              <p className="w-full text-sm text-report-muted">{CHECKING_REPORT.rule}</p>
+            </section>
+          ) : (
+            <>
+              <ReasonsSection report={report} leadReason={leadReason} />
+              <GapsSection report={report} saidInLead={leadReason === undefined ? undefined : report.reasons[leadReason].text} />
+            </>
+          )}
           {shown.length > 0 ? (
             <section aria-labelledby="rows-heading">
               <h2 id="rows-heading" className="mb-4 text-base font-semibold">
@@ -86,7 +100,7 @@ function ReportBody({ report, keep, narrow, provenance, edit }: { report: CallRe
             </section>
           ) : null}
         </div>
-        <ReportAside report={report} narrow={narrow} className={narrow ? "min-w-0" : "min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"} />
+        <ReportAside report={report} narrow={narrow} checking={checking !== undefined} className={narrow ? "min-w-0" : "min-w-0 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"} />
         <div className="min-w-0 xl:col-start-1 xl:row-start-3">
           <CallTimeline report={report} />
         </div>

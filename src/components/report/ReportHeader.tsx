@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { CallReport } from "@/report/schema";
 import { plainCodes, EDIT_CHANGED, EDIT_SOURCE_LINK, PATIENT_STRIP_LABEL, SCOPE_NONE, SCOPE_NONE_REVIEW, SCOPE_REQUEST_NOT_CHECKED, STRIP_LABEL, TODO_HEADING, scopeLead, scopeOf } from "@/report/labels";
 import { answerOf } from "./answer";
+import { CheckingBanner } from "./CheckingBanner";
 import { patientStripOf, whatToDoOf } from "./frontDesk";
 import { KeepAction, KeepPanel } from "./KeepAsTest";
 import { VerdictBadge } from "./StatusBadge";
@@ -88,7 +89,16 @@ function ScopeLine({ report }: { report: CallReport }) {
  * KeepProvider sits above, in CallReportView, so a rule's "How this was checked" can open the same panel.
  * `provenance` (hosted samples only) says whether the call is real or an edit.
  */
-export function ReportHeader({ report, keep = false, provenance, edit }: { report: CallReport; keep?: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
+export function ReportHeader({ report, keep = false, provenance, edit, checking }: { report: CallReport; keep?: boolean; provenance?: string; edit?: { changed: string; href: string }; checking?: { dueInSec?: number } }) {
+  // Still being looked up on the schedule: the Checking banner in place of the verdict, its sentence and the scope line. Who the call was with stays.
+  if (checking) {
+    return (
+      <header>
+        <CheckingBanner dueInSec={checking.dueInSec} />
+        <PatientStrip report={report} />
+      </header>
+    );
+  }
   const answer = answerOf(report);
   return (
     <header>
