@@ -85,7 +85,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD"]);
 const PRODUCT_API_PREFIXES = ["/api/connect", "/api/schedule-keys", "/api/local-data", "/settings", "/api/pulls", "/api/calls", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
 
 // The routes whose GET no other site may make: nothing here is meant to be opened from a link.
-const NO_CROSS_SITE_READ = ["/api/schedule-keys", "/api/local-data", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
+const NO_CROSS_SITE_READ = ["/api/pulls", "/api/schedule-keys", "/api/local-data", "/api/callbacks", "/api/pins", "/api/agents", "/api/test-calls", "/api/files"];
 
 /** True for a path under one of the product API routes, matched on a path boundary. */
 export function isProductApiPath(pathname: string): boolean {
@@ -116,6 +116,16 @@ export function isCrossSiteSubresource(req: Request): boolean {
   // prefetch is same-origin and returned above.
   if (req.headers.get("sec-purpose")?.toLowerCase().includes("prefetch")) return true;
   return req.headers.get("sec-fetch-dest")?.toLowerCase() !== "document";
+}
+
+/**
+ * True when a request may start the schedule tick (it reads the clinic's Open Dental): the browser says it is the same origin or a
+ * typed address (`none`), or sends no Fetch Metadata at all (a client that is not a browser). A cross-site or same-site request
+ * (another site, or another port on this computer) never starts one.
+ */
+export function mayKickTick(headers: { get(name: string): string | null }): boolean {
+  const site = headers.get("sec-fetch-site")?.toLowerCase();
+  return site == null || site === "same-origin" || site === "none";
 }
 
 /**

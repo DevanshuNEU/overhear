@@ -11,8 +11,8 @@ vi.mock("@/local-store/private-dir", async (importOriginal) => {
   return {
     ...real,
     // Ensure passes, then someone opens the folder up before the write.
-    ensurePrivateDir: async (folder: string) => {
-      await real.ensurePrivateDir(folder);
+    ensurePrivateHome: async (folder: string) => {
+      await real.ensurePrivateHome(folder);
       fs.chmodSync(folder, 0o755);
     },
   };

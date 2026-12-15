@@ -7,7 +7,7 @@
 // - kickScheduleTick is fire-and-forget: it never blocks and never throws into the page that called it.
 import { isRemoving, mayWrite, removalEpoch } from "@/local-store/removal-epoch";
 import { isLocalMode } from "@/pull/local";
-import { pulledChecking, pulledReports } from "@/pull/pull";
+import { pulledChecking, pulledReports, pulledSettled } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, forgetAllGates } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, readOpenDentalKeysStamp, type OpenDentalKeys } from "@/schedule/opendental/keys";
@@ -140,7 +140,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
       await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: guarded.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
-    const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt);
+    const unfiled = new Set<string>();
+    const enrolled = await enrollChecks(store, (deps.reports ?? pulledReports)(), startedAt, { settled: pulledSettled(), unfiled });
     const reader = deps.reader ? deps.reader(keys) : createOpenDentalReader({ keys, now });
     // The practice's providers, once, before the appointment reads, and only while there is something to check. A failure here
     // never stops the appointment reads.
@@ -150,11 +151,15 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     const before = await checkingNow(store);
     await refreshProviders(providers, reader, enrolled.enrolled > 0 || before.size > 0, now, stamp, async () => (await stampNow()) === stamp);
     const held = await loadStored(providers, stamp);
-    const reads = await runDue(store, reader, now);
+    // Before each read: stop when a removal began, or when the keys changed (new keys, or none) since this tick started.
+    const reads = await runDue(store, reader, now, { keysStamp: stamp, shouldStop: async () => !mayWrite(epoch) || (await stampNow()) !== stamp });
     // A booking that stopped being checked in these reads keeps the list this tick held, as its call's list from now on.
     await freezeProviders(store, before, held === null ? undefined : latestProviders(held));
     // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.
-    await rejudgeChecked(store, now(), deps.judge, { providers, keysStamp: stamp });
+    // `waiting`: a call this tick tried to file and could not (its save threw, or its file is corrupt) is judged as stopped, so it reads
+    // Couldn't check and never stays Checking for good. A call that simply was not in this tick's snapshot (a pull settled it while the
+    // tick ran) is left Checking: the next tick enrols it. The signature of such a judgment is not a settled one, so a later tick may retry.
+    await rejudgeChecked(store, now(), deps.judge, { providers, keysStamp: stamp, waiting: [...pulledChecking()].filter((id) => unfiled.has(id)) });
     return { ran: true, enrolled, reads };
   } catch {
     return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };

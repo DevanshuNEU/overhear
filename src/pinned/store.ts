@@ -16,7 +16,7 @@ import type { ZodError } from "zod";
 import { EvalCaseSchema, formatCase, parseCase, type EvalCase } from "@/engine/eval/case";
 import { overhearHome } from "@/local-store/home";
 import { mayWrite, removalEpoch } from "@/local-store/removal-epoch";
-import { checkDirIdentity, checkPrivateDir, checkRealDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, writePrivateFile } from "@/local-store/private-dir";
+import { checkDirIdentity, checkPrivateDir, checkRealDir, ensurePrivateDir, ensurePrivateHome, PrivateStoreError, readPrivateFile, removeTemps, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { pinIdFor } from "./pin-id";
 
@@ -106,7 +106,7 @@ async function openFolder(access: Access): Promise<string | null> {
     await refuseInRepo(await resolvedWhereItWouldBe(dir));
   }
   if (access === "write") {
-    await ensurePrivateDir(home);
+    await ensurePrivateHome(home);
     await ensurePrivateDir(dir);
   } else {
     const check = access === "read" ? checkPrivateDir : checkDirIdentity;

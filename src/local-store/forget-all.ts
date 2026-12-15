@@ -16,9 +16,11 @@
 // - Remove the folder with a recursive delete (OVERHEAR_HOME may be a folder that holds other things), follow a symlink, or touch a
 //   file whose name is not one of the shapes above.
 // - Run in a folder Overhear could not have written to. Before anything is removed the home folder gets the checks every writer
-//   makes: a real directory of this user's, closed to others (0700), and not inside a git repository (the folder and its real
-//   path). If it fails, nothing is removed and every group is reported as failed. So OVERHEAR_HOME=$HOME or a project checkout
-//   loses nothing, even if a file there has one of Overhear's names.
+//   makes: a real directory of this user's, closed to others (0700), not the user's own home folder (os.homedir(), by its path or its
+//   real path), and not inside a git repository (the folder and its real path). If it fails, nothing is removed and every group is
+//   reported as failed. So OVERHEAR_HOME=$HOME or a project checkout loses nothing, even if a file there has one of Overhear's
+//   names. (A home folder is usually closed to others only by chance: on a 0700 one outside any repository, the repository check
+//   alone would not have stopped ~/config.json from being unlinked, so the home folder is refused by name.)
 // - Remove a file that is not a regular file of this user's. A symlink is unlinked itself, never followed. Anything else under
 //   one of its names stays and counts as a failure.
 // A folder is emptied of those names and then removed only when it is empty.
@@ -45,8 +47,9 @@ import { clearPulls } from "@/pull/pull";
 import { clearTestCalls } from "@/pull/test-call";
 import { forgetAllGates } from "@/schedule/opendental/client";
 import { whenCheckSavesIdle } from "@/schedule/store";
+import { whenKeyWritesIdle } from "./key-writes";
 import { overhearHome } from "./home";
-import { checkDirIdentity, checkPrivateDir, tempNamePattern } from "./private-dir";
+import { checkDirIdentity, checkPrivateDir, refuseUserHome, tempNamePattern } from "./private-dir";
 import { finishRemoval, startRemoval } from "./removal-epoch";
 import { refuseInRepo } from "./repo-guard";
 
@@ -114,6 +117,7 @@ async function guardHome(home: string): Promise<"absent" | "ok"> {
     if (isGone(err)) return "absent";
     throw err;
   }
+  await refuseUserHome(home);
   await refuseInRepo(home, unsafeHome);
   await refuseInRepo(await fs.realpath(home), unsafeHome);
   return "ok";
@@ -215,6 +219,10 @@ export async function removeEverything(): Promise<RemovalResult> {
     if (!(await within(whenCheckSavesIdle, waitMs))) stuck.add("checks");
     if (!(await within(whenPinSavesIdle, waitMs))) stuck.add("kept_tests");
     if (!(await within(whenDeskWritesIdle, waitMs))) stuck.add("call_backs");
+    if (!(await within(whenKeyWritesIdle, waitMs))) {
+      stuck.add("retell_key");
+      stuck.add("open_dental_keys");
+    }
     // A tick still running keeps its gates (and so its 5 s spacing); it drops them when it ends.
     if (tickDone) forgetAllGates();
     clearMemory();

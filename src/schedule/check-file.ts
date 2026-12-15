@@ -49,6 +49,12 @@ export const CheckFileSchema = z.strictObject({
   lastReadAtMs: z.number().nullable(),
   /** The readAtMs of each settled absent read whose history showed no events. Two, 30 s apart, make a ghost. */
   absentSamples: z.array(z.number()).max(10),
+  /**
+   * The stamp of the Open Dental keys (a short stamp of the keys file, never a key) the absent samples were read under. Samples read
+   * under other keys may come from another database, so they are not added to those of this pair. Absent in a file made before it
+   * existed, which is treated as an unknown pair.
+   */
+  absentKeys: z.string().max(128).optional(),
   /** When the morning read is due (06:00 practice time on visitDate), or null when there is none or it is done. */
   morningAtMs: z.number().nullable(),
   /** A ghost or gone booking is rechecked until this instant. */

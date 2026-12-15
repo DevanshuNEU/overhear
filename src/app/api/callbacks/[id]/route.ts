@@ -4,6 +4,7 @@
 // answers 404 (the proxy and assertLocalRequest), and the hosted page keeps these in the browser instead.
 import { parseStoredEvent } from "@/callbacks/desk";
 import { appendDeskEvent, DeskStoreError, isRowKey, loadDeskEvents } from "@/callbacks/store";
+import { readCapped } from "@/lib/read-capped";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 
 export const dynamic = "force-dynamic";
@@ -51,8 +52,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
     if (!isRowKey(id)) return fail("bad_id");
     if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return fail("unsupported");
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return fail("too_large");
+    // Counted as it streams, so a chunked body with no content-length cannot be read past the cap.
+    let text: string | null;
+    try {
+      text = await readCapped(request, MAX_BODY_BYTES);
+    } catch {
+      return fail("bad_body");
+    }
+    if (text === null) return fail("too_large");
     let raw: unknown;
     try {
       raw = JSON.parse(text);

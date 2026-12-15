@@ -2,6 +2,7 @@
 // request. Local mode only: a hosted copy answers 404, and the loopback, Host and Origin checks run here as well
 // as in src/proxy.ts.
 import { analyzeCall } from "@/pull/analyzer";
+import { isRemoving } from "@/local-store/removal-epoch";
 import { hasKey } from "@/pull/key-store";
 import { assertLocalRequest, FRAME_HEADERS } from "@/pull/local";
 import { activePullId, startPull } from "@/pull/pull";
@@ -35,6 +36,7 @@ async function requestedCount(request: Request): Promise<number | null> {
 export async function POST(request: Request): Promise<Response> {
   const refused = assertLocalRequest(request);
   if (refused) return refused;
+  if (isRemoving()) return json({ error: "removing" }, 409);
   try {
     // One pull at a time. The check and startPull run with no await between them.
     const running = activePullId();

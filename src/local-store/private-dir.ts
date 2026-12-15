@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { constants, promises as fs, type Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 export type PrivateStoreErrorCode = "dir_unsafe" | "file_unsafe" | "file_too_large";
@@ -81,6 +82,26 @@ export async function ensurePrivateDir(folder: string): Promise<void> {
   const created = await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   if (created !== undefined) await fs.chmod(dir, 0o700);
   await checkPrivateDir(dir);
+}
+
+/**
+ * Throws when `folder` is the user's own home folder (os.homedir()), by its path or by its real path. A folder of Overhear's own is
+ * never the whole home: its files would sit beside config.json and the rest of what the user keeps there, and a removal of what
+ * Overhear saved would unlink them. A folder that does not exist yet cannot be the home folder.
+ */
+export async function refuseUserHome(folder: string): Promise<void> {
+  const dir = path.resolve(folder);
+  const home = path.resolve(os.homedir());
+  const realOf = (p: string) => fs.realpath(p).catch(() => p);
+  if (dir === home || (await realOf(dir)) === (await realOf(home))) {
+    throw new PrivateStoreError("dir_unsafe", `${dir} is your home folder, so Overhear will not keep files in it. Set OVERHEAR_HOME to a folder of its own.`);
+  }
+}
+
+/** Like ensurePrivateDir, for the Overhear home folder: refuses the user's own home folder first. */
+export async function ensurePrivateHome(folder: string): Promise<void> {
+  await refuseUserHome(folder);
+  await ensurePrivateDir(folder);
 }
 
 /** Matches the temp files `writePrivateFile` makes for `name`: `.<name>.<16 hex>.tmp`. */

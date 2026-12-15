@@ -91,7 +91,10 @@ function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boole
   const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
-  return `${notConnected ? "n" : checking ? "c" : "d"}:${parts.join(",")}${list}`;
+  // "u": judged with no check file at all. It is a stop for now, never a settled verdict (see pulledSettled in src/pull/pull.ts), so a
+  // later tick still enrols the call.
+  const prefix = notConnected ? "n" : checking ? "c" : checks.length === 0 ? "u" : "d";
+  return `${prefix}:${parts.join(",")}${list}`;
 }
 
 export type JudgeCall = (callId: string, input: RejudgeInput) => Promise<unknown>;
@@ -114,7 +117,17 @@ export type JudgeOptions = {
  * handed to the second pass. With `notConnected`, a call that has no conclusive check (or none at all) stops "Checking": it
  * reads Couldn't check, with the reason that Open Dental is not connected.
  */
-export async function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
+export function rejudgeChecked(store: CheckStore, nowMs: number, judge: JudgeCall = rejudge, options: JudgeOptions = {}): Promise<number> {
+  // One pass at a time: a pass lists the files once and then awaits each judge, so two at once could commit a snapshot that the
+  // other has already moved past. A pass starts only after the one before it has ended, and lists the files then.
+  const run = passes.then(() => passOnce(store, nowMs, judge, options));
+  passes = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+let passes: Promise<void> = Promise.resolve();
+
+async function passOnce(store: CheckStore, nowMs: number, judge: JudgeCall, options: JudgeOptions): Promise<number> {
   let judged = 0;
   try {
     const providers = await loadStored(options.providers ?? localProvidersStore, options.keysStamp !== undefined ? options.keysStamp : await readOpenDentalKeysStamp());

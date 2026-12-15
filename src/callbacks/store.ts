@@ -7,7 +7,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
 import { mayWrite, removalEpoch } from "@/local-store/removal-epoch";
-import { checkPrivateDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
+import { checkPrivateDir, ensurePrivateDir, ensurePrivateHome, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { ROW_KEY } from "./row-key";
 import { EVENT_CAP, parseStoredEvents, type StoredEvent } from "./desk";
@@ -71,7 +71,7 @@ async function openFolder(access: "read" | "write"): Promise<string | null> {
   await refuseInRepo(dir);
   await refuseInRepo(await resolvedWhereItWouldBe(dir));
   if (access === "write") {
-    await ensurePrivateDir(home);
+    await ensurePrivateHome(home);
     await ensurePrivateDir(dir);
   } else {
     try {

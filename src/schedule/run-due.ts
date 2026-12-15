@@ -4,7 +4,7 @@
 // One read per check per call: a second sample 30 s later is the next call's job, not a wait in here.
 import type { CheckFile, CheckState } from "./check-file";
 import { CHECK_STATES } from "./check-file";
-import { dueOf, expireRetry, next } from "./lifecycle";
+import { dueOf, expireRetry, next, resetForNewKeys } from "./lifecycle";
 import type { ScheduleReader } from "./reader";
 import { serverClockFor } from "./read-helpers";
 import type { CheckProblem, CheckStore } from "./store";
@@ -40,13 +40,45 @@ async function readOnce(file: CheckFile, reader: ScheduleReader): Promise<Return
  * again for each check, so a deadline set late in a long batch counts from the moment it was set, not from the batch's start.
  * A check whose retry is waiting past the end of its visit day is closed first, without a read.
  */
-export async function runDue(store: CheckStore, reader: ScheduleReader, now: number | (() => number)): Promise<RunSummary> {
+export type RunDueOptions = {
+  /**
+   * The stamp of the Open Dental keys these reads are made with. A check still waiting that holds absent samples read under another
+   * stamp is sent back to awaiting_settle with no samples before it is read, and each absent sample is stamped. Leave it out to skip
+   * this (a runner with no notion of keys).
+   */
+  keysStamp?: string | null;
+  /** Asked before each read: true stops the run at once, so no further read is made. The checks not yet reached are left as they are. */
+  shouldStop?: () => boolean | Promise<boolean>;
+};
+
+export async function runDue(store: CheckStore, reader: ScheduleReader, now: number | (() => number), options: RunDueOptions = {}): Promise<RunSummary> {
   const clock = typeof now === "function" ? now : () => now;
   const { checks, problems } = await store.list();
   const summary: RunSummary = { counts: emptyCounts(), read: 0, problems, errors: [] };
+  const keyed = options.keysStamp !== undefined;
+  const stamp = options.keysStamp ?? null;
+  let stopped = false;
   for (const file of checks) {
     let current = file;
-    const expired = expireRetry(file, clock());
+    if (!stopped && options.shouldStop !== undefined) stopped = await options.shouldStop();
+    if (stopped) {
+      summary.counts[current.state] += 1;
+      continue;
+    }
+    if (keyed) {
+      const reset = resetForNewKeys(file, stamp, clock());
+      if (reset !== null) {
+        try {
+          await store.save(reset);
+          current = reset;
+        } catch {
+          summary.errors.push({ callId: file.callId, forSeq: file.forSeq, message: "The read or the save failed, so this check was left as it was." });
+          summary.counts[current.state] += 1;
+          continue;
+        }
+      }
+    }
+    const expired = expireRetry(current, clock());
     if (expired !== null) {
       try {
         await store.save(expired);
@@ -57,17 +89,28 @@ export async function runDue(store: CheckStore, reader: ScheduleReader, now: num
       summary.counts[current.state] += 1;
       continue;
     }
-    const due = dueOf(file);
+    const due = dueOf(current);
     if (due !== null && due.atMs <= clock()) {
+      // Asked again right before the read: the saves above took time, and a removal or new keys may have come meanwhile.
+      if (!stopped && options.shouldStop !== undefined) stopped = await options.shouldStop();
+      if (stopped) {
+        summary.counts[current.state] += 1;
+        continue;
+      }
+      const before = current;
       try {
-        const evidence = await readOnce(file, reader);
+        const evidence = await readOnce(current, reader);
         summary.read += 1;
-        current = next(file, { type: "read", evidence }, clock()).file;
+        current = next(current, { type: "read", evidence }, clock()).file;
+        // The samples of an absence are stamped with the keys they were read under.
+        if (keyed && current.absentSamples.length > 0 && (current.absentKeys ?? null) !== stamp) {
+          current = { ...current, absentKeys: stamp ?? undefined };
+        }
         await store.save(current);
       } catch {
         // A reader that throws breaks its contract. Say so for this check and carry on with the others.
         summary.errors.push({ callId: file.callId, forSeq: file.forSeq, message: "The read or the save failed, so this check was left as it was." });
-        current = file;
+        current = before;
       }
     }
     summary.counts[current.state] += 1;

@@ -350,6 +350,16 @@ export function pulledChecking(): Set<string> {
   return out;
 }
 
+/**
+ * The ids of the pulled calls whose last judgment had every booking stopped (the second pass signs those "d:"). Such a call keeps its
+ * verdict: nothing may enrol it again if its check file is lost. Local mode only.
+ */
+export function pulledSettled(): Set<string> {
+  const out = new Set<string>();
+  for (const [id, entry] of getStore().calls) if (entry.judgedWith?.startsWith("d:") === true && entry.outcome?.kind === "report") out.add(id);
+  return out;
+}
+
 /** Whether a call's raw record is held in memory. For tests. */
 export const hasRawForTests = (callId: string): boolean => getStore().calls.get(callId)?.raw !== undefined;
 

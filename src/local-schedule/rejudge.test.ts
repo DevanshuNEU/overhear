@@ -14,12 +14,13 @@ import { callbackView } from "@/callbacks/view";
 import { pulledReports } from "@/pull/pull";
 import { appointmentRow, createFakeOpenDental, fakeClock, providerRow } from "@/schedule/opendental/fake";
 import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendental/client";
-import { listChecks, localCheckStore } from "@/schedule/store";
+import { fileNameFor, listChecks, localCheckStore } from "@/schedule/store";
+import { enrollChecks } from "./enroll";
 import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
-import { providersForCall, rejudgeStored, scheduleFor } from "./rejudge";
+import { providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -700,5 +701,127 @@ describe("providersForCall for a stopped call", () => {
     const old = JSON.parse(JSON.stringify(stopped()));
     delete old.providersTracked;
     expect(CheckFileSchema.parse(old).providersTracked).toBeUndefined();
+  });
+});
+
+describe("a booking whose check file cannot be used", () => {
+  it("reads Couldn't check after one tick when the save throws, never Checking for good", async () => {
+    const pullId = await pullOne();
+    expect(row(pullId).checking).toBe(true);
+    const broken = { list: localCheckStore.list, save: async () => Promise.reject(new Error("disk full")) };
+    await scheduleTick(deps({ store: broken }));
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "needs_review" });
+    expect(row(pullId).checking).toBeUndefined();
+  });
+
+  it("reads Couldn't check after one tick when the file is corrupt", async () => {
+    const pullId = await pullOne();
+    fs.mkdirSync(path.join(root, "home", "checks"), { recursive: true, mode: 0o700 });
+    const seen: CheckFile[] = [];
+    await enrollChecks({ list: async () => ({ checks: [], problems: [] }), save: async (f) => void seen.push(f) }, pulledReports(), clock.now());
+    fs.writeFileSync(path.join(root, "home", "checks", fileNameFor(CALL, seen[0].forSeq)), "{ not json", { mode: 0o600 });
+    await scheduleTick(deps());
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId)).toMatchObject({ state: "report", verdict: "needs_review" });
+    expect(row(pullId).checking).toBeUndefined();
+  });
+});
+
+describe("a lost check file", () => {
+  it("keeps a settled verdict, and makes no new read", async () => {
+    fake.upsert(aptRow());
+    await pullOne();
+    await scheduleTick(deps());
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    // The visit moved after the call; a fresh first read would now see it.
+    fs.unlinkSync(path.join(root, "home", "checks", fileNameFor(CALL, (await listChecks()).checks[0].forSeq)));
+    fake.upsert(aptRow({ AptDateTime: "2026-12-15 11:00:00 -08:00" }));
+    const readsBefore = fake.requests.length;
+    clock.advance(20_000);
+    const out = await scheduleTick(deps());
+    expect(out).toMatchObject({ ran: true, enrolled: { enrolled: 0 } });
+    expect(verdictOf()).toBe("passed");
+    expect(fake.requests.length).toBe(readsBefore);
+    expect((await listChecks()).checks).toHaveLength(0);
+  });
+});
+
+describe("two second passes at once", () => {
+  it("run one after another, each listing the files when it starts", async () => {
+    const mk = (callId: string): CheckFile => ({ ...newCheck({ callId, forSeq: 1, ref: REF, practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: "2026-12-14", nowMs: START }), state: "on_schedule", lastReadAtMs: DUE });
+    let lists = 0;
+    const store = { list: async () => (lists++, { checks: [mk("call_a"), mk("call_b")], problems: [] }), save: async () => undefined };
+    let running = 0;
+    let most = 0;
+    const events: string[] = [];
+    const judge = async (id: string) => {
+      running += 1;
+      most = Math.max(most, running);
+      events.push(`start ${lists} ${id}`);
+      await new Promise((r) => setTimeout(r, 15));
+      running -= 1;
+    };
+    const [one, two] = await Promise.all([rejudgeChecked(store, DUE, judge, { keysStamp: null }), rejudgeChecked(store, DUE, judge, { keysStamp: null })]);
+    expect([one, two]).toEqual([2, 2]);
+    expect(most).toBe(1);
+    // The second pass listed after the first had finished: its judgments saw the second listing.
+    expect(events.map((e) => e.split(" ")[1])).toEqual(["1", "1", "2", "2"]);
+  });
+
+  it("keeps going after a pass whose judge throws, and never throws itself", async () => {
+    const store = { list: async () => Promise.reject(new Error("unreadable")), save: async () => undefined };
+    await expect(rejudgeChecked(store, DUE, async () => undefined, { keysStamp: null })).resolves.toBe(0);
+    await expect(rejudgeChecked(store, DUE, async () => undefined, { keysStamp: null })).resolves.toBe(0);
+  });
+});
+
+describe("a call that a pull settles while a tick is running", () => {
+  it("is enrolled and read on the next tick, never stuck at Couldn't check", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    // The tick began before the pull settled this call: its snapshot of the pulled reports does not hold it.
+    await scheduleTick(deps({ reports: () => [] }));
+    expect(pulledChecking().has(CALL)).toBe(true);
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect((await listChecks()).checks).toHaveLength(0);
+    // The next tick sees it, files it, and reads it once it has settled.
+    clock.advance(16_000);
+    await scheduleTick(deps());
+    expect((await listChecks()).checks).toHaveLength(1);
+    clock.advance(40_000);
+    await scheduleTick(deps());
+    expect(verdictOf()).toBe("passed");
+    expect(row(pullId)).toMatchObject({ verdict: "passed" });
+  });
+
+  it("is not counted as settled when it was judged with no check file", async () => {
+    const { pulledSettled } = await import("@/pull/pull");
+    await pullOne();
+    const broken = { list: localCheckStore.list, save: async () => Promise.reject(new Error("disk full")) };
+    await scheduleTick(deps({ store: broken }));
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(pulledSettled().has(CALL)).toBe(false);
+  });
+});
+
+describe("a save that fails once", () => {
+  it("is retried on the next tick and ends with a real verdict", async () => {
+    fake.upsert(aptRow());
+    const pullId = await pullOne();
+    let fails = 1;
+    const flaky = { list: localCheckStore.list, save: async (f: CheckFile) => (fails-- > 0 ? Promise.reject(new Error("disk busy")) : localCheckStore.save(f)) };
+    await scheduleTick(deps({ store: flaky }));
+    expect(row(pullId)).toMatchObject({ verdict: "needs_review" });
+    expect((await listChecks()).checks).toHaveLength(0);
+    clock.advance(16_000);
+    await scheduleTick(deps({ store: flaky }));
+    expect((await listChecks()).checks).toHaveLength(1);
+    clock.advance(40_000);
+    await scheduleTick(deps({ store: flaky }));
+    expect(verdictOf()).toBe("passed");
+    expect(row(pullId)).toMatchObject({ verdict: "passed" });
   });
 });

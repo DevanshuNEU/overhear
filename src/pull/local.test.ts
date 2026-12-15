@@ -282,8 +282,19 @@ describe("pinned calls are read only by this site", () => {
     expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/test-callsx"), LOCAL)).toBeNull();
   });
 
+  it("refuses a GET of /api/pulls and its progress route from another site or port", () => {
+    for (const path of ["/api/pulls", "/api/pulls/pull_1"]) {
+      for (const site of ["cross-site", "same-site"]) {
+        expect(checkLocalRequest(read({ "sec-fetch-site": site, "sec-fetch-dest": "empty" }, path), LOCAL)?.status, `${path} ${site}`).toBe(403);
+      }
+      for (const headers of [{ "sec-fetch-site": "same-origin" }, { "sec-fetch-site": "none" }, {}] as Record<string, string>[]) {
+        expect(checkLocalRequest(read(headers, path), LOCAL), path).toBeNull();
+      }
+    }
+  });
+
   it("leaves other API paths to their own rules", () => {
-    expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/pulls/x"), LOCAL)).toBeNull();
+    expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/pullsx"), LOCAL)).toBeNull();
     expect(checkLocalRequest(read({ "sec-fetch-site": "cross-site", "sec-fetch-dest": "empty" }, "/api/pinsx"), LOCAL)).toBeNull();
   });
 });
