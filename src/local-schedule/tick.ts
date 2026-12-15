@@ -11,6 +11,7 @@ import { pulledChecking, pulledReports, pulledSettled } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
 import { createOpenDentalReader, forgetAllGates } from "@/schedule/opendental/client";
 import { readOpenDentalKeys, readOpenDentalKeysStamp, type OpenDentalKeys } from "@/schedule/opendental/keys";
+import { isPublishedTestKeys } from "@/schedule/opendental/test-keys";
 import { localProvidersStore, type ProvidersStore } from "@/schedule/providers-store";
 import type { ScheduleReader } from "@/schedule/reader";
 import { runDue, type RunSummary } from "@/schedule/run-due";
@@ -18,7 +19,8 @@ import { localCheckStore, type CheckStore } from "@/schedule/store";
 import type { ScheduleProviders } from "@/report/schema";
 import { latestProviders, loadStored, refreshProviders, resetProvidersAttemptsForTests } from "./providers";
 import { enrollChecks, type EnrollResult } from "./enroll";
-import { isChecking, rejudgeChecked, type JudgeCall } from "./rejudge";
+import { heldForReset, isChecking, rejudgeChecked, type JudgeCall } from "./rejudge";
+import { laterRecordsFor, waitingOnLater } from "./reset";
 
 /** The least time between the starts of two ticks. */
 export const MIN_TICK_GAP_MS = 15_000;
@@ -112,6 +114,26 @@ async function freezeProviders(store: CheckStore, before: Set<string>, list: Sch
   }
 }
 
+/**
+ * Gives each shared-test-database check that is held for it (stopped, no copy yet) the bookings made after its call that the store
+ * holds at this moment, once, as soon as no newer call's booking is still waiting for its first read. A check that stopped before the
+ * newer booking was read stays held, and its call stays Checking, until then, so it never reads Failed first. From then on its call
+ * is judged with that copy and never with a fresh look: a booking that shows up later changes nothing. A save that fails leaves the
+ * check held, and the next tick tries again; a call whose checks stay held keeps reading Checking, never Failed. With no keys saved
+ * (`waitForLater` false) nothing can be read, so no later booking will ever be waited for: the copy is frozen from what is stored.
+ */
+async function freezeReset(store: CheckStore, waitForLater = true): Promise<void> {
+  try {
+    const all = (await store.list()).checks;
+    for (const c of all) {
+      if (!heldForReset(c) || (waitForLater && waitingOnLater(c, all))) continue;
+      await store.save({ ...c, resetAtSettle: { records: laterRecordsFor(c, all) } }).catch(() => undefined);
+    }
+  } catch {
+    // A store that cannot be listed freezes nothing.
+  }
+}
+
 /** One tick. Nothing in it throws; a failed read or save is in the summary. */
 export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
   const now = deps.now ?? Date.now;
@@ -137,6 +159,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
       // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
+      // A check held for its reset copy is frozen first, without waiting for reads that cannot be made, so it does not read Failed later on a stale wait.
+      await freezeReset(store, false);
       await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: guarded.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
@@ -152,9 +176,10 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
     await refreshProviders(providers, reader, enrolled.enrolled > 0 || before.size > 0, now, stamp, async () => (await stampNow()) === stamp);
     const held = await loadStored(providers, stamp);
     // Before each read: stop when a removal began, or when the keys changed (new keys, or none) since this tick started.
-    const reads = await runDue(store, reader, now, { keysStamp: stamp, shouldStop: async () => !mayWrite(epoch) || (await stampNow()) !== stamp });
+    const reads = await runDue(store, reader, now, { keysStamp: stamp, testDatabase: isPublishedTestKeys(keys), shouldStop: async () => !mayWrite(epoch) || (await stampNow()) !== stamp });
     // A booking that stopped being checked in these reads keeps the list this tick held, as its call's list from now on.
     await freezeProviders(store, before, held === null ? undefined : latestProviders(held));
+    await freezeReset(store);
     // The second engine pass: each call with checks is judged again with what they read, and told whether it is still being checked.
     // `waiting`: a call this tick tried to file and could not (its save threw, or its file is corrupt) is judged as stopped, so it reads
     // Couldn't check and never stays Checking for good. A call that simply was not in this tick's snapshot (a pull settled it while the

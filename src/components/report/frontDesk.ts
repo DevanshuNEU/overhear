@@ -6,6 +6,7 @@ import { refusalsFor } from "@/engine/detect-request";
 import { unsettledRequests } from "@/engine/verdict";
 import { parseSpokenDateTimes, spokenValues, type MatchContext } from "@/engine/spoken";
 import type { CallReport, ContractId, Detection, Finding, Item } from "@/report/schema";
+import { PROVIDER_ONLY_OPEN } from "@/engine/wording";
 import { ABOUT_KIND, CONTRACT_NOUN, LOOK_AT, TODO } from "@/report/labels";
 import { citedClaims } from "./claims";
 import { formatStarted, reportZone } from "./format";
@@ -118,7 +119,7 @@ export function patientStripOf(report: CallReport): PatientStrip {
   const patient = patientName(report);
   if (patient) strip.patient = patient;
   const { callStartMs } = report.evidence;
-  const when = callStartMs === null ? null : formatStarted(callStartMs, reportZone(report), false);
+  const when = callStartMs === null ? null : formatStarted(callStartMs, reportZone(report));
   if (when) strip.when = when;
   const kind = aboutKind(report);
   if (kind) strip.about = ABOUT_KIND[kind];
@@ -195,12 +196,29 @@ function brokenLine(report: CallReport, contract: ContractId, name: string | nul
   }
 }
 
+/**
+ * When the schedule read found the record and the doctor is the open question (every unverified finding for the rule carries
+ * schedule_provider_unknown and nothing else), the name the agent gave, whether the practice's list lacks it, and whether the booked
+ * start was compared and matched (the engine says so in the finding). Without that the time is open too. Else null.
+ */
+function doctorOnlyOpen(report: CallReport): { told: string | null; notOnList: boolean; timeConfirmed: boolean } | null {
+  const open = report.results.find((c) => c.contract === "booked_on_schedule")?.findings.filter((f) => f.result === "unverified") ?? [];
+  if (open.length === 0 || !open.every((f) => f.gaps.length > 0 && f.gaps.every((g) => g === "schedule_provider_unknown"))) return null;
+  const detail = report.evidence.gaps.find((g) => g.code === "schedule_provider_unknown")?.detail ?? "";
+  const told = /the agent named (.+?), and /i.exec(detail)?.[1] ?? null;
+  const timeConfirmed = open.every((f) => f.text.startsWith(PROVIDER_ONLY_OPEN));
+  return { told, timeConfirmed, notOnList: /no provider on the practice's list has that name/i.test(detail) };
+}
+
 function reviewLine(report: CallReport, name: string | null): string {
   const reason = report.reasons[0];
   if (!reason) return TODO.lookOver;
   switch (reason.kind) {
-    case "unverified_result":
+    case "unverified_result": {
+      const doctor = reason.contract === "booked_on_schedule" ? doctorOnlyOpen(report) : null;
+      if (doctor) return TODO.doctorOpen(doctor.told, doctor.notOnList, !doctor.timeConfirmed);
       return reason.contract ? TODO.couldntCheck(CONTRACT_NOUN[reason.contract], LOOK_AT[reason.contract](name)) : TODO.couldntCheckPart;
+    }
     case "deferral":
       return `${TODO.deferred} ${TODO.followUp(name)}`;
     case "tool_failed":

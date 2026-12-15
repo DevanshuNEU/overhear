@@ -20,7 +20,7 @@ const PROVIDER = report("schedule-wrong-provider");
 const FAILED_READ = report("schedule-read-failed-office-offline");
 const PASSED = report("real-od-booked-on-schedule");
 
-/** The practice is in Los Angeles; the visit in NEVER is Friday, February 19, 2027 at 11:00 AM. It is Thursday 2:00 PM there, after the call (Thursday 10:00 AM). */
+/** The database is in Los Angeles and the clinic (the policy) in New York. The agent told Friday, February 19, 2027 at 2 p.m. (Eastern), which is 11:00 AM on the schedule. It is Thursday 5:00 PM Eastern, after the call. The page shows the clinic's clock: 2:00 PM. */
 const NOW = Date.UTC(2027, 1, 18, 22, 0, 0);
 
 const view = (own: CallReport[], samples: CallReport[] = []) => callbackView({ own, samples, nowMs: NOW });
@@ -33,7 +33,7 @@ describe("the call-back list: main", () => {
     rendered();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
-    expect(h1).toMatch(/^1 patient needs a call back\. The first visit is tomorrow at 11:00 AM\.$/);
+    expect(h1).toMatch(/^1 patient needs a call back\. The first visit is tomorrow at 2:00 PM\.$/);
     const status = screen.getByText(/^Checked /);
     expect(status.textContent).toMatch(/bookings? from these calls (is|are) on the schedule\. 1 couldn't be checked yet\.$/);
     expect(status.textContent).not.toMatch(/need a call back/);
@@ -51,7 +51,7 @@ describe("the call-back list: main", () => {
     expect(within(first).getByText("Schedule").nextElementSibling).toHaveTextContent("Nothing at that time. The booking was never made.");
     const link = within(first).getByRole("link", { name: "Open call with Jordan Ellis" });
     expect(link).toHaveAttribute("href", `/reports/${NEVER.callId}`);
-    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M\. Open call/);
+    expect(first.textContent).toMatch(/Patient called \w{3} \d{1,2}:\d{2} [AP]M [A-Z][A-Za-z0-9+:-]{1,7}\. Open call/);
     // The reasons in the other kinds, in the words of the list.
     const all = list.textContent ?? "";
     expect(all).toContain("Booked twice");
@@ -86,7 +86,7 @@ describe("the call-back list: main", () => {
 describe("the call-back list: one row", () => {
   it("says patient in the singular and shows one row", () => {
     screenOf([NEVER]);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back. The first visit is tomorrow at 11:00 AM.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back. The first visit is tomorrow at 2:00 PM.");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.queryByRole("region", { name: /Couldn't check yet/ })).toBeNull();
   });
@@ -164,7 +164,7 @@ describe("the call-back list: samples", () => {
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("Sample call");
     expect(item.textContent).not.toContain("Visit tomorrow");
-    expect(item.textContent).toMatch(/Patient called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+    expect(item.textContent).toMatch(/Patient called [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M ET\./);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 patient needs a call back.");
     expect(screen.getByText(/made-up clinic/)).toBeInTheDocument();
   });
@@ -195,12 +195,12 @@ describe("the call-back list: the checked time", () => {
 
   it("says the day when the latest read was not today", () => {
     render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 12, 20) })} />);
-    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked Dec 11, \d{1,2}:\d{2} [AP]M\./);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked Dec 11, \d{1,2}:\d{2} [AP]M ET\./);
   });
 
   it("gives only the time when the read was today", () => {
     render(<CallbackScreen view={callbackView({ own: [PASSED], samples: [], nowMs: Date.UTC(2026, 11, 11, 23) })} />);
-    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M\./);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/^Checked \d{1,2}:\d{2} [AP]M ET\./);
   });
 });
 
@@ -305,5 +305,40 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
   it("adds no edit line to a sample that is not an edit", () => {
     render(<CallbackScreen view={callbackView({ own: [], samples: [NEVER], nowMs: NOW, sampleEdits: {} })} />);
     expect(screen.queryByText(/Edited copy of a real call/)).toBeNull();
+  });
+});
+
+describe("the call-back list: on the schedule, doctor not confirmed, and reset", () => {
+  const DOCTOR = report("schedule-provider-list-not-read");
+  const resetOf = (id: string): CallReport => {
+    const r = structuredClone(FAILED_READ);
+    r.callId = id;
+    for (const res of r.results) for (const f of res.findings) if (f.result === "unverified") f.gaps = ["schedule_reset"];
+    return r;
+  };
+
+  it("counts a booking found on the schedule as on the schedule, in its own section, not under couldn't check", () => {
+    const own = [DOCTOR, resetOf("r1"), resetOf("r2"), resetOf("r3"), resetOf("r4")];
+    render(<CallbackScreen view={callbackView({ own, samples: [], nowMs: NOW })} />);
+    const status = screen.getByText(/^Checked /).textContent ?? "";
+    expect(status).toMatch(/1 of 5 bookings from these calls is on the schedule\./);
+    expect(status).not.toMatch(/4 couldn't be checked yet/);
+    expect(status).toMatch(/4 couldn't be checked\./);
+    expect(screen.getByRole("heading", { name: /^On the schedule, doctor not confirmed/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Couldn't check yet/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: /^Couldn't check 4$/ })).toBeInTheDocument();
+  });
+
+  it("keeps 'yet' for a read a later one could still answer", () => {
+    render(<CallbackScreen view={callbackView({ own: [FAILED_READ], samples: [], nowMs: NOW })} />);
+    expect(screen.getByText(/^Checked /).textContent).toMatch(/1 couldn't be checked yet\./);
+    expect(screen.getByRole("heading", { name: /^Couldn't check yet/ })).toBeInTheDocument();
+  });
+
+  it("says no 'yet' in the headline when only reset bookings are left", () => {
+    render(<CallbackScreen view={callbackView({ own: [resetOf("r1")], samples: [], nowMs: NOW })} />);
+    const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+    expect(h1).toMatch(/1 booking couldn't be checked\./);
+    expect(h1).not.toMatch(/yet/);
   });
 });

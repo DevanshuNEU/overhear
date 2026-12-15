@@ -47,6 +47,8 @@ export type RunDueOptions = {
    * this (a runner with no notion of keys).
    */
   keysStamp?: string | null;
+  /** True when the keys are the published test-database keys. Stamped on each check at its first read. */
+  testDatabase?: boolean;
   /** Asked before each read: true stops the run at once, so no further read is made. The checks not yet reached are left as they are. */
   shouldStop?: () => boolean | Promise<boolean>;
 };
@@ -102,6 +104,12 @@ export async function runDue(store: CheckStore, reader: ScheduleReader, now: num
         const evidence = await readOnce(current, reader);
         summary.read += 1;
         current = next(current, { type: "read", evidence }, clock()).file;
+        // Each conclusive read is marked with the keys that made it. The first one also decides, for good, whether this check belongs
+        // to the shared test database: a read that could not be made (a timeout, a 429) says nothing about which database it was.
+        if (options.testDatabase !== undefined && evidence.outcome !== "could_not_read") {
+          const marks = [...(current.readsTestDb ?? []).filter((m) => m.readAtMs !== evidence.readAtMs), { readAtMs: evidence.readAtMs, testDb: options.testDatabase }].slice(-250);
+          current = { ...current, readsTestDb: marks, ...(current.testDb === undefined ? { testDb: options.testDatabase } : {}) };
+        }
         // The samples of an absence are stamped with the keys they were read under.
         if (keyed && current.absentSamples.length > 0 && (current.absentKeys ?? null) !== stamp) {
           current = { ...current, absentKeys: stamp ?? undefined };

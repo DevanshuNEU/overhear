@@ -1,6 +1,7 @@
 // What the call list works out from a pull's rows, apart from how it looks: counts, which rows go on top, and
 // how a call's time reads. Pure, so each rule has a test of its own.
 import type { PullRow } from "@/pull/pull";
+import { zoneLabel } from "@/lib/zone-label";
 import { VERDICTS, type Verdict } from "@/report/schema";
 
 export type Counts = {
@@ -16,14 +17,17 @@ export type Counts = {
   errored: number;
   /** Calls still waiting for their turn. */
   pending: number;
+  /** Calls whose booking Overhear is still looking up on the clinic's schedule: no verdict yet, so they are in no verdict count. */
+  checking: number;
 };
 
 export function countRows(rows: PullRow[]): Counts {
-  const counts: Counts = { total: rows.length, failed: 0, needsReview: 0, passed: 0, nothingDone: 0, noContent: 0, errored: 0, pending: 0 };
+  const counts: Counts = { total: rows.length, failed: 0, needsReview: 0, passed: 0, nothingDone: 0, noContent: 0, errored: 0, pending: 0, checking: 0 };
   for (const row of rows) {
     if (row.state === "pending") counts.pending++;
     else if (row.state === "no_content") counts.noContent++;
     else if (row.state === "error") counts.errored++;
+    else if (row.checking === true) counts.checking++;
     else if (row.verdict === "failed") counts.failed++;
     else if (row.verdict === "needs_review") counts.needsReview++;
     else if (row.verdict === "nothing_done") counts.nothingDone++;
@@ -67,7 +71,8 @@ export function filterRows(rows: PullRow[], filter: Filter): PullRow[] {
 /** A call's start as "Nov 6, 15:42" in the reader's zone (or the one given). With `named`, the zone is said too: "Nov 6, 15:42 UTC". Null when the time cannot be printed. */
 export function formatCallTime(ms: number, timeZone?: string, named = false): string | null {
   try {
-    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone, ...(named ? { timeZoneName: "short" as const } : {}) }).format(ms);
+    const text = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(ms);
+    return named ? `${text} ${zoneLabel(ms, timeZone)}` : text;
   } catch {
     return null;
   }

@@ -53,6 +53,7 @@ export const COULDNT_CHECK_WORDS = {
   providerUnknown: "Couldn't match the doctor's name to the schedule.",
   zoneDoubt: "The time zone is in doubt.",
   otherPatient: "The record on the schedule may belong to another patient.",
+  scheduleReset: "The schedule was reset after the call, so Overhear can't tell.",
   recordChanged: "The record changed after the call.",
   noRecord: "The call gave no booking number to look up.",
   oldRecord: "The booking number points to a record made before the call.",

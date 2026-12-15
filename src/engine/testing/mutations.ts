@@ -739,6 +739,7 @@ export const GAP_CODES_NOT_EMITTED: Readonly<Partial<Record<GapCode, string>>> =
   changed_after_call: "The booked_on_schedule contract raises it, and only when a case supplies schedule reads. No mutation does yet (OVE-115).",
   patient_uncertain: "The booked_on_schedule contract raises it, and only when a case supplies schedule reads. No mutation does yet (OVE-115).",
   old_record_id: "The booked_on_schedule contract raises it, and only when a case supplies schedule reads. No mutation does yet (OVE-115).",
+  schedule_reset: "The booked_on_schedule contract raises it, and only when a case supplies schedule reads. The schedule suite's small edits do (sm-absent-reset-*); no written case does.",
   schedule_provider_unknown: "The booked_on_schedule contract raises it, and only when a case supplies schedule reads and a provider list. The schedule suite's cases do (schedule-provider-*); the plain mutations here do not.",
 };
 

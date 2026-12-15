@@ -3,6 +3,7 @@
 // (a copy, or two exports of one call): both are kept, the second under the call id plus a short suffix from its file
 // name, and their rows say which file they came from. Opening the same file name again replaces that file's entry.
 // The store lives on `globalThis`, so it survives dev hot reloads.
+import { clinicZone } from "@/lib/zone-label";
 import type { PullRow } from "@/pull/pull";
 import { rowFor } from "@/pull/pull";
 import type { CallReport } from "@/report/schema";
@@ -84,7 +85,7 @@ export function listFiles(): { rows: PullRow[]; problems: FileProblem[] } {
   for (const e of held) shared.set(e.report.callId, (shared.get(e.report.callId) ?? 0) + 1);
   const rows = held.map((e) => {
     const row = rowFor({ callId: e.key, startedAt: e.report.evidence.callStartMs ?? 0, durationMs: e.report.evidence.callFields.duration_ms ?? null, callStatus: "ended", agentId: null, dataStorageSetting: null }, { kind: "report", report: e.report });
-    return { ...row, platform: e.report.platform, timeZone: e.report.policy.schedule?.practiceTz ?? e.report.timezone, ...((shared.get(e.report.callId) ?? 0) > 1 ? { file: e.file } : {}) };
+    return { ...row, platform: e.report.platform, timeZone: clinicZone(e.report), ...((shared.get(e.report.callId) ?? 0) > 1 ? { file: e.file } : {}) };
   });
   return { rows: rows.sort((a, b) => b.startedAt - a.startedAt), problems: [...s.problems] };
 }

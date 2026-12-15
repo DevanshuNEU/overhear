@@ -1,9 +1,10 @@
 // What the "Patients to call back" page says, worked out from callbackList: the headline, the status line and the words for
 // each row's call time. Pure: the clock and the sample ids come in. The page itself (src/app/callbacks) only lays this out.
+import { clinicZone, zoneLabel } from "@/lib/zone-label";
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
 import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
-import { callbackList, isPromiseKind, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
+import { callbackList, isPromiseKind, visitInZone, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -13,6 +14,8 @@ export const PAGE_WORDS = {
   skipToMain: "Skip to the list",
   listHeading: "Patients to call back",
   couldntCheckHeading: "Couldn't check yet",
+  cantTellHeading: "Couldn't check",
+  doctorHeading: "On the schedule, doctor not confirmed",
   told: "Told",
   patientCalled: "Patient called",
   schedule: "Schedule",
@@ -42,11 +45,14 @@ export const PAGE_WORDS = {
   allGood: (n: number) => `All ${n} ${plural(n, "booking", "bookings")} from these calls ${plural(n, "is", "are")} on the schedule.`,
   noOneHead: "No one needs a call back.",
   needHead: (n: number) => `${n} ${plural(n, "patient needs", "patients need")} a call back.`,
-  couldntMore: (n: number) => ` ${n} ${plural(n, "booking", "bookings")} couldn't be checked yet.`,
+  /** "yet" only for what a later read could still answer; a reset is permanent. */
+  couldntMore: (n: number, cant = 0) =>
+    `${n > 0 ? ` ${n} ${plural(n, "booking", "bookings")} couldn't be checked yet.` : ""}${cant > 0 ? ` ${cant} ${plural(cant, "booking", "bookings")} couldn't be checked.` : ""}`,
   firstVisit: (when: string) => ` The first visit is ${when}.`,
   checked: (when: string) => `Checked ${when}.`,
   onSchedule: (on: number, total: number) => `${on} of ${total} ${plural(total, "booking", "bookings")} from these calls ${plural(on, "is", "are")} on the schedule.`,
   couldntStatus: (n: number) => `${n} couldn't be checked yet.`,
+  cantTellStatus: (n: number) => `${n} couldn't be checked.`,
   /** Everyone left on the list has been dealt with; some rows are closed. */
   noOneElseHead: "No one else needs a call back.",
   rebookingsWaiting: (n: number) => ` ${n} ${plural(n, "rebooking is", "rebookings are")} waiting for the schedule.`,
@@ -69,6 +75,10 @@ export type CallbackView = {
   status: string;
   rows: ViewRow[];
   couldntCheck: ViewCouldnt[];
+  /** Could not be checked, for good (the schedule was reset after the call). */
+  cantTell: ViewCouldnt[];
+  /** On the schedule, with the doctor not confirmed. */
+  doctorUnconfirmed: ViewCouldnt[];
   /** Built-in sample calls are part of the list, so the page says whose calls these are. */
   hasSamples: boolean;
   /** "Checked 7:02 AM." when the status line says so; the front desk's actions rebuild the status line from it. */
@@ -113,7 +123,8 @@ export function visitWords(visit: Visit, nowMs: number, tz: string): string | nu
   return visit.time ? `${day} at ${clock(visit.time)}` : day;
 }
 
-const practiceTz = (r: CallReport): string => r.policy.schedule?.practiceTz ?? r.timezone;
+/** The zone every time on this page is shown in: the clinic's (the policy's timezone), never the database stamp zone. */
+const practiceTz = (r: CallReport): string => clinicZone(r);
 
 function fmt(ms: number, tz: string, opts: Intl.DateTimeFormatOptions): string {
   try {
@@ -123,18 +134,18 @@ function fmt(ms: number, tz: string, opts: Intl.DateTimeFormatOptions): string {
   }
 }
 
-/** "Thu 4:12 PM" for a call in the last week, "Thu, Nov 12, 4:12 PM" for an older one, with the year when it is not this year. */
+/** "Thu 4:12 PM PT" for a call in the last week, "Thu, Nov 12, 4:12 PM PT" for an older one, with the year when it is not this year. The zone is the clinic's. */
 export function calledWords(ms: number, tz: string, nowMs: number): string {
-  const time = fmt(ms, tz, { hour: "numeric", minute: "2-digit" });
+  const time = `${fmt(ms, tz, { hour: "numeric", minute: "2-digit" })} ${zoneLabel(ms, tz)}`;
   const age = nowMs - ms;
   if (age >= 0 && age < 6 * 86_400_000) return `${fmt(ms, tz, { weekday: "short" })} ${time}`;
   const sameYear = fmt(ms, tz, { year: "numeric" }) === fmt(nowMs, tz, { year: "numeric" });
   return `${fmt(ms, tz, sameYear ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })}, ${time}`;
 }
 
-/** "7:02 AM" when the read was today, else with its day. */
+/** "7:02 AM PT" when the read was today, else with its day. The zone is the clinic's. */
 function checkedWords(ms: number, tz: string, nowMs: number): string {
-  const time = fmt(ms, tz, { hour: "numeric", minute: "2-digit" });
+  const time = `${fmt(ms, tz, { hour: "numeric", minute: "2-digit" })} ${zoneLabel(ms, tz)}`;
   const day = (t: number) => fmt(t, tz, { year: "numeric", month: "numeric", day: "numeric" });
   if (day(ms) === day(nowMs)) return time;
   const sameYear = fmt(ms, tz, { year: "numeric" }) === fmt(nowMs, tz, { year: "numeric" });
@@ -152,16 +163,21 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, che
   const list = callbackList({ reports, nowMs, ...(desk ? { desk } : {}), ...(meta ? { meta } : {}), ...(checking ? { checking } : {}), ...(notConnected ? { notConnected } : {}) });
   const tzOf = new Map(reports.map((r) => [r.callId, practiceTz(r)] as const));
   const tzFor = (callId: string) => tzOf.get(callId) ?? "UTC";
+  // A row's visit is a wall time in the practice's zone (the schedule's own); every time on the page is the clinic's, so it is moved there first.
+  const dbTzOf = new Map(reports.map((r) => [r.callId, r.policy.schedule?.practiceTz ?? r.timezone] as const));
   const called = (ms: number | null, callId: string) => (ms === null ? {} : { calledText: calledWords(ms, tzFor(callId), nowMs) });
 
   const rows: ViewRow[] = list.rows.map((r) => {
     const sample = sampleIds.has(r.callId);
     const { urgency, ...rest } = r;
-    const when = !sample && r.visit ? visitWords(r.visit, nowMs, tzFor(r.callId)) : null;
+    const when = !sample && r.visit ? visitWords(visitInZone(r.visit, dbTzOf.get(r.callId) ?? tzFor(r.callId), tzFor(r.callId)), nowMs, tzFor(r.callId)) : null;
     const edit = sample && sampleEdits?.[r.callId] ? (r.kind === "booking_failed" ? PAGE_WORDS.editedFailed : sampleEdits[r.callId]) : undefined;
     return { ...rest, ...(!sample && urgency ? { urgency } : {}), sample, ...(edit ? { edit } : {}), ...called(r.calledAtMs, r.callId), ...(when ? { whenText: when } : {}) };
   });
-  const couldntCheck: ViewCouldnt[] = list.couldntCheck.map((r) => ({ ...r, sample: sampleIds.has(r.callId), ...(sampleIds.has(r.callId) && sampleEdits?.[r.callId] ? { edit: sampleEdits[r.callId] } : {}), ...called(r.calledAtMs, r.callId) }));
+  const toCouldnt = (r: CouldntCheck): ViewCouldnt => ({ ...r, sample: sampleIds.has(r.callId), ...(sampleIds.has(r.callId) && sampleEdits?.[r.callId] ? { edit: sampleEdits[r.callId] } : {}), ...called(r.calledAtMs, r.callId) });
+  const couldntCheck: ViewCouldnt[] = list.couldntCheck.map(toCouldnt);
+  const cantTell: ViewCouldnt[] = list.cantTell.map(toCouldnt);
+  const doctorUnconfirmed: ViewCouldnt[] = list.doctorUnconfirmed.map(toCouldnt);
 
   const { counts } = list;
   // The status line's zone: the practice of the newest call.
@@ -170,12 +186,12 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, che
 
   // With only sample calls shown, a read time says nothing about this clinic's morning: keep the counts only.
   const checkedText = list.checkedAtMs !== null && own.length > 0 ? PAGE_WORDS.checked(checkedWords(list.checkedAtMs, statusTz, nowMs)) : undefined;
-  const base = { rows, couldntCheck, status: statusOf(checkedText, counts, 0), hasSamples: sampleIds.size > 0, counts, closed: [], ...(checkedText ? { checkedText } : {}) };
+  const base = { rows, couldntCheck, cantTell, doctorUnconfirmed, status: statusOf(checkedText, counts, 0), hasSamples: sampleIds.size > 0, counts, closed: [], ...(checkedText ? { checkedText } : {}) };
 
   if (reports.length === 0) return { ...base, state: "no_calls", headline: PAGE_WORDS.noCallsHead, more: PAGE_WORDS.noCallsMore };
   if (counts.checked === 0 && counts.needCallback === 0) return { ...base, state: "no_bookings", headline: PAGE_WORDS.noBookingsHead, more: "", status: "" };
-  if (counts.needCallback === 0 && counts.couldntCheck === 0) return { ...base, state: "all_good", headline: PAGE_WORDS.allGood(counts.checked), more: "" };
-  if (counts.needCallback === 0) return { ...base, state: "list", headline: PAGE_WORDS.noOneHead, more: PAGE_WORDS.couldntMore(counts.couldntCheck) };
+  if (counts.needCallback === 0 && counts.couldntCheck === 0 && counts.cantTell === 0 && counts.doctorUnconfirmed === 0) return { ...base, state: "all_good", headline: PAGE_WORDS.allGood(counts.checked), more: "" };
+  if (counts.needCallback === 0) return { ...base, state: "list", headline: PAGE_WORDS.noOneHead, more: PAGE_WORDS.couldntMore(counts.couldntCheck, counts.cantTell) };
 
   // The first visit counts only calls that are not samples: a sample's visit is long past and says nothing about today.
   // Past visits sort first in the list, so skip any whose time has gone and take the soonest still to come.
@@ -192,6 +208,7 @@ function statusOf(checkedText: string | undefined, counts: CallbackCounts, reboo
   if (rebooked > 0) parts.push(PAGE_WORDS.rebookedStatus(rebooked));
   if (rebookedByDesk > 0) parts.push(PAGE_WORDS.rebookedByDeskStatus(rebookedByDesk));
   if (counts.couldntCheck > 0) parts.push(PAGE_WORDS.couldntStatus(counts.couldntCheck));
+  if (counts.cantTell > 0) parts.push(PAGE_WORDS.cantTellStatus(counts.cantTell));
   return parts.join(" ");
 }
 
@@ -217,6 +234,7 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
   const rebooked = closed.filter((c) => isWaitingStatus(c.how as RowStatus) && isChecked(c.row)).length;
   const when = rows.find((r) => r.whenText)?.whenText;
   const cc = view.counts.couldntCheck;
+  const cant = view.counts.cantTell;
   let headline: string;
   let more: string;
   if (need > 0) {
@@ -224,10 +242,10 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
     more = when ? PAGE_WORDS.firstVisit(when) : "";
   } else if (closed.length > 0) {
     headline = PAGE_WORDS.noOneElseHead;
-    more = `${rebooked > 0 ? PAGE_WORDS.rebookingsWaiting(rebooked) : ""}${cc > 0 ? PAGE_WORDS.couldntMore(cc) : ""}`;
+    more = `${rebooked > 0 ? PAGE_WORDS.rebookingsWaiting(rebooked) : ""}${cc + cant > 0 ? PAGE_WORDS.couldntMore(cc, cant) : ""}`;
   } else {
     headline = PAGE_WORDS.noOneHead;
-    more = cc > 0 ? PAGE_WORDS.couldntMore(cc) : "";
+    more = cc + cant > 0 ? PAGE_WORDS.couldntMore(cc, cant) : "";
   }
   // A rebooked row that is not looked up (a sample) has no recheck to report on, so the status line counts it as the desk's word.
   const rebookedByDesk = closed.filter((c) => isWaitingStatus(c.how as RowStatus) && !isChecked(c.row)).length;

@@ -15,7 +15,7 @@ describe("formatClock", () => {
 describe("formatStarted", () => {
   it("prints the date and time in the report's own timezone", () => {
     expect(formatStarted(1790205241776, "UTC")).toBe("Sep 23, 2026, 11:14 PM UTC");
-    expect(formatStarted(1790205241776, "America/New_York")).toMatch(/Sep 23, 2026, 7:14 PM (EDT|GMT-4)/);
+    expect(formatStarted(1790205241776, "America/New_York")).toBe("Sep 23, 2026, 7:14 PM ET");
   });
   it("can leave the zone name off, so the page names it once", () => {
     expect(formatStarted(1790205241776, "America/New_York", false)).toBe("Sep 23, 2026, 7:14 PM");

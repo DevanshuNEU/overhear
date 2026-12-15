@@ -182,7 +182,7 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
   const focusNext = useRef<{ key: string } | { done: true } | null>(null);
   const uid = useId();
 
-  const keys = useMemo(() => [...view.rows, ...view.couldntCheck].map((r) => r.key), [view]);
+  const keys = useMemo(() => [...view.rows, ...view.doctorUnconfirmed, ...view.couldntCheck, ...view.cantTell].map((r) => r.key), [view]);
   useEffect(() => {
     let live = true;
     void store.load(keys).then((loaded) => {

@@ -1,5 +1,6 @@
 // One finding: the sentence the engine wrote, the caller's request when there is one, then the
 // said | did rows, then the compared details. Every lane is built from the finding's own seqs.
+import { policyZone } from "@/lib/zone-label";
 import { useId } from "react";
 import type { ContractId, Detection, Evidence, Finding, Policy } from "@/report/schema";
 import { citedClaims } from "./claims";
@@ -70,7 +71,7 @@ export function FindingBlock({
         detections={claims}
         markClass={MARK_CLASS[finding.result]}
         showEmptyDid
-        tz={policy?.schedule?.practiceTz}
+        tz={policyZone(policy)}
         didLead={didLead}
         hideWholeTurn={hideWholeTurn}
         jump={!hideShowInCall}

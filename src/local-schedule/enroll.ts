@@ -82,7 +82,7 @@ export async function enrollChecks(store: CheckStore, reports: CallReport[], now
           continue;
         }
         // providersTracked: this check is meant to be judged with the doctor list taken when it stops (see rejudge.ts providersForCall).
-        const file: CheckFile = { ...newCheck({ callId: report.callId, forSeq, ref, practiceTz: config.practiceTz, callEndMs: end, settleMs: config.settleMs, visitDate: visitDateFor(report, forSeq), nowMs }), providersTracked: true };
+        const file: CheckFile = { ...newCheck({ callId: report.callId, forSeq, ref, practiceTz: config.practiceTz, callEndMs: end, settleMs: config.settleMs, visitDate: visitDateFor(report, forSeq), nowMs }), providersTracked: true, ...(report.evidence.callStartMs !== null ? { callStartMs: report.evidence.callStartMs } : {}) };
         try {
           await store.save(file);
         } catch (err) {

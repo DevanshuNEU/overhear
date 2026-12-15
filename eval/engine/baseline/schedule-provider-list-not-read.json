@@ -369,7 +369,7 @@
           "said": [
             8
           ],
-          "text": "Couldn't check the practice schedule: the agent named Dr. Osei, and the practice's provider list could not be read (the schedule did not answer in time), so we can't tell whether the booking is under that provider."
+          "text": "The booking is on the schedule at the booked time. Couldn't check the doctor: the agent named Dr. Osei, and the practice's provider list could not be read (the schedule did not answer in time), so we can't tell whether the booking is under that provider."
         }
       ],
       "result": "unverified"

@@ -236,6 +236,17 @@ describe("when the pull is done", () => {
     expect(h1()).toHaveTextContent("2 of 6 calls failed.");
   });
 
+  it("does not count a call still being checked on the schedule as Passed: it has its own Checking count", async () => {
+    const checkingRow = (i: number) => row(i, { state: "report", checking: true, headline: PASSED_LINE });
+    fakeServer([done([failedRow(1), passedRow(2), checkingRow(3), checkingRow(4), checkingRow(5), checkingRow(6)])]);
+    renderList();
+    const summary = await screen.findByLabelText(LIST_WORDS.summaryLabel);
+    expect(summary).toHaveTextContent(`${VERDICT_LABEL.passed} 1`);
+    expect(summary).toHaveTextContent(`4 ${LIST_WORDS.checking}`);
+    expect(h1()).toHaveTextContent("1 of 2 calls failed.");
+    expect(screen.getByText(LIST_WORDS.stillChecking(4))).toBeInTheDocument();
+  });
+
   it("counts calls with no transcript and calls that did not load, so the counts add up", async () => {
     fakeServer([done([failedRow(1), noContentRow(2), noContentRow(3), errorRow(4)])]);
     renderList();

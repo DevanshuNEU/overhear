@@ -35,6 +35,8 @@ export const GAP_CODES = [
   // A provider was told to the caller and the schedule's provider can't be checked against it: the list was not read, the
   // name fits no provider or several, or the row has none. Added after the first schedule release (see ScheduleProvidersSchema).
   "schedule_provider_unknown",
+  // The schedule was reset after the call (a shared test database): the record is gone with its history, so "never made" cannot be told.
+  "schedule_reset",
 ] as const;
 // The gap codes of the practice-schedule check. They belong to booked_on_schedule alone.
 export const SCHEDULE_GAPS = [
@@ -47,6 +49,7 @@ export const SCHEDULE_GAPS = [
   "patient_uncertain",
   "old_record_id",
   "schedule_provider_unknown",
+  "schedule_reset",
 ] as const satisfies readonly (typeof GAP_CODES)[number][];
 export const RESULTS = ["violated", "passed", "unverified", "not_applicable", "not_run"] as const;
 export const VERDICTS = ["failed", "needs_review", "passed", "nothing_done"] as const;
@@ -205,6 +208,10 @@ const ProviderName = z
   .max(80)
   .regex(/\S/, "must not be blank")
   .regex(/^[^\p{C}]*$/u, "must not hold control or invisible characters");
+/** A booking made after the call, as the reset rule compares it: its record number, when it was entered, and the clock that stamp came with. */
+export const LaterRecordSchema = z.strictObject({ id: z.string().regex(/^\d{1,15}$/), createdAtMs: z.number(), clock: z.enum(["offset_verified", "offset_unverified"]) });
+export type LaterRecord = z.infer<typeof LaterRecordSchema>;
+
 export const ScheduleProvidersSchema = z.discriminatedUnion("status", [
   z.strictObject({
     v: z.literal(1),
@@ -454,6 +461,9 @@ export const CallReportSchema = z
         source: z.enum(SCHEDULE_SOURCES),
         // Absent in a report made before the provider check: the check did not run (see ScheduleProvidersSchema).
         providers: ScheduleProvidersSchema.optional(),
+        // Present only when the reset rule ran (the shared test database). The records it compared with, so a replay gives the same answer.
+        sharedTestDatabase: z.literal(true).optional(),
+        laterRecords: z.array(LaterRecordSchema).max(200).optional(),
       })
       .optional(),
     detections: z.array(DetectionSchema),

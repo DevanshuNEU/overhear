@@ -1,5 +1,6 @@
 // The call, in order, with threads: a rail for each finding that needs attention runs through the
 // items it rests on, and every item a finding cites carries a tag that links back to that finding.
+import { policyZone } from "@/lib/zone-label";
 import { useId } from "react";
 import type { CallReport, Detection } from "@/report/schema";
 import { BACKEND_LOG_TAG, HEADING, ORDER_NOTE, SPEAKER_LABEL, tagResultSuffix } from "@/report/labels";
@@ -146,7 +147,7 @@ export function CallTimeline({ report }: { report: CallReport }) {
   const id = useId();
   const threads = threadsOf(report);
   const columns = railColumns(threads);
-  const rows = timelineRows(report.evidence, report.policy.schedule?.practiceTz);
+  const rows = timelineRows(report.evidence, policyZone(report.policy));
   const marks = railMarks(threads, rows.map((r) => r.seqs));
   const tagged = threads.filter(needsAttention);
   // Each turn is read once: its tags, claim quotes and spoken numbers. The switch shows only when some number was changed.

@@ -1,5 +1,6 @@
 // What the row actions on the "Patients to call back" list say. No accounts exist yet, so nothing names a person who called:
-// "You're calling", "Left a message at 8:05 AM". No dashes of any width.
+// "You're calling", "Left a message at 8:05 AM ET". No dashes of any width.
+import { zoneLabel } from "@/lib/zone-label";
 
 export const DESK_WORDS = {
   call: "I'll call",
@@ -75,7 +76,7 @@ export const DESK_WORDS = {
   },
 } as const;
 
-/** "8:05 AM" in the browser's own zone: the front desk's clock. */
+/** "8:05 AM ET" in the browser's own zone, named: the front desk's clock. */
 export function clockWords(ms: number): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms);
+  return `${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms)} ${zoneLabel(ms)}`;
 }

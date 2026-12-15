@@ -17,10 +17,11 @@ import { createOpenDentalReader, resetGatesForTests } from "@/schedule/opendenta
 import { fileNameFor, listChecks, localCheckStore } from "@/schedule/store";
 import { enrollChecks } from "./enroll";
 import { serverClockFor } from "@/schedule/read-helpers";
-import type { CheckFile } from "@/schedule/check-file";
+import { CheckFileSchema, type CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
-import { providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
+import { laterRecordsFor, waitingOnLater } from "./reset";
+import { heldForReset, inFlight, providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -697,7 +698,7 @@ describe("providersForCall for a stopped call", () => {
   });
 
   it("loads a file made before the flag existed", async () => {
-    const { CheckFileSchema } = await import("@/schedule/check-file");
+
     const old = JSON.parse(JSON.stringify(stopped()));
     delete old.providersTracked;
     expect(CheckFileSchema.parse(old).providersTracked).toBeUndefined();
@@ -823,5 +824,295 @@ describe("a save that fails once", () => {
     await scheduleTick(deps({ store: flaky }));
     expect(verdictOf()).toBe("passed");
     expect(row(pullId)).toMatchObject({ verdict: "passed" });
+  });
+});
+
+describe("a reset shared test database", () => {
+  // Open Dental's published test keys: the one database that is reset without notice.
+  const TEST_KEYS = { developerKey: "NFF6i0KrXrxDkZHt", customerKey: "VzkmZEaUWOjnQX2z" };
+  const testDeps = () => deps({ keys: async () => TEST_KEYS });
+
+  beforeEach(() => {
+    fake = createFakeOpenDental({ now: clock.now, ...TEST_KEYS });
+    fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" }), providerRow(4, { FName: "Samuel", LName: "Osei" })]);
+  });
+
+  /** Runs the ghost call up to the tick just before it settles. `between` runs before that last tick. */
+  async function ghostCall(d: TickDeps = testDeps(), between: () => Promise<void> = async () => undefined) {
+    const pullId = await pullOne();
+    await scheduleTick(d);
+    clock.advance(40_000);
+    await scheduleTick(d);
+    clock.advance(16_000);
+    await scheduleTick(d);
+    clock.advance(31_000);
+    await between();
+    await scheduleTick(d);
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.state).toBe("ghost");
+    return pullId;
+  }
+  /** A later call's booking that was seen on the schedule, as its check file holds it. */
+  const laterBooking = (ref: string, over: Partial<CheckFile> = {}, enteredAtMs = END + 3_600_000 + 1_000): CheckFile => {
+    const base = newCheck({ callId: "call_later", forSeq: 1, ref, practiceTz: "America/Los_Angeles", callEndMs: END + 3_600_000, settleMs: 60_000, visitDate: null, nowMs: END + 3_600_000 });
+    const found = {
+      kind: "schedule_read" as const,
+      source: "opendental" as const,
+      via: "by_id" as const,
+      ref,
+      forSeq: 1,
+      clock: "offset_verified" as const,
+      readAtMs: END + 3_700_000,
+      outcome: "found" as const,
+      reason: null,
+      serverTimeMs: null,
+      row: { id: ref, patientRef: "9", status: "Scheduled", active: true, startLocal: null, startOffsetMinutes: null, createdAtMs: enteredAtMs, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null },
+      history: { status: "not_read" as const },
+    };
+    return { ...base, state: "on_schedule", reads: [found], lastReadAtMs: found.readAtMs, testDb: true, callStartMs: END + 3_600_000 - 60_000, ...over };
+  };
+  const finding = () => {
+    const out = getOutcome(CALL)?.outcome;
+    return out?.kind === "report" ? out.report.results.flatMap((r) => r.findings).find((f) => f.gaps.includes("schedule_reset")) : undefined;
+  };
+
+  it("reads Couldn't check, never Failed, when a booking made after the call holds a lower number, and saves the proof", async () => {
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("63")));
+    expect(verdictOf()).toBe("needs_review");
+    expect(finding()?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
+    const out = getOutcome(CALL)?.outcome;
+    expect(out?.kind === "report" ? out.report.schedule : undefined).toMatchObject({ sharedTestDatabase: true, laterRecords: [{ id: "63", clock: "offset_verified" }] });
+    // The check keeps its frozen copy.
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle?.records.map((r) => r.id)).toEqual(["63"]);
+  });
+
+  it("never flips a settled call: a lower booking that shows up after it settled changes nothing", async () => {
+    await ghostCall();
+    expect(verdictOf()).toBe("failed");
+    await localCheckStore.save(laterBooking("63"));
+    clock.advance(60_000);
+    await scheduleTick(testDeps());
+    await rejudgeStored([CALL], clock.now());
+    expect(verdictOf()).toBe("failed");
+    expect(finding()).toBeUndefined();
+  });
+
+  it("does not read a later booking under other keys as a reset: on a real clinic's keys the rule does not exist", async () => {
+    fake = createFakeOpenDental({ now: clock.now, ...KEYS });
+    fake.setProviders([providerRow(3, { FName: "Priya", LName: "Nair" })]);
+    await ghostCall(deps(), () => localCheckStore.save(laterBooking("63")));
+    expect(verdictOf()).toBe("failed");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.testDb).toBe(false);
+    // Never held on a real clinic's keys: not Checking, and no copy to wait for.
+    expect(pulledChecking().has(CALL)).toBe(false);
+  });
+
+  it("still reads Failed when the later booking holds a higher number: a real clinic", async () => {
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("9000")));
+    expect(verdictOf()).toBe("failed");
+  });
+
+  it("live order: the old calls settle first and the newer booking is read a tick later, so they read Checking and then Couldn't check, never Failed", async () => {
+    // The newer call's check exists but has had no read yet (its settle time is far off), so nobody can say it is not a reset.
+    const waiting = newCheck({ callId: "call_later", forSeq: 1, ref: "63", practiceTz: "America/Los_Angeles", callEndMs: END + 3_600_000, settleMs: 60_000, visitDate: null, nowMs: END });
+    const pullId = await ghostCall(testDeps(), () => localCheckStore.save({ ...waiting, callStartMs: END + 3_540_000 }));
+    // The ghost has settled with two absent reads and no history, and is held: Checking, no verdict, no frozen copy.
+    const held = (await listChecks()).checks.find((c) => c.callId === CALL)!;
+    expect(held.testDb).toBe(true);
+    expect(held.resetAtSettle).toBeUndefined();
+    expect(pulledChecking().has(CALL)).toBe(true);
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    // Another tick with the newer booking still unread changes nothing: still Checking.
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).not.toBe("failed");
+    // The newer booking's first read lands (found, entered after the call). The next tick freezes the copy and the call settles.
+    await localCheckStore.save(laterBooking("63"));
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("needs_review");
+    expect(finding()?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle?.records.map((r) => r.id)).toEqual(["63"]);
+  });
+
+  it("a failed first read of the newer booking does not release the hold: the retry finds it, and the call ends as a reset, never Failed", async () => {
+    // The newer call's check goes through the real reader path (runDue). Its first read fails (the connection drops); the retry finds 63.
+    const later = newCheck({ callId: "call_later", forSeq: 1, ref: "63", practiceTz: "America/Los_Angeles", callEndMs: END + 30_000, settleMs: 60_000, visitDate: null, nowMs: END });
+    const pullId = await ghostCall(testDeps(), async () => {
+      await localCheckStore.save({ ...later, callStartMs: END + 20_000 });
+      fake.upsert(appointmentRow(63, { ProvNum: 3, AptDateTime: "2026-12-15 11:00:00 -08:00", SecDateTEntry: "2026-12-14 07:05:00 -08:00", DateTStamp: "2026-12-14 07:05:00 -08:00" }));
+      fake.script("network");
+    });
+    const newer = (await listChecks()).checks.find((c) => c.callId === "call_later")!;
+    // Its first read failed: a read was made, and it is a retry, not an answer.
+    expect(newer.reads.map((r) => r.outcome)).toEqual(["could_not_read"]);
+    expect(newer.retry).not.toBeNull();
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle).toBeUndefined();
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    // The retry comes a minute later and finds 63: the call settles as a reset.
+    clock.advance(61_000);
+    await scheduleTick(testDeps());
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("needs_review");
+    expect(finding()?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle?.records.map((r) => r.id)).toEqual(["63"]);
+  });
+
+  it("with no Open Dental keys saved a held call is frozen anyway, so it does not read Failed later on a stale wait", async () => {
+    const waiting = newCheck({ callId: "call_later", forSeq: 1, ref: "63", practiceTz: "America/Los_Angeles", callEndMs: END + 3_600_000, settleMs: 60_000, visitDate: null, nowMs: END });
+    const pullId = await ghostCall(testDeps(), () => localCheckStore.save({ ...waiting, callStartMs: END + 3_540_000 }));
+    expect(row(pullId)).toMatchObject({ checking: true });
+    // The keys are removed: nothing can be read, so nothing newer will be read either.
+    clock.advance(20_000);
+    await scheduleTick(deps({ keys: async () => { throw new Error("no keys"); } }));
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle).toEqual({ records: [] });
+    // Settled now, as any stopped call is, and it stays so when the keys come back: nothing is left to wait for.
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("failed");
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect(verdictOf()).toBe("failed");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle).toEqual({ records: [] });
+  });
+
+  it("a held call with nothing newer waiting is frozen on the next tick, and reads as it always did", async () => {
+    const pullId = await ghostCall();
+    const frozen = (await listChecks()).checks.find((c) => c.callId === CALL)!;
+    // A save that failed once would have left it like this: stopped, test database, no copy.
+    await localCheckStore.save({ ...frozen, resetAtSettle: undefined });
+    await rejudgeStored([CALL], clock.now());
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle).toEqual({ records: [] });
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("failed");
+  });
+
+  it("a later call that only looked up an older appointment is not evidence: that record was entered before the call began", async () => {
+    // The record was entered a day before the later call started, so that call's own result is old_record_id.
+    await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("63", {}, END - 86_400_000)));
+    expect(verdictOf()).toBe("failed");
+  });
+});
+
+describe("laterRecordsFor", () => {
+  const base = (id: string, over: Partial<CheckFile> = {}): CheckFile => ({ ...newCheck({ callId: id, forSeq: 1, ref: "5001", practiceTz: "America/Los_Angeles", callEndMs: END, settleMs: 60_000, visitDate: null, nowMs: END }), testDb: true, callStartMs: END - 60_000, ...over });
+  const found = (ref: string, createdAtMs: number | null, clock: "offset_verified" | "offset_unverified" = "offset_verified") => ({
+    kind: "schedule_read" as const, source: "opendental" as const, via: "by_id" as const, ref, forSeq: 1, clock, readAtMs: END + 1, outcome: "found" as const, reason: null, serverTimeMs: null,
+    row: { id: ref, patientRef: "9", status: "Scheduled", active: true, startLocal: null, startOffsetMinutes: null, createdAtMs, createdOffsetMinutes: null, changedAtMs: null, changedOffsetMinutes: null, providerId: null, operatory: null },
+    history: { status: "not_read" as const },
+  });
+  const later = (id: string, ref: string, createdAtMs: number | null, over: Partial<CheckFile> = {}) => base(id, { ref, callEndMs: END + 3_600_000, callStartMs: END + 3_540_000, reads: [found(ref, createdAtMs)], ...over });
+  const own = base("call_own");
+
+  it("takes a later call's booking that was seen on the schedule, with its entry time and clock", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000)])).toEqual([{ id: "63", createdAtMs: END + 3_550_000, clock: "offset_verified" }]);
+  });
+
+  it("leaves out an earlier call, the same call, an unseen booking and one with no entry time", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { callEndMs: END - 1 })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { reads: [] })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", null)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_own", "63", END + 3_550_000)])).toEqual([]);
+  });
+
+  it("leaves out a check that is not on the test database", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: false })])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_550_000, { testDb: undefined })])).toEqual([]);
+  });
+
+  it("takes a row entered between own's end and the later call's start: A ends 12:00, row 63 made 12:05, B starts 12:10", () => {
+    const twelve = Date.UTC(2027, 0, 20, 20, 0, 0);
+    const a = { ...own, callEndMs: twelve };
+    const b = later("call_b", "63", twelve + 5 * 60_000, { callEndMs: twelve + 15 * 60_000, callStartMs: twelve + 10 * 60_000 });
+    expect(laterRecordsFor(a, [a, b])).toEqual([{ id: "63", createdAtMs: twelve + 5 * 60_000, clock: "offset_verified" }]);
+  });
+
+  it("leaves out a row that was already there when own ended, with the engine's margin (a day when the clock is not verified)", () => {
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", END + 1)])).toHaveLength(1);
+    const unverified = (at: number) => later("call_a", "63", at, { reads: [found("63", at, "offset_unverified")] });
+    expect(laterRecordsFor(own, [own, unverified(END + 86_400_000)])).toEqual([]);
+    expect(laterRecordsFor(own, [own, unverified(END + 86_400_001)])).toHaveLength(1);
+  });
+
+  it("keeps at most 200 rows, the lowest ids, so the reset decision is kept", () => {
+    const many = Array.from({ length: 250 }, (_, i) => later(`call_${i}`, String(1000 + i), END + 3_550_000 + i));
+    const out = laterRecordsFor(own, [own, ...many]);
+    expect(out).toHaveLength(200);
+    expect(out[0].id).toBe("1000");
+    expect(out.at(-1)!.id).toBe("1199");
+    // The file with those records is valid, so saving it cannot fail.
+    expect(CheckFileSchema.safeParse({ ...own, resetAtSettle: { records: out } }).success).toBe(true);
+  });
+
+  it("scheduleFor bounds the merged copies the same way", () => {
+    const rec = (i: number) => ({ id: String(1000 + i), createdAtMs: END + 9, clock: "offset_verified" as const });
+    const a = base("call_own", { forSeq: 1, resetAtSettle: { records: Array.from({ length: 150 }, (_, i) => rec(i)) } });
+    const b = base("call_own", { forSeq: 2, resetAtSettle: { records: Array.from({ length: 150 }, (_, i) => rec(i + 150)) } });
+    const out = scheduleFor([a, b], 0).laterRecords!;
+    expect(out).toHaveLength(200);
+    expect(out[0].id).toBe("1000");
+  });
+
+  it("uses the read each row came from: a clinic row read after a switch of keys is not test database evidence", () => {
+    const at = END + 3_550_000;
+    const row = (readAtMs: number) => ({ ...found("63", at), readAtMs });
+    const marked = (testDb: boolean, readAtMs = END + 1) => ({ readsTestDb: [{ readAtMs, testDb }] });
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(true))])).toHaveLength(1);
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(false))])).toEqual([]);
+    // Marks that do not include the read: unknown provenance is not test provenance.
+    expect(laterRecordsFor(own, [own, later("call_a", "63", at, marked(true, END + 99))])).toEqual([]);
+    // The check began on the test keys, then a clinic read replaced the row: only the test read counts.
+    const switched = later("call_a", "63", at, { reads: [row(END + 1), { ...row(END + 2), row: { ...row(END + 2).row, createdAtMs: at + 5 } }], readsTestDb: [{ readAtMs: END + 1, testDb: true }, { readAtMs: END + 2, testDb: false }] });
+    expect(laterRecordsFor(own, [own, switched])).toEqual([{ id: "63", createdAtMs: at, clock: "offset_verified" }]);
+  });
+
+  it("heldForReset: a stopped test database check with no copy yet, and nothing else", () => {
+    const stopped = { ...own, state: "ghost" as const };
+    expect(heldForReset(stopped)).toBe(true);
+    expect(heldForReset({ ...stopped, resetAtSettle: { records: [] } })).toBe(false);
+    expect(heldForReset({ ...stopped, testDb: false })).toBe(false);
+    expect(heldForReset({ ...stopped, testDb: undefined })).toBe(false);
+    expect(heldForReset({ ...own, state: "pending" as const })).toBe(false);
+    expect(inFlight({ ...own, state: "pending" as const })).toBe(true);
+  });
+
+  it("waitingOnLater: a failed read is not an answer, a found or absent one is", () => {
+    const failedRead = { ...found("63", END + 3_550_000), outcome: "could_not_read" as const, reason: "timeout" as const, row: null };
+    const withReads = (reads: CheckFile["reads"]) => base("call_a", { callEndMs: END + 3_600_000, reads });
+    expect(waitingOnLater(own, [own, withReads([failedRead])])).toBe(true);
+    expect(waitingOnLater(own, [own, withReads([failedRead, found("63", END + 3_550_000)])])).toBe(false);
+    expect(waitingOnLater(own, [own, withReads([{ ...found("63", null), outcome: "absent" as const, row: null }])])).toBe(false);
+  });
+
+  it("waitingOnLater: only a check made before the call stopped can hold it up", () => {
+    const stopped = { ...own, state: "ghost" as const, history: [{ atMs: END + 1_000, from: null, to: "ghost" as const, why: "x" }] };
+    const newer = (createdAtMs: number) => ({ ...base("call_a", { callEndMs: END + 3_600_000 }), createdAtMs });
+    expect(waitingOnLater(stopped, [stopped, newer(END + 1_000)])).toBe(true);
+    expect(waitingOnLater(stopped, [stopped, newer(END + 1_001)])).toBe(false);
+  });
+
+  it("waitingOnLater: a later call's check that has had no read yet", () => {
+    const unread = (id: string, over: Partial<CheckFile> = {}) => base(id, { callEndMs: END + 3_600_000, ...over });
+    expect(waitingOnLater(own, [own, unread("call_a")])).toBe(true);
+    expect(waitingOnLater(own, [own, unread("call_a", { reads: [found("63", END + 3_550_000)] })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_a", { state: "on_schedule" as const })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_a", { callEndMs: END - 1 })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_own")])).toBe(false);
+  });
+
+  it("scheduleFor hands the engine only the frozen copy, and only for a call whose bookings are all test database checks", () => {
+    const frozen = base("call_own", { resetAtSettle: { records: [{ id: "63", createdAtMs: END + 9, clock: "offset_verified" }] } });
+    expect(scheduleFor([frozen], 0)).toMatchObject({ sharedTestDatabase: true, laterRecords: [{ id: "63" }] });
+    expect(scheduleFor([base("call_own")], 0)).toMatchObject({ sharedTestDatabase: true, laterRecords: [] });
+    expect(scheduleFor([{ ...frozen, testDb: false }], 0)).not.toHaveProperty("sharedTestDatabase");
+    expect(scheduleFor([{ ...frozen, testDb: undefined }], 0)).not.toHaveProperty("laterRecords");
   });
 });

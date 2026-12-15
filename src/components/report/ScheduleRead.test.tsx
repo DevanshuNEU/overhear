@@ -63,8 +63,8 @@ describe("a report with a schedule read", () => {
     expect(CallReportSchema.safeParse(withRead()).success).toBe(true);
   });
 
-  it("shows the read in the practice zone, without naming the zone again, when it is given", () => {
-    expect(lineFor(withRead(), "America/Los_Angeles")).toBe("Read the schedule for record 5012: found, at Dec 10, 2026, 6:03 AM");
+  it("shows the read in the clinic zone and names it, when it is given", () => {
+    expect(lineFor(withRead(), "America/Los_Angeles")).toBe("Read the schedule for record 5012: found, at Dec 10, 2026, 6:03 AM PT");
   });
 
   it("gets a line from describeActions that says what was read, what came back and when", () => {

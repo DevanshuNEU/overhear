@@ -40,9 +40,9 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** Holds the report back until it is ready. With no wait it shows at once, so a normal load never suspends. */
-function Ready({ report, wait, keep, provenance, edit }: { report: CallReport; wait: Promise<void> | null; keep: boolean; provenance?: string; edit?: { changed: string; href: string } }) {
+function Ready({ report, wait, keep, provenance, edit, checking }: { report: CallReport; wait: Promise<void> | null; keep: boolean; provenance?: string; edit?: { changed: string; href: string }; checking?: { dueInSec?: number } }) {
   if (wait) use(wait);
-  return <CallReportView report={report} keep={keep} provenance={provenance} edit={edit} />;
+  return <CallReportView report={report} keep={keep} provenance={provenance} edit={edit} checking={checking} />;
 }
 
 // The lookup comes first and is not inside any loading boundary, so a missing call answers a real 404.
@@ -57,6 +57,7 @@ export default async function ReportPage({ params }: Props) {
   // samples, and never a call read from a file (keeping one reads the call from Retell again).
   // A visitor's own demo call that still waits on a read of the clinic's schedule has no verdict yet: it says so, and the page fills in when the read lands.
   let report = found.report;
+  let checking: { dueInSec?: number } | undefined;
   const isSample = SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) || sampleReport(found.report.callId) !== undefined;
   if (!isLocalMode() && !isSample) {
     const { demoCallWaitingFor } = await import("@/demo-call/report-source");
@@ -66,9 +67,10 @@ export default async function ReportPage({ params }: Props) {
   // A local call whose booking is still being checked on the clinic's schedule has no verdict yet: the same calm state, and the page renders again every few seconds.
   if (isLocalMode() && !isSample) {
     const after = await reportAfterChecking(callId, getReport);
-    if (after.checking) return <ReportChecking key={String(after.checking.dueInSec ?? "later")} callId={callId} dueInSec={after.checking.dueInSec} refreshOnly />;
+    // Still being checked: the whole report, with a Checking banner in place of the verdict (CallReportView leaves the verdict and the schedule rule pending).
+    if (after.checking) checking = after.checking;
     // The report as it stands now: a tick may have finished since the first read above.
-    if (after.fresh.status === "found") report = after.fresh.report;
+    else if (after.fresh.status === "found") report = after.fresh.report;
   }
   const keep = isLocalMode() && !SAMPLE_REPORTS.some((r) => r.callId === found.report.callId) && sampleReport(found.report.callId) === undefined && getFileReport(callId) === undefined;
   // On a hosted copy the verdict says where the call came from: the built-in samples are real calls or edits of them.
@@ -77,7 +79,7 @@ export default async function ReportPage({ params }: Props) {
   const edit = edited ? { changed: edited.changed, href: `/reports/${edited.sourceCallId}` } : undefined;
   return (
     <Suspense fallback={<LoadingView />}>
-      <Ready report={report} wait={readyDelay(found.report.callId)} keep={keep} provenance={kind ? PROVENANCE[kind] : undefined} edit={edit} />
+      <Ready report={report} wait={readyDelay(found.report.callId)} keep={keep && !checking} provenance={kind ? PROVENANCE[kind] : undefined} edit={edit} checking={checking} />
     </Suspense>
   );
 }

@@ -40,11 +40,12 @@ function DetailsList({ report }: { report: CallReport }) {
 }
 
 /** `narrow`: one column at every width, so the details are always the disclosure. */
-export function ReportAside({ report, narrow = false, className = "" }: { report: CallReport; narrow?: boolean; className?: string }) {
-  const hasSteps = nextStepsOf(report).length > 0;
+export function ReportAside({ report, narrow = false, className = "", checking = false }: { report: CallReport; narrow?: boolean; className?: string; checking?: boolean }) {
+  // The next steps follow from the verdict, so a call still being checked has none yet.
+  const hasSteps = !checking && nextStepsOf(report).length > 0;
   return (
     <aside aria-labelledby={hasSteps ? "next-heading" : undefined} aria-label={hasSteps ? undefined : DETAILS_LABEL} className={className}>
-      <NextSteps report={report} />
+      {checking ? null : <NextSteps report={report} />}
       {narrow ? null : (
         <div className={`hidden xl:block ${hasSteps ? "mt-8 border-t border-report-line pt-6" : ""}`}>
           <DetailsList report={report} />

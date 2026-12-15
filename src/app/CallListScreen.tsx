@@ -90,6 +90,7 @@ function headlineFor(progress: PullProgress | null, counts: Counts, requested: n
       return { lead: counts.total === 0 ? LIST_WORDS.couldntList : LIST_WORDS.couldntFinish, next: progress.error ? PULL_ERROR_MESSAGE[progress.error.code] : undefined };
     case "done":
       if (counts.total === 0) return progress.skipped > 0 ? { lead: LIST_WORDS.noFinished, next: LIST_WORDS.noFinishedNext } : { lead: LIST_WORDS.noCalls, next: LIST_WORDS.noCallsNext };
+      if (counts.checking > 0) return { lead: LIST_WORDS.failedHeadline(counts.failed, counts.total - counts.checking), next: LIST_WORDS.stillChecking(counts.checking) };
       return { lead: LIST_WORDS.failedHeadline(counts.failed, counts.total), next: LIST_WORDS.doneNext };
   }
 }
@@ -403,8 +404,9 @@ export function CallListScreen({ location, onDisconnected: handOff, timeZone, po
                 <FilterLink label={VERDICT_LABEL.needs_review} n={counts.needsReview} tone="warning" filter="needs_review" active={filter === "needs_review"} onSelect={select} />
                 <FilterLink label={VERDICT_LABEL.passed} n={counts.passed} filter="passed" active={filter === "passed"} onSelect={select} />
                 <FilterLink label={VERDICT_LABEL.nothing_done} n={counts.nothingDone} filter="nothing_done" active={filter === "nothing_done"} onSelect={select} />
-                {notChecked > 0 || counts.errored > 0 ? (
+                {notChecked > 0 || counts.errored > 0 || counts.checking > 0 ? (
                   <span className="inline-flex min-h-11 flex-wrap items-center gap-x-6">
+                    {counts.checking > 0 ? <Count label={LIST_WORDS.checking} n={counts.checking} /> : null}
                     {notChecked > 0 ? <Count label={RESULT_LABEL.not_run} n={notChecked} /> : null}
                     {counts.errored > 0 ? <Count label={LIST_WORDS.couldntLoad} n={counts.errored} tone="warning" /> : null}
                   </span>

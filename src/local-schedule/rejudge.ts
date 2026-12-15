@@ -9,13 +9,13 @@
 // Holds ids and times only, and never writes a file. Nothing here throws.
 import type { EngineOptions } from "@/engine/types";
 import { rejudge, type RejudgeInput } from "@/pull/pull";
-import type { CheckFile } from "@/schedule/check-file";
+import { boundLaterRecords, type CheckFile } from "@/schedule/check-file";
 import { readOpenDentalKeysStamp } from "@/schedule/opendental/keys";
 import { localProvidersStore, type ProvidersStore, type StoredProviders } from "@/schedule/providers-store";
 import { readsForEngine, type StoredRead } from "@/schedule/read-helpers";
 import { localCheckStore, type CheckStore } from "@/schedule/store";
 import { latestProviders, loadStored, providersStamp } from "./providers";
-import type { ScheduleProviders } from "@/report/schema";
+import type { LaterRecord, ScheduleProviders } from "@/report/schema";
 
 type Schedule = NonNullable<EngineOptions["schedule"]>;
 
@@ -24,6 +24,17 @@ export function isChecking(check: CheckFile): boolean {
   if (check.retry !== null) return check.retry.resume === "awaiting_settle" || check.retry.resume === "pending";
   return check.state === "awaiting_settle" || check.state === "pending";
 }
+
+/**
+ * A shared-test-database booking that has stopped being checked but has not yet had its copy of the later bookings frozen
+ * (resetAtSettle). Its call is still "Checking" until the copy exists, and never reads Failed first: a newer booking whose first read
+ * has not come yet could still show that the database was reset. The tick freezes it as soon as nothing newer is waiting. A check on
+ * any other keys (testDb false or unknown) is never held.
+ */
+export const heldForReset = (check: CheckFile): boolean => check.testDb === true && !isChecking(check) && check.resetAtSettle === undefined;
+
+/** True while the booking still has an answer to wait for: a read to make, or its copy of the later bookings to freeze. */
+export const inFlight = (check: CheckFile): boolean => isChecking(check) || heldForReset(check);
 
 /** The states a first answer can settle a booking in. A later state (gone, closed) comes from a later read. */
 const FIRST_ANSWERS = new Set(["on_schedule", "ghost", "changed_after_call"]);
@@ -83,12 +94,18 @@ export function scheduleFor(checks: CheckFile[], nowMs: number, providers: Store
   }
   // With no list, `providers` is left out and rule 14a does not apply.
   const list = providersForCall(checks, providers);
-  return { reads, asOfMs, ...(list ? { providers: list } : {}) };
+  // The reset rule (9a) runs for a call only when every one of its bookings was first read on the shared test database. The bookings made
+  // after the call are the ones each check froze when it stopped being checked (freezeReset in tick.ts), never a fresh look, so a
+  // settled call never changes because a later booking appeared.
+  const shared = checks.length > 0 && checks.every((c) => c.testDb === true);
+  const later = new Map<string, LaterRecord>();
+  for (const c of checks) for (const r of c.resetAtSettle?.records ?? []) later.set(r.id, r);
+  return { reads, asOfMs, ...(shared ? { sharedTestDatabase: true as const, laterRecords: boundLaterRecords([...later.values()]) } : {}), ...(list ? { providers: list } : {}) };
 }
 
 /** What the input was made from: each booking's state, how many reads it holds and whether it is retrying. */
 function signatureOf(checks: CheckFile[], checking: boolean, notConnected: boolean, providers: StoredProviders | null): string {
-  const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}`);
+  const parts = [...checks].sort((a, b) => a.forSeq - b.forSeq).map((c) => `${c.forSeq}.${c.state}.${c.reads.length}.${c.lastReadAtMs ?? "-"}.${c.retry === null ? "-" : c.retry.attempts}${c.providersAtSettle !== undefined ? ".s" : ""}${c.resetAtSettle !== undefined ? ".r" : ""}`);
   // The stored list counts only while the call is still being checked: after that the call has its own copy, which cannot change.
   const list = !allStopped(checks) ? `|p${providersStamp(providers)}` : "";
   // "u": judged with no check file at all. It is a stop for now, never a settled verdict (see pulledSettled in src/pull/pull.ts), so a
@@ -136,9 +153,9 @@ async function passOnce(store: CheckStore, nowMs: number, judge: JudgeCall, opti
     for (const c of checks) if (options.only === undefined || options.only.includes(c.callId)) byCall.set(c.callId, [...(byCall.get(c.callId) ?? []), c]);
     for (const id of options.waiting ?? []) if (!byCall.has(id) && (options.only === undefined || options.only.includes(id))) byCall.set(id, []);
     for (const [callId, own] of byCall) {
-      const unsettled = own.length === 0 || own.some(isChecking);
+      const unsettled = own.length === 0 || own.some(inFlight);
       const notConnected = options.notConnected === true && unsettled;
-      const checking = !options.notConnected && own.some(isChecking);
+      const checking = !options.notConnected && own.some(inFlight);
       try {
         await judge(callId, { schedule: scheduleFor(own, nowMs, providers), checking, ...(notConnected ? { notConnected } : {}), signature: signatureOf(own, checking, notConnected, providers) });
         judged += 1;

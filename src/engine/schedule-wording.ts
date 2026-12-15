@@ -49,6 +49,10 @@ export const SCHEDULE_CAUSE = {
     missing: `record ${ref} is not on the schedule, and its history shows it was removed after the call`,
     fix: "Check who removed it and why. A later removal can hide what the call did.",
   }),
+  reset: (ref: string): GapText => ({
+    missing: `the schedule was reset after this call, so Overhear can't tell whether record ${ref} was made`,
+    fix: "Book again and check the new call. A reset wipes records and their history together.",
+  }),
   removed_when_unknown: (ref: string): GapText => ({
     missing: `record ${ref} is not on the schedule, and its history shows it existed but not when it was removed`,
     fix: "Check the schedule's own log for when it was removed.",

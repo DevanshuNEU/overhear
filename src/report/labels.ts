@@ -27,6 +27,12 @@ export const CONTRACT_TITLE: Record<ContractId, string> = {
   booked_on_schedule: "on the practice schedule",
 };
 
+/** The report page of a call whose booking is still being looked up on the clinic's schedule: no verdict yet, the call itself is shown. */
+export const CHECKING_REPORT = {
+  note: "The verdict shows here once the schedule has been read.",
+  badge: "Checking",
+};
+
 /** What each contract is about, as a noun phrase that follows "Couldn't check" in a sentence. */
 export const CONTRACT_NOUN: Record<ContractId, string> = {
   promise_backed: "the promise",
@@ -166,6 +172,7 @@ export const GAP_LABEL: Record<GapCode, string> = {
   changed_after_call: "The record changed after the call",
   patient_uncertain: "The record's patient can't be matched to the booking tool's patient",
   old_record_id: "The record id was made before this call started",
+  schedule_reset: "The schedule was reset after the call",
   schedule_provider_unknown: "The provider the agent named can't be checked against the schedule",
 };
 
@@ -603,6 +610,9 @@ export const GAP_NEXT_STEPS: Partial<Record<GapCode, NextStep[]>> = {
   old_record_id: [
     { lead: "Check where the id came from.", text: "The id belongs to a record made before the call started. Check whether the booking tool looked up an old appointment instead of making a new one." },
   ],
+  schedule_reset: [
+    { lead: "Check the test database.", text: "A shared test database is wiped without notice, and a wipe removes records and their history together. Make a new booking and check that call instead." },
+  ],
   schedule_provider_unknown: [
     { lead: "Check who the appointment is with.", text: "Open the appointment on the schedule and compare its provider with the one the agent named. If the practice's provider list could not be read, check the schedule connection and check the call again." },
   ],
@@ -671,6 +681,9 @@ export const TODO = {
   /** A needs-review call: what could not be checked, then the one thing to look at. */
   couldntCheck: (what: string, look: string): string => `Overhear couldn’t check ${what}. ${look}`,
   couldntCheckPart: "Overhear couldn’t check part of this call. Look over the call below.",
+  /** The schedule has the appointment and only the doctor is open. `told` is the name the agent gave, when the report holds it. */
+  doctorOpen: (told: string | null, notOnList: boolean, timeToo = false): string =>
+    `The appointment is on the schedule. Check who it’s with${timeToo ? " and when" : ""}: ${told ? `the agent named ${told}${notOnList ? ", who isn’t on the practice’s provider list" : ""}` : "the doctor the agent named couldn’t be confirmed"}.`,
   lookOver: "Look over this call before you rely on it.",
   deferred: "The agent put the caller’s request off.",
   errored: "Something went wrong while the agent worked on the request, so it wasn’t done.",

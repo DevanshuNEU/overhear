@@ -219,6 +219,55 @@ describe("runDue and the keys stamp", () => {
     const f = (await loadCheck("call_1", 3)) as CheckFile;
     expect(f.state).toBe("pending");
     expect(f.absentKeys).toBe("A");
+    expect(f.testDb).toBeUndefined();
+  });
+
+  it("decides at the first read whether a check belongs to the shared test database, and never changes it", async () => {
+    const { clock, reader } = setup();
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "A", testDatabase: true });
+    expect(((await loadCheck("call_1", 3)) as CheckFile).testDb).toBe(true);
+    clock.advance(MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "B", testDatabase: false });
+    expect(((await loadCheck("call_1", 3)) as CheckFile).testDb).toBe(true);
+  });
+
+  it("a read that could not be made decides nothing: after a switch to clinic keys the check is not a test database check", async () => {
+    const { clock, fake, reader } = setup();
+    fake.upsert(appointmentRow(85));
+    fake.setOfficeOffline(true);
+    await saveCheck(booking());
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "TEST", testDatabase: true });
+    const failed = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(failed.reads[0].outcome).toBe("could_not_read");
+    expect(failed.testDb).toBeUndefined();
+    expect(failed.readsTestDb).toBeUndefined();
+    fake.setOfficeOffline(false);
+    clock.advance(10 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "CLINIC", testDatabase: false });
+    const after = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(after.state).toBe("on_schedule");
+    expect(after.testDb).toBe(false);
+    expect(after.readsTestDb).toEqual([{ readAtMs: after.reads.at(-1)!.readAtMs, testDb: false }]);
+  });
+
+  it("marks each conclusive read with the keys that made it, and keeps the check's own decision", async () => {
+    const { clock, fake, reader } = setup();
+    fake.upsert(appointmentRow(85));
+    await saveCheck(booking({ visitDate: MORNING }));
+    clock.advance(3 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "TEST", testDatabase: true });
+    const first = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(first.testDb).toBe(true);
+    // A later read (the morning read) under clinic keys is marked false; the check stays a test database check.
+    await saveCheck({ ...first, morningAtMs: clock.now() + MIN, state: "on_schedule" });
+    clock.advance(2 * MIN);
+    await runDue(localCheckStore, reader, clock.now(), { keysStamp: "CLINIC", testDatabase: false });
+    const after = (await loadCheck("call_1", 3)) as CheckFile;
+    expect(after.testDb).toBe(true);
+    expect(after.readsTestDb?.map((m) => m.testDb)).toEqual([true, false]);
   });
 
   it("makes a ghost from two samples under the same keys", async () => {

@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { checkSample } from "@/demo-samples";
 import { demoSamples } from "@/demo-samples";
 import { analyzeRecord } from "@/engine/analyze";
 import askedToBook from "../../../eval/engine/cases/retell-asked-to-book-nothing-booked.json";
@@ -51,13 +53,13 @@ describe("the patient", () => {
 
 describe("the call strip", () => {
   it("says when the call happened, in the report’s own zone", () => {
-    expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 8:42 PM");
+    expect(patientStripOf(bookingFailed()).when).toBe("Nov 5, 2026, 8:42 PM UTC");
   });
 
-  it("uses the practice zone the call-back list uses, and does not name it (the call details do)", () => {
+  it("uses the clinic zone (the policy timezone) the call-back list uses, and names it, as the call details do", () => {
     const report = bookingFailed();
-    report.policy = { ...report.policy, schedule: { ...(report.policy.schedule ?? {}), practiceTz: "America/Los_Angeles" } } as typeof report.policy;
-    expect(patientStripOf(report).when).toBe("Nov 5, 2026, 12:42 PM");
+    report.policy = { ...report.policy, timezone: "America/Los_Angeles", schedule: { ...(report.policy.schedule ?? {}), practiceTz: "America/New_York" } } as typeof report.policy;
+    expect(patientStripOf(report).when).toBe("Nov 5, 2026, 12:42 PM PT");
   });
 
   it("says what the call was about: the request when there is one, else what the agent did", () => {
@@ -213,5 +215,45 @@ describe("toldIn: which time the visit is told with", () => {
     const out = told("You're booked for Friday the 11th with Dr. Osei. Please call before 5 p.m. if that changes.");
     expect(out).toContain("Friday the 11th");
     expect(out).not.toContain("5 p.m.");
+  });
+});
+
+describe("the next step when the schedule has the record and only the doctor is open", () => {
+  /** The case with only the schedule rule's reason, as for a call whose one open question is the schedule. */
+  const doctor = (): CallReport => {
+    const r = checkSample(JSON.parse(readFileSync("eval/engine/cases/schedule-provider-list-not-read.json", "utf8"))).report;
+    r.reasons = r.reasons.filter((x) => x.contract === "booked_on_schedule");
+    return r;
+  };
+
+  it("says the appointment is on the schedule and the doctor is the question, not that the schedule could not be checked", () => {
+    const line = whatToDoOf(doctor());
+    expect(line).toMatch(/^The appointment is on the schedule\. Check who it\u2019s with: the agent named /);
+    expect(line).not.toMatch(/couldn.t check the practice schedule/i);
+    expect(line).not.toMatch(/Look in the practice schedule/);
+  });
+
+  it("adds that the doctor is not on the practice's list when the list has no such name", () => {
+    const report = doctor();
+    for (const g of report.evidence.gaps) if (g.code === "schedule_provider_unknown") g.detail = "The agent named Dr. Miguel Torres, and no provider on the practice's list has that name, so we can't tell whether the booking is under that provider.";
+    expect(whatToDoOf(report)).toBe("The appointment is on the schedule. Check who it\u2019s with: the agent named Dr. Miguel Torres, who isn\u2019t on the practice\u2019s provider list.");
+  });
+
+  it("the finding's own line does not say the schedule could not be checked", () => {
+    const finding = doctor().results.flatMap((r) => r.findings).find((f) => f.gaps.includes("schedule_provider_unknown"))!;
+    expect(finding.text).toMatch(/^The booking is on the schedule( at the booked time)?\. Couldn't check the doctor: /);
+    expect(finding.text).not.toMatch(/Couldn't check the practice schedule/);
+  });
+
+  it("asks for the time as well when the booked start was not compared", () => {
+    const report = doctor();
+    for (const r of report.results) for (const f of r.findings) if (f.gaps.includes("schedule_provider_unknown")) f.text = f.text.replace("at the booked time", "").replace("  ", " ");
+    expect(whatToDoOf(report)).toMatch(/^The appointment is on the schedule\. Check who it\u2019s with and when: /);
+  });
+
+  it("keeps the old line when another gap is open too", () => {
+    const report = doctor();
+    for (const r of report.results) for (const f of r.findings) if (f.gaps.includes("schedule_provider_unknown")) f.gaps = ["schedule_provider_unknown", "schedule_zone_doubt"];
+    expect(whatToDoOf(report)).toMatch(/^Overhear couldn\u2019t check the practice schedule\./);
   });
 });

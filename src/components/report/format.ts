@@ -1,4 +1,5 @@
 // Formatting for the call detail screen: clock times and dates. Words live in src/report/labels.ts.
+import { clinicZone, zoneLabel } from "@/lib/zone-label";
 import { RAW_UNAVAILABLE } from "@/report/labels";
 
 /** A time inside the call as minutes and seconds: 142.6 becomes "2:22". */
@@ -9,9 +10,9 @@ export function formatClock(sec: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-/** The zone the report shows times in: the practice's, which the call-back list uses too, else the zone the report was made in. */
-export function reportZone(report: { timezone: string; policy: { schedule?: { practiceTz?: string } } }): string {
-  return report.policy.schedule?.practiceTz ?? report.timezone;
+/** The zone the report shows times in: the clinic's (the policy's `timezone`), which the call-back list uses too. See clinicZone. */
+export function reportZone(report: { timezone: string; policy: { timezone?: string; schedule?: { practiceTz?: string } } }): string {
+  return clinicZone(report);
 }
 
 /**
@@ -20,15 +21,8 @@ export function reportZone(report: { timezone: string; policy: { schedule?: { pr
  */
 export function formatStarted(ms: number, timeZone: string, withZone = true): string | null {
   try {
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone,
-      ...(withZone ? { timeZoneName: "short" as const } : {}),
-    }).format(ms);
+    const text = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone }).format(ms);
+    return withZone ? `${text} ${zoneLabel(ms, timeZone)}` : text;
   } catch {
     return null;
   }

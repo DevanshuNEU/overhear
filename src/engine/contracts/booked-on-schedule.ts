@@ -12,6 +12,8 @@
 //  7 to 10 absent after settling: the record's history decides. No events at all: violated, "Told booked. Not on the
 //    schedule." Deleted during the call: violated. Deleted after: unverified, changed_after_call. History not read or
 //    not readable: unverified, schedule_read_failed.
+//  9a absent with no history and no earlier sighting, but a booking made after the call holds a lower record number: the database
+//     was reset since. Unverified, schedule_reset, never "never made".
 //  11 found, but made before the call started: unverified, old_record_id.
 //  12 found, but for a different patient than the booking tool's: unverified, patient_uncertain.
 //  13 found, but not holding a slot: violated when the schedule's clock is verified and it changed by the call's end
@@ -24,7 +26,9 @@
 //     the list was not read or could not be, the name fits no provider or several, two providers were named, or the row
 //     has no provider. No provider named: the rule does not apply. It needs no clock or zone, so it comes before the time
 //     rule, where a zone doubt would otherwise hide it. It is numbered 14a so the numbers the cases cite stay put. A later
-//     change in the call makes a violation unverified (changed_after_call), as for the time.
+//     change in the call makes a violation unverified (changed_after_call), as for the time. Only a violation stops there: when
+//     the provider is merely unconfirmed the start is compared next, and a start that differs is reported in its place. When the
+//     start passes, the finding is unverified (schedule_provider_unknown) and says whether the start was compared.
 //  15 found, active, at a different start than the booking or the agent's words: violated only when the clock is
 //     verified and the zone agrees; otherwise unverified on time alone, schedule_zone_doubt. The row's start is read in
 //     schedule.practiceTz, the agent's words and the tool's wall values in policy.timezone (else practiceTz), a tool value
@@ -34,7 +38,7 @@
 //
 // Absence (rule 9) needs no time zone and no reading of speech, so it is the most trustworthy finding. Time is data:
 // asOfMs and the call's start and duration come in with the evidence, never from a clock.
-import { SCHEDULE_GAPS, type FieldCheck, type Finding, type GapCode, type Item, type ScheduleClock } from "@/report/schema";
+import { SCHEDULE_GAPS, type LaterRecord, type FieldCheck, type Finding, type GapCode, type Item, type ScheduleClock } from "@/report/schema";
 import { committedDetails, type ToolUse } from "../committed";
 import { readPath } from "../paths";
 import { toolPolicy } from "../policy";
@@ -42,7 +46,7 @@ import { isBookOrHold, recordRef } from "../schedule-refs";
 import { SCHEDULE_CAUSE, scheduleAbsentText, scheduleDeletedText, scheduleDuplicateText, scheduleGapDetail, scheduleHoldText, scheduleInactiveText, schedulePassedText, scheduleProviderText, scheduleTimeText } from "../schedule-wording";
 import { isOdTimeError, offsetAgrees, parseOdTime, wallToInstants } from "../schedule-time";
 import { fieldCheck, formatValue, parseSpokenDateTimes, providersNamed, spokenValues, toLocal, wallClock, type MatchContext } from "../spoken";
-import { REASONS, describeGap, formatTime, unverifiedText, type GapText } from "../wording";
+import { REASONS, describeGap, formatTime, providerUnverifiedText, unverifiedText, type GapText } from "../wording";
 import { gapsTouching, worst, type Contract, type ContractContext } from "./common";
 import { judgedClaims, pairClaim } from "./promise-backed";
 
@@ -112,6 +116,29 @@ interface Input {
   config: NonNullable<ContractContext["policy"]["schedule"]>;
 }
 
+/**
+ * True when a booking entered after the call's end holds a lower record number than `ref`. Those bookings come from `later` (what the
+ * caller saw) and from found reads of other records in this evidence. Each counts only if its own entry stamp is after the call's end
+ * (a day's margin when its clock is not verified). Only plain whole numbers are compared: an id of another shape says nothing.
+ * Runs only for the shared test database (schedule.sharedTestDatabase): anywhere else AptNums can be reused or not rise, and a
+ * missing record with no history is simply never made.
+ */
+function resetSince(ref: string, reads: Read[], callEnd: number, later: readonly LaterRecord[]): boolean {
+  const n = wholeNumber(ref);
+  if (n === null) return false;
+  // Each candidate is entered after the call's end by ITS OWN clock: the missing record's clock says nothing about it. A record that
+  // was already there before the call ended (an older appointment a later call looked up) proves nothing.
+  const seen: LaterRecord[] = reads.flatMap((r) => (r.outcome === "found" && r.row?.createdAtMs != null ? [{ id: r.ref, createdAtMs: r.row.createdAtMs, clock: r.clock }] : []));
+  return [...later, ...seen].some((c) => {
+    const m = wholeNumber(c.id);
+    return m !== null && m < n && c.createdAtMs > callEnd + (c.clock === "offset_verified" ? 0 : DAY);
+  });
+}
+
+function wholeNumber(id: string): number | null {
+  return /^\d{1,15}$/.test(id) ? Number(id) : null;
+}
+
 function judge(input: Input): Finding {
   const { ctx, seq, quote, use, reads, config } = input;
   const { ev } = ctx;
@@ -124,10 +151,10 @@ function judge(input: Input): Finding {
   const violated = (text: string, seqs: number[], fields: FieldCheck[] = []): Finding => ({ ...base, fields, result: "violated", text, did: seqs, gaps: [] });
   const passed = (text: string, seqs: number[]): Finding => ({ ...base, result: "passed", text, did: seqs, gaps: [] });
   /** An unverified finding that names its gap: the gap joins the evidence (once), so the finding can cite it. */
-  const unverified = (code: GapCode, cause: GapText, seqs: number[], fields: FieldCheck[] = []): Finding => {
+  const unverified = (code: GapCode, cause: GapText, seqs: number[], fields: FieldCheck[] = [], timeConfirmed = false): Finding => {
     const detail = scheduleGapDetail(cause);
     if (!ev.gaps.some((g) => g.code === code && g.detail === detail && g.seqs.join() === seqs.join())) ev.gaps.push({ code, detail, seqs, tool: use.tool });
-    return { ...base, fields, result: "unverified", text: unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
+    return { ...base, fields, result: "unverified", text: code === "schedule_provider_unknown" ? providerUnverifiedText([cause], timeConfirmed) : unverifiedText("booked_on_schedule", [cause]), did: seqs, gaps: [code] };
   };
 
   // A gap in the record's own evidence (not the schedule's) makes a finding unverified, as for every contract. A booking
@@ -193,6 +220,9 @@ function judge(input: Input): Finding {
     if (history.events > 0) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
     // The record was seen before (by id or in a day listing), so "never made" is not what the history says.
     if (reads.some((r) => r.ref === ref && r.outcome === "found")) return unverified("changed_after_call", SCHEDULE_CAUSE.removed_when_unknown(ref), withRead);
+    // 9a. A shared test database can be reset without notice, and a reset wipes records and their history together. Open Dental counts
+    // AptNums up, so a booking made after this call that holds a LOWER number proves the counter went back: "never made" cannot be told.
+    if (ctx.schedule?.sharedTestDatabase === true && resetSince(ref, reads, callEnd, ctx.schedule.laterRecords ?? [])) return unverified("schedule_reset", SCHEDULE_CAUSE.reset(ref), withRead);
     return violated(scheduleAbsentText(time, quote, ref), withRead);
   }
 
@@ -250,9 +280,12 @@ function judge(input: Input): Finding {
 
   // 14a. The provider the agent named against the provider on the row.
   const provider = checkProvider(ctx, input, row, ref, time);
+  // A provider that cannot be matched does not stop the start from being compared: a start that differs is a real failure the doctor
+  // question must not hide. Only when the start passes is the doctor left as the open question (see the end of this rule).
+  let providerOpen: GapText | null = null;
   if (provider !== null) {
-    if (provider.kind === "unverified") return unverified("schedule_provider_unknown", provider.cause, withRead);
-    return laterChange ? changedInCall() : violated(provider.text, withRead);
+    if (provider.kind === "unverified") providerOpen = provider.cause;
+    else return laterChange ? changedInCall() : violated(provider.text, withRead);
   }
 
   // 15. The start the schedule holds against the booking's and the agent's own words.
@@ -269,6 +302,9 @@ function judge(input: Input): Finding {
     }
     return unverified("schedule_zone_doubt", SCHEDULE_CAUSE.time_zone_doubt(ref), withRead, rows);
   }
+
+  // The doctor could not be confirmed, and the start was either compared and matched or had nothing to compare.
+  if (providerOpen !== null) return unverified("schedule_provider_unknown", providerOpen, withRead, [], compared.compared);
 
   // 16. On the schedule, active, for the right patient, at the right time.
   // Shown in the zone the agent spoke in, so the sentence reads as the caller heard it.

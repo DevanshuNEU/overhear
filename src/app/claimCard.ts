@@ -1,6 +1,7 @@
 // What a card on the hosted home page shows about one finding, worked out from the sample's own report: the sentence
 // the agent said that made the claim (with the words to highlight), when it said it, and the thing the system did nearest the claim.
 // Shared by the hero card and the three example cards, so neither types a quote by hand.
+import { policyZone } from "@/lib/zone-label";
 import type { CallReport, ContractResult, Finding, Policy } from "@/report/schema";
 import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
@@ -124,7 +125,7 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   // A claim the detections do not name falls back to the turn's own words, so the card still shows what was said.
   const quote = cited?.quote ?? turn.text;
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
-  const last = describeActions(report.evidence, finding.did, report.policy.schedule?.practiceTz).at(-1);
+  const last = describeActions(report.evidence, finding.did, policyZone(report.policy)).at(-1);
   const did = (opts.decisive ? decisiveDid(report.evidence, finding, report.policy) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
   return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }

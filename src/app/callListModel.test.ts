@@ -8,7 +8,13 @@ const report = (callId: string, verdict: "failed" | "needs_review" | "passed" | 
 describe("countRows", () => {
   it("counts every kind of row once, so the counts add up to the total", () => {
     const rows = [report("a", "failed"), report("b", "failed"), report("c", "needs_review"), report("d", "passed"), row("e"), row("f", { state: "no_content" }), row("g", { state: "error" })];
-    expect(countRows(rows)).toEqual({ total: 7, failed: 2, needsReview: 1, passed: 1, nothingDone: 0, noContent: 1, errored: 1, pending: 1 });
+    expect(countRows(rows)).toEqual({ total: 7, failed: 2, needsReview: 1, passed: 1, nothingDone: 0, noContent: 1, errored: 1, pending: 1, checking: 0 });
+  });
+
+  it("counts a call still being checked on the schedule as Checking, never as Passed or any verdict", () => {
+    const checking = (id: string) => row(id, { state: "report", checking: true, headline: "h" });
+    const rows = [report("a", "passed"), report("b", "failed"), checking("c"), checking("d"), checking("e"), checking("f")];
+    expect(countRows(rows)).toEqual({ total: 6, failed: 1, needsReview: 0, passed: 1, nothingDone: 0, noContent: 0, errored: 0, pending: 0, checking: 4 });
   });
 });
 
@@ -110,7 +116,7 @@ describe("formatCallTime", () => {
   it("names the zone when asked, so a list and a report that print the same time say the same zone", () => {
     const ms = Date.UTC(2026, 10, 6, 15, 42);
     expect(formatCallTime(ms, "UTC", true)).toBe("Nov 6, 15:42 UTC");
-    expect(formatCallTime(ms, "America/New_York", true)).toBe("Nov 6, 10:42 EST");
+    expect(formatCallTime(ms, "America/New_York", true)).toBe("Nov 6, 10:42 ET");
   });
 
   it("gives null for a time it cannot print", () => {
