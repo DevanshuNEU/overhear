@@ -3,6 +3,7 @@
 // was reset since, and took the missing record's history with it. This file only collects the candidates; the engine decides.
 import type { LaterRecord } from "@/report/schema";
 import type { CheckFile } from "@/schedule/check-file";
+import { isChecking } from "./rejudge";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -27,4 +28,13 @@ export function laterRecordsFor(own: CheckFile, all: readonly CheckFile[]): Late
     if (/^\d{1,15}$/.test(c.ref)) out.set(c.ref, { id: c.ref, createdAtMs: read.row.createdAtMs, clock: read.clock });
   }
   return [...out.values()].sort((a, b) => Number(a.id) - Number(b.id));
+}
+
+/**
+ * True while a later call's booking has not had its first read: we cannot yet tell whether it is a test database booking, or what
+ * number it holds, so a settled check that could be a reset waits for it. A later check that already has a read (even a failed one) does
+ * not hold anything up: what it shows is what the freeze takes.
+ */
+export function waitingOnLater(own: CheckFile, all: readonly CheckFile[]): boolean {
+  return all.some((c) => c.callId !== own.callId && c.callEndMs > own.callEndMs && isChecking(c) && c.reads.length === 0);
 }

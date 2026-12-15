@@ -20,8 +20,8 @@ import { serverClockFor } from "@/schedule/read-helpers";
 import type { CheckFile } from "@/schedule/check-file";
 import { checkingStatus, reportAfterChecking } from "./status";
 import { newCheck } from "@/schedule/lifecycle";
-import { laterRecordsFor } from "./reset";
-import { providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
+import { laterRecordsFor, waitingOnLater } from "./reset";
+import { heldForReset, inFlight, providersForCall, rejudgeChecked, rejudgeStored, scheduleFor } from "./rejudge";
 import { forgetProviders, loadProviders, nextStored, saveProviders } from "@/schedule/providers-store";
 import type { ScheduleProviders } from "@/report/schema";
 import { resetTickForTests, scheduleTick, type TickDeps } from "./tick";
@@ -839,7 +839,7 @@ describe("a reset shared test database", () => {
 
   /** Runs the ghost call up to the tick just before it settles. `between` runs before that last tick. */
   async function ghostCall(d: TickDeps = testDeps(), between: () => Promise<void> = async () => undefined) {
-    await pullOne();
+    const pullId = await pullOne();
     await scheduleTick(d);
     clock.advance(40_000);
     await scheduleTick(d);
@@ -849,6 +849,7 @@ describe("a reset shared test database", () => {
     await between();
     await scheduleTick(d);
     expect((await listChecks()).checks.find((c) => c.callId === CALL)?.state).toBe("ghost");
+    return pullId;
   }
   /** A later call's booking that was seen on the schedule, as its check file holds it. */
   const laterBooking = (ref: string, over: Partial<CheckFile> = {}, enteredAtMs = END + 3_600_000 + 1_000): CheckFile => {
@@ -901,10 +902,54 @@ describe("a reset shared test database", () => {
     await ghostCall(deps(), () => localCheckStore.save(laterBooking("63")));
     expect(verdictOf()).toBe("failed");
     expect((await listChecks()).checks.find((c) => c.callId === CALL)?.testDb).toBe(false);
+    // Never held on a real clinic's keys: not Checking, and no copy to wait for.
+    expect(pulledChecking().has(CALL)).toBe(false);
   });
 
   it("still reads Failed when the later booking holds a higher number: a real clinic", async () => {
     await ghostCall(testDeps(), () => localCheckStore.save(laterBooking("9000")));
+    expect(verdictOf()).toBe("failed");
+  });
+
+  it("live order: the old calls settle first and the newer booking is read a tick later, so they read Checking and then Couldn't check, never Failed", async () => {
+    // The newer call's check exists but has had no read yet (its settle time is far off), so nobody can say it is not a reset.
+    const waiting = newCheck({ callId: "call_later", forSeq: 1, ref: "63", practiceTz: "America/Los_Angeles", callEndMs: END + 3_600_000, settleMs: 60_000, visitDate: null, nowMs: END });
+    const pullId = await ghostCall(testDeps(), () => localCheckStore.save({ ...waiting, callStartMs: END + 3_540_000 }));
+    // The ghost has settled with two absent reads and no history, and is held: Checking, no verdict, no frozen copy.
+    const held = (await listChecks()).checks.find((c) => c.callId === CALL)!;
+    expect(held.testDb).toBe(true);
+    expect(held.resetAtSettle).toBeUndefined();
+    expect(pulledChecking().has(CALL)).toBe(true);
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    // Another tick with the newer booking still unread changes nothing: still Checking.
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).not.toBe("failed");
+    // The newer booking's first read lands (found, entered after the call). The next tick freezes the copy and the call settles.
+    await localCheckStore.save(laterBooking("63"));
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect(pulledChecking().has(CALL)).toBe(false);
+    expect(row(pullId).checking).toBeUndefined();
+    expect(verdictOf()).toBe("needs_review");
+    expect(finding()?.text).toContain("the schedule was reset after this call, so Overhear can't tell");
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle?.records.map((r) => r.id)).toEqual(["63"]);
+  });
+
+  it("a held call with nothing newer waiting is frozen on the next tick, and reads as it always did", async () => {
+    const pullId = await ghostCall();
+    const frozen = (await listChecks()).checks.find((c) => c.callId === CALL)!;
+    // A save that failed once would have left it like this: stopped, test database, no copy.
+    await localCheckStore.save({ ...frozen, resetAtSettle: undefined });
+    await rejudgeStored([CALL], clock.now());
+    expect(row(pullId)).toMatchObject({ checking: true });
+    expect(row(pullId).verdict).toBeUndefined();
+    clock.advance(20_000);
+    await scheduleTick(testDeps());
+    expect((await listChecks()).checks.find((c) => c.callId === CALL)?.resetAtSettle).toEqual({ records: [] });
+    expect(row(pullId).checking).toBeUndefined();
     expect(verdictOf()).toBe("failed");
   });
 
@@ -947,6 +992,25 @@ describe("laterRecordsFor", () => {
     expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 60_000)])).toHaveLength(1);
     // With an unverified clock the margin is a day.
     expect(laterRecordsFor(own, [own, later("call_a", "63", END + 3_540_000 - 3_600_000, { reads: [found("63", END + 3_540_000 - 3_600_000, "offset_unverified")] })])).toHaveLength(1);
+  });
+
+  it("heldForReset: a stopped test database check with no copy yet, and nothing else", () => {
+    const stopped = { ...own, state: "ghost" as const };
+    expect(heldForReset(stopped)).toBe(true);
+    expect(heldForReset({ ...stopped, resetAtSettle: { records: [] } })).toBe(false);
+    expect(heldForReset({ ...stopped, testDb: false })).toBe(false);
+    expect(heldForReset({ ...stopped, testDb: undefined })).toBe(false);
+    expect(heldForReset({ ...own, state: "pending" as const })).toBe(false);
+    expect(inFlight({ ...own, state: "pending" as const })).toBe(true);
+  });
+
+  it("waitingOnLater: a later call's check that has had no read yet", () => {
+    const unread = (id: string, over: Partial<CheckFile> = {}) => base(id, { callEndMs: END + 3_600_000, ...over });
+    expect(waitingOnLater(own, [own, unread("call_a")])).toBe(true);
+    expect(waitingOnLater(own, [own, unread("call_a", { reads: [found("63", END + 3_550_000)] })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_a", { state: "on_schedule" as const })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_a", { callEndMs: END - 1 })])).toBe(false);
+    expect(waitingOnLater(own, [own, unread("call_own")])).toBe(false);
   });
 
   it("scheduleFor hands the engine only the frozen copy, and only for a call whose bookings are all test database checks", () => {
