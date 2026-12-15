@@ -11,6 +11,7 @@ import { zonedInstant } from "@/lib/clinic-time";
 import { clinicBackendSettings } from "@/lib/env";
 import { resetGatesForTests } from "@/schedule/opendental/client";
 import { appointmentRow } from "@/schedule/opendental/fake";
+import { writeOpenDentalKeys } from "@/schedule/opendental/keys";
 import { createWritableFakeOpenDental, type WritableFakeOpenDental } from "./opendental-fake";
 import { createOpenDentalWriter, patientTag, toOdWall } from "./opendental-writer";
 import { makeClinicService } from "./service";
@@ -994,6 +995,42 @@ describe("Open Dental keys from the environment", () => {
       expect(body).not.toContain("SECRET");
     } finally {
       process.env = saved;
+    }
+  });
+
+  it("with the Open Dental backend, health says what the writer would do: keys in a file, or a local copy, are not present", async () => {
+    const saved = { ...process.env };
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "od-health-"));
+    try {
+      fs.chmodSync(home, 0o700);
+      await writeOpenDentalKeys({ developerKey: "HEALTH-FILE-DEV", customerKey: "HEALTH-FILE-CUST" }, { OVERHEAR_HOME: home });
+      delete process.env.OD_DEVELOPER_KEY;
+      delete process.env.OD_CUSTOMER_KEY;
+      process.env.CLINIC_BACKEND = "opendental";
+      process.env.OVERHEAR_HOME = home;
+      const { GET } = await import("@/app/api/health/route");
+      // A reader would find the file's keys, but the writer reads the env only.
+      expect(await odKeysPresent()).toBe(true);
+      const body = await (await GET()).text();
+      expect(JSON.parse(body)).toEqual({ status: "ok", clinicBackend: "opendental", openDentalKeysPresent: false });
+      expect(body).not.toContain("HEALTH-FILE");
+
+      // Env keys on a local copy: the writer refuses there.
+      process.env.OD_DEVELOPER_KEY = "HEALTH-DEV";
+      process.env.OD_CUSTOMER_KEY = "HEALTH-CUST";
+      process.env.OVERHEAR_LOCAL = "1";
+      expect(JSON.parse(await (await GET()).text())).toMatchObject({ openDentalKeysPresent: false });
+      delete process.env.OVERHEAR_LOCAL;
+      expect(JSON.parse(await (await GET()).text())).toMatchObject({ openDentalKeysPresent: true });
+
+      // Another backend keeps the reader's answer.
+      delete process.env.OD_DEVELOPER_KEY;
+      delete process.env.OD_CUSTOMER_KEY;
+      process.env.CLINIC_BACKEND = "local";
+      expect(JSON.parse(await (await GET()).text())).toMatchObject({ clinicBackend: "local", openDentalKeysPresent: true });
+    } finally {
+      process.env = saved;
+      fs.rmSync(home, { recursive: true, force: true });
     }
   });
 

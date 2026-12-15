@@ -141,6 +141,12 @@ describe("/privacy", () => {
     expect(screen.getByRole("link", { name: "Open an issue on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear/issues/new");
   });
 
+  it("says the policy file and other files in the folder stay after Remove everything", () => {
+    const text = (PRIVACY_WORDS.sections.saved.after ?? []).join(" ");
+    expect(text).toContain("Remove everything Overhear saved");
+    expect(text).toContain("policy file (policy.json)");
+  });
+
   it("uses no em dash, en dash, middle dot or exclamation mark in any string", () => {
     expect(JSON.stringify(PRIVACY_WORDS)).not.toMatch(/[–—·!]/);
   });

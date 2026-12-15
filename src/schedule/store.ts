@@ -112,6 +112,11 @@ function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Resolves when the saves started so far have finished. */
+export async function whenCheckSavesIdle(): Promise<void> {
+  await saving;
+}
+
 /** Saves one check. The file is validated first, so a bad one never reaches the disk. */
 export async function saveCheck(file: CheckFile): Promise<void> {
   const parsed = CheckFileSchema.safeParse(file);

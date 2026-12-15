@@ -6,6 +6,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
+import { mayWrite, removalEpoch } from "@/local-store/removal-epoch";
 import { checkPrivateDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { ROW_KEY } from "./row-key";
@@ -15,7 +16,7 @@ const FOLDER = "callbacks";
 const KEY = ROW_KEY;
 export const MAX_DESK_BYTES = 16 * 1024;
 
-export type DeskStoreErrorCode = "bad_key" | "too_many" | "in_repo";
+export type DeskStoreErrorCode = "bad_key" | "too_many" | "in_repo" | "removed";
 
 /** The store refused a key, a full list or a folder. The message never holds what a file held. */
 export class DeskStoreError extends Error {
@@ -109,6 +110,11 @@ function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Resolves when the writes started so far have finished. */
+export async function whenDeskWritesIdle(): Promise<void> {
+  await writing;
+}
+
 /** The events kept for a row, oldest first. None when there is no file, or when it is corrupt. */
 export async function loadDeskEvents(key: string): Promise<StoredEvent[]> {
   const name = fileNameFor(key);
@@ -122,7 +128,10 @@ export async function loadDeskEvents(key: string): Promise<StoredEvent[]> {
 export function appendDeskEvent(key: string, event: StoredEvent): Promise<StoredEvent[]> {
   const name = fileNameFor(key);
   if (name === null) return Promise.reject(new DeskStoreError("bad_key", "That is not a row of the list."));
+  // The removal number this mark began under: past a "remove everything" it writes nothing (src/local-store/removal-epoch.ts).
+  const epoch = removalEpoch();
   return oneAtATime(async () => {
+    if (!mayWrite(epoch)) throw new DeskStoreError("removed", "Everything Overhear saved was just removed, so this was not kept.");
     const dir = (await openFolder("write")) as string;
     const events = await readEvents(dir, key, name);
     if (events.length >= EVENT_CAP) throw new DeskStoreError("too_many", "This row has as many notes as Overhear keeps.");

@@ -50,3 +50,13 @@ export async function odKeysPresent(env: Env = process.env): Promise<boolean> {
     return false;
   }
 }
+
+/** True when the demo clinic's writer would get keys: resolveWriterOdKeys succeeds (env pair, not local mode). Never returns or logs a key. */
+export async function writerOdKeysPresent(env: Env = process.env): Promise<boolean> {
+  try {
+    await resolveWriterOdKeys(env);
+    return true;
+  } catch {
+    return false;
+  }
+}

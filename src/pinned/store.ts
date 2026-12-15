@@ -15,6 +15,7 @@ import path from "node:path";
 import type { ZodError } from "zod";
 import { EvalCaseSchema, formatCase, parseCase, type EvalCase } from "@/engine/eval/case";
 import { overhearHome } from "@/local-store/home";
+import { mayWrite, removalEpoch } from "@/local-store/removal-epoch";
 import { checkDirIdentity, checkPrivateDir, checkRealDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { pinIdFor } from "./pin-id";
@@ -32,7 +33,7 @@ export const MAX_PINS = 500;
 /** A pin file over this many bytes is neither written nor read. */
 export const MAX_PIN_BYTES = 5 * 1024 * 1024;
 
-export type PinStoreErrorCode = "in_repo" | "invalid_pin" | "too_many" | "too_large" | "bad_id" | "not_found" | "not_a_file";
+export type PinStoreErrorCode = "in_repo" | "invalid_pin" | "too_many" | "too_large" | "bad_id" | "not_found" | "not_a_file" | "removed";
 
 /** The store refused a pin, an id or a folder. The message says what to do and never holds call content. */
 export class PinStoreError extends Error {
@@ -141,7 +142,9 @@ function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
  * id, and its record must carry that call id: a failed trim leaves an empty record, which is refused here. The file is the
  * case's canonical text (formatCase). Returns the pin's id.
  */
-export async function savePin(pin: EvalCase): Promise<{ id: string }> {
+export async function savePin(pin: EvalCase, options: { epoch?: number } = {}): Promise<{ id: string }> {
+  // The removal number this save began under: past a "remove everything" it writes nothing (see src/local-store/removal-epoch.ts).
+  const epoch = options.epoch ?? removalEpoch();
   let valid: EvalCase;
   try {
     valid = parseCase(pin, "the pin");
@@ -160,6 +163,7 @@ export async function savePin(pin: EvalCase): Promise<{ id: string }> {
   }
 
   return oneAtATime(async () => {
+    if (!mayWrite(epoch)) throw new PinStoreError("removed", "Everything Overhear saved was just removed, so this call was not kept.");
     const dir = (await openFolder("write")) as string;
     const names = await pinNames(dir);
     if (names.length >= MAX_PINS && !names.includes(name)) {
@@ -171,6 +175,11 @@ export async function savePin(pin: EvalCase): Promise<{ id: string }> {
     await writePrivateFile(dir, name, text);
     return { id: valid.id };
   });
+}
+
+/** Resolves when the saves started so far have finished. */
+export async function whenPinSavesIdle(): Promise<void> {
+  await saving;
 }
 
 /** A directory planted at a pin's name cannot be renamed over or deleted as a file: say so, plainly. */
