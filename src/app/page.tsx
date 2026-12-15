@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { leadSample, sampleKinds, sampleRows, sampleSourceCounts } from "@/demo-samples";
 import { hasFiles } from "@/files/store";
 import { displayConfigPath, hasKey, KeyStoreError } from "@/pull/key-store";
-import { kickScheduleTick } from "@/local-schedule/tick";
+import { kickScheduleTickForPage } from "@/local-schedule/kick-page";
 import { isLocalMode } from "@/pull/local";
 import type { ConnectError } from "@/pull/labels";
 import { logSafe, safeError } from "@/pull/redact";
@@ -44,7 +44,7 @@ async function ownerSignedIn(searchParams: Props["searchParams"]): Promise<boole
 export default async function Home({ searchParams }: Props = {}) {
   if (!isLocalMode()) return <SampleListScreen rows={sampleRows()} sources={sampleSourceCounts()} featured={leadSample().report} heroTransfer={isSeptemberTransfer(leadSample().report, leadSample().row.startedAt)} kinds={sampleKinds()} examples={exampleCards()} ownerSignedIn={await ownerSignedIn(searchParams)} />;
 
-  kickScheduleTick();
+  await kickScheduleTickForPage();
   const { stored, storeError } = await savedKey();
   return <HomeScreen stored={stored} location={displayConfigPath()} storeError={storeError} filesOpen={hasFiles()} openDental={await openDentalConnected()} />;
 }

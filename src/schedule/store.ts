@@ -9,7 +9,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { ZodError } from "zod";
 import { overhearHome } from "@/local-store/home";
-import { checkPrivateDir, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
+import { checkPrivateDir, ensurePrivateDir, ensurePrivateHome, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 import { refuseInRepo as refuseInRepoShared } from "@/local-store/repo-guard";
 import { CheckFileSchema, type CheckFile } from "./check-file";
 
@@ -89,7 +89,7 @@ export async function openFolder(access: "read" | "write"): Promise<string | nul
   await refuseInRepo(dir);
   await refuseInRepo(await resolvedWhereItWouldBe(dir));
   if (access === "write") {
-    await ensurePrivateDir(home);
+    await ensurePrivateHome(home);
     await ensurePrivateDir(dir);
   } else {
     try {

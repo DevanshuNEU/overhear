@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { overhearHome } from "@/local-store/home";
 import { guardHomeNotInRepo } from "@/local-store/repo-guard";
-import { checkDirIdentity, ensurePrivateDir, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
+import { checkDirIdentity, ensurePrivateHome, PrivateStoreError, readPrivateFile, removeTemps, tempNamePattern, writePrivateFile } from "@/local-store/private-dir";
 
 // Re-exported: callers of the key store still find the home folder here.
 export { overhearHome };
@@ -79,7 +79,7 @@ export async function writeKey(key: string): Promise<void> {
     guardHomeNotInRepo(
       dir,
       () => new KeyStoreError("home_unsafe", "The Overhear folder is inside a git repository, so the key is not kept in it. Set OVERHEAR_HOME to a folder outside any git repository."),
-      () => ensurePrivateDir(dir),
+      () => ensurePrivateHome(dir),
     ),
   );
   await removeTemps(dir, TEMP_FILE, ALL_TEMPS);
