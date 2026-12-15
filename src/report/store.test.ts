@@ -9,7 +9,8 @@ describe("getReport", () => {
       const found = await getReport(sample.callId);
       // The engine's own report for the sample call is served, so the list and the report always agree.
       expect(found.status).toBe("found");
-      if (found.status === "found") expect(found.report).toMatchObject({ callId: sample.callId, verdict: sample.verdict });
+      // The demo's Passed sample is the goodbye loop call with its ending tidied, so it reads Passed where the raw call reads Needs review.
+      if (found.status === "found") expect(found.report).toMatchObject({ callId: sample.callId, verdict: sample === goodbyeLoopSample ? "passed" : sample.verdict });
     }
   });
 

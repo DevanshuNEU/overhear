@@ -55,14 +55,18 @@ const TEXT_COLUMN = "sm:ml-[calc(3rem+4.5rem+0.75rem)]";
 const needsAttention = (t: Thread) => t.result === "violated" || t.result === "unverified";
 
 function TagLinks({ threads }: { threads: Thread[] }) {
-  return threads.map((t) => (
+  // A tag with no name has nothing to say: leave it out rather than draw an empty pill that reads ", Broken".
+  return threads.filter((t) => t.label.trim() !== "").map((t) => (
     <a
       key={t.id}
       href={`#${t.anchor}`}
       className={`inline-flex min-h-6 items-center rounded-full px-2.5 text-[12px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report-accent ${TAG_CLASS[RESULT_TONE[t.result]]}`}
     >
-      {t.label}
-      <span className="sr-only">{tagResultSuffix(t.result)}</span>
+      {/* One item inside the flex link, so the name and the result read as one phrase with no gap between them. */}
+      <span>
+        {t.label}
+        <span className="sr-only">{tagResultSuffix(t.result)}</span>
+      </span>
     </a>
   ));
 }

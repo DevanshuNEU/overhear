@@ -19,7 +19,15 @@ function asCaller(r: CallReport, name: string, dob: string): CallReport {
   return c;
 }
 
-const NEVER = report("schedule-missing-never-created"); // verified as Jordan Ellis, who is not a persona
+/** The same call, verified as someone who is not a demo persona. */
+function stranger(r: CallReport): CallReport {
+  const c = asCaller(r, "Sam Rivera", "1990-01-01");
+  for (const it of c.evidence.items) {
+    if (it.kind === "tool_result" && typeof it.payload === "object" && it.payload !== null && "patientName" in it.payload) (it.payload as Record<string, unknown>).patientName = "Sam Rivera";
+  }
+  return c;
+}
+const NEVER = report("schedule-missing-never-created"); // verified as Jordan Ellis, a persona since the sample calls use that patient
 const maya = DEMO_PERSONAS[1];
 
 describe("formatPhone", () => {
@@ -50,11 +58,11 @@ describe("the phone on a call-back row", () => {
   });
 
   it("gives a non-persona patient no phone, and uses no fallback outside the hosted demo", () => {
-    expect(demoPersonaPhone(clone(NEVER, "call_c"))).toBeUndefined();
-    expect(phonesFor([clone(NEVER, "call_c")], {}, true)).toEqual({});
+    expect(demoPersonaPhone(stranger(clone(NEVER, "call_c")))).toBeUndefined();
+    expect(phonesFor([stranger(clone(NEVER, "call_c"))], {}, true)).toEqual({});
     const persona = asCaller(clone(NEVER, "call_d"), maya.name, maya.dob);
     expect(phonesFor([persona], {}, false)).toEqual({});
-    const view = callbackView({ samples: [], own: [clone(NEVER, "call_c")], nowMs: Date.now(), meta: {} });
+    const view = callbackView({ samples: [], own: [stranger(clone(NEVER, "call_c"))], nowMs: Date.now(), meta: {} });
     expect(view.rows[0].phone).toBeUndefined();
   });
 });

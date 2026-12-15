@@ -114,7 +114,7 @@ function Line({ row, settled, retryFailed, sentenceId }: { row: PullRow; settled
 
 export function CallRow({ row, timeZone, settled, retrying, retryFailed, onRetry, from, showTime = true, showPlatform = false, source, tag }: Props) {
   // A call read from a file may carry no start time (0): say so rather than print 1970.
-  const started = row.startedAt > 0 ? formatCallTime(row.startedAt, timeZone) : null;
+  const started = row.startedAt > 0 ? (row.timeZone ? formatCallTime(row.startedAt, row.timeZone, true) : formatCallTime(row.startedAt, timeZone)) : null;
   const query = [source ? `src=${source}` : null, from ? `from=${from}` : null].filter(Boolean).join("&");
   const grid = showTime ? GRID : GRID_NO_TIME;
   const span = showTime ? "col-span-3" : "col-span-2";

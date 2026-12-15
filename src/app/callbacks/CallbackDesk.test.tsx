@@ -141,6 +141,7 @@ describe("rebooked", () => {
     expect(headline()).toMatch(/^3 patients need a call back\./);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
     expect(headline()).toMatch(/^2 patients need a call back\./);
     expect(rows()).toHaveLength(2);
     expect(within(list()).queryByRole("heading", { level: 3, name: "Jordan Ellis" })).toBeNull();
@@ -161,6 +162,7 @@ describe("rebooked", () => {
     expect(before).toBeGreaterThan(0);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
     expect(screen.getAllByText(/^Visit (today|tomorrow)$/).length).toBe(before - 1);
     expect(doneGroup().textContent).not.toMatch(/Visit (today|tomorrow)/);
   });
@@ -169,6 +171,7 @@ describe("rebooked", () => {
     open([], [NEVER]);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
     const done = doneGroup();
     expect(done.textContent).toContain("On a sample, Overhear doesn't re-read the schedule.");
     expect(done.textContent).not.toContain("Checking the schedule");
@@ -179,8 +182,71 @@ describe("rebooked", () => {
     open([NEVER]);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
     expect(headline()).toBe("No one else needs a call back. 1 rebooking is waiting for the schedule.");
     expect(screen.queryByRole("region", { name: "Patients to call back" })).toBeNull();
+  });
+});
+
+describe("rebooked asks first, and can be undone", () => {
+  it("asks once, inline, before closing, and Cancel leaves the row claimed", async () => {
+    open([NEVER, DUPLICATE]);
+    await claim("Jordan Ellis");
+    click(screen.getByRole("button", { name: "Rebooked" }));
+    const row = rowOf("Jordan Ellis");
+    expect(row.textContent).toContain("Mark as rebooked? This closes the row.");
+    expect(screen.queryByText("Done today")).toBeNull();
+    expect(headline()).toMatch(/^2 patients need a call back\./);
+    click(within(row).getByRole("button", { name: "Cancel" }));
+    expect(within(rowOf("Jordan Ellis")).getByRole("button", { name: "Rebooked" })).toBeInTheDocument();
+    expect(screen.queryByText("Done today")).toBeNull();
+  });
+
+  it("can be undone from Done today while Overhear is still looking: the row comes back and the counts follow", async () => {
+    open([NEVER, DUPLICATE]);
+    await claim("Jordan Ellis");
+    click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
+    expect(headline()).toMatch(/^1 patient needs a call back\./);
+    click(within(doneGroup()).getByRole("button", { name: "Undo: Jordan Ellis" }));
+    expect(headline()).toMatch(/^2 patients need a call back\./);
+    expect(screen.queryByText("Done today")).toBeNull();
+    expect(within(rowOf("Jordan Ellis")).getByRole("button", { name: "I'll call Jordan Ellis" })).toBeInTheDocument();
+  });
+
+  it("can be undone on a sample too, and the status line counts the row while it is closed", async () => {
+    open([], [NEVER, DUPLICATE]);
+    await claim("Jordan Ellis");
+    click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
+    expect(document.body.textContent).toContain("1 marked rebooked by the front desk.");
+    click(within(doneGroup()).getByRole("button", { name: "Undo: Jordan Ellis" }));
+    expect(document.body.textContent).not.toContain("marked rebooked by the front desk");
+  });
+});
+
+describe("a promise that is not a booking", () => {
+  const TRANSFER = checkSample(JSON.parse(readFileSync("eval/engine/cases/sample-failed.json", "utf8"))).report;
+  const openTransfer = () => render(<CallbackDesk view={callbackView({ own: [TRANSFER], samples: [], nowMs: NOW })} mode="session" recheck={NO_ANSWER} />);
+
+  it("is a row that says what the call record shows, with no Rebooked and no schedule talk", async () => {
+    openTransfer();
+    expect(headline()).toMatch(/^1 patient needs a call back\./);
+    const item = rows()[0];
+    expect(item.textContent).toContain("What happened");
+    expect(item.textContent).toContain("The agent said it would transfer the call. No transfer happened.");
+    expect(item.textContent).not.toContain("Schedule");
+    click(within(item).getByRole("button", { name: /^I'll call/ }));
+    expect(within(rows()[0]).queryByRole("button", { name: "Rebooked" })).toBeNull();
+    expect(within(rows()[0]).queryByRole("button", { name: /Already on the schedule/ })).toBeNull();
+    click(within(rows()[0]).getByRole("button", { name: "Handled" }));
+    expect(rows()[0].textContent).toContain("Mark as handled? This closes the row.");
+    click(screen.getByRole("button", { name: "Confirm" }));
+    expect(headline()).toBe("No one else needs a call back.");
+    expect(doneGroup().textContent).toContain("Marked as handled.");
+    expect(document.body.textContent).not.toContain("marked already on the schedule");
+    click(within(doneGroup()).getByRole("button", { name: /^Undo:/ }));
+    expect(headline()).toMatch(/^1 patient needs a call back\./);
   });
 });
 
@@ -363,6 +429,7 @@ describe("what is kept, hosted copy", () => {
     open([NEVER]);
     await claim("Jordan Ellis");
     click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
     const keys = Object.keys(window.sessionStorage);
     expect(keys).toHaveLength(1);
     expect(keys[0]).toContain("overhear:callbacks:");

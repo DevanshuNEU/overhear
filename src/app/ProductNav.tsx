@@ -16,15 +16,15 @@ export const NAV_WORDS = {
   settings: "Settings",
 } as const;
 
-/** Where the calls come from: a Retell key, session report files, or both. With both, Calls is the key's and Files is the files'. */
-export type NavView = "retell" | "files" | "both";
+/** Where the calls come from: a Retell key, session report files, or both. "none" is neither yet: Calls and Test call have nothing to show, so they are not offered. With both, Calls is the key's and Files is the files'. */
+export type NavView = "retell" | "files" | "both" | "none";
 
 type Props = {
   /** Which link is the page the person is on. None on a call's report. */
   current?: "calls" | "test-call" | "files" | "callbacks" | "settings";
   /** A page inside the Calls section (a call report): Calls shows as current, but is not the page itself. */
   section?: "calls";
-  /** The right side. Without it: "Connected to Retell." in muted text. Null: nothing. */
+  /** The right side. Without it, a quiet note that says what is connected. Null: nothing. */
   right?: React.ReactNode;
   /** Room below the shell, set by the screen. */
   className?: string;
@@ -83,9 +83,9 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
           </Link>
           {/* A hosted copy has one page, and the name already goes to it: no second link to the same place. */}
           <nav aria-label={NAV_WORDS.label} hidden={hosted} className="flex flex-wrap items-center gap-x-1">
-            {hosted ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
+            {hosted || view === "none" ? null : item("calls", view === "files" ? "/files" : "/", NAV_WORDS.calls)}
             {!hosted && view === "both" ? item("files", "/files", NAV_WORDS.files) : null}
-            {hosted || view === "files" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
+            {hosted || view === "files" || view === "none" ? null : item("test-call", "/test-call", NAV_WORDS.testCall)}
             {hosted ? null : item("callbacks", "/callbacks", NAV_WORDS.callbacks)}
             {hosted ? null : item("settings", "/settings", NAV_WORDS.settings)}
           </nav>
@@ -114,7 +114,7 @@ export function ProductNav({ current, section, right, className = "mb-10 sm:mb-1
             </a>
           </div>
         ) : (
-          (right === undefined ? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : LIST_WORDS.connected}</p> : right)
+          (right === undefined ? <p className="text-[13px] text-report-muted">{view === "files" ? FILES_WORDS.navNote : view === "none" ? LIST_WORDS.notConnected : LIST_WORDS.connected}</p> : right)
         )}
       </div>
     </header>

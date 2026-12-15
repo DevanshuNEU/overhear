@@ -23,13 +23,19 @@ export const DEMO_PERSONAS: Persona[] = [
   { name: "Lena Fischer", dob: "1986-06-19", phone: "(718) 555-0158" }, // Germany
 ];
 
+/**
+ * Patients who are in the sample calls but are not offered to callers, seeded, or sent to the Retell agent: they only have a made-up
+ * phone, so the call-back list can show one for them. Kept apart from DEMO_PERSONAS on purpose.
+ */
+export const PHONE_ONLY_PERSONAS: Persona[] = [{ name: "Jordan Ellis", dob: "1985-03-14", phone: "(646) 555-0183" }];
+
 const digits = (v: string) => v.replace(/\D/g, "");
 
 /** The made-up phone on file for a demo persona, found by exact name (any case) and birth date. Undefined for anyone else. */
 export function personaPhone(name: string | undefined, dob: string | undefined): string | undefined {
   if (!name || !dob) return undefined;
   const n = name.trim().replace(/\s+/g, " ").toLowerCase();
-  return DEMO_PERSONAS.find((p) => p.name.toLowerCase() === n && p.dob === dob.trim())?.phone;
+  return [...DEMO_PERSONAS, ...PHONE_ONLY_PERSONAS].find((p) => p.name.toLowerCase() === n && p.dob === dob.trim())?.phone;
 }
 
 /** The last four digits of the phone on file for a demo persona, or undefined. */

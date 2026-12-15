@@ -26,6 +26,10 @@ export const DESK_WORDS = {
   linkField: "Link to the report",
   handBackHint: "Let someone else take this call.",
   confirmAlready: "Mark as already on the schedule? This closes the row.",
+  confirmRebooked: "Mark as rebooked? This closes the row.",
+  /** Rows about a promise that is not a booking (a transfer that never happened): there is no schedule, so the desk marks them handled. */
+  handled: "Handled",
+  confirmHandled: "Mark as handled? This closes the row.",
   confirm: "Confirm",
   cancel: "Cancel",
   undo: "Undo",
@@ -59,6 +63,7 @@ export const DESK_WORDS = {
     cantCheck: "Overhear can't tell which patient this booking was for, so check it in Open Dental.",
 
     falseAlarm: "Marked already on the schedule.",
+    handled: "Marked as handled.",
     sentToVendor: "Link copied for your vendor.",
   },
   announce: {

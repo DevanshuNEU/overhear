@@ -54,7 +54,7 @@ describe("/reports/[callId]", () => {
     const description = `Failed sample call. ${failedSample.headline}`;
     expect(meta).toMatchObject({ description, openGraph: { title: expect.stringMatching(/^The agent said twice that it was transferring the caller/), description }, twitter: { description } });
     const passed = await generateMetadata(params("call_sample_passed"));
-    expect(passed).toMatchObject({ description: expect.stringMatching(/^Needs review sample call\. /) });
+    expect(passed).toMatchObject({ description: expect.stringMatching(/^Passed sample call\. /) });
   });
 
   it("gives a sample that is not the same as another a different preview", async () => {
@@ -109,8 +109,8 @@ describe("/reports/[callId]", () => {
     });
 
     it("explains each edited case: what was changed and a link to the original, unedited call", async () => {
-      // Six edits of the sample calls, and the four edits of the real Open Dental call the call-back list lists.
-      expect(ids("edit")).toHaveLength(10);
+      // Seven edits of the sample calls (one is the Passed sample with its ending tidied), and the four edits of the real Open Dental call the call-back list lists.
+      expect(ids("edit")).toHaveLength(11);
       const known = new Set(Object.keys(sampleKinds()));
       for (const id of ids("edit")) {
         const { container, unmount } = render(await ReportPage(params(id)));

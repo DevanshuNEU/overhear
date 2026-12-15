@@ -9,6 +9,7 @@ import { deskRow, deskState, type DeskEvent, type DeskEventType } from "@/callba
 import { POLL_EVERY_MS, POLL_WINDOW_MS } from "@/callbacks/recheck";
 import { recheckOverHttp, type RecheckFn } from "@/callbacks/recheck-client";
 import { clockWords, DESK_WORDS } from "@/callbacks/desk-words";
+import { isPromiseKind } from "@/callbacks/rows";
 import { applyDesk, PAGE_WORDS, type CallbackView, type ClosedRow } from "@/callbacks/view";
 import type { NavView } from "../ProductNav";
 import { CallbackScreen, type RowInfo } from "./CallbackScreen";
@@ -90,9 +91,10 @@ function Checking() {
 }
 
 /** What a rebooked row says about the schedule, by what Overhear can do on this copy. */
-function rebookedText(c: ClosedRow, kit: DoneKit): { text: ReactNode; again: boolean; reopen: boolean } {
+function rebookedText(c: ClosedRow, kit: DoneKit): { text: ReactNode; again: boolean; reopen: boolean; undo?: boolean } {
   if (c.how === "rebooked_found") return { text: DESK_WORDS.done.found(c.foundVisit ?? ""), again: false, reopen: false };
-  if (c.row.sample) return { text: DESK_WORDS.done.sampleNoRecheck, again: false, reopen: false };
+  // A rebooked row can always be taken back until its new visit is found: a mis-click must not be final.
+  if (c.row.sample) return { text: DESK_WORDS.done.sampleNoRecheck, again: false, reopen: true, undo: true };
   if (c.how === "rebooked_missing") return { text: DESK_WORDS.done.notYet, again: true, reopen: true };
   const stopped = kit.stopped[c.row.key];
   if (stopped === "failed") return { text: DESK_WORDS.done.readFailed, again: true, reopen: true };
@@ -106,7 +108,8 @@ function rebookedText(c: ClosedRow, kit: DoneKit): { text: ReactNode; again: boo
       </>
     ),
     again: false,
-    reopen: false,
+    reopen: true,
+    undo: true,
   };
 }
 
@@ -115,7 +118,7 @@ function DoneText({ c, kit }: { c: ClosedRow; kit: DoneKit }) {
   const rebooked = c.how === "false_alarm" ? null : rebookedText(c, kit);
   return (
     <>
-      <strong className="font-semibold">{who}.</strong> {rebooked ? <>{DESK_WORDS.done.rebooked} {rebooked.text}</> : DESK_WORDS.done.falseAlarm}
+      <strong className="font-semibold">{who}.</strong> {rebooked ? <>{DESK_WORDS.done.rebooked} {rebooked.text}</> : isPromiseKind(c.row.kind) ? DESK_WORDS.done.handled : DESK_WORDS.done.falseAlarm}
       {c.vendorAtMs !== undefined ? ` ${kit.mode === "local" ? DESK_WORDS.local.doneSent : DESK_WORDS.done.sentToVendor}` : ""}
       {c.how === "false_alarm" ? (
         <span className="mt-1 flex flex-wrap gap-x-6">
@@ -132,8 +135,8 @@ function DoneText({ c, kit }: { c: ClosedRow; kit: DoneKit }) {
             </button>
           ) : null}
           {rebooked.reopen ? (
-            <button type="button" className={QUIET} aria-label={`${DESK_WORDS.reopen}: ${c.row.patient ?? "this booking"}`} onClick={() => kit.onReopen(c)}>
-              {DESK_WORDS.reopen}
+            <button type="button" className={QUIET} aria-label={`${rebooked.undo ? DESK_WORDS.undo : DESK_WORDS.reopen}: ${c.row.patient ?? "this booking"}`} onClick={() => kit.onReopen(c)}>
+              {rebooked.undo ? DESK_WORDS.undo : DESK_WORDS.reopen}
             </button>
           ) : null}
         </span>
@@ -170,7 +173,8 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
   const store = useMemo(() => storage ?? deskStorageFor(mode), [storage, mode]);
   const [events, setEvents] = useState<DeskEvent[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
+  /** The row waiting for its confirm, and which close it is: marked already on the schedule (or handled), or rebooked. */
+  const [confirming, setConfirming] = useState<{ key: string; kind: "already" | "rebooked" } | null>(null);
   const [manualLink, setManualLink] = useState<{ key: string; link: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -385,17 +389,19 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
         </div>
       );
     }
-    if (confirming === row.key) {
+    if (confirming?.key === row.key) {
+      const rebooking = confirming.kind === "rebooked";
+      const group = rebooking ? DESK_WORDS.rebooked : row.promise ? DESK_WORDS.handled : DESK_WORDS.alreadyOn;
       return (
-        <div role="group" aria-label={DESK_WORDS.alreadyOn} className="flex flex-col items-stretch gap-2">
-          <p className="m-0 text-sm text-report-ink">{DESK_WORDS.confirmAlready}</p>
+        <div role="group" aria-label={group} className="flex flex-col items-stretch gap-2">
+          <p className="m-0 text-sm text-report-ink">{rebooking ? DESK_WORDS.confirmRebooked : row.promise ? DESK_WORDS.confirmHandled : DESK_WORDS.confirmAlready}</p>
           <button
             type="button"
             data-first=""
             className={PRIMARY}
             onClick={() => {
               setConfirming(null);
-              record(row, "false_alarm", true);
+              record(row, rebooking ? "rebooked" : "false_alarm", true);
             }}
           >
             {DESK_WORDS.confirm}
@@ -417,13 +423,13 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
       <button
         type="button"
         className={QUIET}
-        aria-label={`${DESK_WORDS.alreadyOn}: ${who}`}
+        aria-label={`${row.promise ? DESK_WORDS.handled : DESK_WORDS.alreadyOn}: ${who}`}
         onClick={() => {
           focusNext.current = { key: row.key };
-          setConfirming(row.key);
+          setConfirming({ key: row.key, kind: "already" });
         }}
       >
-        {DESK_WORDS.alreadyOn}
+        {row.promise ? DESK_WORDS.handled : DESK_WORDS.alreadyOn}
       </button>
     );
     const links = "mt-1 flex flex-row flex-wrap gap-x-6 md:flex-col md:items-start md:gap-x-0";
@@ -431,8 +437,16 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
       return (
         <div className="flex flex-col items-stretch gap-2">
           <p className="m-0 text-sm font-semibold text-report-accent">{DESK_WORDS.youCalling}</p>
-          <button type="button" data-first="" className={OUTCOME} onClick={() => record(row, "rebooked", true)}>
-            {DESK_WORDS.rebooked}
+          <button
+            type="button"
+            data-first=""
+            className={OUTCOME}
+            onClick={() => {
+              focusNext.current = { key: row.key };
+              setConfirming({ key: row.key, kind: row.promise ? "already" : "rebooked" });
+            }}
+          >
+            {row.promise ? DESK_WORDS.handled : DESK_WORDS.rebooked}
           </button>
           <button type="button" className={OUTCOME} onClick={() => record(row, "left_message")}>
             {DESK_WORDS.leftMessage}
@@ -447,7 +461,7 @@ export function CallbackDesk({ view, mode, storage, hosted = true, navView, open
             <span id={`${uid}-${row.key}-hand-back`} className="sr-only">
               {DESK_WORDS.handBackHint}
             </span>
-            {falseAlarm}
+            {row.promise ? null : falseAlarm}
             {vendor}
           </div>
           {copiedNote}

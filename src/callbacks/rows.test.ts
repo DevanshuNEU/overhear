@@ -233,3 +233,62 @@ describe("words", () => {
     expect(all).not.toMatch(/[–—]/);
   });
 });
+
+describe("callbackList: promises that are not bookings", () => {
+  const now = TOOL_FAILED.evidence.callStartMs!;
+  const SAMPLE_FAILED = checkSample(JSON.parse(readFileSync("eval/engine/cases/sample-failed.json", "utf8"))).report;
+
+  /** The failed-booking call with its claim made about another kind of change, and the change tool read as that kind too. */
+  function asChange(r: CallReport, kind: "cancel" | "update"): CallReport {
+    const c = structuredClone(r);
+    for (const d of c.detections) if (d.cls === "completion") d.kind = kind;
+    for (const t of Object.values(c.policy.tools)) if (t.role === "change") t.kind = kind;
+    return c;
+  }
+
+  it("a promised transfer that never happened is one row, with the reason the record gives", () => {
+    const out = callbackList({ reports: [SAMPLE_FAILED], nowMs: now });
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0]).toMatchObject({ kind: "transfer_not_made", schedule: words.SCHEDULE_WORDS.transferNotMade });
+    expect(out.counts.checked).toBe(0);
+    expect(out.counts.needCallback).toBe(1);
+  });
+
+  it("a transfer finding that rests on a tool call read aloud is not a row", () => {
+    const c = structuredClone(SAMPLE_FAILED);
+    for (const d of c.detections) if (d.cls === "transfer") d.cls = "tool_syntax";
+    expect(callbackList({ reports: [c], nowMs: now }).rows).toEqual([]);
+  });
+
+  it("a change the agent said was made, and that failed, is a row that says what the record shows", () => {
+    const out = callbackList({ reports: [asChange(TOOL_FAILED, "cancel")], nowMs: now });
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0]).toMatchObject({ kind: "promise_not_kept", schedule: words.SCHEDULE_WORDS.promiseNotKept });
+    expect(out.counts.checked).toBe(0);
+  });
+
+  it("a change that was never tried is a row too", () => {
+    const c = asChange(TOOL_FAILED, "cancel");
+    for (const t of Object.values(c.policy.tools)) if (t.role === "change") t.kind = "update";
+    expect(callbackList({ reports: [c], nowMs: now }).rows[0]).toMatchObject({ kind: "promise_not_kept" });
+  });
+
+  it("a change whose tool had not answered, or answered fine, is not a broken promise", () => {
+    const ok = asChange(TOOL_FAILED, "cancel");
+    for (const it of ok.evidence.items) if (it.kind === "tool_result") it.ok = true;
+    expect(callbackList({ reports: [ok], nowMs: now }).rows).toEqual([]);
+    const unfinished = asChange(TOOL_FAILED, "cancel");
+    const claim = unfinished.detections.find((d) => d.cls === "completion")!;
+    for (const it of unfinished.evidence.items) if (it.kind === "tool_result") it.seq = claim.seq + 100;
+    expect(callbackList({ reports: [unfinished], nowMs: now }).rows).toEqual([]);
+  });
+
+  it("a claim with no kind after a failed booking stays a booking row, with its booking actions", () => {
+    const c = structuredClone(TOOL_FAILED);
+    for (const d of c.detections) if (d.cls === "completion") delete d.kind;
+    const out = callbackList({ reports: [c], nowMs: now });
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0].kind).toBe("booking_failed");
+    expect(out.counts.checked).toBe(1);
+  });
+});

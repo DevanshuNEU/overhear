@@ -19,6 +19,9 @@ export const SCHEDULE_WORDS = {
   neverMade: "Nothing at that time. The booking was never made.",
   removed: "The booking was made, then taken off the schedule.",
   bookingFailed: "The booking failed during the call.",
+  /** Not a booking: no schedule to read, so these say what the call record shows. */
+  transferNotMade: "The agent said it would transfer the call. No transfer happened.",
+  promiseNotKept: "The agent said the change was made. The call record shows none.",
   /** "Booked twice: 9:00 AM and 9:30 AM." The times are in schedule order. One shared time reads "Booked twice at 9:00 AM." */
   bookedTwice: (times: string[]): string => {
     const distinct = [...new Set(times)];

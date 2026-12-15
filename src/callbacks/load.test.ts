@@ -25,8 +25,8 @@ describe("loadCallbackView", () => {
     const edited = view.rows.filter((r) => r.callId.startsWith("call_mut_real_od_"));
     expect(edited.map((r) => r.kind).sort()).toEqual(["booked_twice", "never_made", "wrong_provider", "wrong_time"]);
     expect(edited.every((r) => r.sample && r.edit)).toBe(true);
-    expect(view.counts).toMatchObject({ checked: 6, onSchedule: 1, needCallback: 5, couldntCheck: 0 });
-    expect(view.headline).toBe("5 patients need a call back.");
+    expect(view.counts).toMatchObject({ checked: 6, onSchedule: 1, needCallback: 7, couldntCheck: 0 });
+    expect(view.headline).toBe("6 patients need a call back.");
     expect(view.status).toBe("1 of 6 bookings from these calls is on the schedule.");
   });
 

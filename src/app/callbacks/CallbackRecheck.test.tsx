@@ -43,6 +43,7 @@ async function rebook(own: CallReport[] = [NEVER], mode: "session" | "local" = "
   await flush();
   click(screen.getByRole("button", { name: "I'll call Jordan Ellis" }));
   click(screen.getByRole("button", { name: "Rebooked" }));
+    click(screen.getByRole("button", { name: "Confirm" }));
   await flush();
   return ui;
 }

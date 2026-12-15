@@ -81,7 +81,7 @@ describe("/", () => {
     render(page);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Check every appointment your AI assistant books\./);
     expect(screen.getByRole("heading", { level: 2, name: "The dashboard, on 10 sample calls." })).toBeInTheDocument();
-    expect(screen.getByText(/4 are real calls to our demo agent and 6 are edits of them\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/3 are real calls to our demo agent and 7 are edits of them\.$/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "More sample calls." })).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Example calls" })).getAllByRole("listitem")).toHaveLength(3);
     expect(hasKey).not.toHaveBeenCalled();

@@ -7,6 +7,8 @@ import { HOSTED_ORDER, LOCAL_ORDER, PRIVACY_WORDS } from "./privacyWords";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), ...(await import("@/test-utils/fakeNavigation")).navigationMock }));
 
+vi.mock("../navView", () => ({ navView: async () => "retell" }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
@@ -18,17 +20,17 @@ const headingOf = (key: keyof typeof PRIVACY_WORDS.sections) => PRIVACY_WORDS.se
 const h2s = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
 describe("/privacy", () => {
-  it("has one headline, a skip link, a main landmark with an id", () => {
+  it("has one headline, a skip link, a main landmark with an id", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Where your patients’ information goes");
     expect(screen.getByRole("link", { name: "Skip to the main content" })).toHaveAttribute("href", "#main");
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
   });
 
-  it("renders every section, with the answer first and the saved files listed", () => {
+  it("renders every section, with the answer first and the saved files listed", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     expect(h2s().sort()).toEqual(sections.map((s) => s.heading).sort());
     const main = screen.getByRole("main");
     for (const section of sections) {
@@ -39,16 +41,16 @@ describe("/privacy", () => {
     for (const file of PRIVACY_WORDS.savedFiles) expect(main.textContent).toContain(file.name);
   });
 
-  it("puts the hosted demo first on a hosted copy", () => {
+  it("puts the hosted demo first on a hosted copy", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     expect(h2s()).toEqual(HOSTED_ORDER.map(headingOf));
     expect(h2s()[0]).toBe("The hosted demo");
   });
 
-  it("puts the local sections first on a local copy, and the demo after them", () => {
+  it("puts the local sections first on a local copy, and the demo after them", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     expect(h2s()).toEqual(LOCAL_ORDER.map(headingOf));
     expect(h2s()[0]).toBe("Does patient information leave your office?");
     expect(h2s().indexOf("The hosted demo")).toBeGreaterThan(h2s().indexOf("Who sees patient names"));
@@ -61,9 +63,9 @@ describe("/privacy", () => {
     }
   });
 
-  it("ends every section with a Checked against line of links to files that exist in the repo", () => {
+  it("ends every section with a Checked against line of links to files that exist in the repo", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     const main = screen.getByRole("main");
     for (const section of sections) {
       expect(section.checked.length).toBeGreaterThanOrEqual(2);
@@ -91,9 +93,9 @@ describe("/privacy", () => {
     expect(hosted).toContain("holds the call’s id, which is cleared once the booking is 24 hours old");
   });
 
-  it("states the claims the code backs", () => {
+  it("states the claims the code backs", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "1");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     const text = screen.getByRole("main").textContent ?? "";
     for (const claim of [
       "the project does not sign BAAs today",
@@ -145,9 +147,9 @@ describe("/privacy", () => {
     expect(pkg.scripts.local).toContain("NEXT_TELEMETRY_DISABLED=1");
   });
 
-  it("links Contact to the new-issue page", () => {
+  it("links Contact to the new-issue page", async () => {
     vi.stubEnv("OVERHEAR_LOCAL", "");
-    render(<PrivacyPage />);
+    render(await PrivacyPage());
     expect(screen.getByRole("link", { name: "Open an issue on GitHub" })).toHaveAttribute("href", "https://github.com/DevanshuNEU/overhear/issues/new");
   });
 

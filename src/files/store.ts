@@ -84,7 +84,7 @@ export function listFiles(): { rows: PullRow[]; problems: FileProblem[] } {
   for (const e of held) shared.set(e.report.callId, (shared.get(e.report.callId) ?? 0) + 1);
   const rows = held.map((e) => {
     const row = rowFor({ callId: e.key, startedAt: e.report.evidence.callStartMs ?? 0, durationMs: e.report.evidence.callFields.duration_ms ?? null, callStatus: "ended", agentId: null, dataStorageSetting: null }, { kind: "report", report: e.report });
-    return { ...row, platform: e.report.platform, ...((shared.get(e.report.callId) ?? 0) > 1 ? { file: e.file } : {}) };
+    return { ...row, platform: e.report.platform, timeZone: e.report.policy.schedule?.practiceTz ?? e.report.timezone, ...((shared.get(e.report.callId) ?? 0) > 1 ? { file: e.file } : {}) };
   });
   return { rows: rows.sort((a, b) => b.startedAt - a.startedAt), problems: [...s.problems] };
 }

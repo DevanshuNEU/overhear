@@ -3,7 +3,7 @@
 import { visitDateOf } from "@/schedule/lifecycle";
 import type { CallReport } from "@/report/schema";
 import { deskRow, isClosedStatus, isWaitingStatus, type DeskState, type RowStatus } from "./desk";
-import { callbackList, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
+import { callbackList, isPromiseKind, type CallbackCounts, type CallbackRow, type CouldntCheck, type CallMeta, type DeskView, type Visit } from "./rows";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -16,6 +16,8 @@ export const PAGE_WORDS = {
   told: "Told",
   patientCalled: "Patient called",
   schedule: "Schedule",
+  /** The label of the line on a row about a promise that is not a booking. */
+  happened: "What happened",
   openCall: "Open call",
   sampleTag: "Sample call",
   /** Under the tag of a sample that is an edited copy of a real call, before what was changed. */
@@ -27,6 +29,15 @@ export const PAGE_WORDS = {
   madeUp: "These are sample calls to a made-up clinic, with made-up patients, and any demo calls you made yourself.",
   noCallsHead: "No calls yet.",
   noCallsMore: " Overhear checks new bookings as soon as the assistant takes a call.",
+  /** Local mode, nothing to show yet: what is true depends on what is connected. */
+  empty: {
+    nothingHead: "Nothing is connected yet.",
+    nothingMore: " Connect Retell to bring in calls, and Open Dental to check their bookings.",
+    noRetellHead: "Retell isn't connected.",
+    noRetellMore: " Connect it to bring in calls and check their bookings.",
+    noOpenDentalMore: " Until Open Dental is connected, Overhear can't check their bookings against the schedule.",
+    settings: "Open Settings",
+  },
   noBookingsHead: "No bookings to check in these calls.",
   allGood: (n: number) => `All ${n} ${plural(n, "booking", "bookings")} from these calls ${plural(n, "is", "are")} on the schedule.`,
   noOneHead: "No one needs a call back.",
@@ -40,6 +51,8 @@ export const PAGE_WORDS = {
   noOneElseHead: "No one else needs a call back.",
   rebookingsWaiting: (n: number) => ` ${n} ${plural(n, "rebooking is", "rebookings are")} waiting for the schedule.`,
   markedStatus: (n: number) => `${n} marked already on the schedule by the front desk.`,
+  /** Rebooked rows Overhear does not look for on a schedule (a sample): the desk's word, counted, so closing one always shows. */
+  rebookedByDeskStatus: (n: number) => `${n} marked rebooked by the front desk.`,
   rebookedStatus: (n: number) => `${n} ${plural(n, "is", "are")} rebooked and being checked.`,
 } as const;
 
@@ -160,7 +173,7 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, che
   const base = { rows, couldntCheck, status: statusOf(checkedText, counts, 0), hasSamples: sampleIds.size > 0, counts, closed: [], ...(checkedText ? { checkedText } : {}) };
 
   if (reports.length === 0) return { ...base, state: "no_calls", headline: PAGE_WORDS.noCallsHead, more: PAGE_WORDS.noCallsMore };
-  if (counts.checked === 0) return { ...base, state: "no_bookings", headline: PAGE_WORDS.noBookingsHead, more: "", status: "" };
+  if (counts.checked === 0 && counts.needCallback === 0) return { ...base, state: "no_bookings", headline: PAGE_WORDS.noBookingsHead, more: "", status: "" };
   if (counts.needCallback === 0 && counts.couldntCheck === 0) return { ...base, state: "all_good", headline: PAGE_WORDS.allGood(counts.checked), more: "" };
   if (counts.needCallback === 0) return { ...base, state: "list", headline: PAGE_WORDS.noOneHead, more: PAGE_WORDS.couldntMore(counts.couldntCheck) };
 
@@ -171,12 +184,13 @@ export function callbackView({ samples, own, nowMs, desk, meta, sampleEdits, che
 }
 
 /** The status line: when it was checked, how many are on the schedule, how many are rebooked and being checked, how many could not be. */
-function statusOf(checkedText: string | undefined, counts: CallbackCounts, rebooked: number, marked = 0): string {
+function statusOf(checkedText: string | undefined, counts: CallbackCounts, rebooked: number, marked = 0, rebookedByDesk = 0): string {
   const parts: string[] = [];
   if (checkedText) parts.push(checkedText);
   if (counts.checked > 0) parts.push(PAGE_WORDS.onSchedule(counts.onSchedule, counts.checked));
   if (marked > 0) parts.push(PAGE_WORDS.markedStatus(marked));
   if (rebooked > 0) parts.push(PAGE_WORDS.rebookedStatus(rebooked));
+  if (rebookedByDesk > 0) parts.push(PAGE_WORDS.rebookedByDeskStatus(rebookedByDesk));
   if (counts.couldntCheck > 0) parts.push(PAGE_WORDS.couldntStatus(counts.couldntCheck));
   return parts.join(" ");
 }
@@ -215,10 +229,22 @@ export function applyDesk(view: CallbackView, desk: DeskState, isChecked: (row: 
     headline = PAGE_WORDS.noOneHead;
     more = cc > 0 ? PAGE_WORDS.couldntMore(cc) : "";
   }
-  return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked, closed.filter((c) => c.how === "false_alarm").length) };
+  // A rebooked row that is not looked up (a sample) has no recheck to report on, so the status line counts it as the desk's word.
+  const rebookedByDesk = closed.filter((c) => isWaitingStatus(c.how as RowStatus) && !isChecked(c.row)).length;
+  return { ...view, rows, closed, headline, more, status: statusOf(view.checkedText, view.counts, rebooked, closed.filter((c) => c.how === "false_alarm" && !isPromiseKind(c.row.kind)).length, rebookedByDesk) };
 }
 
 /** How many different patients the rows are for. Two rows for one verified patient are one patient; a row with no identity counts on its own, and two names alone are never merged. */
 function patientsIn(rows: readonly ViewRow[]): number {
-  return new Set(rows.map((r) => r.patientKey ?? `call:${r.callId}`)).size;
+  // The same id under two different names is two patients: the list shows two names, so the count says two. A row with no name
+  // on the call is not told apart from a named one, so it is never split off by that alone.
+  const seen: { key: string; name?: string }[] = [];
+  for (const r of rows) {
+    const key = r.patientKey ?? `call:${r.callId}`;
+    const name = r.patient?.toLowerCase();
+    const same = seen.find((s) => s.key === key && (s.name === undefined || name === undefined || s.name === name));
+    if (same) same.name ??= name;
+    else seen.push({ key, ...(name !== undefined ? { name } : {}) });
+  }
+  return seen.length;
 }

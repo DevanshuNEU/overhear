@@ -24,7 +24,7 @@ export type ProblemReason = "not_json" | "not_a_report" | "too_large" | "not_che
 
 export const PROBLEM_REASON: Record<ProblemReason, string> = {
   not_json: "Not JSON.",
-  not_a_report: "Not a session report.",
+  not_a_report: "This file is not a single call. Drop one Retell call export or one LiveKit session report per file.",
   too_large: "Too large, 5 MB is the most.",
   not_checked: "Couldn’t be checked.",
   no_transcript: "No transcript to check.",

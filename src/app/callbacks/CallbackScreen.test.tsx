@@ -110,6 +110,37 @@ describe("the call-back list: no calls", () => {
   });
 });
 
+describe("the call-back list: no calls, on the clinic's own computer", () => {
+  const local = (navView: "none" | "files" | "retell", openDental: boolean) =>
+    render(<CallbackScreen view={view([])} hosted={false} navView={navView} openDental={openDental} />);
+  const h1 = () => screen.getByRole("heading", { level: 1 }).textContent;
+
+  it("says nothing is connected, and points to Settings", () => {
+    local("none", false);
+    expect(h1()).toBe("Nothing is connected yet. Connect Retell to bring in calls, and Open Dental to check their bookings.");
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings");
+    expect(document.body.textContent).not.toContain("Overhear checks new bookings");
+  });
+
+  it("says Retell is not connected when only files are open", () => {
+    local("files", false);
+    expect(h1()).toBe("Retell isn't connected. Connect it to bring in calls and check their bookings.");
+    expect(screen.getByRole("link", { name: "Open Settings" })).toBeInTheDocument();
+  });
+
+  it("says Open Dental is missing when Retell is connected without it", () => {
+    local("retell", false);
+    expect(h1()).toBe("No calls yet. Until Open Dental is connected, Overhear can't check their bookings against the schedule.");
+    expect(screen.queryByRole("link", { name: "Open Settings" })).toBeNull();
+  });
+
+  it("keeps the usual sentence when both are connected", () => {
+    local("retell", true);
+    expect(h1()).toBe("No calls yet. Overhear checks new bookings as soon as the assistant takes a call.");
+    expect(screen.queryByRole("link", { name: "Open Settings" })).toBeNull();
+  });
+});
+
 describe("the call-back list: no phone", () => {
   it("shows the name, the pair and the call link with nothing where the number goes", () => {
     screenOf([NEVER]);
@@ -224,6 +255,23 @@ describe("the call-back list: edited copies of the real Open Dental call", () =>
     render(<CallbackScreen view={callbackView({ own: [], samples: [EDITS.never, again, EDITS.moved], nowMs: NOW, sampleEdits })} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2 patients need a call back.");
+  });
+
+  it("does not split a verified patient in two because one call has no name on it", () => {
+    const nameless = structuredClone(EDITS.never);
+    nameless.callId = `${EDITS.never.callId}_nameless`;
+    for (const it of nameless.evidence.items) {
+      if (it.kind === "tool_call" && nameless.policy.tools[it.name]?.role === "verify") it.args = {};
+      if (it.kind === "tool_result" && it.payload && typeof it.payload === "object") {
+        const { patientName: _gone, ...rest } = it.payload as Record<string, unknown>;
+        void _gone;
+        it.payload = rest;
+      }
+    }
+    const v = callbackView({ own: [], samples: [EDITS.never, nameless], nowMs: NOW, sampleEdits });
+    expect(v.rows).toHaveLength(2);
+    expect(v.rows.some((r) => r.patient === undefined)).toBe(true);
+    expect(v.headline).toBe("1 patient needs a call back.");
   });
 
   it("never merges two patients by name alone: the same name with another birth date is a second patient", () => {

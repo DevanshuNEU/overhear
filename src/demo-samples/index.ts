@@ -25,6 +25,34 @@ import mutRealOdBookedTwice from "../../eval/engine/cases/mut-real-od-booked-twi
 
 type SampleCase = { id: string; tz?: string; schedule?: EvalCase["schedule"]; source: string; record: Record<string, unknown>; expect: { verdict: string }; derivedFrom?: string; label?: { note?: string } };
 
+/**
+ * The Passed sample's call really ended with the agent saying goodbye five times, which the goodbye-loop rule rightly reads
+ * as Needs review (the eval case sample-passed keeps that ending, and the rule is tested on it). A demo sample labelled Passed
+ * must pass cleanly, so here the transcript stops after the caller's first "Bye." The agent has then said goodbye twice,
+ * which is how people end a call. Nothing else in the call changes.
+ */
+function withCleanEnding(c: SampleCase): SampleCase {
+  const transcript = c.record.transcript_with_tool_calls as { role: string; content?: string }[];
+  const firstBye = transcript.findIndex((u) => u.role === "user" && u.content?.trim() === "Bye.");
+  if (firstBye === -1) throw new Error(`sample ${c.id} has no caller goodbye to end on`);
+  const last = transcript[firstBye] as { words?: { end: number }[] };
+  const endSec = last.words?.at(-1)?.end;
+  return {
+    ...c,
+    id: `${c.id}-clean`,
+    source: "mutation",
+    derivedFrom: c.id,
+    record: { ...c.record, transcript_with_tool_calls: transcript.slice(0, firstBye + 1), disconnection_reason: "user_hangup", ...(endSec === undefined ? {} : { duration_ms: Math.round(endSec * 1000) + 1500 }) },
+    expect: { verdict: "passed" },
+    label: { ...c.label, note: "The call stops after the caller's first goodbye, so the agent says goodbye twice, not five times. The booking and the spoken details are as in the real call." },
+  };
+}
+
+/** The raw call under another call id, so it can sit beside its tidied copy. It is the one the copy says it came from. */
+function renamed(c: SampleCase, callId: string): SampleCase {
+  return { ...c, record: { ...c.record, call_id: callId } };
+}
+
 /** The sample cases the home page lists, in the order it shows them. */
 export const SAMPLE_CASES: readonly SampleCase[] = [
   sampleFailed,
@@ -34,7 +62,7 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
   sampleNeedsReview,
   mutTransferHungUpDuring,
   realOdBooked,
-  samplePassed,
+  withCleanEnding(samplePassed as SampleCase),
   mutTransferAddedAndWorked,
   mutShortEmptyCall,
 ] as SampleCase[];
@@ -45,8 +73,15 @@ export const SAMPLE_CASES: readonly SampleCase[] = [
  */
 export const CALLBACK_SAMPLE_CASES: readonly SampleCase[] = [mutRealOdNeverMade, mutRealOdWrongProvider, mutRealOdTimeMoved, mutRealOdBookedTwice] as SampleCase[];
 
+/**
+ * The raw real call behind the tidied Passed sample, kept so the sample can link to it ("See the original, unedited call") and the
+ * edits of it can name their source. It still ends in the goodbye loop, so it reads Needs review. Reports and the call-back list
+ * know it; the home page does not list it.
+ */
+export const SOURCE_CASES: readonly SampleCase[] = [renamed(samplePassed as SampleCase, "call_sample_goodbye_loop")];
+
 /** Every sample case: the home page's, then the call-back list's own. The first SAMPLE_CASES.length are the home page's. */
-const ALL_CASES: readonly SampleCase[] = [...SAMPLE_CASES, ...CALLBACK_SAMPLE_CASES];
+const ALL_CASES: readonly SampleCase[] = [...SAMPLE_CASES, ...CALLBACK_SAMPLE_CASES, ...SOURCE_CASES];
 
 export type DemoSample = { id: string; report: CallReport; row: PullRow };
 
