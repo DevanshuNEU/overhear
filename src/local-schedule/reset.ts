@@ -3,7 +3,7 @@
 // was reset since, and took the missing record's history with it. This file only collects the candidates; the engine decides.
 import type { LaterRecord } from "@/report/schema";
 import type { CheckFile } from "@/schedule/check-file";
-import { isChecking } from "./rejudge";
+import { isChecking, stoppedAtMs } from "./rejudge";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -31,10 +31,15 @@ export function laterRecordsFor(own: CheckFile, all: readonly CheckFile[]): Late
 }
 
 /**
- * True while a later call's booking has not had its first read: we cannot yet tell whether it is a test database booking, or what
- * number it holds, so a settled check that could be a reset waits for it. A later check that already has a read (even a failed one) does
- * not hold anything up: what it shows is what the freeze takes.
+ * True while a later call's booking has had no conclusive first answer: it is still being checked and none of its reads has said found or
+ * absent (a read that could not be made says nothing, so a 429 or a timeout on its first read does not release the wait). Until then we
+ * cannot tell whether it is a test database booking, or what number it holds. Only a check made before `own` stopped can hold it up,
+ * so a steady stream of new calls never extends the wait. It ends on its own: reads stop being retried after 8 failures or when the
+ * visit day is over.
  */
 export function waitingOnLater(own: CheckFile, all: readonly CheckFile[]): boolean {
-  return all.some((c) => c.callId !== own.callId && c.callEndMs > own.callEndMs && isChecking(c) && c.reads.length === 0);
+  const stoppedAt = stoppedAtMs(own) ?? Number.POSITIVE_INFINITY;
+  return all.some(
+    (c) => c.callId !== own.callId && c.callEndMs > own.callEndMs && c.createdAtMs <= stoppedAt && isChecking(c) && !c.reads.some((r) => r.outcome === "found" || r.outcome === "absent"),
+  );
 }

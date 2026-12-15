@@ -119,13 +119,14 @@ async function freezeProviders(store: CheckStore, before: Set<string>, list: Sch
  * holds at this moment, once, as soon as no newer call's booking is still waiting for its first read. A check that stopped before the
  * newer booking was read stays held, and its call stays Checking, until then, so it never reads Failed first. From then on its call
  * is judged with that copy and never with a fresh look: a booking that shows up later changes nothing. A save that fails leaves the
- * check held, and the next tick tries again; a call whose checks stay held keeps reading Checking, never Failed.
+ * check held, and the next tick tries again; a call whose checks stay held keeps reading Checking, never Failed. With no keys saved
+ * (`waitForLater` false) nothing can be read, so no later booking will ever be waited for: the copy is frozen from what is stored.
  */
-async function freezeReset(store: CheckStore): Promise<void> {
+async function freezeReset(store: CheckStore, waitForLater = true): Promise<void> {
   try {
     const all = (await store.list()).checks;
     for (const c of all) {
-      if (!heldForReset(c) || waitingOnLater(c, all)) continue;
+      if (!heldForReset(c) || (waitForLater && waitingOnLater(c, all))) continue;
       await store.save({ ...c, resetAtSettle: { records: laterRecordsFor(c, all) } }).catch(() => undefined);
     }
   } catch {
@@ -158,6 +159,8 @@ export async function scheduleTick(deps: TickDeps = {}): Promise<TickResult> {
       keys = await (deps.keys ?? (() => readOpenDentalKeys()))();
     } catch {
       // No saved keys: nothing can be read, so a call still "Checking" is judged from the checks on disk and reads Couldn't check (not connected).
+      // A check held for its reset copy is frozen first, without waiting for reads that cannot be made, so it does not read Failed later on a stale wait.
+      await freezeReset(store, false);
       await rejudgeChecked(store, now(), deps.judge, { notConnected: true, waiting: [...pulledChecking()], ...(deps.providers ? { providers: guarded.providers } : {}), ...(deps.keysStamp ? { keysStamp: await deps.keysStamp() } : {}) });
       return { ran: true, enrolled: { enrolled: 0, existing: 0, skipped: 0 }, reads: null };
     }
