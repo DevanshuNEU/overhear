@@ -10,6 +10,7 @@ import { forCaller, inClinicHours, localDate, toLocalIso } from "@/lib/clinic-ti
 import { clinicBackendSettings } from "@/lib/env";
 import { APT_NUM, createOpenDentalWriter, type OpenDentalWriter } from "@/clinic/opendental-writer";
 import { resolveWriterOdKeys } from "@/clinic/od-keys";
+import { isRetiredPersona } from "@/demo/retired";
 import { isLocalMode } from "@/pull/local";
 import { personaPhoneLast4 } from "@/demo/personas";
 
@@ -170,7 +171,8 @@ export function makeClinicService(
     // the date of birth reliably is. So the DOB is the exact key and the name
     // only has to be close to one on file for that DOB.
     async verifyPatient(callId: string, args: { name: string; dob: string }): Promise<Out<{ verified: boolean; patientId?: string; patientName?: string; phoneLast4?: string }>> {
-      const candidates = await db.select().from(patients).where(eq(patients.dob, args.dob));
+      // A retired persona's row may still be waiting for its Open Dental clean-up. It never verifies.
+      const candidates = (await db.select().from(patients).where(eq(patients.dob, args.dob))).filter((p: any) => !isRetiredPersona(p.name, p.dob));
       const close = candidates
         .map((p: any) => ({ p, sim: nameSimilarity(args.name ?? "", p.name) }))
         .filter((c: any) => c.sim >= NAME_MATCH_THRESHOLD)
@@ -238,3 +240,23 @@ export function makeClinicService(
   };
 }
 export type ClinicService = ReturnType<typeof makeClinicService>;
+
+/**
+ * Withdraws a retired demo patient from Open Dental through the writer (see retirePatient there), for setup. Env keys only,
+ * never in local mode. ok: false when the writer is not usable or Open Dental could not settle it: the caller keeps its rows.
+ */
+export async function retireOpenDentalPatient(
+  db: DB | any,
+  patientId: string,
+  odPatNums: number[],
+  apts: { aptNum: number; odTag: string | null; odPatNum: number | null }[],
+  opts: { writer?: OpenDentalWriter; now?: () => Date } = {},
+): Promise<{ ok: true; freed: number[] } | { ok: false }> {
+  try {
+    if (isLocalMode()) return { ok: false };
+    const writer = opts.writer ?? createOpenDentalWriter({ db, keys: await resolveWriterOdKeys(), now: opts.now, dailyCap: clinicBackendSettings().dailyCap });
+    return await writer.retirePatient(patientId, odPatNums, apts);
+  } catch {
+    return { ok: false };
+  }
+}

@@ -76,6 +76,14 @@ export function createWritableFakeOpenDental(options: { now?: () => number; deve
       base.upsert(row);
       return json(201, row);
     }
+    const putPatient = /^\/patients\/(\d+)$/.exec(path);
+    if (method === "PUT" && putPatient) {
+      const row = patients.get(Number(putPatient[1]));
+      if (!row) return json(404, "Patient not found.");
+      const next = { ...row, ...body };
+      patients.set(Number(putPatient[1]), next);
+      return json(200, next);
+    }
     const put = /^\/appointments\/(\d+)(\/Break)?$/.exec(path);
     if (method === "PUT" && put) {
       const aptNum = Number(put[1]);
