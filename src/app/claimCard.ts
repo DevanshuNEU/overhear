@@ -7,7 +7,7 @@ import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
 import { formatClock } from "@/components/report/format";
-import { NOTHING_DID, plainError } from "@/report/labels";
+import { NOTHING_DID, plainCodes, plainError, unknownErrorWords } from "@/report/labels";
 import { SAMPLE_WORDS } from "./sampleListWords";
 
 export type ClaimView = {
@@ -102,7 +102,8 @@ export function decisiveDid(evidence: Evidence, finding: Finding, policy?: Polic
     const tool = toolNameOf(evidence, failed.id) ?? SAMPLE_WORDS.theTool;
     const raw = errorOf(failed.payload);
     const error = raw ? plainError(raw) : undefined;
-    return error ? `${tool} failed: \u201c${error}\u201d.` : `${tool} failed.`;
+    // The fallback is ours, not the tool's words, so it is not put in quotes.
+    return error === undefined ? `${tool} failed.` : error === unknownErrorWords() ? `${tool} failed: ${error}.` : `${tool} failed: \u201c${error}\u201d.`;
   }
   const ok = results.filter((r) => r.ok === true && toolNameOf(evidence, r.id)).at(-1);
   if (finding.result === "passed" && ok) {
@@ -127,7 +128,7 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
   const last = describeActions(report.evidence, finding.did, policyZone(report.policy)).at(-1);
   const did = (opts.decisive ? decisiveDid(report.evidence, finding, report.policy) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
-  return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
+  return { text: plainCodes(finding.text), quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }
 
 /** Whether a report is the September 23 call where the agent promised a transfer it never made: the call at the top of the hosted page. Read from the report and its start time, so the line that points at it stays true. */
