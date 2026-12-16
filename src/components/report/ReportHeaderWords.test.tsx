@@ -42,6 +42,18 @@ describe("words a clinic reads in a report headline", () => {
     expect(plainCodes("The booking failed: the clinic was closed.")).toBe("The booking failed: the clinic was closed.");
   });
 
+  it("rewrites nothing when the reason is words, however it starts", () => {
+    for (const reason of ["A slot was already taken.", "HTTP 409: Conflict.", "2026-11-06 is a holiday.", "-", "...", "I"]) {
+      expect(plainCodes(`The booking failed: ${reason}`)).toBe(`The booking failed: ${reason}`);
+    }
+  });
+
+  it("never touches the agent's quoted words", () => {
+    const said = 'At 1:47 the agent said "Sorry, the system failed: 503 so I will retry". The booking failed: slot_taken.';
+    expect(plainCodes(said)).toBe('At 1:47 the agent said "Sorry, the system failed: 503 so I will retry". The booking failed: that time was already taken.');
+    expect(plainCodes('The agent said "the booking failed: slot_taken".')).toBe('The agent said "the booking failed: slot_taken".');
+  });
+
   it("calls the collapsed developer section Technical detail", () => {
     expect(RAW_DETAIL_LABEL).toBe("Technical detail");
   });

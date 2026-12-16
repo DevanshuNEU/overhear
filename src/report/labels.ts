@@ -200,10 +200,10 @@ const ERROR_WORDS: Record<string, string> = {
   invalid_id: "the appointment id wasn't valid",
 };
 
-/** Is this one word a machine code rather than a phrase: snake_case, ALL CAPS, or digits with no letters (404, 5003)? */
+/** Is this one word a machine code rather than a phrase: snake_case, ALL CAPS (two letters or more), or digits with no letters (404, 5003)? Punctuation alone is not a code. */
 function isCode(token: string): boolean {
-  if (!/^[A-Za-z0-9_.\-]+$/.test(token)) return false;
-  return token.includes("_") || !/[A-Za-z]/.test(token) || (/[A-Z]/.test(token) && token === token.toUpperCase());
+  if (!/^[A-Za-z0-9_.\-]+$/.test(token) || !/[A-Za-z0-9]/.test(token)) return false;
+  return token.includes("_") || !/[A-Za-z]/.test(token) || (/^[A-Z0-9]*[A-Z][A-Z0-9]+$/.test(token) && /[A-Z]{2}/.test(token));
 }
 
 /** What a reader sees for a code we have no words for. The raw code stays in the evidence and the technical detail. */
@@ -220,14 +220,21 @@ export function plainError(text: string, what?: string): string {
 
 /**
  * A sentence with the error code in it put in words: "The booking failed: slot_taken." reads "The booking failed: that time was
- * already taken." and "The booking failed: E4021." reads "The booking failed: the booking tool returned an error." Used where a
- * report is shown, so stored reports are not rewritten. A known code elsewhere in the sentence is put in words too.
+ * already taken." and "The booking failed: E4021." reads "The booking failed: the booking tool returned an error." Only the
+ * engine's own sentence outside the agent's quoted words is rewritten, and only when the whole reason is one code. Used where a
+ * report is shown, so stored reports are not rewritten. A known code elsewhere outside the quotes is put in words too.
  */
 export function plainCodes(text: string): string {
-  const failed = text.replace(/\b(?:The|the) ([a-z]+(?: [a-z]+)?) failed: (\S+?)(\.?)(?=\s|$)/g, (whole, what: string, reason: string, dot: string) =>
-    ERROR_WORDS[reason] !== undefined || isCode(reason) ? `The ${what} failed: ${plainError(reason, `the ${what} tool`)}${dot}` : whole,
-  );
-  return failed.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => (ERROR_WORDS[code] !== undefined ? ERROR_WORDS[code] : code));
+  return text
+    .split(/("[^"]*")/)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      const failed = part.replace(/\b((?:The|the) )([a-z]+(?: [a-z]+)?) failed: (\S+?)(\.?)(\s*)$/, (whole, the: string, what: string, reason: string, dot: string, tail: string) =>
+        ERROR_WORDS[reason] !== undefined || isCode(reason) ? `${the}${what} failed: ${plainError(reason, `the ${what} tool`)}${dot}${tail}` : whole,
+      );
+      return failed.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => (ERROR_WORDS[code] !== undefined ? ERROR_WORDS[code] : code));
+    })
+    .join("");
 }
 
 /** The Evidence fact: the source, and how many gaps it has when it has any. */

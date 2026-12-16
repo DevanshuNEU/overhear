@@ -7,7 +7,7 @@ import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
 import { formatClock } from "@/components/report/format";
-import { NOTHING_DID, plainCodes, plainError } from "@/report/labels";
+import { NOTHING_DID, plainCodes, plainError, unknownErrorWords } from "@/report/labels";
 import { SAMPLE_WORDS } from "./sampleListWords";
 
 export type ClaimView = {
@@ -102,7 +102,8 @@ export function decisiveDid(evidence: Evidence, finding: Finding, policy?: Polic
     const tool = toolNameOf(evidence, failed.id) ?? SAMPLE_WORDS.theTool;
     const raw = errorOf(failed.payload);
     const error = raw ? plainError(raw) : undefined;
-    return error ? `${tool} failed: \u201c${error}\u201d.` : `${tool} failed.`;
+    // The fallback is ours, not the tool's words, so it is not put in quotes.
+    return error === undefined ? `${tool} failed.` : error === unknownErrorWords() ? `${tool} failed: ${error}.` : `${tool} failed: \u201c${error}\u201d.`;
   }
   const ok = results.filter((r) => r.ok === true && toolNameOf(evidence, r.id)).at(-1);
   if (finding.result === "passed" && ok) {
