@@ -21,7 +21,7 @@ Open a private security advisory on GitHub for this repository. Please do not op
 - Overhear only reads. Local mode has no code that writes to Open Dental. It reads one appointment by its number for each booking the agent promised, that appointment's history when it looks missing, one patient's appointments when you mark a call-back row Rebooked, and the practice's list of providers.
 - For each customer key, Overhear sends one request at a time, at least 5 seconds after the one before. Reads run only while someone has Overhear open or a pull is running. There is no background service.
 - Open Dental returns the whole appointment row, note included. Overhear does not save the note.
-- **Disconnect** in the Open Dental section of Settings deletes the keys.
+- **Disconnect** in the Open Dental section of Settings deletes the keys. Known gap: a key save already under way in another tab can write them back after Disconnect answers. A fix is tracked as OVE-159. Until then, check that Settings reads Not connected.
 - The local Privacy page (`/privacy`) lists every read in plain words, with the source files each statement was checked against.
 
 ### The public demo

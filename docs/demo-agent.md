@@ -55,8 +55,8 @@ For the public demo:
 
 To book into Open Dental instead of Postgres:
 
-- `CLINIC_BACKEND`: `local` (the default) keeps bookings in this app's Postgres. `opendental` also writes real rows into Open Dental's shared public test database, so Overhear can read the real schedule after each call. `src/clinic/opendental-writer.ts` is the only file allowed to write to Open Dental. It tags every row it makes and changes only rows that carry its tag.
-- `OD_DEVELOPER_KEY` and `OD_CUSTOMER_KEY`: the Open Dental keys, server side only. Set both or neither.
+- `CLINIC_BACKEND`: `local` (the default) keeps bookings in this app's Postgres. `opendental` also writes real rows into Open Dental's shared public test database (with the published test keys below), so Overhear can read the real schedule after each call. `src/clinic/opendental-writer.ts` is the only file allowed to write to Open Dental. It tags every row it makes and changes only rows that carry its tag.
+- `OD_DEVELOPER_KEY` and `OD_CUSTOMER_KEY`: the Open Dental keys, server side only. With `opendental`, both are required: the writer reads only these two variables, never the keys file, and books nothing without them. Use Open Dental's published test keys. Open Dental routes each request by its customer key, so a real practice's keys would send the demo's made-up patients and appointments into that practice.
 - `OD_DEMO_DAILY_CAP`: the most write attempts the demo makes to Open Dental in a clinic day. Default 25.
 
 ## Deploy to Railway

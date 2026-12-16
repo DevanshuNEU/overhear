@@ -54,7 +54,7 @@ Open https://overhear-demo.up.railway.app.
 | "Thursday the 3rd at 9 a.m. with Dr. Lee." | The day, the time and the doctor match what the booking tool wrote. |
 | "I'm transferring you now." | A transfer was attempted, and it went through. |
 | Anything that books, moves or cancels | The caller's identity was checked first, when the agent has a way to check it. |
-| "You're booked." (on a practice running Open Dental) | After the call, the appointment is really on the clinic's schedule, for that patient, at that time, with that doctor. |
+| "You're booked." (on a practice running Open Dental) | After the call, the appointment is really on the clinic's schedule, at that time, with that doctor. It's checked against the right patient too, when your policy says where the tool's result keeps the patient number (`recordPatient`). |
 | "Please try calling back shortly." | A tool failed and nothing got done. That call needs a human, not a quiet pass. |
 
 Every verdict comes with the receipts: the agent's exact words, the tool calls behind them, and the moment in the call. You can check a verdict in seconds without listening to the recording.
@@ -133,7 +133,7 @@ After a booking call, the call reads Checking the clinic's schedule for a minute
 
 ![The Call-backs page: 6 patients need a call back. Each row shows what the patient was told, such as Friday the 11th at 4 p.m. with Dr. Osei, next to what the schedule says, such as nothing at that time, or Dr. Nair instead, or one hour later. Each row has an I'll call button.](docs/images/call-backs.png)
 
-In local mode Overhear only reads the schedule, and a test makes sure of it. (The repo's one Open Dental writer books made-up appointments for the hosted demo clinic, in Open Dental's public test database.) Overhear sends the practice's server one request at a time, at least 5 seconds apart. [`docs/policy.md`](docs/policy.md#practice-schedule) has the details.
+In local mode Overhear only reads the schedule, and a test makes sure of it. (The repo's one Open Dental writer books made-up appointments for the hosted demo clinic, in Open Dental's public test database.) Reads go to Open Dental's API (`api.opendental.com`), which reaches the practice through its eConnector. Overhear sends one request at a time per practice, at least 5 seconds apart. [`docs/policy.md`](docs/policy.md#practice-schedule) has the details.
 
 ### From the terminal, in CI
 
@@ -155,9 +155,9 @@ On any Retell call's report, choose **Keep as a test**. Overhear saves the call 
 
 - Your calls are fetched from Retell, checked on your machine and shown to you. They go nowhere else.
 - The Retell key lives in `~/.overhear/config.json` and the Open Dental keys in `~/.overhear/opendental.json`. Only you can open the folder, and only you can read the files. `OVERHEAR_HOME` moves the folder.
-- The Retell key goes only to Retell. The Open Dental keys go only to the practice's Open Dental. Neither is ever logged or sent to the browser.
+- The Retell key goes only to Retell. The Open Dental keys go only to Open Dental's API at `api.opendental.com`. Neither is ever logged or sent to the browser.
 - Overhear listens on 127.0.0.1 only. Start it with `npm run local`, not `npm run dev` or `npm start`: those listen on every network interface, and Overhear refuses every request when they do.
-- **Disconnect** removes a key. **Remove everything** in Settings deletes everything Overhear saved on your computer.
+- **Disconnect** removes a key. (One edge we know about: if another tab is saving Open Dental keys at that same moment, that save can write them back. Check that Settings reads Not connected.) **Remove everything** in Settings deletes everything Overhear saved on your computer.
 - A hosted copy of Overhear never takes a key.
 
 [`SECURITY.md`](SECURITY.md) has the details, what was reviewed, and how to report a problem.
@@ -168,7 +168,7 @@ Every rule is tested against call records with a verdict a person decided. `npm 
 
 | Measure | Value |
 | --- | --- |
-| Cases | 85: 5 real calls to our demo agent, 72 of them with one named thing broken, 8 reports made by LiveKit's own library |
+| Cases | 85: 5 real calls to our demo agent, 72 of them with one named thing broken, 6 reports made by LiveKit's own library, 2 Retell records built by script |
 | Verdict accuracy | 85 of 85 |
 | Failed calls caught | 31 of 31 |
 | Normal calls wrongly marked Failed | 0 of 8 (95% interval 0% to 32%) |
@@ -199,11 +199,11 @@ Where things live:
 ## What it doesn't do yet
 
 - **Platforms.** Retell and LiveKit Agents. Vapi and ElevenLabs are next. LiveKit support is built on reports made by LiveKit's own library and hasn't been run on a real phone call yet.
-- **Schedules.** Open Dental only, bookings only (not moves or cancels), and only on calls pulled from Retell. The practice's computer has to be on, with Open Dental's eConnector running. When it isn't, the booking reads Couldn't check.
+- **Schedules.** Open Dental only, bookings only (not moves or cancels), and only on calls pulled from Retell. The practice's computer has to be on, with Open Dental's eConnector running. When it isn't, the call stays Checking while Overhear retries (after 1, 5 and 15 minutes), and reads Couldn't check only once it gives up: after 8 failed reads, or when the visit's day is over.
 - **What the caller wanted.** Whether the booking matches what the caller asked for isn't checked yet.
 - **New ways to say it.** A promise worded in a way the phrasing list doesn't know goes unnoticed. That's the price of keeping AI models out of the verdict. The list is one file you can read and extend: [`src/engine/phrasings.json`](src/engine/phrasings.json).
 - **Agents it doesn't know.** Without a policy file, an agent is judged by what its tool names and results suggest, so a tool with an unusual name can leave a rule unchecked.
-- **Time zones.** Spoken times are read in the policy's time zone or, without one, in your computer's. Set the clinic's zone so "9 a.m." means what the caller heard.
+- **Time zones.** Spoken times are read in the policy's `timezone`. Without one, the schedule check uses the practice's zone (`schedule.practiceTz`), and every other check uses your computer's. Set the clinic's zone so "9 a.m." means what the caller heard.
 - **What never reaches the transcript.** Audio problems such as dead air or a misheard name that nobody corrected.
 - **Calls with no transcript.** They can't be checked, and the list says so.
 - **Compliance.** Overhear runs where your data already lives, but it makes no HIPAA claim of any kind.
