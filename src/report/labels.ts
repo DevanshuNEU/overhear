@@ -203,7 +203,7 @@ const ERROR_WORDS: Record<string, string> = {
 /** Is this one word a machine code rather than a phrase: snake_case, ALL CAPS (two letters or more), or digits with no letters (404, 5003)? Punctuation alone is not a code. */
 function isCode(token: string): boolean {
   if (!/^[A-Za-z0-9_.\-]+$/.test(token) || !/[A-Za-z0-9]/.test(token)) return false;
-  return token.includes("_") || !/[A-Za-z]/.test(token) || (/^[A-Z0-9]*[A-Z][A-Z0-9]+$/.test(token) && /[A-Z]{2}/.test(token));
+  return token.includes("_") || !/[A-Za-z]/.test(token) || /^[A-Z]{2,}[A-Z0-9]*$/.test(token) || /^[A-Z]+[0-9]+$/.test(token) && token.length >= 2;
 }
 
 /** What a reader sees for a code we have no words for. The raw code stays in the evidence and the technical detail. */
@@ -227,9 +227,11 @@ export function plainError(text: string, what?: string): string {
 export function plainCodes(text: string): string {
   return text
     .split(/("[^"]*")/)
-    .map((part, i) => {
+    .map((part, i, parts) => {
       if (i % 2 === 1) return part;
-      const failed = part.replace(/\b((?:The|the) )([a-z]+(?: [a-z]+)?) failed: (\S+?)(\.?)(\s*)$/, (whole, the: string, what: string, reason: string, dot: string, tail: string) =>
+      // The reason is only a lone code when nothing follows it, so a part that a quote follows is left for the known-code pass.
+      const last = i === parts.length - 1;
+      const failed = !last ? part : part.replace(/\b((?:The|the) )([a-z]+(?: [a-z]+)?) failed: (\S+?)(\.?)(\s*)$/, (whole, the: string, what: string, reason: string, dot: string, tail: string) =>
         ERROR_WORDS[reason] !== undefined || isCode(reason) ? `${the}${what} failed: ${plainError(reason, `the ${what} tool`)}${dot}${tail}` : whole,
       );
       return failed.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => (ERROR_WORDS[code] !== undefined ? ERROR_WORDS[code] : code));

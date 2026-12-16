@@ -48,6 +48,19 @@ describe("words a clinic reads in a report headline", () => {
     }
   });
 
+  it("treats a letter-plus-digit code as a code, but not a lone letter", () => {
+    expect(plainError("E4021")).toBe("the tool returned an error");
+    expect(plainCodes("The booking failed: E4021.")).toBe("The booking failed: the booking tool returned an error.");
+    expect(plainCodes("The booking failed: ERR42.")).toBe("The booking failed: the booking tool returned an error.");
+    expect(plainError("I")).toBe("I");
+    expect(plainError("A")).toBe("A");
+  });
+
+  it("decides on the whole reason, so a code followed by quoted words is left alone", () => {
+    const text = 'The booking failed: ERR_TIMEOUT "retry later".';
+    expect(plainCodes(text)).toBe(text);
+  });
+
   it("never touches the agent's quoted words", () => {
     const said = 'At 1:47 the agent said "Sorry, the system failed: 503 so I will retry". The booking failed: slot_taken.';
     expect(plainCodes(said)).toBe('At 1:47 the agent said "Sorry, the system failed: 503 so I will retry". The booking failed: that time was already taken.');
