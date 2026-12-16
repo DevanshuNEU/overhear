@@ -1,8 +1,10 @@
 # The demo agent
 
-The sample calls in Overhear come from a demo clinic agent. This page covers how its backend is set up and deployed. You do not need any of it to check your own calls. For that, see the README.
+Meet Riley, the receptionist at Northwind Family Clinic, a clinic in New York that doesn't exist. Riley answers the phone on the public demo, books, moves and cancels appointments, and once promised a caller a nurse transfer it had no way to make. Most of the sample calls in Overhear started as calls to Riley.
 
-The agent is a Retell voice agent for a clinic called Northwind. It books, moves and cancels appointments through five tool endpoints in this repo. They live under `src/app/api/tools/` and keep their data in Postgres. Retell also sends call events to `src/app/api/webhooks/retell`. That route checks the signature, logs the event type and call id, and answers 200. It stores nothing.
+This page covers how Riley's backend is set up and deployed. You don't need any of it to check your own calls. For that, see the [README](../README.md).
+
+Riley is a Retell voice agent. It books, moves and cancels appointments through five tool endpoints in this repo. They live under `src/app/api/tools/` and keep their data in Postgres. Retell also sends call events to `src/app/api/webhooks/retell`. That route checks the signature, logs the event type and call id, and answers 200. It stores nothing.
 
 ## Run it on your machine
 
@@ -50,6 +52,12 @@ For the public demo:
 - `DASHBOARD_PASSWORD`: a shared password for everything that is not public. Leave it empty to open the whole app. The tool and webhook routes never use it, because Retell cannot send one.
 
 `OVERHEAR_DEMO_AGENT_ID` is optional. When it is blank, Overhear uses `RETELL_AGENT_ID` instead.
+
+To book into Open Dental instead of Postgres:
+
+- `CLINIC_BACKEND`: `local` (the default) keeps bookings in this app's Postgres. `opendental` also writes real rows into Open Dental's shared public test database (with the published test keys below), so Overhear can read the real schedule after each call. `src/clinic/opendental-writer.ts` is the only file allowed to write to Open Dental. It tags every row it makes and changes only rows that carry its tag.
+- `OD_DEVELOPER_KEY` and `OD_CUSTOMER_KEY`: the Open Dental keys, server side only. With `opendental`, both are required: the writer reads only these two variables, never the keys file, and books nothing without them. Use Open Dental's published test keys. Open Dental routes each request by its customer key, so a real practice's keys would send the demo's made-up patients and appointments into that practice.
+- `OD_DEMO_DAILY_CAP`: the most write attempts the demo makes to Open Dental in a clinic day. Default 25.
 
 ## Deploy to Railway
 

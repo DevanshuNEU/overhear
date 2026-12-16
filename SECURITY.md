@@ -13,6 +13,16 @@ Open a private security advisory on GitHub for this repository. Please do not op
 - Every request that changes something must come from the same origin, and cross-site requests are refused.
 - The key is never logged. It is sent only to Retell. It is never sent to the browser.
 - Your calls never leave your machine. They are fetched from Retell, checked on your machine, and shown to you.
+- **Remove everything** in Settings deletes everything Overhear saved on this computer: keys, kept calls and schedule checks.
+
+### Open Dental, in local mode
+
+- The developer and customer keys are saved in `opendental.json` in the same private folder (folder mode 0700, file mode 0600). They are never logged, never put in an error message and never sent to the browser. They are sent only to Open Dental's API.
+- Overhear only reads. Local mode has no code that writes to Open Dental. It reads one appointment by its number for each booking the agent promised, that appointment's history when it looks missing, one patient's appointments when you mark a call-back row Rebooked, and the practice's list of providers.
+- For each customer key, Overhear sends one request at a time, at least 5 seconds after the one before. Reads run only while someone has Overhear open or a pull is running. There is no background service.
+- Open Dental returns the whole appointment row, note included. Overhear does not save the note.
+- **Disconnect** in the Open Dental section of Settings deletes the keys. Known gap: a key save already under way in another tab can write them back after Disconnect answers. A fix is tracked as OVE-159. Until then, check that Settings reads Not connected.
+- The local Privacy page (`/privacy`) lists every read in plain words, with the source files each statement was checked against.
 
 ### The public demo
 
@@ -20,6 +30,7 @@ Open a private security advisory on GitHub for this repository. Please do not op
 - A visitor's call is shown only to that visitor. A signed cookie names the call, and the server checks it on every read.
 - Overhear keeps your call in memory for an hour. A restart forgets every call. Overhear writes no call to disk.
 - The demo clinic's backend logs every request the agent makes, with its arguments, in its database. That includes the name and date of birth a caller says, even when they don't match a test patient. An hourly job on the server deletes those rows once they are 24 hours old, so none lasts longer than about 25 hours. Use a test patient, not your own details.
+- The demo clinic books, moves and cancels appointments as real rows in Open Dental's shared public test database, for made-up patients only. `src/clinic/opendental-writer.ts` is the only file allowed to write to Open Dental, and a test checks that. It changes only rows that carry its own tag, and it stops at 25 write attempts a day by default. Local mode can't create the writer at all.
 - Retell records calls on the demo account. That recording is Retell's, not Overhear's.
 - Spend is limited. Each visitor gets 3 starts per 10 minutes and 6 per day, and the whole server gets 30 per hour. A start that Retell did not accept is not counted.
 - A hosted copy with no password set answers 503 on every page that is not a public sample.
