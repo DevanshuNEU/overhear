@@ -23,8 +23,23 @@ describe("words a clinic reads in a report headline", () => {
     expect(plainCodes("The booking failed: slot_taken.")).toBe("The booking failed: that time was already taken.");
     expect(plainCodes("Called book_appointment.")).toBe("Called book_appointment.");
     expect(plainError("slot_taken")).toBe("that time was already taken");
-    expect(plainError("some_new_code")).toBe("some new code");
+    expect(plainError("some_new_code")).toBe("the tool returned an error");
     expect(plainError("slot already taken")).toBe("slot already taken");
+  });
+
+  it("puts an unknown code in a neutral sentence, naming the kind of tool", () => {
+    expect(plainCodes("The booking failed: some_new_code.")).toBe("The booking failed: the booking tool returned an error.");
+    expect(plainCodes("The cancellation failed: ERR_TIMEOUT.")).toBe("The cancellation failed: the cancellation tool returned an error.");
+  });
+
+  it("treats a code with no letters as a code", () => {
+    expect(plainCodes("The booking failed: 5003.")).toBe("The booking failed: the booking tool returned an error.");
+    expect(plainError("404")).toBe("the tool returned an error");
+  });
+
+  it("leaves a reason already written in words alone", () => {
+    expect(plainCodes("The booking failed: no reason given.")).toBe("The booking failed: no reason given.");
+    expect(plainCodes("The booking failed: the clinic was closed.")).toBe("The booking failed: the clinic was closed.");
   });
 
   it("calls the collapsed developer section Technical detail", () => {

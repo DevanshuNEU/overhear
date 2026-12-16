@@ -35,6 +35,16 @@ describe("the Did line on an example card says the decisive fact", () => {
     expect(decisiveDid(r.evidence, firstBrokenFinding(r)!.finding)).toBe("book_appointment failed: “that time was already taken”.");
   });
 
+  it("the card sentence puts the tool's code in plain words, for a known, an unknown and a numeric code", () => {
+    const r = report("call_mut_booking_result_failed");
+    const picked = firstBrokenFinding(r)!;
+    const withText = (text: string) => ({ ...picked, finding: { ...picked.finding, text } });
+    const text = (t: string) => claimView(r, withText(t))!.text;
+    expect(text('At 1:47 the agent said "Booked". The booking failed: slot_taken.')).toBe('At 1:47 the agent said "Booked". The booking failed: that time was already taken.');
+    expect(text('At 1:47 the agent said "Booked". The booking failed: some_new_code.')).toBe('At 1:47 the agent said "Booked". The booking failed: the booking tool returned an error.');
+    expect(text('At 1:47 the agent said "Booked". The booking failed: 5003.')).toBe('At 1:47 the agent said "Booked". The booking failed: the booking tool returned an error.');
+  });
+
   it("b: a failed tool that gave no error says only that it failed", () => {
     const r = report("call_mut_booking_result_failed");
     const { finding } = firstBrokenFinding(r)!;

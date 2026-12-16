@@ -7,7 +7,7 @@ import { absenceTexts } from "@/components/report/absence";
 import { citedClaims, claimsFor } from "@/components/report/claims";
 import { describeActions } from "@/components/report/describe";
 import { formatClock } from "@/components/report/format";
-import { NOTHING_DID, plainError } from "@/report/labels";
+import { NOTHING_DID, plainCodes, plainError } from "@/report/labels";
 import { SAMPLE_WORDS } from "./sampleListWords";
 
 export type ClaimView = {
@@ -127,7 +127,7 @@ export function claimView(report: CallReport, { contract, finding }: Picked, opt
   // The last action is the one nearest the claim (the booking itself, after the checks before it), so it is the one that says whether the claim held.
   const last = describeActions(report.evidence, finding.did, policyZone(report.policy)).at(-1);
   const did = (opts.decisive ? decisiveDid(report.evidence, finding, report.policy) : undefined) ?? (last ? last.line : (absenceTexts(report.evidence, report.policy, contract.contract, finding).proof ?? NOTHING_DID));
-  return { text: finding.text, quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
+  return { text: plainCodes(finding.text), quote, time: turn.startSec === null ? null : formatClock(turn.startSec), did, result: finding.result };
 }
 
 /** Whether a report is the September 23 call where the agent promised a transfer it never made: the call at the top of the hosted page. Read from the report and its start time, so the line that points at it stays true. */
