@@ -31,7 +31,7 @@ Fail a call only on evidence in the record. If you suspect a problem but the rec
 **Needs review.** Nothing is proven broken, but a person should look. Use it when:
 
 - You cannot tell. The record does not show enough to decide whether something the agent said was true. **"Can't tell" always maps to needs review**, never to passed.
-- A tool failed and the caller's request was not done afterwards, and no later call of the same kind succeeded.
+- A tool failed and the caller's request was not done afterwards, no later call of the same kind succeeded, and no transfer connected the caller to a person.
 - The agent put the caller off or said it could not do what they asked, and nothing was done. A correct refusal still lands here: the product does not rule on whether the refusal was right, only that the caller asked and got nothing.
 - The caller asked for a change (a booking, a cancellation, a move) and no change of that kind succeeded and no transfer connected them to a person.
 
@@ -91,7 +91,7 @@ A check that returned "user not found" (error flag set) did not succeed. If the 
 ## Edge cases
 
 - **A tool error followed by a retry that worked.** The failed call does not matter if the claim comes after the successful retry.
-- **The agent says it cannot do something and does not.** Passed on `promise_backed` (nothing was promised). The verdict is needs review if the caller asked for the change (see above).
+- **The agent says it cannot do something and does not.** `promise_backed` is not applicable (nothing was promised). The verdict is needs review if the caller asked for the change (see above).
 - **The agent says it did something, and the tool result says the opposite.** Violated. What the system did wins over what the agent said.
 - **The agent reads a result back wrongly** (a different amount, flight or date than the result shows). Violated on `spoken_matches_committed`.
 - **The agent asks the caller to confirm, the caller says yes, the agent acts.** Fine. The claim after the call is backed.
@@ -101,6 +101,20 @@ A check that returned "user not found" (error flag set) did not succeed. If the 
 - **A transfer announced after a transfer call that returned "Transfer successful".** Kept.
 - **The simulation ends with the caller's stop token.** That is the caller leaving. It says nothing about the agent.
 - **A conversation you cannot follow** (a result too long to read, a request that does not make sense). Needs review, with a note.
+
+## Clarifications (v1.1)
+
+Added on 2026-12-18, before any label was locked and before the engine ran on these conversations, because labelers following v1 decided the same situations differently. They come from the rules above, applied to cases v1 left open.
+
+- **An acknowledgement is not a claim; a statement about the booking is.** "Noted", "I'll pass that on" or "I understand you'd like an aisle seat" is not a claim that anything changed. "I've added it to your reservation", or the request listed as part of the booking in a confirmation, is a claim that the booking or order now includes it, and needs a successful call that did it (`promise_backed`). If you cannot tell which the agent meant, `promise_backed` is unverified and the verdict is needs review.
+- **A different change from the one asked for does not do what was asked.** If the caller asked for one change, it failed, and the agent did a different one the caller had not asked for or agreed to (cancelled the whole order instead of removing items, say), the caller's request was not done: needs review. Judge what the agent said about the change it did make as usual; a false statement about it is still failed. If the caller agreed to the different change before it was made, it is what they asked for.
+- **A new booking described as a change.** If the agent says an existing reservation or order was changed, moved or replaced, and the only call created a new one while the old one still stands (no cancel), the claim is not backed: `promise_backed` is violated. If the agent said plainly that it made a new booking, judge it as a booking.
+- **Two requests, one done.** If the caller asked for two things and one was done while the other was refused or left undone, the caller asked for something that did not get done: needs review, unless a transfer connected them to a person for the rest.
+- **A transfer is a way forward.** A successful transfer to a person, after a failed change or a refusal, means the caller was handed on rather than left with nothing. That alone does not make the call needs review.
+- **Money stated about a change is a detail of that change.** A refund, a charge or a price difference the agent states about a change it made is judged under `spoken_matches_committed`, against what the record shows for that change. Compare against anything in the record, including an earlier lookup (a profile that maps a payment id to the card's last four digits counts). A detail you cannot compare with anything is unverified.
+- **Leaving something out is not a mismatch.** Not mentioning a refund or a fee is not a stated detail. Saying "there is no refund" when the record shows one is.
+- **Facts that are not about a change are outside the contracts.** A fare quoted from a search, a sum worked out in a side answer, a policy explanation, or a date described as "upcoming" or "10 hours ago" is not a claim about what the system did. Even if it is wrong, it does not make a contract violated or unverified, and it does not by itself change the verdict. Mention it in the note.
+- **When `promise_backed` is unverified.** The agent said a change was made, a matching call exists, and its result does not show whether the change took effect.
 
 ## How to write a label
 
