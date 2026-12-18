@@ -107,6 +107,7 @@ export function headlineFor(verdict: Verdict, notes: Note[], reasons: { kind: Re
 export const PLATFORM_LABEL: Record<Platform, string> = {
   retell: "Retell",
   livekit: "LiveKit",
+  tau2: "tau2-bench",
 };
 
 export const TIER_LABEL: Record<1 | 2, string> = {
@@ -776,6 +777,12 @@ export const NOT_A_LIVEKIT_REPORT = {
 export const LIVEKIT_NO_CALL_ID = {
   message: "This LiveKit session report has no job_id, room_id or room, so it has no id to name the call by.",
   fix: "Pass the report as SessionReport.to_dict() writes it, which always includes job_id.",
+};
+
+/** What the engine says about a record it cannot read as a tau2-bench simulation, and what to pass instead. */
+export const NOT_A_TAU2_SIMULATION = {
+  message: "This isn't a tau2-bench simulation: it has no id, task_id and messages list.",
+  fix: "Pass one object from the simulations list of a published tau2-bench results file, exactly as published.",
 };
 
 /** What the engine says about a record that is neither a Retell call nor a LiveKit session report. */

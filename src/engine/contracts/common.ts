@@ -85,11 +85,12 @@ export function gapsTouching(ev: Evidence, contract: ContractId, seqs: number[])
  * tool call or backend action in it. Also true for a LiveKit report with no missing_tool_transcript gap: LiveKit
  * always records tool calls in the chat history, so an empty list means none were made (docs/research/livekit-facts.md,
  * section 2 and the mapping table). A Retell record with no tool items is a turns-only record whose tool calls may
- * simply not be there, so it is not.
+ * simply not be there, so it is not. A tau2-bench simulation is like LiveKit: every message is kept, so no tool call in
+ * it means none was made.
  */
 export function toolsRecorded(ev: Evidence): boolean {
   if (ev.items.some((it) => it.kind === "tool_call" || it.kind === "backend_action")) return true;
-  return ev.platform === "livekit" && !ev.gaps.some((g) => g.code === "missing_tool_transcript");
+  return (ev.platform === "livekit" || ev.platform === "tau2") && !ev.gaps.some((g) => g.code === "missing_tool_transcript");
 }
 
 export function softenForMissingTools(ev: Evidence, finding: Finding, contract: ContractId): Finding {

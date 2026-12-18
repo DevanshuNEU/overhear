@@ -8,6 +8,7 @@ import { NOT_A_CALL_RECORD } from "@/report/labels";
 import { CallReportSchema, PolicySchema, type Policy } from "@/report/schema";
 import { fromLiveKit, isLiveKitReport } from "./adapters/livekit";
 import { fromRetell, type Adapted } from "./adapters/retell";
+import { fromTau2, isTau2Simulation } from "./adapters/tau2";
 import { checkCall } from "./check";
 import { policyFor, toolPolicy, type PolicySource } from "./policy";
 import { InputError, type Analyze, type EngineOptions, type Outcome } from "./types";
@@ -17,12 +18,14 @@ export const analyzeRetellCall: Analyze = (raw, opts): Outcome => run(fromRetell
 
 /**
  * One raw record from any platform in, one Outcome out. A record with a call_id (or holding one under `call`) is a
- * Retell call; one with chat_history.items and a job_id, room_id or sdk_version is a LiveKit session report. Both go
+ * Retell call; one with chat_history.items and a job_id, room_id or sdk_version is a LiveKit session report; one with an
+ * id, a task_id and a messages list is a tau2-bench simulation (the eval's independent data, not a product format). All go
  * through the same pipeline, so every contract, the hang-up rule and the experience checks run unchanged.
  */
 export const analyzeRecord: Analyze = (raw, opts): Outcome => {
   if (callIdOf(raw) !== null) return run(fromRetell, raw, opts);
   if (isLiveKitReport(raw)) return run(fromLiveKit, raw, opts);
+  if (isTau2Simulation(raw)) return run(fromTau2, raw, opts);
   return { kind: "error", callId: null, message: `${NOT_A_CALL_RECORD.message} ${NOT_A_CALL_RECORD.fix}` };
 };
 
@@ -46,7 +49,7 @@ function run(read: (raw: unknown) => Adapted, raw: unknown, opts: EngineOptions)
     return { kind: "report", report: valid.data };
   } catch (err) {
     const why = err instanceof InputError ? `${err.message} ${err.fix}` : `Couldn't check this call: ${err instanceof Error ? err.message : String(err)}`;
-    return { kind: "error", callId: callIdOf(raw) ?? liveKitIdOf(raw), message: why };
+    return { kind: "error", callId: callIdOf(raw) ?? liveKitIdOf(raw) ?? tau2IdOf(raw), message: why };
   }
 }
 
@@ -83,4 +86,9 @@ function liveKitIdOf(raw: unknown): string | null {
   if (!isLiveKitReport(raw)) return null;
   const id = [raw.job_id, raw.room_id, raw.room].find((v) => typeof v === "string" && v !== "");
   return typeof id === "string" ? id : null;
+}
+
+/** A tau2-bench simulation's id, when it is one. */
+function tau2IdOf(raw: unknown): string | null {
+  return isTau2Simulation(raw) ? (raw.id as string) : null;
 }
