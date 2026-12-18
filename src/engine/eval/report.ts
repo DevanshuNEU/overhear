@@ -14,6 +14,7 @@ export interface EngineReport {
   /** What the report covers: the number of cases, and a hash of the case files and engine sources. */
   inputs: { cases: number; fingerprint: string };
   metrics: EngineMetrics;
+  /** Every case's result except the locked test split's: test cases are counted in `metrics` and never listed. */
   cases: CaseResult[];
 }
 
@@ -23,7 +24,7 @@ export function buildEngineReport(results: CaseResult[], meta: { engine: string;
     engine: meta.engine,
     inputs: { cases: results.length, fingerprint: meta.fingerprint },
     metrics: engineMetrics(results),
-    cases: results,
+    cases: results.filter((r) => r.split !== "test"),
   };
 }
 
@@ -49,7 +50,7 @@ const esc = (s: string): string => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 const row = (cells: (string | number)[]): string => `| ${cells.join(" | ")} |`;
 const header = (cells: string[]): string[] => [row(cells), row(cells.map(() => "---"))];
 
-function groupSection(title: string, g: GroupMetrics): string[] {
+function groupSection(title: string, g: GroupMetrics, note?: string): string[] {
   const out = [`## ${title}`, ""];
   if (g.n === 0) return [...out, "No cases yet.", ""];
 
@@ -57,6 +58,7 @@ function groupSection(title: string, g: GroupMetrics): string[] {
   out.push(
     `${g.n} cases (${sources}). Engine outcomes: ${g.outcomes.report} reports, ${g.outcomes.no_content} with no content, ${g.outcomes.error} errors.`,
     "",
+    ...(note === undefined ? [] : [note, ""]),
     ...header(["Measure", "Value", "n", "95% interval"]),
   );
   const measures: [string, Rate][] = [
@@ -66,6 +68,8 @@ function groupSection(title: string, g: GroupMetrics): string[] {
     ["Recall of failed", g.overall.failedRecall],
     ["False failed on normal calls", g.overall.falseFailedRate],
   ];
+  // Only data with change-tool calls to map has a coverage line, so every other group reads as before.
+  if (g.changeCoverage.n > 0) measures.push(["Change-tool calls the policy maps", g.changeCoverage]);
   for (const [name, r] of measures) out.push(row([name, value(r), r.n, interval(r)]));
 
   out.push(
@@ -100,6 +104,7 @@ export function renderReportMarkdown(report: EngineReport): string {
     "Independent and constructed data are measured separately and never pooled. A rate with n = 0 is no data.",
     "",
     ...groupSection("Independent data", report.metrics.independent),
+    ...groupSection("Independent data, locked test split", report.metrics.independentTest, "Aggregate numbers only. The test cases are not listed here or in the JSON report."),
     ...groupSection("Constructed data", report.metrics.constructed),
     "## Cases",
     "",

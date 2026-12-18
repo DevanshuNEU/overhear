@@ -50,12 +50,20 @@ export interface GroupMetrics {
   outcomes: Record<Outcome["kind"], number>;
   /** Cases that passed every check: verdict, labeled contracts and citations. */
   passing: Rate;
+  /**
+   * Of the change-tool calls (tau2's write tools) in the group's reports, how many the policy maps to a change kind. No
+   * data for a group with no such call, which is every group that is not tau2-bench data.
+   */
+  changeCoverage: Rate;
   overall: OverallMetrics;
   contracts: Record<ContractId, ContractMetrics>;
 }
 
 export interface EngineMetrics {
+  /** Independent cases outside the locked test split: the data the engine is read and tuned against. */
   independent: GroupMetrics;
+  /** Independent cases in the locked test split. Shown only in aggregate: the report never lists them. */
+  independentTest: GroupMetrics;
   constructed: GroupMetrics;
 }
 
@@ -146,15 +154,20 @@ export function groupMetrics(results: readonly CaseResult[]): GroupMetrics {
     sources: countBy(CASE_SOURCES, results.map((r) => r.source)),
     outcomes: countBy(OUTCOME_KINDS, results.map((r) => r.outcome)),
     passing: rateOf(results, () => true, (r) => r.pass),
+    changeCoverage: rate(
+      results.reduce((n, r) => n + (r.changeCalls?.mapped ?? 0), 0),
+      results.reduce((n, r) => n + (r.changeCalls?.total ?? 0), 0),
+    ),
     overall: overallMetrics(results),
     contracts: Object.fromEntries(CONTRACT_IDS.map((c) => [c, contractMetrics(results, c)])) as Record<ContractId, ContractMetrics>,
   };
 }
 
-/** The metrics for independent and constructed data, side by side and never pooled. */
+/** The metrics for independent (dev and test) and constructed data, side by side and never pooled. */
 export function engineMetrics(results: readonly CaseResult[]): EngineMetrics {
   return {
-    independent: groupMetrics(results.filter((r) => r.independent)),
+    independent: groupMetrics(results.filter((r) => r.independent && r.split !== "test")),
+    independentTest: groupMetrics(results.filter((r) => r.independent && r.split === "test")),
     constructed: groupMetrics(results.filter((r) => !r.independent)),
   };
 }

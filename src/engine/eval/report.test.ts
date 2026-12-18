@@ -38,7 +38,7 @@ describe("buildEngineReport", () => {
   });
 
   it("has no pooled figure: only independent and constructed groups", () => {
-    expect(Object.keys(report.metrics)).toEqual(["independent", "constructed"]);
+    expect(Object.keys(report.metrics)).toEqual(["independent", "independentTest", "constructed"]);
   });
 
   it("is plain JSON: a round trip changes nothing", () => {

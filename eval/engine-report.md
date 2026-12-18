@@ -10,6 +10,10 @@ Independent and constructed data are measured separately and never pooled. A rat
 
 No cases yet.
 
+## Independent data, locked test split
+
+No cases yet.
+
 ## Constructed data
 
 85 cases (real 5, mutation 72, external 0, generated 8). Engine outcomes: 85 reports, 0 with no content, 0 errors.

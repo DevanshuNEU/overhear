@@ -15,8 +15,9 @@ import {
   type Result,
   type Verdict,
 } from "@/report/schema";
+import { TAU2_WRITE_TOOLS } from "../adapters/tau2";
 import type { Analyze, Outcome } from "../types";
-import { EVAL_DEMO_AGENT_ID, type CaseSource, type EvalCase, type ExperienceExpect } from "./case";
+import { EVAL_DEMO_AGENT_ID, type CaseSource, type CaseSplit, type EvalCase, type ExperienceExpect } from "./case";
 
 /** The time zone a case is read in when it names none. */
 export const DEFAULT_TZ = "UTC";
@@ -53,10 +54,20 @@ export interface CiteCheck {
   ok: boolean;
 }
 
+/** The change-tool calls a call made (tau2's write tools) and how many of them the policy maps to a change kind. */
+export interface ChangeCalls {
+  total: number;
+  mapped: number;
+}
+
 export interface CaseResult {
   id: string;
   source: CaseSource;
   independent: boolean;
+  /** The split an external case is in. Absent on every other case. */
+  split?: CaseSplit;
+  /** Only on a tau2-bench case the engine gave a report for. */
+  changeCalls?: ChangeCalls;
   locked: boolean;
   outcome: Outcome["kind"];
   /** The error's message, or the no_content reason; null for a report. */
@@ -79,7 +90,7 @@ export interface CaseResult {
  * rejects) turned into an error outcome carrying the record's call id.
  */
 export function outcomeOf(c: EvalCase, analyze: Analyze): Outcome {
-  const callId = typeof c.record.call_id === "string" ? c.record.call_id : null;
+  const callId = typeof c.record.call_id === "string" ? c.record.call_id : typeof c.record.id === "string" ? c.record.id : null;
   let out: Outcome;
   try {
     out = analyze(c.record, {
@@ -102,6 +113,21 @@ export function outcomeOf(c: EvalCase, analyze: Analyze): Outcome {
 function citedBy(report: CallReport, contract: ContractId): Set<number> {
   const result = report.results.find((r) => r.contract === contract);
   return new Set((result?.findings ?? []).flatMap((f) => [...f.said, ...f.did, ...f.asked]));
+}
+
+/**
+ * The change-tool calls in a tau2-bench call, and how many the report's policy maps to a change kind. A change tool is a
+ * tau2 write tool of the call's domain; mapped means the policy names it as a change with a kind, the only thing the
+ * contracts check. An unmapped change is a change the engine cannot judge, so this is how much of the data it can.
+ */
+function changeCalls(report: CallReport): ChangeCalls {
+  const writes = new Set(Object.values(TAU2_WRITE_TOOLS).flat());
+  const calls = report.evidence.items.flatMap((it) => (it.kind === "tool_call" && writes.has(it.name) ? [it.name] : []));
+  const mapped = calls.filter((name) => {
+    const tool = Object.hasOwn(report.policy.tools, name) ? report.policy.tools[name] : undefined;
+    return tool?.role === "change" && tool.kind !== undefined;
+  });
+  return { total: calls.length, mapped: mapped.length };
 }
 
 /** One case through the engine, compared with its label. */
@@ -144,6 +170,8 @@ export function runCase(c: EvalCase, analyze: Analyze): CaseResult {
     id: c.id,
     source: c.source,
     independent: c.independent,
+    ...(c.provenance?.split !== undefined ? { split: c.provenance.split } : {}),
+    ...(c.platform === "tau2" && report !== null ? { changeCalls: changeCalls(report) } : {}),
     locked: c.locked,
     outcome: out.kind,
     message: out.kind === "error" ? out.message : out.kind === "no_content" ? out.reason : null,

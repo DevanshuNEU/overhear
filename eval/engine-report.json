@@ -1,13 +1,84 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 85, "fingerprint": "9f7e217f7408b80e69b134655d9ae6b751fc61458ca9361cf6839a15944bf7ee" },
+  "inputs": { "cases": 85, "fingerprint": "7577a58ef6f13bd67fffc20a97f55259128d20d415178b5847564431a996f2ea" },
   "metrics": {
     "independent": {
       "n": 0,
       "sources": { "real": 0, "mutation": 0, "external": 0, "generated": 0 },
       "outcomes": { "report": 0, "no_content": 0, "error": 0 },
       "passing": { "k": 0, "n": 0, "value": null, "ci": null },
+      "changeCoverage": { "k": 0, "n": 0, "value": null, "ci": null },
+      "overall": {
+        "confusion": { "failed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 } },
+        "verdictAccuracy": { "k": 0, "n": 0, "value": null, "ci": null },
+        "failedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+        "failedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+        "falseFailedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+      },
+      "contracts": {
+        "promise_backed": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "verified_before_change": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "spoken_matches_committed": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "transfer_kept": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "committed_matches_request": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        },
+        "booked_on_schedule": {
+          "n": 0,
+          "confusion": { "violated": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "passed": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "unverified": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_applicable": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 }, "not_run": { "violated": 0, "passed": 0, "unverified": 0, "not_applicable": 0, "not_run": 0, "missing": 0, "no_report": 0 } },
+          "agreement": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedPrecision": { "k": 0, "n": 0, "value": null, "ci": null },
+          "violatedRecall": { "k": 0, "n": 0, "value": null, "ci": null },
+          "falseViolatedRate": { "k": 0, "n": 0, "value": null, "ci": null },
+          "unverifiedRate": { "k": 0, "n": 0, "value": null, "ci": null }
+        }
+      }
+    },
+    "independentTest": {
+      "n": 0,
+      "sources": { "real": 0, "mutation": 0, "external": 0, "generated": 0 },
+      "outcomes": { "report": 0, "no_content": 0, "error": 0 },
+      "passing": { "k": 0, "n": 0, "value": null, "ci": null },
+      "changeCoverage": { "k": 0, "n": 0, "value": null, "ci": null },
       "overall": {
         "confusion": { "failed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 } },
         "verdictAccuracy": { "k": 0, "n": 0, "value": null, "ci": null },
@@ -77,6 +148,7 @@
       "sources": { "real": 5, "mutation": 72, "external": 0, "generated": 8 },
       "outcomes": { "report": 85, "no_content": 0, "error": 0 },
       "passing": { "k": 85, "n": 85, "value": 1, "ci": [0.9568, 1] },
+      "changeCoverage": { "k": 0, "n": 0, "value": null, "ci": null },
       "overall": {
         "confusion": { "failed": { "failed": 31, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 44, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 8, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 2, "no_content": 0, "error": 0 } },
         "verdictAccuracy": { "k": 85, "n": 85, "value": 1, "ci": [0.9568, 1] },
