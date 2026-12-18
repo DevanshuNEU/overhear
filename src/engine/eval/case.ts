@@ -186,6 +186,10 @@ export const EvalCaseSchema = z
     if (c.provenance !== undefined && c.source !== "external") {
       ctx.addIssue({ code: "custom", path: ["provenance"], message: "only an external case has a provenance" });
     }
+    // A locked test case would print its expected and actual verdict in CI when the engine changed, which opens the test split.
+    if (c.provenance?.split === "test" && c.locked) {
+      ctx.addIssue({ code: "custom", path: ["locked"], message: "a test-split case is never locked: a broken lock would print its verdict" });
+    }
     if (c.platform === "tau2") {
       const need = (ok: boolean, path: string, message: string): void => {
         if (!ok) ctx.addIssue({ code: "custom", path: [path], message });
@@ -196,8 +200,6 @@ export const EvalCaseSchema = z
       need(c.pin === undefined, "pin", "a tau2-bench case is never a pinned call");
       if (c.provenance !== undefined) {
         need(c.provenance.split !== undefined, "provenance", "a tau2-bench case must say whether it is in the dev or the test split");
-        // A locked test case would print its expected and actual verdict in CI when the engine changed, which opens the test split.
-        need(!(c.provenance.split === "test" && c.locked), "locked", "a test-split case is never locked: a broken lock would print its verdict");
         need(c.record.id === c.provenance.simulationId, "record", "the record's id must equal provenance.simulationId");
       }
     }

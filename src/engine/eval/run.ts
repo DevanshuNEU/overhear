@@ -68,6 +68,8 @@ export interface CaseResult {
   split?: CaseSplit;
   /** Only on a tau2-bench case the engine gave a report for. */
   changeCalls?: ChangeCalls;
+  /** Only on a tau2-bench case with a report: every tool the agent called is named in the preset, so no cautious reading. */
+  readWithPreset?: boolean;
   locked: boolean;
   outcome: Outcome["kind"];
   /** The error's message, or the no_content reason; null for a report. */
@@ -96,6 +98,8 @@ export function outcomeOf(c: EvalCase, analyze: Analyze): Outcome {
     out = analyze(c.record, {
       tz: c.tz ?? DEFAULT_TZ,
       demoAgentId: EVAL_DEMO_AGENT_ID,
+      // The eval, never the product, says a record is a tau2-bench simulation, and which of its domains it is from.
+      ...(c.platform === "tau2" ? { tau2: { domain: c.provenance?.domain } } : {}),
       ...(c.schedule?.policy ? { policy: c.schedule.policy } : {}),
       ...(c.schedule ? { schedule: { reads: c.schedule.reads, asOfMs: Date.parse(c.schedule.asOf), ...(c.schedule.providers ? { providers: c.schedule.providers } : {}) } } : {}),
     });
@@ -128,6 +132,11 @@ function changeCalls(report: CallReport): ChangeCalls {
     return tool?.role === "change" && tool.kind !== undefined;
   });
   return { total: calls.length, mapped: mapped.length };
+}
+
+/** Whether every tool the agent called is named in the report's policy: the condition for the preset's own reading. */
+function readWithPreset(report: CallReport): boolean {
+  return report.evidence.items.every((it) => it.kind !== "tool_call" || Object.hasOwn(report.policy.tools, it.name));
 }
 
 /** One case through the engine, compared with its label. */
@@ -171,7 +180,7 @@ export function runCase(c: EvalCase, analyze: Analyze): CaseResult {
     source: c.source,
     independent: c.independent,
     ...(c.provenance?.split !== undefined ? { split: c.provenance.split } : {}),
-    ...(c.platform === "tau2" && report !== null ? { changeCalls: changeCalls(report) } : {}),
+    ...(c.platform === "tau2" && report !== null ? { changeCalls: changeCalls(report), readWithPreset: readWithPreset(report) } : {}),
     locked: c.locked,
     outcome: out.kind,
     message: out.kind === "error" ? out.message : out.kind === "no_content" ? out.reason : null,

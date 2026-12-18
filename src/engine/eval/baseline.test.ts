@@ -5,10 +5,19 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { baselineIds, baselinePath, baselineText, firstDifference } from "../../../scripts/engine-evals/baseline";
-import { loadCases } from "../../../scripts/engine-evals/io";
+import { loadCases, loadTestCases } from "../../../scripts/engine-evals/io";
 
 const FIX = "If this is on purpose, run npm run eval:baseline -- --write and say why in the PR.";
 const cases = loadCases();
+
+describe("the locked test split", () => {
+  it("has no baseline file and no named per-case test: the baseline reads only the cases folder, which holds none of it", () => {
+    const testIds = new Set(loadTestCases().map((c) => c.id));
+    expect(cases.filter((c) => c.provenance?.split === "test")).toEqual([]);
+    expect(baselineIds().filter((id) => testIds.has(id))).toEqual([]);
+    expect(cases.filter((c) => testIds.has(c.id))).toEqual([]);
+  });
+});
 
 describe("the engine baseline", () => {
   it("has exactly one file per case, and no others", () => {

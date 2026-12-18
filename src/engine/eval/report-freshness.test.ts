@@ -19,7 +19,9 @@ describe("the committed engine eval report is fresh", () => {
   });
 
   it("matches a fresh run, in both files", () => {
-    const fresh = freshReport(engine, engineLabel(engine));
+    // A committed report that shows the test split's numbers was a reveal, and is compared with one.
+    const committed = JSON.parse(read(REPORT_JSON)) as { metrics: { independentTest: { locked: boolean } } };
+    const fresh = freshReport(engine, engineLabel(engine), REPO_ROOT, committed.metrics.independentTest.locked === false);
     expect(read(REPORT_JSON), `The report differs from a fresh run. ${FIX}`).toBe(fresh.json);
     expect(read(REPORT_MD), `The Markdown report differs from a fresh run. ${FIX}`).toBe(fresh.md);
   });

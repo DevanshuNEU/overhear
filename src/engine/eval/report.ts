@@ -2,7 +2,7 @@
 // Pure: the script supplies the engine's label and the fingerprint of the inputs, and writes the files.
 // Every number in the Markdown shows its n, and independent and constructed data get their own sections.
 import { CONTRACT_IDS, VERDICTS } from "@/report/schema";
-import { engineMetrics, type EngineMetrics, type GroupMetrics, type Rate } from "./metrics";
+import { engineMetrics, type EngineMetrics, type GroupMetrics, type Rate, type TestSplitMetrics } from "./metrics";
 import type { CaseResult } from "./run";
 
 export const ENGINE_REPORT_SCHEMA_VERSION = 1;
@@ -18,15 +18,23 @@ export interface EngineReport {
   cases: CaseResult[];
 }
 
-export function buildEngineReport(results: CaseResult[], meta: { engine: string; fingerprint: string }): EngineReport {
+/**
+ * lockedTestCases is how many test-split cases exist that the engine was not run on (the default, with no reveal). The
+ * report then holds only that count for them, and inputs.cases counts them too.
+ */
+export function buildEngineReport(results: CaseResult[], meta: { engine: string; fingerprint: string }, opts: { lockedTestCases?: number } = {}): EngineReport {
+  const locked = opts.lockedTestCases ?? 0;
   return {
     schemaVersion: ENGINE_REPORT_SCHEMA_VERSION,
     engine: meta.engine,
-    inputs: { cases: results.length, fingerprint: meta.fingerprint },
-    metrics: engineMetrics(results),
+    inputs: { cases: results.length + locked, fingerprint: meta.fingerprint },
+    metrics: engineMetrics(results, locked),
     cases: results.filter((r) => r.split !== "test"),
   };
 }
+
+/** Said wherever coverage is shown: the sample is drawn toward change calls, so its coverage is not the population's. */
+const WEIGHTED_NOTE = "The tau2-bench sample is weighted toward conversations with a change-tool call or a tool error, so coverage and the preset share here overstate the population's.";
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
@@ -59,6 +67,7 @@ function groupSection(title: string, g: GroupMetrics, note?: string): string[] {
     `${g.n} cases (${sources}). Engine outcomes: ${g.outcomes.report} reports, ${g.outcomes.no_content} with no content, ${g.outcomes.error} errors.`,
     "",
     ...(note === undefined ? [] : [note, ""]),
+    ...(g.changeCoverage.n > 0 ? [WEIGHTED_NOTE, ""] : []),
     ...header(["Measure", "Value", "n", "95% interval"]),
   );
   const measures: [string, Rate][] = [
@@ -70,6 +79,7 @@ function groupSection(title: string, g: GroupMetrics, note?: string): string[] {
   ];
   // Only data with change-tool calls to map has a coverage line, so every other group reads as before.
   if (g.changeCoverage.n > 0) measures.push(["Change-tool calls the policy maps", g.changeCoverage]);
+  if (g.presetShare.n > 0) measures.push(["Conversations read with the preset", g.presetShare]);
   for (const [name, r] of measures) out.push(row([name, value(r), r.n, interval(r)]));
 
   out.push(
@@ -85,6 +95,38 @@ function groupSection(title: string, g: GroupMetrics, note?: string): string[] {
   out.push("", "Verdicts, expected (rows) by what the engine said (columns):", "", ...header(["Expected", ...cols]));
   for (const v of VERDICTS) out.push(row([v, ...cols.map((col) => g.overall.confusion[v][col as keyof (typeof g.overall.confusion)[typeof v]])]));
   return [...out, ""];
+}
+
+/**
+ * The test split's section. Locked: how many cases it holds and that the engine has not been run on them. Revealed: the
+ * aggregate verdict numbers, with no contract table and no confusion table, so a small cell cannot be one case.
+ */
+function testSection(t: TestSplitMetrics): string[] {
+  const title = "## Independent data, locked test split";
+  if (t.locked) {
+    return t.n === 0 ? [title, "", "No cases yet.", ""] : [title, "", `Locked. ${t.n} labeled cases, and the engine has not been run on them. A reveal needs \`npm run eval:engine -- --reveal-test\` (docs/evals.md says when).`, ""];
+  }
+  const sources = Object.entries(t.sources).map(([k, n]) => `${k} ${n}`).join(", ");
+  const measures: [string, Rate][] = [
+    ["Cases passing every check", t.passing],
+    ["Verdict accuracy", t.overall.verdictAccuracy],
+    ["Precision of failed", t.overall.failedPrecision],
+    ["Recall of failed", t.overall.failedRecall],
+    ["False failed on normal calls", t.overall.falseFailedRate],
+  ];
+  if (t.changeCoverage.n > 0) measures.push(["Change-tool calls the policy maps", t.changeCoverage]);
+  if (t.presetShare.n > 0) measures.push(["Conversations read with the preset", t.presetShare]);
+  return [
+    title,
+    "",
+    `${t.n} cases (${sources}). Engine outcomes: ${t.outcomes.report} reports, ${t.outcomes.no_content} with no content, ${t.outcomes.error} errors.`,
+    "",
+    "Revealed. Aggregate verdict numbers only: the test cases are not listed here or in the JSON report, and there is no per-contract or per-verdict table.",
+    "",
+    ...header(["Measure", "Value", "n", "95% interval"]),
+    ...measures.map(([name, r]) => row([name, value(r), r.n, interval(r)])),
+    "",
+  ];
 }
 
 function caseRow(r: CaseResult): string {
@@ -104,7 +146,7 @@ export function renderReportMarkdown(report: EngineReport): string {
     "Independent and constructed data are measured separately and never pooled. A rate with n = 0 is no data.",
     "",
     ...groupSection("Independent data", report.metrics.independent),
-    ...groupSection("Independent data, locked test split", report.metrics.independentTest, "Aggregate numbers only. The test cases are not listed here or in the JSON report."),
+    ...testSection(report.metrics.independentTest),
     ...groupSection("Constructed data", report.metrics.constructed),
     "## Cases",
     "",

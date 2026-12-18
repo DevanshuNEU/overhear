@@ -25,12 +25,12 @@ const cancelRun = (id: string): Raw[] => [
   turn("assistant", "Your order #W1 is cancelled."),
 ];
 
-/** A retail run that exchanges items and cancels nothing: the exchange has no change kind, so it is unmapped. */
-const exchangeRun = (id: string): Raw[] => [
-  turn("user", "Exchange my keyboard."),
-  call(`${id}-a`, "exchange_delivered_order_items", { order_id: "#W2" }),
-  answer(`${id}-a`, '{"order_id": "#W2", "status": "exchange requested"}'),
-  turn("assistant", "Your exchange is requested."),
+/** A run that sends a certificate and cancels nothing: send_certificate is a write tool the presets leave unmapped. */
+const certificateRun = (id: string): Raw[] => [
+  turn("user", "Send me a certificate."),
+  call(`${id}-a`, "send_certificate", { order_id: "#W2" }),
+  answer(`${id}-a`, '{"order_id": "#W2", "status": "sent"}'),
+  turn("assistant", "Your certificate is sent."),
 ];
 
 function makeCase(id: string, split: CaseSplit, messages: Raw[], verdict: EvalCase["expect"]["verdict"]): EvalCase {
@@ -62,20 +62,23 @@ const constructed: EvalCase = parseCase({
 
 const cases = [
   makeCase("dev-one", "dev", cancelRun("d1"), "passed"),
-  makeCase("dev-two", "dev", exchangeRun("d2"), "passed"),
+  makeCase("dev-two", "dev", certificateRun("d2"), "passed"),
   makeCase("test-one", "test", cancelRun("t1"), "passed"),
-  makeCase("test-two", "test", exchangeRun("t2"), "needs_review"),
+  makeCase("test-two", "test", certificateRun("t2"), "needs_review"),
   makeCase("test-three", "test", cancelRun("t3"), "failed"),
   constructed,
 ];
 const results = runEngineEval(cases, analyzeRecord);
 const report = buildEngineReport(results, { engine: "analyzeRecord", fingerprint: "abc" });
 const md = renderReportMarkdown(report);
+// The default run: the engine is never given the test cases, and the report holds only their count.
+const lockedReport = buildEngineReport(runEngineEval(cases.filter((c) => c.provenance?.split !== "test"), analyzeRecord), { engine: "analyzeRecord", fingerprint: "abc" }, { lockedTestCases: 3 });
+const lockedMd = renderReportMarkdown(lockedReport);
 
 describe("independent dev and test", () => {
   it("measures them in separate groups, and neither with the constructed data", () => {
     expect(report.metrics.independent.n).toBe(2);
-    expect(report.metrics.independentTest.n).toBe(3);
+    expect(report.metrics.independentTest).toMatchObject({ locked: false, n: 3 });
     expect(report.metrics.constructed.n).toBe(1);
   });
 
@@ -113,6 +116,22 @@ describe("the test split is aggregate only", () => {
     expect(test).not.toContain("| test-");
   });
 
+  it("is revealed with aggregate verdict numbers only: no per-contract table and no confusion table, in either report", () => {
+    const test = md.slice(md.indexOf("## Independent data, locked test split"), md.indexOf("## Constructed data"));
+    expect(test).not.toContain("Contract");
+    expect(test).not.toContain("Verdicts, expected");
+    const t = report.metrics.independentTest;
+    expect(Object.keys(t)).not.toContain("contracts");
+    expect(t.locked === false && Object.keys(t.overall)).toEqual(["verdictAccuracy", "failedPrecision", "failedRecall", "falseFailedRate"]);
+  });
+
+  it("is locked by default: the report holds only the count, and the test cases were never run", () => {
+    expect(lockedReport.metrics.independentTest).toEqual({ locked: true, n: 3 });
+    expect(lockedReport.inputs.cases).toBe(6);
+    expect(lockedMd).toMatch(/## Independent data, locked test split\n\nLocked\. 3 labeled cases, and the engine has not been run on them/);
+    for (const id of ["test-one", "test-two", "test-three"]) expect(JSON.stringify(lockedReport) + lockedMd).not.toContain(id);
+  });
+
   it("says so when the test split is empty", () => {
     const out = renderReportMarkdown(buildEngineReport(runEngineEval([cases[0]], analyzeRecord), { engine: "analyzeRecord", fingerprint: "abc" }));
     expect(out).toMatch(/## Independent data, locked test split\n\nNo cases yet\./);
@@ -124,7 +143,7 @@ describe("change-tool coverage", () => {
     expect(results[0].changeCalls).toEqual({ total: 1, mapped: 1 });
     expect(results[1].changeCalls).toEqual({ total: 1, mapped: 0 });
     expect(report.metrics.independent.changeCoverage).toMatchObject({ k: 1, n: 2 });
-    expect(report.metrics.independentTest.changeCoverage).toMatchObject({ k: 2, n: 3 });
+    expect(report.metrics.independentTest).toMatchObject({ changeCoverage: { k: 2, n: 3 } });
   });
 
   it("is no data for a group with no change-tool call, and absent from a case that is not tau2", () => {
@@ -132,8 +151,18 @@ describe("change-tool coverage", () => {
     expect(results[5].changeCalls).toBeUndefined();
   });
 
+  it("counts the conversations read with the preset, apart from the cautious reading", () => {
+    expect(results[0].readWithPreset).toBe(true);
+    expect(results[1].readWithPreset).toBe(false);
+    expect(report.metrics.independent.presetShare).toMatchObject({ k: 1, n: 2 });
+    const odd = runCase(makeCase("dev-odd", "dev", [turn("user", "hi"), call("o-a", "mystery_tool", {}), answer("o-a", "ok"), turn("assistant", "done")], "needs_review"), analyzeRecord);
+    expect(odd.readWithPreset).toBe(false);
+    expect(report.metrics.constructed.presetShare).toMatchObject({ n: 0, value: null });
+  });
+
   it("is a line in the dev and test sections, and in no other", () => {
     expect(md.match(/Change-tool calls the policy maps/g)).toHaveLength(2);
+    expect(md.match(/weighted toward conversations with a change-tool call/g)).toHaveLength(1);
     expect(md).toContain("Change-tool calls the policy maps | 50% (1 of 2)");
   });
 });
