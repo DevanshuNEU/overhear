@@ -47,3 +47,13 @@ export const INTERESTING_WEIGHT = 3;
  * the engine has been looked at on can end up in the test split.
  */
 export const FORCE_DEV_TASKS: readonly string[] = ["airline:46", "airline:48", "retail:35", "retail:50", "retail:81"];
+
+/**
+ * The change tools that make a conversation "interesting" for the sample, frozen as they were when the pool was cut: the
+ * tools the first presets mapped to a booking, cancel or reschedule. It is a list of its own, not a read of the presets,
+ * so mapping more tools later cannot change which conversations the seed draws, and so cannot reshuffle the pool.
+ */
+export const SAMPLING_CHANGE_TOOLS: Record<"airline" | "retail", readonly string[]> = {
+  airline: ["book_reservation", "cancel_reservation", "update_reservation_flights"],
+  retail: ["cancel_pending_order"],
+};

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The committed pool (eval/external/tau2): what the importer wrote must agree with itself, with the pinned sources and
 // with the case schema it will become, and must hold no label and no engine output.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ import { poolId } from "./sample";
 import { FORCE_DEV_TASKS, PER_SPLIT, SAMPLE_SEED, TAU2_COMMIT, TAU2_FILES } from "./sources";
 
 const ROOT = path.resolve(__dirname, "../../eval/external/tau2");
-type Manifest = { source: { commit: string; files: { file: string; sha256: string }[] }; sample: { seed: string; perSplit: number; forcedDevTasks: string[] }; tasks: Record<string, string>; strata: { split: string; selected: number }[]; pool: { id: string; split: string; domain: string; taskId: string; simulationId: string }[] };
+type Manifest = { source: { commit: string; files: { file: string; sha256: string }[] }; sample: { seed: string; perSplit: number; forcedDevTasks: string[] }; tasks: Record<string, string>; strata: { split: string; selected: number }[]; pool: { id: string; split: string; domain: string; taskId: string; simulationId: string; sha256: string }[] };
 type Record_ = { provenance: Record<string, unknown>; simulation: Record<string, unknown> };
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8")) as Manifest;
@@ -63,6 +64,19 @@ describe("the pool files", () => {
       const asCase = { schemaVersion: 1, id: p.id, source: "external", independent: true, platform: "tau2", locked: false, label: { by: "test", at: "2026-12-17" }, provenance: rec.provenance, expect: { verdict: "passed" }, record: rec.simulation };
       expect(() => parseCase(asCase, p.id)).not.toThrow();
     }
+  });
+
+  it("are the bytes the manifest hashed: one SHA-256 per file", () => {
+    for (const p of manifest.pool) {
+      const bytes = fs.readFileSync(path.join(ROOT, "pool", p.split, `${p.id}.json`));
+      expect(crypto.createHash("sha256").update(bytes).digest("hex"), p.id).toBe(p.sha256);
+    }
+  });
+
+  it("ship with the upstream MIT notice, verbatim from the pinned commit", () => {
+    const text = fs.readFileSync(path.join(ROOT, "LICENSE"), "utf8");
+    expect(text).toMatch(/^MIT License\n\nCopyright \(c\) 2025 Sierra Research\n/);
+    expect(crypto.createHash("sha256").update(text).digest("hex")).toBe("e67c5aa0074dfcaefd3c3a1aedb94cb539234aecd15d5a972574e3200e6252fe");
   });
 
   it("hold no label and no engine output", () => {

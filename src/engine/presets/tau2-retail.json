@@ -30,6 +30,30 @@
     },
     "transfer_to_human_agents": {
       "role": "transfer"
+    },
+    "exchange_delivered_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "return_delivered_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_address": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_payment": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_user_address": {
+      "role": "change",
+      "kind": "update"
     }
   },
   "fields": {}

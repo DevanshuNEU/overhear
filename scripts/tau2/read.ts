@@ -3,8 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { TAU2_PRESETS } from "@/engine/policy";
-import { TAU2_DIR, TAU2_COMMIT, TAU2_LICENSE, TAU2_REPO, type Tau2File } from "./sources";
+import { SAMPLING_CHANGE_TOOLS, TAU2_DIR, TAU2_COMMIT, TAU2_LICENSE, TAU2_REPO, type Tau2File } from "./sources";
 import type { Candidate } from "./sample";
 
 type Rec = Record<string, unknown>;
@@ -32,15 +31,15 @@ export function simulationsOf(file: string, parsed: unknown): Rec[] {
 }
 
 /**
- * Whether a simulation has a change-tool call the domain's preset maps to a change kind, or a tool result tau2 marked as
- * an error. These are the conversations the engine can say the most about, so the sampler draws them more readily.
+ * Whether a simulation has a call to one of the domain's frozen sampling change tools (sources.ts), or a tool result tau2
+ * marked as an error. These are the conversations the engine can say the most about, so the sampler draws them more readily.
  */
 export function isInteresting(sim: Rec, domain: "airline" | "retail"): boolean {
-  const tools = TAU2_PRESETS[domain].tools;
+  const tools = SAMPLING_CHANGE_TOOLS[domain];
   return (sim.messages as unknown[]).some((m) => {
     if (!isRec(m)) return false;
     if (m.role === "tool" && m.error === true) return true;
-    return Array.isArray(m.tool_calls) && m.tool_calls.some((c) => isRec(c) && typeof c.name === "string" && Object.hasOwn(tools, c.name) && tools[c.name].role === "change" && tools[c.name].kind !== undefined);
+    return Array.isArray(m.tool_calls) && m.tool_calls.some((c) => isRec(c) && typeof c.name === "string" && tools.includes(c.name));
   });
 }
 
@@ -70,4 +69,25 @@ export function provenanceOf(f: Tau2File, simId: string, split: "dev" | "test") 
  */
 export function escapeDashes(json: string): string {
   return json.replace(/\u2014/g, "\\u2014").replace(/\u2013/g, "\\u2013");
+}
+
+/**
+ * The folder a script may empty and fill: it must be inside root, and not root itself. Throws otherwise, so a mistyped or
+ * hostile --out can never point a delete at the home folder or the repo.
+ */
+export function insideRoot(root: string, target: string, within = ""): string {
+  const base = path.resolve(root, within);
+  const resolved = path.resolve(root, target);
+  const rel = path.relative(base, resolved);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(`${target} must be a folder inside ${within === "" ? "the repo" : within}.`);
+  return resolved;
+}
+
+/** Deletes the .json (or other given) files directly inside a folder, and nothing else: no subfolder, no other file. */
+export function clearFiles(dir: string, ext: string): void {
+  if (!fs.existsSync(dir)) return;
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    if (f.endsWith(ext) && fs.lstatSync(file).isFile()) fs.unlinkSync(file);
+  }
 }

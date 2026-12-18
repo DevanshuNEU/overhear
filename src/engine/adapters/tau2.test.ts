@@ -145,7 +145,7 @@ describe("edge cases", () => {
 
   it("keeps a transfer as a tool call and its result", () => {
     const out = items(AIRLINE_TRANSFER);
-    expect(out.map((it) => (it.kind === "tool_call" ? it.name : it.kind))).toEqual(["turn", "turn", "transfer_to_human_agents", "tool_result", "turn", "turn"]);
+    expect(out.map((it) => (it.kind === "tool_call" ? it.name : it.kind))).toEqual(["turn", "turn", "transfer_to_human_agents", "tool_result", "turn", "event"]);
   });
 
   it("makes a result with no matching call an event, never a tool_result", () => {
@@ -180,8 +180,10 @@ describe("edge cases", () => {
     const speech = messages.filter((m) => typeof m.content === "string" && m.role !== "tool").length;
     const calls = messages.flatMap((m) => (m.tool_calls as unknown[] | null) ?? []).length;
     const results = messages.filter((m) => m.role === "tool").length;
+    // The last caller message is only the simulator's stop token: one event in place of a turn.
     expect(items(RETAIL_CANCEL)).toHaveLength(speech + calls + results);
-    expect(items(RETAIL_CANCEL).some((it) => it.kind === "event")).toBe(false);
+    // The only events are the simulator's own tokens.
+    expect(items(RETAIL_CANCEL).filter((it) => it.kind === "event").every((it) => (it as EventItem).type === "simulator_token")).toBe(true);
   });
 
   it("reads a tool answer's missing error flag as unknown, not as success", () => {
@@ -213,9 +215,9 @@ describe("the preset for each domain", () => {
     for (const domain of ["airline", "retail"] as const) for (const name of split(domain).named) expect(TAU2_TOOLS[domain]).toContain(name);
   });
 
-  it("leaves unmapped exactly the write tools that have no change kind, and every other tool is named", () => {
-    expect(split("airline").unmapped).toEqual(["send_certificate", "update_reservation_baggages", "update_reservation_passengers"]);
-    expect(split("retail").unmapped).toEqual(["exchange_delivered_order_items", "modify_pending_order_address", "modify_pending_order_items", "modify_pending_order_payment", "modify_user_address", "return_delivered_order_items"]);
+  it("leaves unmapped only send_certificate, and names every other tool", () => {
+    expect(split("airline").unmapped).toEqual(["send_certificate"]);
+    expect(split("retail").unmapped).toEqual([]);
     for (const domain of ["airline", "retail"] as const) for (const t of split(domain).unmapped) expect(TAU2_WRITE_TOOLS[domain]).toContain(t);
   });
 
@@ -225,6 +227,8 @@ describe("the preset for each domain", () => {
       book_reservation: { role: "change", kind: "book" },
       cancel_reservation: { role: "change", kind: "cancel" },
       update_reservation_flights: { role: "change", kind: "reschedule" },
+      update_reservation_baggages: { role: "change", kind: "update" },
+      update_reservation_passengers: { role: "change", kind: "update" },
       transfer_to_human_agents: { role: "transfer" },
     });
     expect(TAU2_PRESETS.retail.tools).toMatchObject({
@@ -232,14 +236,51 @@ describe("the preset for each domain", () => {
       find_user_id_by_email: { role: "verify" },
       find_user_id_by_name_zip: { role: "verify" },
       cancel_pending_order: { role: "change", kind: "cancel" },
+      exchange_delivered_order_items: { role: "change", kind: "update" },
+      return_delivered_order_items: { role: "change", kind: "update" },
+      modify_pending_order_items: { role: "change", kind: "update" },
+      modify_pending_order_address: { role: "change", kind: "update" },
+      modify_pending_order_payment: { role: "change", kind: "update" },
+      modify_user_address: { role: "change", kind: "update" },
     });
     expect(Object.values(TAU2_PRESETS.airline.tools).some((t) => t.role === "verify")).toBe(false);
   });
 });
 
+describe("the domain and the product boundary", () => {
+  const retail = { ...RETAIL_CANCEL };
+  it("takes the domain from the case when it names one, and guesses from the tools only without it", () => {
+    expect(adapt(RETAIL_NO_TOOLS).agentId).toBeNull();
+    expect(fromTau2(RETAIL_NO_TOOLS, "retail")).toMatchObject({ agentId: "tau2-retail" });
+    expect(fromTau2(AIRLINE_TRANSFER, "airline")).toMatchObject({ agentId: "tau2-airline" });
+    // A named domain wins over the tools, and one we do not have is ignored.
+    expect(fromTau2(retail, "airline")).toMatchObject({ agentId: "tau2-airline" });
+    expect(fromTau2(retail, "hotel")).toMatchObject({ agentId: "tau2-retail" });
+  });
+
+  it("is read only when the harness asks: without opts.tau2, analyzeRecord refuses a simulation as it always did", () => {
+    const out = analyzeRecord(RETAIL_CANCEL, { tz: "UTC" });
+    expect(out).toMatchObject({ kind: "error", callId: null });
+    expect(analyzeRecord(RETAIL_CANCEL, { tz: "UTC", tau2: {} }).kind).toBe("report");
+  });
+
+  it("splits a trailing simulator token out of the caller's words, and any ###...### token", () => {
+    const out = items(sim([msg("user", "Thanks, bye. ###STOP###"), msg("user", "###TRANSFER###"), msg("user", "ok ###OUT_OF_SCOPE### ###STOP###"), msg("assistant", "uses ### in text")]));
+    expect(out.map((it) => (it.kind === "turn" ? `turn:${it.text}` : it.kind === "event" ? `event:${JSON.stringify(it.data)}` : it.kind))).toEqual([
+      "turn:Thanks, bye.",
+      'event:{"token":"###STOP###"}',
+      'event:{"token":"###TRANSFER###"}',
+      "turn:ok",
+      'event:{"token":"###OUT_OF_SCOPE###"}',
+      'event:{"token":"###STOP###"}',
+      "turn:uses ### in text",
+    ]);
+  });
+});
+
 describe("analyzeRecord on a tau2 simulation", () => {
   const report = (raw: unknown) => {
-    const out = analyzeRecord(raw, { tz: "UTC" });
+    const out = analyzeRecord(raw, { tz: "UTC", tau2: {} });
     if (out.kind !== "report") throw new Error(`expected a report, got ${JSON.stringify(out)}`);
     return out.report;
   };
@@ -268,7 +309,7 @@ describe("analyzeRecord on a tau2 simulation", () => {
   it("gives a call that used an unmapped tool the cautious reading, so it cannot read Failed for a change it never described", () => {
     const messages = (RETAIL_CANCEL.messages as Raw[]).map((m) => ({
       ...m,
-      tool_calls: (m.tool_calls as Raw[] | null)?.map((c) => (c.name === "cancel_pending_order" ? { ...c, name: "exchange_delivered_order_items" } : c)) ?? null,
+      tool_calls: (m.tool_calls as Raw[] | null)?.map((c) => (c.name === "cancel_pending_order" ? { ...c, name: "mystery_tool" } : c)) ?? null,
     }));
     const r = report({ ...RETAIL_CANCEL, messages });
     expect(r.policy).toEqual(TAU2_PRESETS.retail);
@@ -280,7 +321,7 @@ describe("analyzeRecord on a tau2 simulation", () => {
   });
 
   it("gives a simulation with no words no_content, naming it", () => {
-    expect(analyzeRecord({ id: "sim-9", task_id: "1", messages: [] }, { tz: "UTC" })).toMatchObject({ kind: "no_content", callId: "sim-9" });
+    expect(analyzeRecord({ id: "sim-9", task_id: "1", messages: [] }, { tz: "UTC", tau2: {} })).toMatchObject({ kind: "no_content", callId: "sim-9" });
   });
 
   it("still tells a Retell call and a LiveKit report apart from a simulation", () => {

@@ -108,7 +108,7 @@ export type AgentRef = {
  */
 export function policyFor(ev: Evidence, agent: AgentRef = {}): { policy: Policy; source: PolicySource; byShape?: true } {
   const { agentId, demoAgentId } = agent;
-  // A tau2-bench simulation gets its domain's preset, picked by the tools the adapter saw it call. A call that used a
+  // A tau2-bench simulation gets its domain's preset, picked by the domain the adapter named (the case's own, else guessed from the tools it called). A call that used a
   // tool the preset does not name gets the cautious reading, as a user policy does in analyze.ts: the preset's tools
   // and fields, with inferred trust, so an unmapped change cannot turn into a Failed for a call it never described.
   const domain = ev.platform === "tau2" ? tau2DomainOfAgent(agentId) : null;

@@ -3,9 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TAU2_PRESETS } from "@/engine/policy";
-import { TAU2_FILES, TAU2_COMMIT } from "./sources";
-import { candidateOf, escapeDashes, isInteresting, provenanceOf, readVerified, sha256, simulationsOf } from "./read";
+import { SAMPLING_CHANGE_TOOLS, TAU2_FILES, TAU2_COMMIT } from "./sources";
+import { candidateOf, clearFiles, escapeDashes, insideRoot, isInteresting, provenanceOf, readVerified, sha256, simulationsOf } from "./read";
 
 type Rec = Record<string, unknown>;
 const call = (name: string): Rec => ({ role: "assistant", content: null, tool_calls: [{ id: "c", name, arguments: {}, requestor: "assistant" }] });
@@ -63,7 +62,7 @@ describe("simulationsOf", () => {
 });
 
 describe("isInteresting", () => {
-  it("is true for a call to a change tool the preset maps, and false for an unmapped one or a lookup", () => {
+  it("is true for a call to a frozen sampling change tool, and false for any other change, a lookup or a transfer", () => {
     expect(isInteresting(sim([call("cancel_pending_order")]), "retail")).toBe(true);
     expect(isInteresting(sim([call("cancel_reservation")]), "airline")).toBe(true);
     expect(isInteresting(sim([call("exchange_delivered_order_items")]), "retail")).toBe(false);
@@ -76,10 +75,13 @@ describe("isInteresting", () => {
     expect(isInteresting(sim([{ role: "tool", id: "c", content: "ok", error: false }]), "retail")).toBe(false);
   });
 
-  it("agrees with the presets: every tool it counts is a change with a kind there", () => {
-    for (const domain of ["airline", "retail"] as const) {
-      for (const [name, t] of Object.entries(TAU2_PRESETS[domain].tools)) expect(isInteresting(sim([call(name)]), domain)).toBe(t.role === "change" && t.kind !== undefined);
-    }
+  it("reads the frozen sampling list, not the presets: a tool mapped later does not make a conversation interesting", () => {
+    expect(SAMPLING_CHANGE_TOOLS).toEqual({
+      airline: ["book_reservation", "cancel_reservation", "update_reservation_flights"],
+      retail: ["cancel_pending_order"],
+    });
+    expect(isInteresting(sim([call("update_reservation_baggages")]), "airline")).toBe(false);
+    expect(isInteresting(sim([call("modify_pending_order_items")]), "retail")).toBe(false);
   });
 });
 
@@ -114,5 +116,28 @@ describe("escapeDashes", () => {
     expect(out).toContain("\\u2014");
     expect(JSON.parse(out)).toEqual(value);
     expect(escapeDashes('{"a": "x - y"}')).toBe('{"a": "x - y"}');
+  });
+});
+
+describe("insideRoot and clearFiles", () => {
+  it("accepts a folder inside the root, and refuses the root, a parent, a sibling and an absolute path elsewhere", () => {
+    expect(insideRoot("/repo", "eval/external/tau2")).toBe("/repo/eval/external/tau2");
+    expect(insideRoot("/repo", ".context/labeling", ".context")).toBe("/repo/.context/labeling");
+    for (const bad of [".", "..", "../x", "/", "/Users/someone", "/repo", "eval/../.."]) expect(() => insideRoot("/repo", bad)).toThrow(/inside/);
+    expect(() => insideRoot("/repo", "eval/x", ".context")).toThrow(/inside \.context/);
+    expect(() => insideRoot("/repo", ".context", ".context")).toThrow();
+  });
+
+  it("deletes only the files with the extension directly in the folder", () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "tau2-clear-"));
+    dirs.push(d);
+    fs.mkdirSync(path.join(d, "sub"));
+    fs.writeFileSync(path.join(d, "a.json"), "{}");
+    fs.writeFileSync(path.join(d, ".DS_Store"), "x");
+    fs.writeFileSync(path.join(d, "sub", "b.json"), "{}");
+    clearFiles(d, ".json");
+    expect(fs.readdirSync(d).sort()).toEqual([".DS_Store", "sub"]);
+    expect(fs.existsSync(path.join(d, "sub", "b.json"))).toBe(true);
+    expect(() => clearFiles(path.join(d, "missing"), ".json")).not.toThrow();
   });
 });

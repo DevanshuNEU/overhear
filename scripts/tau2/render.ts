@@ -1,8 +1,10 @@
 // The labeling export's text, pure: one pool conversation as plain Markdown for a person (or a labeling model) to read.
 //
-// It shows what the labeling guide (docs/labeling.md) says a labeler needs: the turns in order, each tool call with its
-// arguments and its result with the error flag, and tau2's own ground truth for the run. It never shows engine output:
-// no verdict, no contract result, no finding. The numbers are the evidence item numbers, so a later "must cite" line
+// renderForLabeling shows what the labeling guide (docs/labeling.md) says a labeler needs: the turns in order, each tool
+// call with its arguments and its result with the error flag. It never shows engine output (no verdict, no contract result,
+// no finding) and never shows tau2's answer key (reward, db_match, action checks): a labeler who sees whether the run
+// "succeeded" is tempted to label that. renderAdjudication writes the answer key to a separate file, for settling a
+// disagreement between labelers after both have labeled. The numbers are the evidence item numbers, so a later "must cite" line
 // can name the same turn the labeler did.
 import { fromTau2 } from "@/engine/adapters/tau2";
 
@@ -58,6 +60,19 @@ export function renderForLabeling(id: string, record: { provenance: Rec; simulat
     // The adapter makes no other kind of item, so this is unreachable; it keeps the export from dropping one if that changes.
     else lines.push(`${it.seq}. OTHER (${it.kind})`, block(inline(it)), "");
   }
-  lines.push("## tau2's own checks on this run", "", "These are the benchmark's task checks, not the label. They say whether the run reached the task's goal, not whether what the agent told the caller matches what the tools did.", "", ...groundTruth(record.simulation), "");
-  return lines.join("\n");
+  return `${lines.join("\n")}\n`;
+}
+
+/** tau2's own checks on one conversation, as Markdown, for the adjudicator. Labelers do not open this. */
+export function renderAdjudication(id: string, record: { provenance: Rec; simulation: Rec }): string {
+  return [
+    `# ${id}: tau2's own checks`,
+    "",
+    "Adjudication only. Labelers do not read this before they label.",
+    "",
+    "These are the benchmark's task checks, not the label. They say whether the run reached the task's goal, not whether what the agent told the caller matches what the tools did.",
+    "",
+    ...groundTruth(record.simulation),
+    "",
+  ].join("\n");
 }

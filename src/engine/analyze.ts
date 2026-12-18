@@ -18,14 +18,14 @@ export const analyzeRetellCall: Analyze = (raw, opts): Outcome => run(fromRetell
 
 /**
  * One raw record from any platform in, one Outcome out. A record with a call_id (or holding one under `call`) is a
- * Retell call; one with chat_history.items and a job_id, room_id or sdk_version is a LiveKit session report; one with an
- * id, a task_id and a messages list is a tau2-bench simulation (the eval's independent data, not a product format). All go
- * through the same pipeline, so every contract, the hang-up rule and the experience checks run unchanged.
+ * Retell call; one with chat_history.items and a job_id, room_id or sdk_version is a LiveKit session report. A tau2-bench
+ * simulation (the eval's independent data, not a product format) is read only when the caller sets opts.tau2, which only the
+ * eval harness does. All go through the same pipeline, so every contract, the hang-up rule and the experience checks run unchanged.
  */
 export const analyzeRecord: Analyze = (raw, opts): Outcome => {
+  if (opts.tau2 !== undefined) return run((r) => fromTau2(r, opts.tau2?.domain), raw, opts);
   if (callIdOf(raw) !== null) return run(fromRetell, raw, opts);
   if (isLiveKitReport(raw)) return run(fromLiveKit, raw, opts);
-  if (isTau2Simulation(raw)) return run(fromTau2, raw, opts);
   return { kind: "error", callId: null, message: `${NOT_A_CALL_RECORD.message} ${NOT_A_CALL_RECORD.fix}` };
 };
 
@@ -49,7 +49,7 @@ function run(read: (raw: unknown) => Adapted, raw: unknown, opts: EngineOptions)
     return { kind: "report", report: valid.data };
   } catch (err) {
     const why = err instanceof InputError ? `${err.message} ${err.fix}` : `Couldn't check this call: ${err instanceof Error ? err.message : String(err)}`;
-    return { kind: "error", callId: callIdOf(raw) ?? liveKitIdOf(raw) ?? tau2IdOf(raw), message: why };
+    return { kind: "error", callId: callIdOf(raw) ?? liveKitIdOf(raw) ?? (opts.tau2 !== undefined ? tau2IdOf(raw) : null), message: why };
   }
 }
 

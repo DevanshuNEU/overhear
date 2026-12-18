@@ -93,7 +93,8 @@ export function tau2DomainOfAgent(agentId: string | null | undefined): Tau2Domai
 /**
  * The termination reasons tau2 writes, in the words the engine already reads (Retell's disconnection reasons). The
  * simulated caller ends the run by saying it is done (user_stop), which is a caller hanging up; the agent ending it is
- * agent_stop. Anything else (a step or error limit) passes through lowercased: the engine reads it as no hang-up.
+ * agent_stop. user_stop stays user_hangup on purpose: the caller ended the run, which is what a hang-up is. Reviewed
+ * against the published pool, where every run ends that way: the mapping changes no result there.
  */
 const DISCONNECTION_REASON: Record<string, string> = {
   user_stop: "user_hangup",
@@ -121,8 +122,12 @@ export function tau2DomainOf(raw: unknown): Tau2Domain | null {
   return airline === retail ? null : airline ? "airline" : "retail";
 }
 
-/** Reads one simulation. Throws InputError when it is not one. */
-export function fromTau2(raw: unknown): Adapted {
+/**
+ * Reads one simulation. Throws InputError when it is not one. domain is the benchmark's own domain for it when the caller
+ * knows it (a case's provenance); a value that is not one of ours is ignored, and without one the domain is guessed from
+ * the tools the agent called.
+ */
+export function fromTau2(raw: unknown, domain?: string): Adapted {
   if (!isTau2Simulation(raw)) throw new InputError(NOT_A_TAU2_SIMULATION.message, NOT_A_TAU2_SIMULATION.fix);
   const callId = raw.id as string;
   const messages = raw.messages as unknown[];
@@ -142,8 +147,8 @@ export function fromTau2(raw: unknown): Adapted {
     // tau2 keeps every tool call in the messages, so a run with none made none (as with LiveKit).
     gaps: [],
   };
-  const domain = tau2DomainOf(raw);
-  return { kind: "evidence", evidence, source: "chat_history", agentId: domain === null ? null : TAU2_AGENT_ID[domain] };
+  const known = (Object.keys(TAU2_AGENT_ID) as Tau2Domain[]).find((d) => d === domain) ?? tau2DomainOf(raw);
+  return { kind: "evidence", evidence, source: "chat_history", agentId: known === null ? null : TAU2_AGENT_ID[known] };
 }
 
 /** The names of the tools the agent called, in order, with repeats. */
@@ -188,18 +193,22 @@ function readMessage(m: unknown, push: (make: (seq: number) => Item) => void, to
   if (role === "assistant" || role === "user") {
     const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
     const text = typeof m.content === "string" ? m.content : null;
-    const speech = text !== null && text.trim() !== "";
-    if (speech) push((seq) => ({ kind: "turn", seq, role: role === "assistant" ? "agent" : "caller", text, startSec: null, interrupted: null }));
+    // The simulator ends a caller's last message with a control token ("###STOP###"). It is not words the caller said, so
+    // it leaves the turn and becomes an event of its own, after the turn.
+    const { words, tokens } = role === "user" && text !== null ? splitTokens(text) : { words: text, tokens: [] as string[] };
+    const speech = words !== null && words.trim() !== "";
+    if (speech) push((seq) => ({ kind: "turn", seq, role: role === "assistant" ? "agent" : "caller", text: words, startSec: null, interrupted: null }));
     // Content that is not text, or text that is blank with no tool call to go with it, is kept as an event.
-    else if (m.content !== null && m.content !== undefined && (typeof m.content !== "string" || calls.length === 0)) push((seq) => ({ kind: "event", seq, type: `${role}_content`, data: m.content }));
+    else if (tokens.length === 0 && m.content !== null && m.content !== undefined && (typeof m.content !== "string" || calls.length === 0)) push((seq) => ({ kind: "event", seq, type: `${role}_content`, data: m.content }));
     // A message with no content and no calls is still a message: an event, so the evidence shows it happened.
-    else if (calls.length === 0) push((seq) => ({ kind: "event", seq, type: `${role}_empty`, data: eventData(m) }));
+    else if (tokens.length === 0 && calls.length === 0) push((seq) => ({ kind: "event", seq, type: `${role}_empty`, data: eventData(m) }));
     for (const c of calls) {
       if (role === "assistant" && isAgentCall(c) && !claimed.has(c.id as string)) {
         claimed.add(c.id as string);
         push((seq) => ({ kind: "tool_call", seq, id: c.id as string, name: c.name as string, args: readArgs(c.arguments) }));
       } else push((seq) => ({ kind: "event", seq, type: role === "assistant" ? "tool_call" : "user_tool_call", data: c }));
     }
+    for (const token of tokens) push((seq) => ({ kind: "event", seq, type: "simulator_token", data: { token } }));
     return;
   }
   if (role === "tool" && isId(m.id) && toolCallIds.has(m.id)) {
@@ -208,6 +217,20 @@ function readMessage(m: unknown, push: (make: (seq: number) => Item) => void, to
     return push((seq) => ({ kind: "tool_result", seq, id, ok: null, platformOk: typeof m.error === "boolean" ? !m.error : null, payload: readContent(m.content) }));
   }
   push((seq) => ({ kind: "event", seq, type: typeof role === "string" ? role : "unknown", data: eventData(m) }));
+}
+
+/** A simulator control token such as ###STOP### or ###TRANSFER###: three hashes, capital letters and underscores, three hashes. */
+const TOKEN_AT_END = /\s*(###[A-Z0-9_-]+###)\s*$/;
+
+/** The text without its trailing control tokens, and the tokens in the order they were written. */
+function splitTokens(text: string): { words: string; tokens: string[] } {
+  const tokens: string[] = [];
+  let words = text;
+  for (let m = TOKEN_AT_END.exec(words); m !== null; m = TOKEN_AT_END.exec(words)) {
+    tokens.unshift(m[1]);
+    words = words.slice(0, m.index);
+  }
+  return { words, tokens };
 }
 
 /** A message as event data: without its role (the event's type) and the model's raw output and token counts. */

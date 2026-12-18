@@ -3,6 +3,7 @@
 // at commit baea2cf780a4318cbd0385ce2dbd345b658968b0, in data/tau2/results/final/. Nothing is trimmed, edited or removed (the
 // em and en dashes in the text are written as \u escapes, which read back as the same characters, because the engine
 // tree holds none: src/engine/dashes.test.ts).
+// The upstream licence is eval/external/tau2/LICENSE (MIT, verbatim from that commit).
 // The tests that need other shapes (a null content with a tool call, a foreign requestor) edit a copy of one of these.
 //
 // Written from the source files by a one-off script; do not edit by hand.

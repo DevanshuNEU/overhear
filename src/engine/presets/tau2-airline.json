@@ -38,6 +38,14 @@
     },
     "transfer_to_human_agents": {
       "role": "transfer"
+    },
+    "update_reservation_baggages": {
+      "role": "change",
+      "kind": "update"
+    },
+    "update_reservation_passengers": {
+      "role": "change",
+      "kind": "update"
     }
   },
   "fields": {}
