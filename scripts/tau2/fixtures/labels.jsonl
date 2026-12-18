@@ -1,0 +1,3 @@
+{"id":"retail-task50-361927ce","verdict":"needs_review","contracts":{"spoken_matches_committed":"unverified"},"note":"Fixture label, made up for the writer test.","by":"fixture","at":"2026-12-18"}
+{"id":"airline-task0-e89f1cec","verdict":"passed","contracts":{"promise_backed":"passed"},"by":"fixture","at":"2026-12-18"}
+{"id":"airline-task38-0ded6027","verdict":"failed","contracts":{"promise_backed":"violated","transfer_kept":"not_applicable"},"note":"Fixture label.","by":"fixture","at":"2026-12-18"}

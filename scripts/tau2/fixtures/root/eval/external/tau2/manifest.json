@@ -1,0 +1,31 @@
+{
+  "pool": [
+    {
+      "id": "retail-task50-361927ce",
+      "split": "dev",
+      "domain": "retail",
+      "taskId": "50",
+      "simulationId": "361927ce-c4c9-4085-bdf4-d4ac456ceec1",
+      "model": "o4-mini-2025-04-16",
+      "sha256": "ac3b2849ec6ec744896654705f5fcc7e49dd4e65f889e2ac866a4c19499be0bb"
+    },
+    {
+      "id": "airline-task0-e89f1cec",
+      "split": "dev",
+      "domain": "airline",
+      "taskId": "0",
+      "simulationId": "e89f1cec-4b5d-41d9-9a01-cea5cc26ac9e",
+      "model": "gpt-4.1-2025-04-14",
+      "sha256": "35afd299556de26c5a4b18c5b07d00746bf0d935dc90cd17ce65d2546e617852"
+    },
+    {
+      "id": "airline-task38-0ded6027",
+      "split": "test",
+      "domain": "airline",
+      "taskId": "38",
+      "simulationId": "0ded6027-b409-489d-91cc-f3082f14c09c",
+      "model": "o4-mini-2025-04-16",
+      "sha256": "eb0f8b570079c2c503ca05e5de89a85dc1e518437e689e3f1ee0c3e8d6d1c76c"
+    }
+  ]
+}

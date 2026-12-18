@@ -23,6 +23,8 @@
     "eval:engine": "tsx scripts/run-engine-evals.ts",
     "eval:baseline": "tsx scripts/engine-baseline.ts",
     "import:tau2": "tsx scripts/import-tau2.ts",
+    "labels:agreement": "tsx scripts/tau2-agreement.ts",
+    "cases:tau2": "tsx scripts/write-tau2-cases.ts",
     "export:labeling": "tsx scripts/export-tau2-labeling.ts",
     "check": "tsx scripts/check-calls.ts",
     "check:pinned": "tsx scripts/check-pinned.ts",
