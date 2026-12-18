@@ -54,7 +54,9 @@ export function renderForLabeling(id: string, record: { provenance: Rec; simulat
       lines.push(`${it.seq}. AGENT TOOL CALL ${it.name}`, `    arguments: ${inline(it.args)}`, "");
     } else if (it.kind === "tool_result") {
       lines.push(`${it.seq}. TOOL RESULT for call ${callName.get(it.id)}: ${it.platformOk === false ? "ERROR (error flag true)" : it.platformOk === true ? "no error flag" : "error flag not recorded"}`, block(inline(it.payload)), "");
-    } else lines.push(`${it.seq}. OTHER (${it.type})`, block(inline(it.data)), "");
+    } else if (it.kind === "event") lines.push(`${it.seq}. OTHER (${it.type})`, block(inline(it.data)), "");
+    // The adapter makes no other kind of item, so this is unreachable; it keeps the export from dropping one if that changes.
+    else lines.push(`${it.seq}. OTHER (${it.kind})`, block(inline(it)), "");
   }
   lines.push("## tau2's own checks on this run", "", "These are the benchmark's task checks, not the label. They say whether the run reached the task's goal, not whether what the agent told the caller matches what the tools did.", "", ...groundTruth(record.simulation), "");
   return lines.join("\n");

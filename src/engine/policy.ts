@@ -4,7 +4,7 @@
 // inferred from its tool names and the shapes of its tool calls and results. Inference uses the scheduling pack and
 // leaves the time zone unset, so the caller's zone applies (6.5). The preset names Eastern Time for calls from the switch on and UTC before it (NORTHWIND_EASTERN_FROM).
 import { CONTRACT_IDS, PolicySchema, type ContractId, type Evidence, type Policy } from "@/report/schema";
-import { TAU2_TOOLS, tau2DomainOfAgent, type Tau2Domain } from "./adapters/tau2";
+import { tau2DomainOfAgent, type Tau2Domain } from "./adapters/tau2";
 import northwind from "./presets/northwind-clinic.json";
 import tau2Airline from "./presets/tau2-airline.json";
 import tau2Retail from "./presets/tau2-retail.json";

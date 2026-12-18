@@ -24,7 +24,10 @@ describe("unit", () => {
   it("is fixed by the text, and strictly between 0 and 1", () => {
     expect(unit("a")).toBe(unit("a"));
     expect(unit("a")).not.toBe(unit("b"));
-    for (const s of ["", "a", "b", "seed|draw|x"]) expect(unit(s)).toBeGreaterThan(0), expect(unit(s)).toBeLessThan(1);
+    for (const s of ["", "a", "b", "seed|draw|x"]) {
+      expect(unit(s)).toBeGreaterThan(0);
+      expect(unit(s)).toBeLessThan(1);
+    }
   });
 });
 

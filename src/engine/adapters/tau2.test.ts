@@ -11,7 +11,6 @@ import { InputError } from "../types";
 import { TAU2_TOOLS, TAU2_WRITE_TOOLS, fromTau2, isTau2Simulation, tau2DomainOf, type Adapted } from "./tau2";
 
 type Raw = Record<string, unknown>;
-type Turn = Extract<Item, { kind: "turn" }>;
 type Call = Extract<Item, { kind: "tool_call" }>;
 type Result = Extract<Item, { kind: "tool_result" }>;
 type EventItem = Extract<Item, { kind: "event" }>;
@@ -168,7 +167,7 @@ describe("edge cases", () => {
   });
 
   it("keeps a message it cannot read as an event, without the model's raw output", () => {
-    const out = items(sim([msg("user", "hi"), msg("system", "be nice", { raw_data: { big: true }, usage: { n: 1 } }), "stray", msg("assistant", { odd: true }), msg("assistant", null)]));
+    const out = items(sim([msg("user", "hi"), msg("system", "be nice", { raw_data: { big: true }, usage: { n: 1 } }), "stray" as unknown as Raw, msg("assistant", { odd: true }), msg("assistant", null)]));
     expect(out[1]).toMatchObject({ kind: "event", seq: 2, type: "system", data: { content: "be nice" } });
     expect(JSON.stringify((out[1] as EventItem).data)).not.toContain("raw_data");
     expect(out[2]).toEqual({ kind: "event", seq: 3, type: "unknown", data: "stray" });

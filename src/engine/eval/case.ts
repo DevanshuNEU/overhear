@@ -192,7 +192,7 @@ export const EvalCaseSchema = z
       };
       need(c.source === "external", "source", "a tau2-bench case is data someone else built, so its source must be external");
       need(c.independent, "independent", "a tau2-bench case is data we did not build, so it must be independent");
-      need(c.provenance !== undefined, "provenance", "a tau2-bench case must name the commit, file and simulation it was cut from");
+      need(c.provenance !== undefined, "provenance", "a tau2-bench case must name the commit, file and simulation it was taken out of");
       need(c.pin === undefined, "pin", "a tau2-bench case is never a pinned call");
       if (c.provenance !== undefined) {
         need(c.provenance.split !== undefined, "provenance", "a tau2-bench case must say whether it is in the dev or the test split");
