@@ -50,12 +50,36 @@ export interface GroupMetrics {
   outcomes: Record<Outcome["kind"], number>;
   /** Cases that passed every check: verdict, labeled contracts and citations. */
   passing: Rate;
+  /**
+   * Of the change-tool calls (tau2's write tools) in the group's reports, how many the policy maps to a change kind. No
+   * data for a group with no such call, which is every group that is not tau2-bench data.
+   */
+  changeCoverage: Rate;
+  /**
+   * Of the tau2-bench conversations the engine gave a report for, how many were read with the domain's preset (every tool
+   * the agent called is named in it) rather than the cautious reading. No data for any group without tau2 data.
+   */
+  presetShare: Rate;
   overall: OverallMetrics;
   contracts: Record<ContractId, ContractMetrics>;
 }
 
+/**
+ * What the locked test split shows. Locked: only how many cases it holds, and the engine was never run on them. Revealed:
+ * aggregate verdict numbers only. No per-contract table and no confusion table, because with a few dozen cases a small
+ * cell is a single case.
+ */
+export type TestSplitMetrics =
+  | { locked: true; n: number }
+  | ({ locked: false } & Pick<GroupMetrics, "n" | "sources" | "outcomes" | "passing" | "changeCoverage" | "presetShare"> & {
+      overall: Pick<OverallMetrics, "verdictAccuracy" | "failedPrecision" | "failedRecall" | "falseFailedRate">;
+    });
+
 export interface EngineMetrics {
+  /** Independent cases outside the locked test split: the data the engine is read and tuned against. */
   independent: GroupMetrics;
+  /** Independent cases in the locked test split. Locked unless revealed, and then aggregate only: the report never lists them. */
+  independentTest: TestSplitMetrics;
   constructed: GroupMetrics;
 }
 
@@ -146,15 +170,40 @@ export function groupMetrics(results: readonly CaseResult[]): GroupMetrics {
     sources: countBy(CASE_SOURCES, results.map((r) => r.source)),
     outcomes: countBy(OUTCOME_KINDS, results.map((r) => r.outcome)),
     passing: rateOf(results, () => true, (r) => r.pass),
+    changeCoverage: rate(
+      results.reduce((n, r) => n + (r.changeCalls?.mapped ?? 0), 0),
+      results.reduce((n, r) => n + (r.changeCalls?.total ?? 0), 0),
+    ),
+    presetShare: rate(results.filter((r) => r.readWithPreset === true).length, results.filter((r) => r.readWithPreset !== undefined).length),
     overall: overallMetrics(results),
     contracts: Object.fromEntries(CONTRACT_IDS.map((c) => [c, contractMetrics(results, c)])) as Record<ContractId, ContractMetrics>,
   };
 }
 
-/** The metrics for independent and constructed data, side by side and never pooled. */
-export function engineMetrics(results: readonly CaseResult[]): EngineMetrics {
+/** The aggregate-only view of the test split's group. */
+function testSplitMetrics(g: GroupMetrics): TestSplitMetrics {
+  const { verdictAccuracy, failedPrecision, failedRecall, falseFailedRate } = g.overall;
   return {
-    independent: groupMetrics(results.filter((r) => r.independent)),
+    locked: false,
+    n: g.n,
+    sources: g.sources,
+    outcomes: g.outcomes,
+    passing: g.passing,
+    changeCoverage: g.changeCoverage,
+    presetShare: g.presetShare,
+    overall: { verdictAccuracy, failedPrecision, failedRecall, falseFailedRate },
+  };
+}
+
+/**
+ * The metrics for independent (dev and test) and constructed data, side by side and never pooled. lockedTestCases is how
+ * many test cases exist when the engine was not run on them: the test split then shows only that count.
+ */
+export function engineMetrics(results: readonly CaseResult[], lockedTestCases = 0): EngineMetrics {
+  const test = results.filter((r) => r.independent && r.split === "test");
+  return {
+    independent: groupMetrics(results.filter((r) => r.independent && r.split !== "test")),
+    independentTest: lockedTestCases > 0 || test.length === 0 ? { locked: true, n: lockedTestCases + test.length } : testSplitMetrics(groupMetrics(test)),
     constructed: groupMetrics(results.filter((r) => !r.independent)),
   };
 }

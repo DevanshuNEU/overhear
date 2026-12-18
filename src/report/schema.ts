@@ -7,7 +7,7 @@ import { headlineFor } from "./labels";
 
 export const SCHEMA_VERSION = 1;
 
-export const PLATFORMS = ["retell", "livekit"] as const;
+export const PLATFORMS = ["retell", "livekit", "tau2"] as const;
 export const CHANGE_KINDS = ["book", "cancel", "reschedule", "update"] as const;
 // The kinds of claim a completion can be about: a change to a booking, or a notification sent to a person or team.
 export const DETECTION_KINDS = [...CHANGE_KINDS, "notify"] as const;

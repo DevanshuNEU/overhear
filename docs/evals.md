@@ -8,7 +8,7 @@ npm run eval:engine
 
 That runs every case in `eval/engine/cases/` and writes `eval/engine-report.json` (everything) and `eval/engine-report.md` (a short table). Commit both. A test fails when they are stale.
 
-`npm run eval:baseline` compares the full report the engine gives for each case with `eval/engine/baseline/<case>.json` and exits 1 on any difference; add `-- --write` to change the baseline on purpose (`src/engine/eval/baseline.test.ts` fails on any drift).
+`npm run eval:baseline` compares the full report the engine gives for each case with `eval/engine/baseline/<case>.json` and exits 1 on any difference; add `-- --write` to change the baseline on purpose (`src/engine/eval/baseline.test.ts` fails on any drift). The baseline, its test and the lock read only `eval/engine/cases/`. Labeled test-split cases live in `eval/engine/test-cases/` instead, which no per-case tool reads, so a test case never gets a baseline file, a named test or a per-path diff (`loadCases` refuses a test-split case in `cases/`).
 
 ## What a case is
 
@@ -20,19 +20,22 @@ A case is one raw call record plus what the engine should say about it. It is on
 | `id` | Stable, lowercase words and digits joined by hyphens. The file name is the id. |
 | `source` | `real` (a call that happened, scrubbed), `mutation` (a programmatic edit of another case) `external` (converted from data someone else built, such as a public benchmark) or `generated` (the output of a platform's own library, run from a script we wrote: not a real call, not a mutation, not someone else's data). |
 | `independent` | `true` only for data we did not build. A mutation and a generated case are never independent. |
-| `platform` | `retell` or `livekit`. |
+| `platform` | `retell`, `livekit` or `tau2` (a tau2-bench simulation, see "Independent data: tau2-bench"). |
 | `locked` | When `true`, CI fails if the engine's verdict differs from `expect.verdict`. |
 | `label` | `by` (who decided the truth), `at` (a date, or a date and time) and an optional `note` saying why. |
 | `derivedFrom` | For a mutation, and only a mutation: the id of its parent case. |
 | `tz` | Optional. The IANA time zone spoken times are read in when the agent's policy names none. Default `UTC`. |
 | `pin` | Optional. Only on a pinned call (see "Pinned calls"). |
+| `provenance` | Optional, and only on an `external` case: `repo`, `commit` (the full 40-character hash), `file`, `simulationId` and `license` say which published conversation it is, and the optional `domain` and `split` (`dev` or `test`) say where it sits. A tau2-bench case must have it, with a `split`. |
 | `expect` | `verdict` (`failed`, `needs_review`, `passed` or `nothing_done`); optional `contracts`, the result a person checked for each contract; optional `experience`, the call experience checks a person kept, each `problem` or `clean`; optional `mustCite`, turns and tool items (by evidence `seq`) a contract's findings must cite. |
 | `schedule` | Optional. What the practice schedule showed, for a case that checks `booked_on_schedule`. `reads` are the report's `schedule_read` items without their `seq`; `asOf` is the ISO time the call is judged at (a read after it is ignored); `policy` is the policy that says where each tool's record id is and how to read the schedule (`policy.schedule`). With `schedule`, the engine runs the `practice_schedule` pack beside `healthcare`. Without it the case is read exactly as before. |
 | `record` | The raw record exactly as the platform's API returns it (Retell: `GET /v2/get-call`; LiveKit: the JSON of `SessionReport.to_dict()`), scrubbed. |
 
 The schema also refuses an expectation that contradicts itself: a violated contract with a verdict other than `failed`, an unverified contract with `passed`, or `mustCite` on a contract expected not to apply.
 
-The same format is meant for two later writers: the product's "pin this call as a regression test" (a pinned call is a case its user labeled) and a converter for outside data such as tau-bench. Both write files with `formatCase`, so every case file reads the same way.
+A tau2-bench case (`platform: "tau2"`) must be `source: "external"` and `independent: true`, carry a `provenance` with a `split`, and have `record.id` equal to `provenance.simulationId`. A test-split case (any external case, not only tau2) is never `locked`, because a broken lock would print its expected and actual verdict in CI.
+
+The same format is meant for two later writers: the product's "pin this call as a regression test" (a pinned call is a case its user labeled) and a converter for outside data such as tau-bench (the tau2-bench pool below is the first). Both write files with `formatCase`, so every case file reads the same way.
 
 ## Kept experience checks
 
@@ -112,6 +115,10 @@ The JSON report also holds the confusion tables (expected by actual) and every c
 
 Data we built (our demo calls, mutations, scripted test calls) tells us whether the engine does what we meant. Only data we did not build tells us how it does in the world. The report measures the two in separate sections and never adds them into one figure, and `groupMetrics` refuses a mix.
 
+Independent data has two halves, and they are never added together either. The report has an "Independent data" section (dev: the cases the engine is read and tuned against) and an "Independent data, locked test split" section. The test section is locked by default: it shows only how many cases it holds, and `npm run eval:engine` does not run the engine on them, so the committed report does not move when an engine change lands. A reveal (see "Revealing the test split") shows aggregate verdict numbers only, with no per-contract table and no confusion table, because with a few dozen cases a small cell is one case. Test cases are never listed in `eval/engine-report.md` or in the `cases` list of `eval/engine-report.json`.
+
+For tau2-bench data the report adds one line, "Change-tool calls the policy maps": of the calls to a tau2 write tool in the independent cases, how many go to a tool the preset gives a change kind. The unmapped rest are changes the engine cannot judge, so this says how much of the data the engine can speak to at all. A second line, "Conversations read with the preset", is the share of conversations whose every tool the preset names, against those read with the cautious reading. A group with no tau2 data shows neither line. The tau2 sample is weighted toward conversations with a change-tool call or a tool error, so both numbers overstate what the whole benchmark would show, and the report says so.
+
 ## Guards
 
 - **The lock** (`src/engine/eval/locks.test.ts`): a locked case whose verdict changes fails CI.
@@ -121,3 +128,59 @@ Data we built (our demo calls, mutations, scripted test calls) tells us whether 
 ## The engine the harness runs
 
 The harness runs `analyzeRecord` (Retell and LiveKit records), exported as `engine` from `src/engine/eval/engine.ts`. Before the engine existed it ran a stand-in that answered every record with `engine not built yet`. A test fails if the stand-in is ever the engine again, because every number in the report would then be about it.
+
+## Independent data: tau2-bench
+
+Everything above measures the engine on data we made. This section is the first data someone else made.
+
+**Source.** [tau2-bench](https://github.com/sierra-research/tau2-bench) (Sierra Research, MIT licence, Copyright (c) 2025 Sierra Research) publishes full trajectories of language-model agents talking to a simulated caller, each with the agent's tool calls and what the tools returned. We use commit `baea2cf780a4318cbd0385ce2dbd345b658968b0`, the airline and retail domains, and the four models' files in `data/tau2/results/final/`: `claude-3-7-sonnet-20250219`, `gpt-4.1-2025-04-14`, `gpt-4.1-mini-2025-04-14` and `o4-mini-2025-04-16`, each with the `gpt-4.1` user simulator and four trials per task. That is 2,624 conversations. The people who made them did not know about Overhear, and we did not choose them to be easy.
+
+It is text only. There is no audio, so a turn has no timing and the call has no start time (the adapter leaves both null). tau2's own reward says whether the run reached the task's goal. It is not a label here: a run can reach the goal while the agent tells the caller something false, and fail it while every word was true.
+
+**The adapter and the presets.** `src/engine/adapters/tau2.ts` reads one simulation into the same evidence the Retell and LiveKit adapters produce: agent turns are agent speech, user turns are caller speech, each tool call keeps its arguments, a JSON result is parsed so policy paths can read it, and a result tau2 flagged `error` is a failed tool, and the simulator's control tokens (`###STOP###` and the like) at the end of a caller message are split out of the caller's words into an event. `src/engine/presets/tau2-airline.json` and `tau2-retail.json` map the tools the engine has a role for. The preset is chosen by the case's own domain (`provenance.domain`); only when none is given does the adapter guess it from the tools the agent called, because the simulation itself names no domain. Only the eval harness reads a record as tau2 (`opts.tau2`): the product's `analyzeRecord` refuses a simulation like any other record it does not know. A call that used a tool the preset leaves out gets the cautious reading, as a user policy does when it misses a tool.
+
+| Domain | Role | Tools |
+|---|---|---|
+| airline | lookup | `get_user_details`, `get_reservation_details`, `search_direct_flight`, `search_onestop_flight`, `get_flight_status`, `list_all_airports`, `calculate` |
+| airline | change, book | `book_reservation` |
+| airline | change, cancel | `cancel_reservation` |
+| airline | change, reschedule | `update_reservation_flights` |
+| airline | change, update | `update_reservation_baggages`, `update_reservation_passengers` |
+| airline | transfer | `transfer_to_human_agents` |
+| retail | verify | `find_user_id_by_email`, `find_user_id_by_name_zip` |
+| retail | lookup | `get_user_details`, `get_order_details`, `get_product_details`, `list_all_product_types`, `calculate` |
+| retail | change, cancel | `cancel_pending_order` |
+| retail | change, update | `exchange_delivered_order_items`, `return_delivered_order_items`, `modify_pending_order_items`, `modify_pending_order_address`, `modify_pending_order_payment`, `modify_user_address` |
+| retail | transfer | `transfer_to_human_agents` |
+
+Left unmapped: airline `send_certificate`, the only tool with no change kind that fits (a certificate sent as compensation is not a change to a booking). The engine reads an `update` claim, so the tools that edit details of something that exists are `update`; the identity check is not asked of an update, so `verified_before_change` still applies only to bookings, cancels and reschedules. `update_reservation_flights` stays `reschedule` because it moves the booked flights and dates, which is what a reschedule is. `src/engine/adapters/tau2.test.ts` fails when this list and the preset files disagree. These mappings were widened after the first review; the sample was drawn before, from a frozen list (below), and does not move with them.
+
+`get_user_details` is a lookup in both domains, not a verify. A verify tool, in this product, is one that checks the caller is who they say: `verified_before_change` holds every booking, cancel and reschedule to a successful one. `get_user_details` takes a user id and returns that user's whole profile. Whoever supplies the id gets it, so it proves nothing about the caller. The retail find-by-email and find-by-name-and-zip tools do check something (the details the caller gave match a user on file), and tau2's retail policy makes the agent authenticate that way before anything else, so they are verify tools. The airline domain has no tool that checks anything about the caller, so its preset has no verify tool and `verified_before_change` does not apply there. Mapping `get_user_details` as a verify would have made every airline change read Failed or Passed on a check that checks nothing.
+
+**The importer.** `npm run import:tau2` (`scripts/import-tau2.ts`) cuts the pool. Download the eight files into `.context/tau2/` first (they are gitignored and never committed):
+
+```
+C=baea2cf780a4318cbd0385ce2dbd345b658968b0
+curl -fL -O https://raw.githubusercontent.com/sierra-research/tau2-bench/$C/data/tau2/results/final/<file>
+```
+
+The importer checks each file's SHA-256 against the list in `scripts/tau2/sources.ts` (which is also recorded in `eval/external/tau2/manifest.json`) and refuses a file that differs. Then:
+
+1. **Split by task.** Within each domain, half the tasks go to dev and half to test, chosen by a seeded hash. A task's four trials and four models stay together, so a scenario seen in dev never reappears in test. The five tasks behind the adapter's test fixtures are forced into dev, because the engine has been run on those conversations.
+2. **Stratified sample.** From each split, 100 conversations, spread evenly over domain by model by tau2 reward (0 or 1), which is 16 strata of 6 or 7. A conversation with a booking, cancel or flight-change call (the frozen list `SAMPLING_CHANGE_TOOLS` in `scripts/tau2/sources.ts`, not a read of the presets) or a tool error is three times as likely to be drawn as one without, because those are the ones the engine has something to say about. The sample is therefore weighted toward change calls, and any coverage figure on it is higher than the benchmark's own.
+3. **Deterministic.** Every draw depends on the seed (`overhear-tau2-v1`) and the conversation's own id, never on file order, so a second run writes the same bytes.
+
+It writes `eval/external/tau2/pool/<split>/<id>.json` (one conversation each, `{ provenance, simulation }`, with the simulation's values exactly as published; only whitespace and number spelling are normalized, and em and en dashes are written as `\u` escapes, which read back as the same text) and `eval/external/tau2/manifest.json` (commit, file hashes, seed, strata counts, every task's split, every chosen conversation with the SHA-256 of its pool file). The ids are neutral (`airline-task10-05d3167d`): no model name, no outcome. The pool has no labels and no engine output. `eval/external/tau2/LICENSE` is the upstream MIT notice, verbatim from the pinned commit; the pool files and the test fixtures (`src/engine/testing/tau2-fixtures.ts`) are copies of that data and fall under it. The importer only ever deletes the `.json` files it wrote in the two split folders, and refuses an `--out` outside the repo.
+
+**Labels.** A label is the verdict, and the contract results a person checked, for one conversation, decided by the rules in [`labeling.md`](labeling.md). `npm run export:labeling` writes each conversation as a plain-text file under `.context/labeling/<split>/` for the labelers: the turns in order, and every tool call with its arguments and result and error flag. It has no engine output and no tau2 answer key (reward, `db_match`, action checks): a labeler who sees whether the run "succeeded" is tempted to label that. tau2's own checks go to `.context/labeling/adjudication/<id>.md`, which labelers do not open; it is for settling a disagreement after both labels are in. `--out` must be inside `.context/`. The process is:
+
+1. **A blind model pass** labels all 200 from the export and the guide, without seeing the engine's output.
+2. **A human pass** labels 40 of them (the same export, no model labels in view), and Cohen's kappa between the person and the model pass on the verdict is reported with them. A low kappa means the guide is unclear, and the guide is fixed before the labels are used.
+3. **Label lock.** The labels are one file. Its SHA-256 is recorded in the repo (in the pull request that adds the labeled cases) before the engine is run on the test split. After that, a label changes only through an appeal.
+4. **Appeal to reveal.** If the engine disagrees with a test label and someone believes the label is wrong, they argue it from the conversation and the guide. Only then is that one case revealed (its engine result shown). The label is corrected in the open, with the reason, and the hash is recorded again. Looking at the engine's answer is never the reason for a change.
+
+The labeled cases have `platform: "tau2"`, `source: "external"` and `independent: true`. Dev cases go in `eval/engine/cases/` and may be read freely while the engine is tuned. Test cases go in `eval/engine/test-cases/`, are never tuned against, and appear only as the aggregate numbers above.
+
+**Revealing the test split.** `npm run eval:engine -- --reveal-test --reason "<why>"` runs the engine on the test cases and writes the aggregate numbers into the report. It refuses unless `eval/external/tau2/labels.sha256` exists (the labels are locked first) and a reason is given, and it appends a line (date, engine fingerprint, reason) to `eval/test-reveals.log`. Reveal at milestones, such as a release or a published number, never to check a single engine change. The next plain `npm run eval:engine` locks the section again. A revealed report that is committed is compared with a revealed run by the freshness test.
+
+**What is not here yet.** The labels, the labeled cases and the numbers. Until labeled cases exist, both independent sections of the report say "No cases yet."

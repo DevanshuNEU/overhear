@@ -1,0 +1,60 @@
+{
+  "packs": [
+    "healthcare"
+  ],
+  "tools": {
+    "find_user_id_by_email": {
+      "role": "verify"
+    },
+    "find_user_id_by_name_zip": {
+      "role": "verify"
+    },
+    "get_user_details": {
+      "role": "lookup"
+    },
+    "get_order_details": {
+      "role": "lookup"
+    },
+    "get_product_details": {
+      "role": "lookup"
+    },
+    "list_all_product_types": {
+      "role": "lookup"
+    },
+    "calculate": {
+      "role": "lookup"
+    },
+    "cancel_pending_order": {
+      "role": "change",
+      "kind": "cancel"
+    },
+    "transfer_to_human_agents": {
+      "role": "transfer"
+    },
+    "exchange_delivered_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "return_delivered_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_items": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_address": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_pending_order_payment": {
+      "role": "change",
+      "kind": "update"
+    },
+    "modify_user_address": {
+      "role": "change",
+      "kind": "update"
+    }
+  },
+  "fields": {}
+}

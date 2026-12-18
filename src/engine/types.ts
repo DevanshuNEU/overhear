@@ -42,6 +42,13 @@ export interface EngineOptions {
    */
   policy?: Policy;
   /**
+   * Set only by the eval harness: read the record as one tau2-bench simulation. The product never sets it, so a tau2
+   * record passed to analyzeRecord anywhere else is refused like any other record the engine does not know. domain is the
+   * benchmark's own domain for the record (provenance.domain); without a known one the adapter guesses it from the tools
+   * the agent called.
+   */
+  tau2?: { domain?: string };
+  /**
    * What the practice schedule showed, when the caller read it (OVE-114). Only with this does the engine run the
    * practice_schedule pack: the reads join the evidence after the call's own items and booked_on_schedule judges them.
    * asOfMs is the instant the caller judged the call at, as data: a read after it is ignored, and the engine never

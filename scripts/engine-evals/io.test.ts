@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fingerprint, inputFiles, loadCases } from "./io";
+import type { Analyze } from "@/engine/types";
+import { checkReveal, fingerprint, freshReport, inputFiles, loadCases, loadTestCases, logReveal } from "./io";
 
 let root: string;
 const write = (rel: string, body: string) => {
@@ -114,5 +115,80 @@ describe("inputFiles and fingerprint", () => {
     const before = fingerprint(root);
     write("src/engine/types.ts", "export {};\r\n");
     expect(fingerprint(root)).toBe(before);
+  });
+});
+
+const tau2Case = (id: string, split: "dev" | "test") =>
+  caseJson(id, {
+    source: "external",
+    independent: true,
+    platform: "tau2",
+    locked: false,
+    provenance: { repo: "sierra-research/tau2-bench", commit: "baea2cf780a4318cbd0385ce2dbd345b658968b0", file: "f.json", simulationId: id, license: "MIT", domain: "retail", split },
+    record: { id, task_id: "1", messages: [] },
+  });
+
+describe("the locked test split's cases", () => {
+  beforeEach(() => {
+    write("eval/engine/cases/dev-one.json", tau2Case("dev-one", "dev"));
+    write("eval/engine/test-cases/test-one.json", tau2Case("test-one", "test"));
+  });
+
+  it("are read by loadTestCases only: loadCases never returns one, so no per-case tool sees it", () => {
+    expect(loadCases(root).map((c) => c.id)).toEqual(["a-case", "b-case", "dev-one"]);
+    expect(loadTestCases(root).map((c) => c.id)).toEqual(["test-one"]);
+  });
+
+  it("must sit in the test folder: a test-split case among the others, or a dev case among the tests, is refused", () => {
+    write("eval/engine/cases/test-two.json", tau2Case("test-two", "test"));
+    expect(() => loadCases(root)).toThrow(/test-two\.json is a test-split case; move it to eval\/engine\/test-cases/);
+    fs.rmSync(path.join(root, "eval/engine/cases/test-two.json"));
+    write("eval/engine/test-cases/dev-two.json", tau2Case("dev-two", "dev"));
+    expect(() => loadTestCases(root)).toThrow(/not a test-split case/);
+  });
+
+  it("still have to fit with the others: an id used twice is refused", () => {
+    write("eval/engine/test-cases/a-case.json", tau2Case("a-case", "test"));
+    expect(() => loadCases(root)).toThrow(/two cases have the id a-case/);
+  });
+
+  it("change the fingerprint, so a report is stale when a test label changes", () => {
+    const before = fingerprint(root);
+    write("eval/engine/test-cases/test-one.json", tau2Case("test-one", "test").replace("passed", "failed"));
+    expect(fingerprint(root)).not.toBe(before);
+    expect(inputFiles(root)).toContain("eval/engine/test-cases/test-one.json");
+  });
+
+  it("are not run by the engine unless revealed", () => {
+    const seen: unknown[] = [];
+    const spy: Analyze = (raw) => {
+      seen.push((raw as { id?: string; call_id?: string }).id ?? (raw as { call_id?: string }).call_id);
+      return { kind: "error", callId: null, message: "x" };
+    };
+    const locked = freshReport(spy, "spy", root);
+    expect(seen).not.toContain("test-one");
+    expect(locked.report.metrics.independentTest).toEqual({ locked: true, n: 1 });
+    expect(locked.report.inputs.cases).toBe(4);
+    seen.length = 0;
+    const revealed = freshReport(spy, "spy", root, true);
+    expect(seen).toContain("test-one");
+    expect(revealed.report.metrics.independentTest).toMatchObject({ locked: false, n: 1 });
+    expect(revealed.json).not.toContain('"id": "test-one"');
+  });
+});
+
+describe("the reveal gate", () => {
+  it("needs the recorded labels hash and a reason", () => {
+    expect(() => checkReveal(root, "milestone")).toThrow(/labels\.sha256 does not exist/);
+    write("eval/external/tau2/labels.sha256", "abc  labels.json\n");
+    expect(() => checkReveal(root, undefined)).toThrow(/without a reason/);
+    expect(() => checkReveal(root, "  ")).toThrow(/without a reason/);
+    expect(() => checkReveal(root, "milestone")).not.toThrow();
+  });
+
+  it("logs each reveal on one line: date, engine fingerprint and reason", () => {
+    logReveal(root, "0123456789abcdef", "first milestone", new Date("2026-12-20T10:00:00Z"));
+    logReveal(root, "fedcba9876543210", "after\nfix", new Date("2026-12-21T10:00:00Z"));
+    expect(fs.readFileSync(path.join(root, "eval/test-reveals.log"), "utf8")).toBe("2026-12-20 engine 0123456789ab first milestone\n2026-12-21 engine fedcba987654 after fix\n");
   });
 });

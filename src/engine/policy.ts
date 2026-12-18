@@ -4,7 +4,10 @@
 // inferred from its tool names and the shapes of its tool calls and results. Inference uses the scheduling pack and
 // leaves the time zone unset, so the caller's zone applies (6.5). The preset names Eastern Time for calls from the switch on and UTC before it (NORTHWIND_EASTERN_FROM).
 import { CONTRACT_IDS, PolicySchema, type ContractId, type Evidence, type Policy } from "@/report/schema";
+import { tau2DomainOfAgent, type Tau2Domain } from "./adapters/tau2";
 import northwind from "./presets/northwind-clinic.json";
+import tau2Airline from "./presets/tau2-airline.json";
+import tau2Retail from "./presets/tau2-retail.json";
 
 /** Where a call's policy came from: the demo's preset, the team's own file, or a guess from tool names. */
 export type PolicySource = "preset" | "user" | "inferred";
@@ -33,6 +36,13 @@ export function contractsFor(packs: readonly Pack[]): ContractId[] {
 export const M1_CONTRACTS: readonly ContractId[] = contractsFor(["healthcare"]);
 
 const NORTHWIND: Policy = PolicySchema.parse(northwind);
+
+/**
+ * The preset for each tau2-bench domain (an external benchmark, never a customer's agent). A tool a domain has that
+ * the preset does not name is unmapped on purpose: it has no change kind the engine checks (docs/evals.md, "Independent
+ * data: tau2-bench"). tau2Presets.test.ts holds the split between named and unmapped tools in place.
+ */
+export const TAU2_PRESETS: Record<Tau2Domain, Policy> = { airline: PolicySchema.parse(tau2Airline), retail: PolicySchema.parse(tau2Retail) };
 
 /**
  * The instant the demo clinic moved from UTC to Eastern Time (9 pm on Nov 22 in New York, 2 am UTC on Nov 23, a safe
@@ -98,6 +108,15 @@ export type AgentRef = {
  */
 export function policyFor(ev: Evidence, agent: AgentRef = {}): { policy: Policy; source: PolicySource; byShape?: true } {
   const { agentId, demoAgentId } = agent;
+  // A tau2-bench simulation gets its domain's preset, picked by the domain the adapter named (the case's own, else guessed from the tools it called). A call that used a
+  // tool the preset does not name gets the cautious reading, as a user policy does in analyze.ts: the preset's tools
+  // and fields, with inferred trust, so an unmapped change cannot turn into a Failed for a call it never described.
+  const domain = ev.platform === "tau2" ? tau2DomainOfAgent(agentId) : null;
+  if (domain !== null) {
+    const policy = structuredClone(TAU2_PRESETS[domain]);
+    const complete = ev.items.every((it) => it.kind !== "tool_call" || toolPolicy(policy, it.name) !== undefined);
+    return { policy, source: complete ? "preset" : "inferred" };
+  }
   const isDemo = agentId ? demoAgentId !== undefined && demoAgentId !== "" && agentId === demoAgentId : isDemoShaped(ev);
   // A preset picked by the call's shape (no agent id) is a guess about whose agent this is, and says so with byShape.
   if (isDemo) return { policy: northwindFor(ev.callStartMs), source: "preset", ...(agentId ? {} : { byShape: true as const }) };

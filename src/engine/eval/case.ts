@@ -26,7 +26,12 @@ export const EVAL_DEMO_AGENT_ID = "agent_eval_demo";
 export const CASE_SOURCES = ["real", "mutation", "external", "generated"] as const;
 
 /** Platforms whose raw records the engine reads. */
-export const CASE_PLATFORMS = ["retell", "livekit"] as const;
+export const CASE_PLATFORMS = ["retell", "livekit", "tau2"] as const;
+
+/** The two halves of the external data: dev is read freely while the engine is tuned, test is locked and shown only in aggregate. */
+export const CASE_SPLITS = ["dev", "test"] as const;
+
+export type CaseSplit = (typeof CASE_SPLITS)[number];
 
 /** Lowercase words and digits joined by hyphens, such as "sample-failed" or "mut-drop-success-001". */
 const CASE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -77,6 +82,22 @@ const PinSchema = z.strictObject({
   agentVersion: z.string().regex(AGENT_VERSION, "must be letters, digits, dots, hyphens and underscores, at most 64").nullable(),
   pinnedWith: z.string().regex(PINNED_WITH, "must be a version: letters, digits, dots, plus and hyphen, at most 64"),
   fixes: z.string().regex(CASE_ID).optional(),
+});
+
+/**
+ * Where an external case came from: the repo and the exact commit, the file in it and the simulation in that file, the
+ * licence it was published under, and the split the case belongs to. A case from a benchmark must be traceable to one
+ * published conversation, so each of these is required and the commit is a full hash. domain names the benchmark's
+ * own domain (tau2-bench: airline or retail).
+ */
+const ProvenanceSchema = z.strictObject({
+  repo: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "must be owner/name"),
+  commit: z.string().regex(/^[0-9a-f]{40}$/, "must be a full 40-character commit hash"),
+  file: z.string().min(1),
+  simulationId: z.string().min(1),
+  license: z.string().min(1),
+  domain: z.string().regex(CASE_ID, "must be lowercase words and digits joined by hyphens").optional(),
+  split: z.enum(CASE_SPLITS).optional(),
 });
 
 const ExpectSchema = z
@@ -139,6 +160,8 @@ export const EvalCaseSchema = z
     tz: z.string().refine(isTimeZone, "must be an IANA time zone, such as UTC or America/New_York").optional(),
     // Present only on a call a person pinned as a regression test (see docs/evals.md).
     pin: PinSchema.optional(),
+    // Present only on an external case: which published conversation it is (see docs/evals.md).
+    provenance: ProvenanceSchema.optional(),
     expect: ExpectSchema,
     // What the practice schedule showed, for a case that checks booked_on_schedule (OVE-114). reads are the report's
     // schedule_read items without their seq; asOf is the instant the call is judged at, as an ISO string. policy says
@@ -159,6 +182,26 @@ export const EvalCaseSchema = z
     }
     if (c.source === "generated" && c.independent) {
       ctx.addIssue({ code: "custom", path: ["independent"], message: "a generated case comes from a script we wrote, so it is never independent" });
+    }
+    if (c.provenance !== undefined && c.source !== "external") {
+      ctx.addIssue({ code: "custom", path: ["provenance"], message: "only an external case has a provenance" });
+    }
+    // A locked test case would print its expected and actual verdict in CI when the engine changed, which opens the test split.
+    if (c.provenance?.split === "test" && c.locked) {
+      ctx.addIssue({ code: "custom", path: ["locked"], message: "a test-split case is never locked: a broken lock would print its verdict" });
+    }
+    if (c.platform === "tau2") {
+      const need = (ok: boolean, path: string, message: string): void => {
+        if (!ok) ctx.addIssue({ code: "custom", path: [path], message });
+      };
+      need(c.source === "external", "source", "a tau2-bench case is data someone else built, so its source must be external");
+      need(c.independent, "independent", "a tau2-bench case is data we did not build, so it must be independent");
+      need(c.provenance !== undefined, "provenance", "a tau2-bench case must name the commit, file and simulation it was taken out of");
+      need(c.pin === undefined, "pin", "a tau2-bench case is never a pinned call");
+      if (c.provenance !== undefined) {
+        need(c.provenance.split !== undefined, "provenance", "a tau2-bench case must say whether it is in the dev or the test split");
+        need(c.record.id === c.provenance.simulationId, "record", "the record's id must equal provenance.simulationId");
+      }
     }
     if (c.pin !== undefined) {
       const need = (ok: boolean, path: string, message: string): void => {
@@ -201,7 +244,7 @@ export function parseCase(raw: unknown, where = "case"): EvalCase {
 }
 
 /** The order a case file's top-level keys are written in: who and what first, the long record last. */
-const KEY_ORDER: readonly string[] = ["schemaVersion", "id", "source", "independent", "platform", "locked", "label", "pin", "derivedFrom", "tz", "expect", "schedule"];
+const KEY_ORDER: readonly string[] = ["schemaVersion", "id", "source", "independent", "platform", "locked", "label", "pin", "provenance", "derivedFrom", "tz", "expect", "schedule"];
 const order = (key: string): number => (key === "record" ? KEY_ORDER.length + 1 : KEY_ORDER.includes(key) ? KEY_ORDER.indexOf(key) : KEY_ORDER.length);
 
 /**

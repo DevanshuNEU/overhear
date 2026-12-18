@@ -1,0 +1,52 @@
+{
+  "packs": [
+    "healthcare"
+  ],
+  "tools": {
+    "get_user_details": {
+      "role": "lookup"
+    },
+    "get_reservation_details": {
+      "role": "lookup"
+    },
+    "search_direct_flight": {
+      "role": "lookup"
+    },
+    "search_onestop_flight": {
+      "role": "lookup"
+    },
+    "get_flight_status": {
+      "role": "lookup"
+    },
+    "list_all_airports": {
+      "role": "lookup"
+    },
+    "calculate": {
+      "role": "lookup"
+    },
+    "book_reservation": {
+      "role": "change",
+      "kind": "book"
+    },
+    "cancel_reservation": {
+      "role": "change",
+      "kind": "cancel"
+    },
+    "update_reservation_flights": {
+      "role": "change",
+      "kind": "reschedule"
+    },
+    "transfer_to_human_agents": {
+      "role": "transfer"
+    },
+    "update_reservation_baggages": {
+      "role": "change",
+      "kind": "update"
+    },
+    "update_reservation_passengers": {
+      "role": "change",
+      "kind": "update"
+    }
+  },
+  "fields": {}
+}

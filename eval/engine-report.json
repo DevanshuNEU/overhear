@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
   "engine": "analyzeRecord",
-  "inputs": { "cases": 85, "fingerprint": "9f7e217f7408b80e69b134655d9ae6b751fc61458ca9361cf6839a15944bf7ee" },
+  "inputs": { "cases": 85, "fingerprint": "8d4aa4c3767d07b15b80062134c43250788a1148f70ec5b669a2432222e28d9b" },
   "metrics": {
     "independent": {
       "n": 0,
       "sources": { "real": 0, "mutation": 0, "external": 0, "generated": 0 },
       "outcomes": { "report": 0, "no_content": 0, "error": 0 },
       "passing": { "k": 0, "n": 0, "value": null, "ci": null },
+      "changeCoverage": { "k": 0, "n": 0, "value": null, "ci": null },
+      "presetShare": { "k": 0, "n": 0, "value": null, "ci": null },
       "overall": {
         "confusion": { "failed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 } },
         "verdictAccuracy": { "k": 0, "n": 0, "value": null, "ci": null },
@@ -72,11 +74,14 @@
         }
       }
     },
+    "independentTest": { "locked": true, "n": 0 },
     "constructed": {
       "n": 85,
       "sources": { "real": 5, "mutation": 72, "external": 0, "generated": 8 },
       "outcomes": { "report": 85, "no_content": 0, "error": 0 },
       "passing": { "k": 85, "n": 85, "value": 1, "ci": [0.9568, 1] },
+      "changeCoverage": { "k": 0, "n": 0, "value": null, "ci": null },
+      "presetShare": { "k": 0, "n": 0, "value": null, "ci": null },
       "overall": {
         "confusion": { "failed": { "failed": 31, "needs_review": 0, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "needs_review": { "failed": 0, "needs_review": 44, "passed": 0, "nothing_done": 0, "no_content": 0, "error": 0 }, "passed": { "failed": 0, "needs_review": 0, "passed": 8, "nothing_done": 0, "no_content": 0, "error": 0 }, "nothing_done": { "failed": 0, "needs_review": 0, "passed": 0, "nothing_done": 2, "no_content": 0, "error": 0 } },
         "verdictAccuracy": { "k": 85, "n": 85, "value": 1, "ci": [0.9568, 1] },

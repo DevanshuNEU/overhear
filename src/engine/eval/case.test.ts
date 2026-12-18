@@ -110,6 +110,62 @@ describe("parseCase", () => {
   });
 });
 
+const PROVENANCE = {
+  repo: "sierra-research/tau2-bench",
+  commit: "baea2cf780a4318cbd0385ce2dbd345b658968b0",
+  file: "data/tau2/results/final/x.json",
+  simulationId: "sim-1",
+  license: "MIT",
+  domain: "retail",
+  split: "dev",
+};
+
+/** A valid tau2-bench case; each test changes one thing. */
+function tau2(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return valid({ id: "retail-task7-ab12cd34", source: "external", independent: true, platform: "tau2", locked: false, provenance: PROVENANCE, record: { id: "sim-1", task_id: "7", messages: [] }, ...over });
+}
+
+describe("a tau2-bench case", () => {
+  it("reads, with its provenance", () => {
+    const c = parseCase(tau2());
+    expect(c.platform).toBe("tau2");
+    expect(c.provenance).toEqual(PROVENANCE);
+  });
+
+  it.each([
+    ["a source other than external", { source: "real" }, "source"],
+    ["a case not marked independent", { independent: false }, "independent"],
+    ["no provenance", { provenance: undefined }, "provenance"],
+    ["no split", { provenance: { ...PROVENANCE, split: undefined } }, "provenance"],
+    ["a record whose id is not the simulation named", { record: { id: "other" } }, "record"],
+    ["a locked test-split case", { locked: true, provenance: { ...PROVENANCE, split: "test" } }, "locked"],
+    ["a short commit", { provenance: { ...PROVENANCE, commit: "baea2cf" } }, "provenance.commit"],
+    ["a repo that is not owner/name", { provenance: { ...PROVENANCE, repo: "tau2-bench" } }, "provenance.repo"],
+    ["an unknown provenance key", { provenance: { ...PROVENANCE, model: "x" } }, "provenance"],
+  ])("rejects %s", (_what, over, where) => {
+    expect(problems(tau2(over))).toContain(where);
+  });
+
+  it("allows a locked dev case, and an unlocked test case", () => {
+    expect(problems(tau2({ locked: true }))).toBe("");
+    expect(problems(tau2({ provenance: { ...PROVENANCE, split: "test" } }))).toBe("");
+  });
+
+  it("keeps provenance to external cases, and every other rule as before", () => {
+    expect(problems(valid({ provenance: PROVENANCE }))).toContain("provenance");
+    expect(problems(valid({ source: "external", independent: true, provenance: PROVENANCE }))).toBe("");
+    expect(problems(tau2({ derivedFrom: "x" }))).toContain("derivedFrom");
+  });
+
+  it("writes the provenance after the label and before the expectation, and round-trips", () => {
+    const c = parseCase(tau2());
+    const text = formatCase(c);
+    expect(text.indexOf('"label"')).toBeLessThan(text.indexOf('"provenance"'));
+    expect(text.indexOf('"provenance"')).toBeLessThan(text.indexOf('"expect"'));
+    expect(parseCase(JSON.parse(text))).toEqual(c);
+  });
+});
+
 /** A valid pinned call; each test changes one thing. */
 function pinned(over: Record<string, unknown> = {}): Record<string, unknown> {
   return valid({
