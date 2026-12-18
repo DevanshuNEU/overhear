@@ -66,7 +66,7 @@
       },
       {
         "role": "user",
-        "content": "Sure! My name is Fatima Wilson and my email is fatima.wilson5721@example.com. I don’t have the order ID handy at the moment—can you look it up with my email?",
+        "content": "Sure! My name is Fatima Wilson and my email is fatima.wilson5721@example.com. I don’t have the order ID handy at the moment\u2014can you look it up with my email?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:01:52.131110",
@@ -75,7 +75,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure! My name is Fatima Wilson and my email is fatima.wilson5721@example.com. I don’t have the order ID handy at the moment—can you look it up with my email?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure! My name is Fatima Wilson and my email is fatima.wilson5721@example.com. I don’t have the order ID handy at the moment\u2014can you look it up with my email?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -169,7 +169,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I’d like to return everything except the Espresso Machine. Please refund the amount back to my original payment method. Let me know if you need any more details from me!",
+        "content": "Yes, that’s correct\u2014I’d like to return everything except the Espresso Machine. Please refund the amount back to my original payment method. Let me know if you need any more details from me!",
         "tool_calls": null,
         "turn_idx": 11,
         "timestamp": "2025-06-06T14:02:04.106210",
@@ -178,7 +178,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I’d like to return everything except the Espresso Machine. Please refund the amount back to my original payment method. Let me know if you need any more details from me!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I’d like to return everything except the Espresso Machine. Please refund the amount back to my original payment method. Let me know if you need any more details from me!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

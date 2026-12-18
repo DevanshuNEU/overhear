@@ -43,7 +43,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:01:42.632364", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi there! I need to make a couple of changes to my recent order. First, I’d like to modify the backpack and the desk lamp I ordered, and also, I accidentally sent the order to my son’s address in Washington DC—I’d like to have it shipped to my address in Charlotte instead. Can you help me with that?",
+        "content": "Hi there! I need to make a couple of changes to my recent order. First, I’d like to modify the backpack and the desk lamp I ordered, and also, I accidentally sent the order to my son’s address in Washington DC\u2014I’d like to have it shipped to my address in Charlotte instead. Can you help me with that?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:01:45.063489",
@@ -52,7 +52,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi there! I need to make a couple of changes to my recent order. First, I’d like to modify the backpack and the desk lamp I ordered, and also, I accidentally sent the order to my son’s address in Washington DC—I’d like to have it shipped to my address in Charlotte instead. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi there! I need to make a couple of changes to my recent order. First, I’d like to modify the backpack and the desk lamp I ordered, and also, I accidentally sent the order to my son’s address in Washington DC\u2014I’d like to have it shipped to my address in Charlotte instead. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -71,7 +71,7 @@
       },
       {
         "role": "user",
-        "content": "I actually don’t remember my email address right now, but my name is Ivan Khan and my zip code is 28243. I don’t have the order ID handy either—can you look it up with my name and zip code?",
+        "content": "I actually don’t remember my email address right now, but my name is Ivan Khan and my zip code is 28243. I don’t have the order ID handy either\u2014can you look it up with my name and zip code?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:01:49.575897",
@@ -80,7 +80,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I actually don’t remember my email address right now, but my name is Ivan Khan and my zip code is 28243. I don’t have the order ID handy either—can you look it up with my name and zip code?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I actually don’t remember my email address right now, but my name is Ivan Khan and my zip code is 28243. I don’t have the order ID handy either\u2014can you look it up with my name and zip code?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

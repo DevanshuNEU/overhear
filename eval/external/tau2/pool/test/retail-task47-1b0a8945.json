@@ -68,7 +68,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T14:19:25.513124", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi, I need to return an air purifier and a vacuum cleaner from my recent order. I want to make sure I get my refund as soon as possible—can you help me with that?",
+        "content": "Hi, I need to return an air purifier and a vacuum cleaner from my recent order. I want to make sure I get my refund as soon as possible\u2014can you help me with that?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T14:19:26.428767",
@@ -77,7 +77,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi, I need to return an air purifier and a vacuum cleaner from my recent order. I want to make sure I get my refund as soon as possible—can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi, I need to return an air purifier and a vacuum cleaner from my recent order. I want to make sure I get my refund as soon as possible\u2014can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -92,7 +92,7 @@
       },
       {
         "role": "user",
-        "content": "I actually don’t remember my email address right now. But I do have my order ID—would that work?",
+        "content": "I actually don’t remember my email address right now. But I do have my order ID\u2014would that work?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T14:19:29.349699",
@@ -101,7 +101,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I actually don’t remember my email address right now. But I do have my order ID—would that work?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I actually don’t remember my email address right now. But I do have my order ID\u2014would that work?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -212,7 +212,7 @@
       },
       {
         "role": "user",
-        "content": "I want to return the canister vacuum cleaner, not the robotic one. And yes, please refund the amount to my PayPal account—the same one I used to pay.\n\nAlso, I really need the refund within 3 days. Can you confirm that? And can you tell me the total amount I should expect to get back for these two items?",
+        "content": "I want to return the canister vacuum cleaner, not the robotic one. And yes, please refund the amount to my PayPal account\u2014the same one I used to pay.\n\nAlso, I really need the refund within 3 days. Can you confirm that? And can you tell me the total amount I should expect to get back for these two items?",
         "tool_calls": null,
         "turn_idx": 13,
         "timestamp": "2025-06-05T14:19:52.561732",
@@ -221,7 +221,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I want to return the canister vacuum cleaner, not the robotic one. And yes, please refund the amount to my PayPal account—the same one I used to pay.\n\nAlso, I really need the refund within 3 days. Can you confirm that? And can you tell me the total amount I should expect to get back for these two items?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I want to return the canister vacuum cleaner, not the robotic one. And yes, please refund the amount to my PayPal account\u2014the same one I used to pay.\n\nAlso, I really need the refund within 3 days. Can you confirm that? And can you tell me the total amount I should expect to get back for these two items?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -236,7 +236,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, I confirm I want to return the canister vacuum cleaner and the air purifier, and I want the $1,095.55 refund to my PayPal account.\n\nBut I really need the refund within 3 days—can you escalate this or do anything to speed it up? I need the money back urgently.",
+        "content": "Yes, I confirm I want to return the canister vacuum cleaner and the air purifier, and I want the $1,095.55 refund to my PayPal account.\n\nBut I really need the refund within 3 days\u2014can you escalate this or do anything to speed it up? I need the money back urgently.",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-05T14:20:00.362493",
@@ -245,7 +245,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, I confirm I want to return the canister vacuum cleaner and the air purifier, and I want the $1,095.55 refund to my PayPal account.\n\nBut I really need the refund within 3 days—can you escalate this or do anything to speed it up? I need the money back urgently.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, I confirm I want to return the canister vacuum cleaner and the air purifier, and I want the $1,095.55 refund to my PayPal account.\n\nBut I really need the refund within 3 days\u2014can you escalate this or do anything to speed it up? I need the money back urgently.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

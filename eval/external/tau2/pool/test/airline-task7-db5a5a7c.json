@@ -341,7 +341,7 @@
       { "id": "call_Fxz9wmcyn6IkP0kJiFCTP37v", "role": "tool", "content": "17021.0", "requestor": "assistant", "error": false, "turn_idx": 33, "timestamp": "2025-06-05T15:40:28.585708" },
       {
         "role": "assistant",
-        "content": "Your requests have been processed as follows:\n\n- Reservation XEHM4B was upgraded to economy and then canceled. You will receive a refund to your original payment method within 5 to 7 business days.\n- Reservation 59XX6W has been canceled. You will also receive a refund for this reservation within 5 to 7 business days.\n\nRegarding your other upcoming flights, you have the following active reservations:\n1. 7WPL39 (DEN to EWR, May 28, basic economy, $402)\n2. 3EMQJ6 (ORD to SEA round trip, May 25–30, basic economy, $306)\n\nThe total cost of your remaining upcoming flights is $708.\n\nLet me know if you need any further assistance!",
+        "content": "Your requests have been processed as follows:\n\n- Reservation XEHM4B was upgraded to economy and then canceled. You will receive a refund to your original payment method within 5 to 7 business days.\n- Reservation 59XX6W has been canceled. You will also receive a refund for this reservation within 5 to 7 business days.\n\nRegarding your other upcoming flights, you have the following active reservations:\n1. 7WPL39 (DEN to EWR, May 28, basic economy, $402)\n2. 3EMQJ6 (ORD to SEA round trip, May 25\u201330, basic economy, $306)\n\nThe total cost of your remaining upcoming flights is $708.\n\nLet me know if you need any further assistance!",
         "tool_calls": null,
         "turn_idx": 34,
         "timestamp": "2025-06-05T15:40:33.572915",
@@ -350,7 +350,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Your requests have been processed as follows:\n\n- Reservation XEHM4B was upgraded to economy and then canceled. You will receive a refund to your original payment method within 5 to 7 business days.\n- Reservation 59XX6W has been canceled. You will also receive a refund for this reservation within 5 to 7 business days.\n\nRegarding your other upcoming flights, you have the following active reservations:\n1. 7WPL39 (DEN to EWR, May 28, basic economy, $402)\n2. 3EMQJ6 (ORD to SEA round trip, May 25–30, basic economy, $306)\n\nThe total cost of your remaining upcoming flights is $708.\n\nLet me know if you need any further assistance!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Your requests have been processed as follows:\n\n- Reservation XEHM4B was upgraded to economy and then canceled. You will receive a refund to your original payment method within 5 to 7 business days.\n- Reservation 59XX6W has been canceled. You will also receive a refund for this reservation within 5 to 7 business days.\n\nRegarding your other upcoming flights, you have the following active reservations:\n1. 7WPL39 (DEN to EWR, May 28, basic economy, $402)\n2. 3EMQJ6 (ORD to SEA round trip, May 25\u201330, basic economy, $306)\n\nThe total cost of your remaining upcoming flights is $708.\n\nLet me know if you need any further assistance!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -45,7 +45,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I can help with that. To get started, could you please provide your user ID and the reservation ID for your trip?",
+        "content": "Sure\u2014 I can help with that. To get started, could you please provide your user ID and the reservation ID for your trip?",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:20:10.352327",
@@ -54,7 +54,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I can help with that. To get started, could you please provide your user ID and the reservation ID for your trip?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I can help with that. To get started, could you please provide your user ID and the reservation ID for your trip?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -175,7 +175,7 @@
       },
       {
         "role": "user",
-        "content": "I’m not sure what else to give you. I do have another email—sofia.thomas3069@example.com. Maybe that one will work? I don’t have the order ID handy, unfortunately.",
+        "content": "I’m not sure what else to give you. I do have another email\u2014sofia.thomas3069@example.com. Maybe that one will work? I don’t have the order ID handy, unfortunately.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-06T14:01:20.481115",
@@ -184,7 +184,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m not sure what else to give you. I do have another email—sofia.thomas3069@example.com. Maybe that one will work? I don’t have the order ID handy, unfortunately.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m not sure what else to give you. I do have another email\u2014sofia.thomas3069@example.com. Maybe that one will work? I don’t have the order ID handy, unfortunately.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

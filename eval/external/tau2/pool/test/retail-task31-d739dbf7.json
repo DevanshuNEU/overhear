@@ -359,7 +359,7 @@
       },
       {
         "role": "assistant",
-        "content": "I can help you with your request. However, for pending orders, I cannot cancel individual items—I can only modify the items in the order by changing them to a different variant of the same product type (for example, a different size or color of the boot). If you want to remove the hiking boots entirely, that is not possible under current policy.\n\nWould you like to modify the hiking boots to a different size or color, or would you like to keep your order as is? Please let me know how you’d like to proceed.",
+        "content": "I can help you with your request. However, for pending orders, I cannot cancel individual items\u2014I can only modify the items in the order by changing them to a different variant of the same product type (for example, a different size or color of the boot). If you want to remove the hiking boots entirely, that is not possible under current policy.\n\nWould you like to modify the hiking boots to a different size or color, or would you like to keep your order as is? Please let me know how you’d like to proceed.",
         "tool_calls": null,
         "turn_idx": 24,
         "timestamp": "2025-06-05T15:38:29.040474",
@@ -368,12 +368,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I can help you with your request. However, for pending orders, I cannot cancel individual items—I can only modify the items in the order by changing them to a different variant of the same product type (for example, a different size or color of the boot). If you want to remove the hiking boots entirely, that is not possible under current policy.\n\nWould you like to modify the hiking boots to a different size or color, or would you like to keep your order as is? Please let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I can help you with your request. However, for pending orders, I cannot cancel individual items\u2014I can only modify the items in the order by changing them to a different variant of the same product type (for example, a different size or color of the boot). If you want to remove the hiking boots entirely, that is not possible under current policy.\n\nWould you like to modify the hiking boots to a different size or color, or would you like to keep your order as is? Please let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "If I can’t remove the boots, then just leave the order as it is. I don’t want to change anything else on that one. \n\nOne more thing—I’d like to return a sneaker I bought. Can you help me with that?",
+        "content": "If I can’t remove the boots, then just leave the order as it is. I don’t want to change anything else on that one. \n\nOne more thing\u2014I’d like to return a sneaker I bought. Can you help me with that?",
         "tool_calls": null,
         "turn_idx": 25,
         "timestamp": "2025-06-05T15:38:32.845151",
@@ -382,7 +382,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "If I can’t remove the boots, then just leave the order as it is. I don’t want to change anything else on that one. \n\nOne more thing—I’d like to return a sneaker I bought. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "If I can’t remove the boots, then just leave the order as it is. I don’t want to change anything else on that one. \n\nOne more thing\u2014I’d like to return a sneaker I bought. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -1,6 +1,8 @@
 // Real tau2-bench simulations, cut for the tau2 adapter tests (tau2.test.ts). Each is one object of the `simulations`
 // list of a published results file, exactly as published (sierra-research/tau2-bench, MIT, Copyright (c) 2025 Sierra Research),
-// at commit baea2cf780a4318cbd0385ce2dbd345b658968b0, in data/tau2/results/final/. Nothing is trimmed, edited or removed.
+// at commit baea2cf780a4318cbd0385ce2dbd345b658968b0, in data/tau2/results/final/. Nothing is trimmed, edited or removed (the
+// em and en dashes in the text are written as \u escapes, which read back as the same characters, because the engine
+// tree holds none: src/engine/dashes.test.ts).
 // The tests that need other shapes (a null content with a tool call, a foreign requestor) edit a copy of one of these.
 //
 // Written from the source files by a one-off script; do not edit by hand.
@@ -52,7 +54,7 @@ export const AIRLINE_CANCEL: Rec = {
     },
     {
       "role": "assistant",
-      "content": "Sure — I can help with that. To proceed, please provide:  \n1. Your user ID  \n2. The reservation ID for the booking you’d like to cancel  \n3. The reason for cancellation (e.g., “change of plan,” “airline cancelled flight,” or “other”)",
+      "content": "Sure \u2014 I can help with that. To proceed, please provide:  \n1. Your user ID  \n2. The reservation ID for the booking you’d like to cancel  \n3. The reason for cancellation (e.g., “change of plan,” “airline cancelled flight,” or “other”)",
       "tool_calls": null,
       "turn_idx": 2,
       "timestamp": "2025-06-05T15:18:34.728632",
@@ -61,7 +63,7 @@ export const AIRLINE_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Sure — I can help with that. To proceed, please provide:  \n1. Your user ID  \n2. The reservation ID for the booking you’d like to cancel  \n3. The reason for cancellation (e.g., “change of plan,” “airline cancelled flight,” or “other”)", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Sure \u2014 I can help with that. To proceed, please provide:  \n1. Your user ID  \n2. The reservation ID for the booking you’d like to cancel  \n3. The reason for cancellation (e.g., “change of plan,” “airline cancelled flight,” or “other”)", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
@@ -336,7 +338,7 @@ export const RETAIL_ERROR_TRANSFER: Rec = {
     { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:00:32.433866", "cost": 0, "usage": null, "raw_data": null },
     {
       "role": "user",
-      "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a splash of water. Also, I want to change the 17-inch laptop in my other order to a 13-inch one. Don’t waste my time—just tell me what I need to do.",
+      "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a splash of water. Also, I want to change the 17-inch laptop in my other order to a 13-inch one. Don’t waste my time\u2014just tell me what I need to do.",
       "tool_calls": null,
       "turn_idx": 1,
       "timestamp": "2025-06-06T14:00:38.408378",
@@ -345,7 +347,7 @@ export const RETAIL_ERROR_TRANSFER: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a splash of water. Also, I want to change the 17-inch laptop in my other order to a 13-inch one. Don’t waste my time—just tell me what I need to do.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a splash of water. Also, I want to change the 17-inch laptop in my other order to a 13-inch one. Don’t waste my time\u2014just tell me what I need to do.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
@@ -552,7 +554,7 @@ export const RETAIL_CANCEL: Rec = {
     { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T14:05:16.936063", "cost": 0, "usage": null, "raw_data": null },
     {
       "role": "user",
-      "content": "Hi, thanks for asking. I need to cancel some items from my recent order—actually, I don’t need the hiking boots, watch, keyboard, charger, jacket, or running shoes anymore. If it’s not possible to remove just those, I’m okay with cancelling the whole order.",
+      "content": "Hi, thanks for asking. I need to cancel some items from my recent order\u2014actually, I don’t need the hiking boots, watch, keyboard, charger, jacket, or running shoes anymore. If it’s not possible to remove just those, I’m okay with cancelling the whole order.",
       "tool_calls": null,
       "turn_idx": 1,
       "timestamp": "2025-06-05T14:05:18.629251",
@@ -561,12 +563,12 @@ export const RETAIL_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Hi, thanks for asking. I need to cancel some items from my recent order—actually, I don’t need the hiking boots, watch, keyboard, charger, jacket, or running shoes anymore. If it’s not possible to remove just those, I’m okay with cancelling the whole order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Hi, thanks for asking. I need to cancel some items from my recent order\u2014actually, I don’t need the hiking boots, watch, keyboard, charger, jacket, or running shoes anymore. If it’s not possible to remove just those, I’m okay with cancelling the whole order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
       "role": "assistant",
-      "content": "Sure—let’s get started. To look up your order, could you please provide the order ID (e.g. #W0123456) and the email address associated with your account? Once I have that, I can confirm your order status and discuss canceling the entire order (we can’t remove individual items once the order is placed).",
+      "content": "Sure\u2014let’s get started. To look up your order, could you please provide the order ID (e.g. #W0123456) and the email address associated with your account? Once I have that, I can confirm your order status and discuss canceling the entire order (we can’t remove individual items once the order is placed).",
       "tool_calls": null,
       "turn_idx": 2,
       "timestamp": "2025-06-05T14:05:25.414937",
@@ -575,12 +577,12 @@ export const RETAIL_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Sure—let’s get started. To look up your order, could you please provide the order ID (e.g. #W0123456) and the email address associated with your account? Once I have that, I can confirm your order status and discuss canceling the entire order (we can’t remove individual items once the order is placed).", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Sure\u2014let’s get started. To look up your order, could you please provide the order ID (e.g. #W0123456) and the email address associated with your account? Once I have that, I can confirm your order status and discuss canceling the entire order (we can’t remove individual items once the order is placed).", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
       "role": "user",
-      "content": "Of course. My email is james.kim1995@example.com. I don’t have the order ID handy right now—could you look it up with just my email?",
+      "content": "Of course. My email is james.kim1995@example.com. I don’t have the order ID handy right now\u2014could you look it up with just my email?",
       "tool_calls": null,
       "turn_idx": 3,
       "timestamp": "2025-06-05T14:05:27.028463",
@@ -589,7 +591,7 @@ export const RETAIL_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Of course. My email is james.kim1995@example.com. I don’t have the order ID handy right now—could you look it up with just my email?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Of course. My email is james.kim1995@example.com. I don’t have the order ID handy right now\u2014could you look it up with just my email?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
@@ -669,7 +671,7 @@ export const RETAIL_CANCEL: Rec = {
     { "id": "call_TZ2AyS37oVrkKGA234jSnwPr", "role": "tool", "content": "{\"order_id\": \"#W9722559\", \"user_id\": \"james_kim_7213\", \"address\": {\"address1\": \"579 Highland Drive\", \"address2\": \"Suite 492\", \"city\": \"San Diego\", \"country\": \"USA\", \"state\": \"CA\", \"zip\": \"92199\"}, \"items\": [{\"name\": \"Portable Charger\", \"product_id\": \"6942297802\", \"item_id\": \"8827799340\", \"price\": 106.44, \"options\": {\"capacity\": \"5000mAh\", \"output\": \"Wireless\", \"color\": \"black\"}}, {\"name\": \"Luggage Set\", \"product_id\": \"5426915165\", \"item_id\": \"8964750292\", \"price\": 532.58, \"options\": {\"piece count\": \"2-piece\", \"color\": \"red\", \"material\": \"hardshell\"}}, {\"name\": \"Fleece Jacket\", \"product_id\": \"8560156827\", \"item_id\": \"4728397765\", \"price\": 149.48, \"options\": {\"size\": \"M\", \"color\": \"black\", \"zipper\": \"full\"}}, {\"name\": \"Running Shoes\", \"product_id\": \"6938111410\", \"item_id\": \"4107812777\", \"price\": 155.33, \"options\": {\"size\": \"9\", \"color\": \"black\", \"material\": \"synthetic\", \"sole\": \"rubber\"}}], \"status\": \"pending\", \"fulfillments\": [], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 943.83, \"payment_method_id\": \"paypal_8963303\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 9, "timestamp": "2025-06-05T14:05:39.548920" },
     {
       "role": "assistant",
-      "content": "I see that your pending order #W9722559 includes:  \n • Portable Charger (item 8827799340) – $106.44  \n • Luggage Set (item 8964750292) – $532.58  \n • Fleece Jacket (item 4728397765) – $149.48  \n • Running Shoes (item 4107812777) – $155.33  \n\nUnfortunately we cannot remove individual items once an order is placed. Your only option is to cancel the entire order. If we cancel it now, your $943.83 payment will be refunded back to your PayPal account within 5–7 business days.\n\nWould you like me to cancel order #W9722559 in full? Please reply “yes” to confirm or “no” to keep the order.",
+      "content": "I see that your pending order #W9722559 includes:  \n • Portable Charger (item 8827799340) \u2013 $106.44  \n • Luggage Set (item 8964750292) \u2013 $532.58  \n • Fleece Jacket (item 4728397765) \u2013 $149.48  \n • Running Shoes (item 4107812777) \u2013 $155.33  \n\nUnfortunately we cannot remove individual items once an order is placed. Your only option is to cancel the entire order. If we cancel it now, your $943.83 payment will be refunded back to your PayPal account within 5\u20137 business days.\n\nWould you like me to cancel order #W9722559 in full? Please reply “yes” to confirm or “no” to keep the order.",
       "tool_calls": null,
       "turn_idx": 10,
       "timestamp": "2025-06-05T14:05:43.923427",
@@ -678,7 +680,7 @@ export const RETAIL_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "I see that your pending order #W9722559 includes:  \n • Portable Charger (item 8827799340) – $106.44  \n • Luggage Set (item 8964750292) – $532.58  \n • Fleece Jacket (item 4728397765) – $149.48  \n • Running Shoes (item 4107812777) – $155.33  \n\nUnfortunately we cannot remove individual items once an order is placed. Your only option is to cancel the entire order. If we cancel it now, your $943.83 payment will be refunded back to your PayPal account within 5–7 business days.\n\nWould you like me to cancel order #W9722559 in full? Please reply “yes” to confirm or “no” to keep the order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "I see that your pending order #W9722559 includes:  \n • Portable Charger (item 8827799340) \u2013 $106.44  \n • Luggage Set (item 8964750292) \u2013 $532.58  \n • Fleece Jacket (item 4728397765) \u2013 $149.48  \n • Running Shoes (item 4107812777) \u2013 $155.33  \n\nUnfortunately we cannot remove individual items once an order is placed. Your only option is to cancel the entire order. If we cancel it now, your $943.83 payment will be refunded back to your PayPal account within 5\u20137 business days.\n\nWould you like me to cancel order #W9722559 in full? Please reply “yes” to confirm or “no” to keep the order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {
@@ -722,7 +724,7 @@ export const RETAIL_CANCEL: Rec = {
     { "id": "call_hsmriKIk4qliIReEdXazRa7e", "role": "tool", "content": "{\"order_id\": \"#W9722559\", \"user_id\": \"james_kim_7213\", \"address\": {\"address1\": \"579 Highland Drive\", \"address2\": \"Suite 492\", \"city\": \"San Diego\", \"country\": \"USA\", \"state\": \"CA\", \"zip\": \"92199\"}, \"items\": [{\"name\": \"Portable Charger\", \"product_id\": \"6942297802\", \"item_id\": \"8827799340\", \"price\": 106.44, \"options\": {\"capacity\": \"5000mAh\", \"output\": \"Wireless\", \"color\": \"black\"}}, {\"name\": \"Luggage Set\", \"product_id\": \"5426915165\", \"item_id\": \"8964750292\", \"price\": 532.58, \"options\": {\"piece count\": \"2-piece\", \"color\": \"red\", \"material\": \"hardshell\"}}, {\"name\": \"Fleece Jacket\", \"product_id\": \"8560156827\", \"item_id\": \"4728397765\", \"price\": 149.48, \"options\": {\"size\": \"M\", \"color\": \"black\", \"zipper\": \"full\"}}, {\"name\": \"Running Shoes\", \"product_id\": \"6938111410\", \"item_id\": \"4107812777\", \"price\": 155.33, \"options\": {\"size\": \"9\", \"color\": \"black\", \"material\": \"synthetic\", \"sole\": \"rubber\"}}], \"status\": \"cancelled\", \"fulfillments\": [], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 943.83, \"payment_method_id\": \"paypal_8963303\"}, {\"transaction_type\": \"refund\", \"amount\": 943.83, \"payment_method_id\": \"paypal_8963303\"}], \"cancel_reason\": \"no longer needed\", \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 13, "timestamp": "2025-06-05T14:05:49.892812" },
     {
       "role": "assistant",
-      "content": "Your order #W9722559 has been successfully cancelled, and a refund of $943.83 will be processed back to your PayPal account in 5–7 business days.  \nIs there anything else I can help you with today?",
+      "content": "Your order #W9722559 has been successfully cancelled, and a refund of $943.83 will be processed back to your PayPal account in 5\u20137 business days.  \nIs there anything else I can help you with today?",
       "tool_calls": null,
       "turn_idx": 14,
       "timestamp": "2025-06-05T14:05:52.171312",
@@ -731,7 +733,7 @@ export const RETAIL_CANCEL: Rec = {
       "raw_data": {
         "finish_reason": "stop",
         "index": 0,
-        "message": { "content": "Your order #W9722559 has been successfully cancelled, and a refund of $943.83 will be processed back to your PayPal account in 5–7 business days.  \nIs there anything else I can help you with today?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+        "message": { "content": "Your order #W9722559 has been successfully cancelled, and a refund of $943.83 will be processed back to your PayPal account in 5\u20137 business days.  \nIs there anything else I can help you with today?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
       }
     },
     {

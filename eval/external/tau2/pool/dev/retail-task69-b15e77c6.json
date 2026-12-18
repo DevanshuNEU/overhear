@@ -60,7 +60,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I can help with that. To get started, could you please provide the email address you used for your order? That way I can locate your account and pull up the order details.",
+        "content": "Sure\u2014 I can help with that. To get started, could you please provide the email address you used for your order? That way I can locate your account and pull up the order details.",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:08:02.582227",
@@ -69,7 +69,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I can help with that. To get started, could you please provide the email address you used for your order? That way I can locate your account and pull up the order details.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I can help with that. To get started, could you please provide the email address you used for your order? That way I can locate your account and pull up the order details.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -283,7 +283,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that sounds like the right order—I did receive the laptop, and I have it with me now. The packing slip matches that order number. Can we go ahead and start the return process?",
+        "content": "Yes, that sounds like the right order\u2014I did receive the laptop, and I have it with me now. The packing slip matches that order number. Can we go ahead and start the return process?",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-05T14:08:34.596263",
@@ -292,7 +292,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that sounds like the right order—I did receive the laptop, and I have it with me now. The packing slip matches that order number. Can we go ahead and start the return process?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that sounds like the right order\u2014I did receive the laptop, and I have it with me now. The packing slip matches that order number. Can we go ahead and start the return process?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

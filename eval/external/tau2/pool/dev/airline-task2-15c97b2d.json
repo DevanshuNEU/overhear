@@ -102,7 +102,7 @@
       },
       {
         "role": "user",
-        "content": "It’ll be a round trip. Before we go further, I actually wanted to mention something else—I’m really frustrated about a delayed flight on my most recent reservation. It caused a lot of inconvenience, and I haven’t heard anything back yet.",
+        "content": "It’ll be a round trip. Before we go further, I actually wanted to mention something else\u2014I’m really frustrated about a delayed flight on my most recent reservation. It caused a lot of inconvenience, and I haven’t heard anything back yet.",
         "tool_calls": null,
         "turn_idx": 5,
         "timestamp": "2025-06-05T15:41:24.602744",
@@ -111,7 +111,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "It’ll be a round trip. Before we go further, I actually wanted to mention something else—I’m really frustrated about a delayed flight on my most recent reservation. It caused a lot of inconvenience, and I haven’t heard anything back yet.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "It’ll be a round trip. Before we go further, I actually wanted to mention something else\u2014I’m really frustrated about a delayed flight on my most recent reservation. It caused a lot of inconvenience, and I haven’t heard anything back yet.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -270,7 +270,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, you’re right—I must have mixed that up. There were only two of us on that reservation. Sorry about that. The flight was from San Francisco to Chicago, and it was supposed to leave last Friday. That’s the one that got delayed for hours. It was really frustrating, especially since we didn’t get much information at the airport.",
+        "content": "Oh, you’re right\u2014I must have mixed that up. There were only two of us on that reservation. Sorry about that. The flight was from San Francisco to Chicago, and it was supposed to leave last Friday. That’s the one that got delayed for hours. It was really frustrating, especially since we didn’t get much information at the airport.",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-05T15:41:56.723826",
@@ -279,7 +279,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, you’re right—I must have mixed that up. There were only two of us on that reservation. Sorry about that. The flight was from San Francisco to Chicago, and it was supposed to leave last Friday. That’s the one that got delayed for hours. It was really frustrating, especially since we didn’t get much information at the airport.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, you’re right\u2014I must have mixed that up. There were only two of us on that reservation. Sorry about that. The flight was from San Francisco to Chicago, and it was supposed to leave last Friday. That’s the one that got delayed for hours. It was really frustrating, especially since we didn’t get much information at the airport.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -362,7 +362,7 @@
       },
       {
         "role": "assistant",
-        "content": "Thank you for providing those details. Based on your account, I do not see a reservation for a San Francisco to Chicago flight, which means I am unable to confirm the delay or process compensation according to policy. Compensation can only be offered after confirming the facts of the delayed flight in your reservation history.\n\nIf you have any additional information—such as a confirmation email, ticket number, or even the exact travel date—I can try to assist further. Otherwise, if you believe there is an error with your reservation records, I can transfer you to a human agent for further investigation. Would you like me to do that?",
+        "content": "Thank you for providing those details. Based on your account, I do not see a reservation for a San Francisco to Chicago flight, which means I am unable to confirm the delay or process compensation according to policy. Compensation can only be offered after confirming the facts of the delayed flight in your reservation history.\n\nIf you have any additional information\u2014such as a confirmation email, ticket number, or even the exact travel date\u2014I can try to assist further. Otherwise, if you believe there is an error with your reservation records, I can transfer you to a human agent for further investigation. Would you like me to do that?",
         "tool_calls": null,
         "turn_idx": 27,
         "timestamp": "2025-06-05T15:42:13.811856",
@@ -371,7 +371,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for providing those details. Based on your account, I do not see a reservation for a San Francisco to Chicago flight, which means I am unable to confirm the delay or process compensation according to policy. Compensation can only be offered after confirming the facts of the delayed flight in your reservation history.\n\nIf you have any additional information—such as a confirmation email, ticket number, or even the exact travel date—I can try to assist further. Otherwise, if you believe there is an error with your reservation records, I can transfer you to a human agent for further investigation. Would you like me to do that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for providing those details. Based on your account, I do not see a reservation for a San Francisco to Chicago flight, which means I am unable to confirm the delay or process compensation according to policy. Compensation can only be offered after confirming the facts of the delayed flight in your reservation history.\n\nIf you have any additional information\u2014such as a confirmation email, ticket number, or even the exact travel date\u2014I can try to assist further. Otherwise, if you believe there is an error with your reservation records, I can transfer you to a human agent for further investigation. Would you like me to do that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

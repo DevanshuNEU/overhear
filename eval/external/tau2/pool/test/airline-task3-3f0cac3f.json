@@ -60,7 +60,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, my user ID is anya_garcia_5901 and my confirmation number is JMO1MG. Can you please tell me the total number of suitcases I can take? I really need the number in digits, not just words—it’s easier for me to see it that way.",
+        "content": "Sure, my user ID is anya_garcia_5901 and my confirmation number is JMO1MG. Can you please tell me the total number of suitcases I can take? I really need the number in digits, not just words\u2014it’s easier for me to see it that way.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T16:05:58.183844",
@@ -69,7 +69,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, my user ID is anya_garcia_5901 and my confirmation number is JMO1MG. Can you please tell me the total number of suitcases I can take? I really need the number in digits, not just words—it’s easier for me to see it that way.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, my user ID is anya_garcia_5901 and my confirmation number is JMO1MG. Can you please tell me the total number of suitcases I can take? I really need the number in digits, not just words\u2014it’s easier for me to see it that way.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

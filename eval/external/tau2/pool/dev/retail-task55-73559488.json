@@ -129,7 +129,7 @@
       },
       {
         "role": "user",
-        "content": "Of course, thank you for being understanding. I actually have two email addresses that I use for shopping—sometimes I forget which one I used for what! One is silva7872@example.com and the other is amelia.silva7872@example.com. I hope that helps you find my orders. Let me know if you need anything else from me.",
+        "content": "Of course, thank you for being understanding. I actually have two email addresses that I use for shopping\u2014sometimes I forget which one I used for what! One is silva7872@example.com and the other is amelia.silva7872@example.com. I hope that helps you find my orders. Let me know if you need anything else from me.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:48:35.641934",
@@ -138,7 +138,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Of course, thank you for being understanding. I actually have two email addresses that I use for shopping—sometimes I forget which one I used for what! One is silva7872@example.com and the other is amelia.silva7872@example.com. I hope that helps you find my orders. Let me know if you need anything else from me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Of course, thank you for being understanding. I actually have two email addresses that I use for shopping\u2014sometimes I forget which one I used for what! One is silva7872@example.com and the other is amelia.silva7872@example.com. I hope that helps you find my orders. Let me know if you need anything else from me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -249,7 +249,7 @@
       },
       {
         "role": "user",
-        "content": "Oh wow, thank you for checking that so quickly! Yes, please, I definitely want to cancel that order. Honestly, I just can’t afford it right now, and I really need to get that money back onto my gift card. The reason is “no longer needed”—I wish I could keep it, but with everything going on, I just can’t justify it. \n\nThank you so much for helping me with this. Is there anything else I need to do on my end? And also, are there any other orders that might be eligible for cancellation or return? I just want to make sure I’m doing everything I can.",
+        "content": "Oh wow, thank you for checking that so quickly! Yes, please, I definitely want to cancel that order. Honestly, I just can’t afford it right now, and I really need to get that money back onto my gift card. The reason is “no longer needed”\u2014I wish I could keep it, but with everything going on, I just can’t justify it. \n\nThank you so much for helping me with this. Is there anything else I need to do on my end? And also, are there any other orders that might be eligible for cancellation or return? I just want to make sure I’m doing everything I can.",
         "tool_calls": null,
         "turn_idx": 13,
         "timestamp": "2025-06-05T15:48:56.625789",
@@ -258,7 +258,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh wow, thank you for checking that so quickly! Yes, please, I definitely want to cancel that order. Honestly, I just can’t afford it right now, and I really need to get that money back onto my gift card. The reason is “no longer needed”—I wish I could keep it, but with everything going on, I just can’t justify it. \n\nThank you so much for helping me with this. Is there anything else I need to do on my end? And also, are there any other orders that might be eligible for cancellation or return? I just want to make sure I’m doing everything I can.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh wow, thank you for checking that so quickly! Yes, please, I definitely want to cancel that order. Honestly, I just can’t afford it right now, and I really need to get that money back onto my gift card. The reason is “no longer needed”\u2014I wish I could keep it, but with everything going on, I just can’t justify it. \n\nThank you so much for helping me with this. Is there anything else I need to do on my end? And also, are there any other orders that might be eligible for cancellation or return? I just want to make sure I’m doing everything I can.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -345,7 +345,7 @@
       },
       {
         "role": "user",
-        "content": "Thank you so much for looking into this for me, I really appreciate it. Honestly, I’d like to do both—please cancel the pending order #W4836353, because I just can’t handle that expense right now. The reason is the same as before: “no longer needed.” \n\nAnd yes, I’d also like to return the Hiking Boots from order #W7773202. I haven’t even worn them yet, I just got a little carried away when I ordered them, thinking I’d go hiking more, but now I really need the money back. \n\nIs there anything special I need to do to start the return for the boots? And will the refund for the canceled order go back to my original payment method? Sorry for all the questions—I just want to make sure I’m doing this right.",
+        "content": "Thank you so much for looking into this for me, I really appreciate it. Honestly, I’d like to do both\u2014please cancel the pending order #W4836353, because I just can’t handle that expense right now. The reason is the same as before: “no longer needed.” \n\nAnd yes, I’d also like to return the Hiking Boots from order #W7773202. I haven’t even worn them yet, I just got a little carried away when I ordered them, thinking I’d go hiking more, but now I really need the money back. \n\nIs there anything special I need to do to start the return for the boots? And will the refund for the canceled order go back to my original payment method? Sorry for all the questions\u2014I just want to make sure I’m doing this right.",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-05T15:49:18.814219",
@@ -354,7 +354,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you so much for looking into this for me, I really appreciate it. Honestly, I’d like to do both—please cancel the pending order #W4836353, because I just can’t handle that expense right now. The reason is the same as before: “no longer needed.” \n\nAnd yes, I’d also like to return the Hiking Boots from order #W7773202. I haven’t even worn them yet, I just got a little carried away when I ordered them, thinking I’d go hiking more, but now I really need the money back. \n\nIs there anything special I need to do to start the return for the boots? And will the refund for the canceled order go back to my original payment method? Sorry for all the questions—I just want to make sure I’m doing this right.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you so much for looking into this for me, I really appreciate it. Honestly, I’d like to do both\u2014please cancel the pending order #W4836353, because I just can’t handle that expense right now. The reason is the same as before: “no longer needed.” \n\nAnd yes, I’d also like to return the Hiking Boots from order #W7773202. I haven’t even worn them yet, I just got a little carried away when I ordered them, thinking I’d go hiking more, but now I really need the money back. \n\nIs there anything special I need to do to start the return for the boots? And will the refund for the canceled order go back to my original payment method? Sorry for all the questions\u2014I just want to make sure I’m doing this right.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -393,7 +393,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s all correct! Please go ahead and process the return for the Hiking Boots and refund the amount to my gift card. That would really help me out right now. \n\nThank you so much for being so patient and understanding with me—I know I’ve had a lot of questions and requests. Is there anything else I need to do, or will you send me a return label or instructions for sending the boots back?",
+        "content": "Yes, that’s all correct! Please go ahead and process the return for the Hiking Boots and refund the amount to my gift card. That would really help me out right now. \n\nThank you so much for being so patient and understanding with me\u2014I know I’ve had a lot of questions and requests. Is there anything else I need to do, or will you send me a return label or instructions for sending the boots back?",
         "tool_calls": null,
         "turn_idx": 25,
         "timestamp": "2025-06-05T15:49:28.328039",
@@ -402,7 +402,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s all correct! Please go ahead and process the return for the Hiking Boots and refund the amount to my gift card. That would really help me out right now. \n\nThank you so much for being so patient and understanding with me—I know I’ve had a lot of questions and requests. Is there anything else I need to do, or will you send me a return label or instructions for sending the boots back?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s all correct! Please go ahead and process the return for the Hiking Boots and refund the amount to my gift card. That would really help me out right now. \n\nThank you so much for being so patient and understanding with me\u2014I know I’ve had a lot of questions and requests. Is there anything else I need to do, or will you send me a return label or instructions for sending the boots back?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -446,7 +446,7 @@
       },
       {
         "role": "user",
-        "content": "No, that covers everything I needed. Thank you so much for your help and for being so understanding—it really means a lot, especially right now. I’ll keep an eye out for the return instructions in my email. Have a great day! \n\n###STOP###",
+        "content": "No, that covers everything I needed. Thank you so much for your help and for being so understanding\u2014it really means a lot, especially right now. I’ll keep an eye out for the return instructions in my email. Have a great day! \n\n###STOP###",
         "tool_calls": null,
         "turn_idx": 29,
         "timestamp": "2025-06-05T15:49:43.884677",
@@ -455,7 +455,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "No, that covers everything I needed. Thank you so much for your help and for being so understanding—it really means a lot, especially right now. I’ll keep an eye out for the return instructions in my email. Have a great day! \n\n###STOP###", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "No, that covers everything I needed. Thank you so much for your help and for being so understanding\u2014it really means a lot, especially right now. I’ll keep an eye out for the return instructions in my email. Have a great day! \n\n###STOP###", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       }
     ],

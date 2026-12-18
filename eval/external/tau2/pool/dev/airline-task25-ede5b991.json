@@ -146,7 +146,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please book the exact same flights for Ivan Smith, and he will be the only passenger. The date of birth you have for him should be correct—I don’t remember it offhand, but if it’s in my profile, please use that.\n\nHe won’t need any checked bags, and please remove the insurance.\n\nFor payment, I’d like to use my certificate. Can you also let me know how much balance will be left on it after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.",
+        "content": "Yes, please book the exact same flights for Ivan Smith, and he will be the only passenger. The date of birth you have for him should be correct\u2014I don’t remember it offhand, but if it’s in my profile, please use that.\n\nHe won’t need any checked bags, and please remove the insurance.\n\nFor payment, I’d like to use my certificate. Can you also let me know how much balance will be left on it after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-05T16:23:04.597055",
@@ -155,7 +155,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please book the exact same flights for Ivan Smith, and he will be the only passenger. The date of birth you have for him should be correct—I don’t remember it offhand, but if it’s in my profile, please use that.\n\nHe won’t need any checked bags, and please remove the insurance.\n\nFor payment, I’d like to use my certificate. Can you also let me know how much balance will be left on it after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please book the exact same flights for Ivan Smith, and he will be the only passenger. The date of birth you have for him should be correct\u2014I don’t remember it offhand, but if it’s in my profile, please use that.\n\nHe won’t need any checked bags, and please remove the insurance.\n\nFor payment, I’d like to use my certificate. Can you also let me know how much balance will be left on it after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

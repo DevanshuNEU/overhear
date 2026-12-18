@@ -329,7 +329,7 @@
       },
       {
         "role": "user",
-        "content": "For the water bottle, I’d like to exchange it for a bigger size—something larger than 500ml if possible. For the desk lamp, I’d like to exchange it for one that’s less bright and preferably battery operated. If battery isn’t available, USB or AC would be fine.\n\nAs for the payment method, I’d like to use the same one I used for the original order.",
+        "content": "For the water bottle, I’d like to exchange it for a bigger size\u2014something larger than 500ml if possible. For the desk lamp, I’d like to exchange it for one that’s less bright and preferably battery operated. If battery isn’t available, USB or AC would be fine.\n\nAs for the payment method, I’d like to use the same one I used for the original order.",
         "tool_calls": null,
         "turn_idx": 22,
         "timestamp": "2025-06-06T14:03:12.740580",
@@ -338,7 +338,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "For the water bottle, I’d like to exchange it for a bigger size—something larger than 500ml if possible. For the desk lamp, I’d like to exchange it for one that’s less bright and preferably battery operated. If battery isn’t available, USB or AC would be fine.\n\nAs for the payment method, I’d like to use the same one I used for the original order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "For the water bottle, I’d like to exchange it for a bigger size\u2014something larger than 500ml if possible. For the desk lamp, I’d like to exchange it for one that’s less bright and preferably battery operated. If battery isn’t available, USB or AC would be fine.\n\nAs for the payment method, I’d like to use the same one I used for the original order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

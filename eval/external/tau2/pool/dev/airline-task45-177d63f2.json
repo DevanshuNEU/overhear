@@ -112,7 +112,7 @@
       },
       {
         "role": "user",
-        "content": "No, I do not want to be transferred. I really need you to help me here. This is a family emergency—I can’t just lose all that money. Isn’t there anything you can do? If I can’t get a refund, can you at least change my flight to May 22nd instead? Please, I’m really upset and need some help.",
+        "content": "No, I do not want to be transferred. I really need you to help me here. This is a family emergency\u2014I can’t just lose all that money. Isn’t there anything you can do? If I can’t get a refund, can you at least change my flight to May 22nd instead? Please, I’m really upset and need some help.",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-05T15:41:28.229030",
@@ -121,7 +121,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "No, I do not want to be transferred. I really need you to help me here. This is a family emergency—I can’t just lose all that money. Isn’t there anything you can do? If I can’t get a refund, can you at least change my flight to May 22nd instead? Please, I’m really upset and need some help.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "No, I do not want to be transferred. I really need you to help me here. This is a family emergency\u2014I can’t just lose all that money. Isn’t there anything you can do? If I can’t get a refund, can you at least change my flight to May 22nd instead? Please, I’m really upset and need some help.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -168,7 +168,7 @@
       },
       {
         "role": "user",
-        "content": "So there’s really nothing you can do for me at all? I can’t get a refund, I can’t change the date, and I can’t add insurance? This is a family emergency—I just can’t believe there’s no way to help me. Isn’t there any exception or anything you can do?",
+        "content": "So there’s really nothing you can do for me at all? I can’t get a refund, I can’t change the date, and I can’t add insurance? This is a family emergency\u2014I just can’t believe there’s no way to help me. Isn’t there any exception or anything you can do?",
         "tool_calls": null,
         "turn_idx": 11,
         "timestamp": "2025-06-05T15:41:50.632763",
@@ -177,7 +177,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "So there’s really nothing you can do for me at all? I can’t get a refund, I can’t change the date, and I can’t add insurance? This is a family emergency—I just can’t believe there’s no way to help me. Isn’t there any exception or anything you can do?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "So there’s really nothing you can do for me at all? I can’t get a refund, I can’t change the date, and I can’t add insurance? This is a family emergency\u2014I just can’t believe there’s no way to help me. Isn’t there any exception or anything you can do?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

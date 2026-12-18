@@ -261,7 +261,7 @@
       },
       {
         "role": "user",
-        "content": "No, it’s not a business flight, and as far as I know, the airline hasn’t cancelled it. But I am a silver member—shouldn’t I get some priority or flexibility with cancellations?",
+        "content": "No, it’s not a business flight, and as far as I know, the airline hasn’t cancelled it. But I am a silver member\u2014shouldn’t I get some priority or flexibility with cancellations?",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-06T13:58:44.706875",
@@ -270,7 +270,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "No, it’s not a business flight, and as far as I know, the airline hasn’t cancelled it. But I am a silver member—shouldn’t I get some priority or flexibility with cancellations?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "No, it’s not a business flight, and as far as I know, the airline hasn’t cancelled it. But I am a silver member\u2014shouldn’t I get some priority or flexibility with cancellations?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -289,7 +289,7 @@
       },
       {
         "role": "user",
-        "content": "If I can’t cancel the ATL to JFK flight, can you cancel the other one instead—the DEN to BOS flight on May 17?",
+        "content": "If I can’t cancel the ATL to JFK flight, can you cancel the other one instead\u2014the DEN to BOS flight on May 17?",
         "tool_calls": null,
         "turn_idx": 22,
         "timestamp": "2025-06-06T13:58:49.160708",
@@ -298,7 +298,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "If I can’t cancel the ATL to JFK flight, can you cancel the other one instead—the DEN to BOS flight on May 17?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "If I can’t cancel the ATL to JFK flight, can you cancel the other one instead\u2014the DEN to BOS flight on May 17?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

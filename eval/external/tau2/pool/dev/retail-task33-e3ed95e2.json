@@ -56,7 +56,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T14:04:03.583220", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hey there! I was hoping you could help me out with an order I placed recently. I had a bit of a “work-from-home gone wild” situation and bought some home office stuff along with hiking gear, but now my company’s calling us back to the office—classic, right? Is there a way to return just the office items and keep the hiking stuff? Also, I’d love to know how much I’d get back if that’s possible.",
+        "content": "Hey there! I was hoping you could help me out with an order I placed recently. I had a bit of a “work-from-home gone wild” situation and bought some home office stuff along with hiking gear, but now my company’s calling us back to the office\u2014classic, right? Is there a way to return just the office items and keep the hiking stuff? Also, I’d love to know how much I’d get back if that’s possible.",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T14:04:05.606616",
@@ -65,7 +65,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hey there! I was hoping you could help me out with an order I placed recently. I had a bit of a “work-from-home gone wild” situation and bought some home office stuff along with hiking gear, but now my company’s calling us back to the office—classic, right? Is there a way to return just the office items and keep the hiking stuff? Also, I’d love to know how much I’d get back if that’s possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hey there! I was hoping you could help me out with an order I placed recently. I had a bit of a “work-from-home gone wild” situation and bought some home office stuff along with hiking gear, but now my company’s calling us back to the office\u2014classic, right? Is there a way to return just the office items and keep the hiking stuff? Also, I’d love to know how much I’d get back if that’s possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -80,7 +80,7 @@
       },
       {
         "role": "user",
-        "content": "Oh man, you caught me at a bad time—I’m totally blanking on my email address right now. The work-from-home brain fog is real! Is there another way you can look me up? Maybe with my name or shipping address?",
+        "content": "Oh man, you caught me at a bad time\u2014I’m totally blanking on my email address right now. The work-from-home brain fog is real! Is there another way you can look me up? Maybe with my name or shipping address?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T14:04:10.746151",
@@ -89,7 +89,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh man, you caught me at a bad time—I’m totally blanking on my email address right now. The work-from-home brain fog is real! Is there another way you can look me up? Maybe with my name or shipping address?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh man, you caught me at a bad time\u2014I’m totally blanking on my email address right now. The work-from-home brain fog is real! Is there another way you can look me up? Maybe with my name or shipping address?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -104,7 +104,7 @@
       },
       {
         "role": "user",
-        "content": "Sure thing! My name’s Noah Patel, and my zip code is 10108. Let me know if you need anything else to track me down—just don’t ask for my email, or my brain might short-circuit!",
+        "content": "Sure thing! My name’s Noah Patel, and my zip code is 10108. Let me know if you need anything else to track me down\u2014just don’t ask for my email, or my brain might short-circuit!",
         "tool_calls": null,
         "turn_idx": 5,
         "timestamp": "2025-06-05T14:04:14.641970",
@@ -113,7 +113,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure thing! My name’s Noah Patel, and my zip code is 10108. Let me know if you need anything else to track me down—just don’t ask for my email, or my brain might short-circuit!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure thing! My name’s Noah Patel, and my zip code is 10108. Let me know if you need anything else to track me down\u2014just don’t ask for my email, or my brain might short-circuit!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -248,7 +248,7 @@
       },
       {
         "role": "user",
-        "content": "That’s perfect—thanks for breaking it down! Let’s go with option 2 and remove just the office items. I’ll keep the hiking gear, because if I can’t work from home, at least I can hike away my stress, right?\n\nAnd just to confirm, the refund for the office stuff will go back to my original payment method, correct?",
+        "content": "That’s perfect\u2014thanks for breaking it down! Let’s go with option 2 and remove just the office items. I’ll keep the hiking gear, because if I can’t work from home, at least I can hike away my stress, right?\n\nAnd just to confirm, the refund for the office stuff will go back to my original payment method, correct?",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-05T14:04:36.707145",
@@ -257,7 +257,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "That’s perfect—thanks for breaking it down! Let’s go with option 2 and remove just the office items. I’ll keep the hiking gear, because if I can’t work from home, at least I can hike away my stress, right?\n\nAnd just to confirm, the refund for the office stuff will go back to my original payment method, correct?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "That’s perfect\u2014thanks for breaking it down! Let’s go with option 2 and remove just the office items. I’ll keep the hiking gear, because if I can’t work from home, at least I can hike away my stress, right?\n\nAnd just to confirm, the refund for the office stuff will go back to my original payment method, correct?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -349,7 +349,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, looks like the whole order got the axe! No worries, I’ll just re-order the hiking gear—maybe the universe is telling me to double-check my shopping cart next time. \n\nActually, could you help me update my default shipping address to the one I used for this order? I’ll be spending more time at my parents’ place in Seattle, and I want my next order to go there. (No need to read it out loud—I just want it set as my default.)\n\nThanks for all your help!",
+        "content": "Oh, looks like the whole order got the axe! No worries, I’ll just re-order the hiking gear\u2014maybe the universe is telling me to double-check my shopping cart next time. \n\nActually, could you help me update my default shipping address to the one I used for this order? I’ll be spending more time at my parents’ place in Seattle, and I want my next order to go there. (No need to read it out loud\u2014I just want it set as my default.)\n\nThanks for all your help!",
         "tool_calls": null,
         "turn_idx": 25,
         "timestamp": "2025-06-05T14:05:01.787191",
@@ -358,7 +358,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, looks like the whole order got the axe! No worries, I’ll just re-order the hiking gear—maybe the universe is telling me to double-check my shopping cart next time. \n\nActually, could you help me update my default shipping address to the one I used for this order? I’ll be spending more time at my parents’ place in Seattle, and I want my next order to go there. (No need to read it out loud—I just want it set as my default.)\n\nThanks for all your help!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, looks like the whole order got the axe! No worries, I’ll just re-order the hiking gear\u2014maybe the universe is telling me to double-check my shopping cart next time. \n\nActually, could you help me update my default shipping address to the one I used for this order? I’ll be spending more time at my parents’ place in Seattle, and I want my next order to go there. (No need to read it out loud\u2014I just want it set as my default.)\n\nThanks for all your help!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

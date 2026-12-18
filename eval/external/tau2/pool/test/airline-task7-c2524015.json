@@ -91,7 +91,7 @@
       },
       {
         "role": "user",
-        "content": "My user ID is daiki_muller_1116. I just need to cancel—no other reason.",
+        "content": "My user ID is daiki_muller_1116. I just need to cancel\u2014no other reason.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:40:01.907376",
@@ -100,7 +100,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "My user ID is daiki_muller_1116. I just need to cancel—no other reason.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "My user ID is daiki_muller_1116. I just need to cancel\u2014no other reason.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

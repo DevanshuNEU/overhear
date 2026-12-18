@@ -347,7 +347,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I want to exchange the IPX7 earbud for the blue IPX4 one, and I’m fine with the refund going to my gift card. Please go ahead and process the exchange.",
+        "content": "Yes, that’s correct\u2014I want to exchange the IPX7 earbud for the blue IPX4 one, and I’m fine with the refund going to my gift card. Please go ahead and process the exchange.",
         "tool_calls": null,
         "turn_idx": 23,
         "timestamp": "2025-06-05T14:06:31.222142",
@@ -356,7 +356,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I want to exchange the IPX7 earbud for the blue IPX4 one, and I’m fine with the refund going to my gift card. Please go ahead and process the exchange.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I want to exchange the IPX7 earbud for the blue IPX4 one, and I’m fine with the refund going to my gift card. Please go ahead and process the exchange.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

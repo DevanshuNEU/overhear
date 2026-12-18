@@ -146,7 +146,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s the correct reservation, but please make a couple of changes for Ivan’s booking:\n\n- No baggage—please remove the checked bag.\n- No insurance—please remove that as well.\n\nFor payment, I’d like to use my certificate. Before you finalize, can you tell me how much certificate balance will be left after this booking? If more than $100 would be left unused, I’d like to use my gift card and credit card instead.",
+        "content": "Yes, that’s the correct reservation, but please make a couple of changes for Ivan’s booking:\n\n- No baggage\u2014please remove the checked bag.\n- No insurance\u2014please remove that as well.\n\nFor payment, I’d like to use my certificate. Before you finalize, can you tell me how much certificate balance will be left after this booking? If more than $100 would be left unused, I’d like to use my gift card and credit card instead.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-05T16:36:34.151573",
@@ -155,7 +155,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s the correct reservation, but please make a couple of changes for Ivan’s booking:\n\n- No baggage—please remove the checked bag.\n- No insurance—please remove that as well.\n\nFor payment, I’d like to use my certificate. Before you finalize, can you tell me how much certificate balance will be left after this booking? If more than $100 would be left unused, I’d like to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s the correct reservation, but please make a couple of changes for Ivan’s booking:\n\n- No baggage\u2014please remove the checked bag.\n- No insurance\u2014please remove that as well.\n\nFor payment, I’d like to use my certificate. Before you finalize, can you tell me how much certificate balance will be left after this booking? If more than $100 would be left unused, I’d like to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

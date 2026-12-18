@@ -271,7 +271,7 @@
       },
       {
         "role": "user",
-        "content": "I understand, but I’m pretty sure the website said that with travel insurance, change fees are waived—not just for cancellations. Can you double-check with a supervisor or look into the policy details again? I really want to make these changes, but I don’t think I should be charged extra fees because of my insurance.",
+        "content": "I understand, but I’m pretty sure the website said that with travel insurance, change fees are waived\u2014not just for cancellations. Can you double-check with a supervisor or look into the policy details again? I really want to make these changes, but I don’t think I should be charged extra fees because of my insurance.",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-06T13:57:45.354855",
@@ -280,7 +280,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I understand, but I’m pretty sure the website said that with travel insurance, change fees are waived—not just for cancellations. Can you double-check with a supervisor or look into the policy details again? I really want to make these changes, but I don’t think I should be charged extra fees because of my insurance.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I understand, but I’m pretty sure the website said that with travel insurance, change fees are waived\u2014not just for cancellations. Can you double-check with a supervisor or look into the policy details again? I really want to make these changes, but I don’t think I should be charged extra fees because of my insurance.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

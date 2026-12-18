@@ -50,7 +50,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:35:27.217489", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin—definitely not what I expected. Also, I got a jigsaw puzzle, but I think I want to swap it for a fancier one, maybe with fewer pieces but still just as challenging. Can you help me sort this out?",
+        "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin\u2014definitely not what I expected. Also, I got a jigsaw puzzle, but I think I want to swap it for a fancier one, maybe with fewer pieces but still just as challenging. Can you help me sort this out?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:35:30.744768",
@@ -59,7 +59,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin—definitely not what I expected. Also, I got a jigsaw puzzle, but I think I want to swap it for a fancier one, maybe with fewer pieces but still just as challenging. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin\u2014definitely not what I expected. Also, I got a jigsaw puzzle, but I think I want to swap it for a fancier one, maybe with fewer pieces but still just as challenging. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -78,7 +78,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, I’m so sorry—I can’t remember which email I used for this order. Is there another way you can look me up? Maybe with my name or zip code? My name is Yara Ito and my zip code is 75284, if that helps!",
+        "content": "Oh, I’m so sorry\u2014I can’t remember which email I used for this order. Is there another way you can look me up? Maybe with my name or zip code? My name is Yara Ito and my zip code is 75284, if that helps!",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:35:42.805909",
@@ -87,7 +87,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, I’m so sorry—I can’t remember which email I used for this order. Is there another way you can look me up? Maybe with my name or zip code? My name is Yara Ito and my zip code is 75284, if that helps!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, I’m so sorry\u2014I can’t remember which email I used for this order. Is there another way you can look me up? Maybe with my name or zip code? My name is Yara Ito and my zip code is 75284, if that helps!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -190,7 +190,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please, I definitely want to return the hiking boots from that order—they just don’t look new at all. For the jigsaw, I’d love to see what fancier themes you have, but with about 1000 pieces instead of 1500. I still want it to be intermediate level, though! Could you tell me what options are available? And for the refund, a gift card would be perfect.",
+        "content": "Yes, please, I definitely want to return the hiking boots from that order\u2014they just don’t look new at all. For the jigsaw, I’d love to see what fancier themes you have, but with about 1000 pieces instead of 1500. I still want it to be intermediate level, though! Could you tell me what options are available? And for the refund, a gift card would be perfect.",
         "tool_calls": null,
         "turn_idx": 14,
         "timestamp": "2025-06-05T15:36:06.335384",
@@ -199,7 +199,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please, I definitely want to return the hiking boots from that order—they just don’t look new at all. For the jigsaw, I’d love to see what fancier themes you have, but with about 1000 pieces instead of 1500. I still want it to be intermediate level, though! Could you tell me what options are available? And for the refund, a gift card would be perfect.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please, I definitely want to return the hiking boots from that order\u2014they just don’t look new at all. For the jigsaw, I’d love to see what fancier themes you have, but with about 1000 pieces instead of 1500. I still want it to be intermediate level, though! Could you tell me what options are available? And for the refund, a gift card would be perfect.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -309,7 +309,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, I see! That’s fine—just go ahead and use my PayPal for the refund and any price difference. I’m good with that. Thanks for letting me know!",
+        "content": "Oh, I see! That’s fine\u2014just go ahead and use my PayPal for the refund and any price difference. I’m good with that. Thanks for letting me know!",
         "tool_calls": null,
         "turn_idx": 23,
         "timestamp": "2025-06-05T15:36:28.323015",
@@ -318,7 +318,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, I see! That’s fine—just go ahead and use my PayPal for the refund and any price difference. I’m good with that. Thanks for letting me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, I see! That’s fine\u2014just go ahead and use my PayPal for the refund and any price difference. I’m good with that. Thanks for letting me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

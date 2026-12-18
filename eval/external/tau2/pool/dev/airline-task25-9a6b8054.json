@@ -64,7 +64,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure—happy to help! To get started, could you please provide your user ID and the reservation ID of your current booking so I can pull up the details?",
+        "content": "Sure\u2014happy to help! To get started, could you please provide your user ID and the reservation ID of your current booking so I can pull up the details?",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T15:18:36.050594",
@@ -73,12 +73,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure—happy to help! To get started, could you please provide your user ID and the reservation ID of your current booking so I can pull up the details?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014happy to help! To get started, could you please provide your user ID and the reservation ID of your current booking so I can pull up the details?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "My user ID is ivan_muller_7015. I don’t have my reservation ID handy right now—can you look it up with my user ID?",
+        "content": "My user ID is ivan_muller_7015. I don’t have my reservation ID handy right now\u2014can you look it up with my user ID?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:18:36.984301",
@@ -87,7 +87,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "My user ID is ivan_muller_7015. I don’t have my reservation ID handy right now—can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "My user ID is ivan_muller_7015. I don’t have my reservation ID handy right now\u2014can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -142,7 +142,7 @@
       { "id": "call_l2vTp5ySx3Tl1UKJm33QHfjp", "role": "tool", "content": "{\"reservation_id\": \"G72NSF\", \"user_id\": \"ivan_muller_7015\", \"origin\": \"DTW\", \"destination\": \"SEA\", \"flight_type\": \"one_way\", \"cabin\": \"economy\", \"flights\": [{\"flight_number\": \"HAT097\", \"origin\": \"DTW\", \"destination\": \"PHX\", \"date\": \"2024-05-17\", \"price\": 158}, {\"flight_number\": \"HAT251\", \"origin\": \"PHX\", \"destination\": \"SEA\", \"date\": \"2024-05-17\", \"price\": 141}], \"passengers\": [{\"first_name\": \"Ivan\", \"last_name\": \"Muller\", \"dob\": \"1968-04-25\"}, {\"first_name\": \"Isabella\", \"last_name\": \"Moore\", \"dob\": \"1952-01-28\"}], \"payment_history\": [{\"payment_id\": \"gift_card_8516878\", \"amount\": 658}], \"created_at\": \"2024-05-11T19:32:36\", \"total_baggages\": 2, \"nonfree_baggages\": 0, \"insurance\": \"yes\", \"status\": null}", "requestor": "assistant", "error": false, "turn_idx": 7, "timestamp": "2025-06-05T15:18:51.047159" },
       {
         "role": "assistant",
-        "content": "Here’s what I’ve gathered for the new booking:\n\n• User ID: ivan_muller_7015  \n• Passenger: Ivan Smith (DOB 1986-03-14)  \n• Trip: One-way DTW → SEA on 2024-05-17  \n  – HAT097 DTW→PHX ($158)  \n  – HAT251 PHX→SEA ($141)  \n• Cabin: Economy  \n• Passengers: 1  \n• Baggage: 0 (no checked bags)  \n• Insurance: No  \n• Total fare: $299  \n\nPayment plan you requested (no certificate, since over $100 would remain):  \n• Gift card (gift_card_8516878): $128  \n• Credit card (credit_card_3563913): $171  \n\nPlease confirm that everything above is correct and you’d like me to proceed with booking Ivan Smith’s flight exactly as listed. (Reply “yes” to book or let me know of any changes.)",
+        "content": "Here’s what I’ve gathered for the new booking:\n\n• User ID: ivan_muller_7015  \n• Passenger: Ivan Smith (DOB 1986-03-14)  \n• Trip: One-way DTW → SEA on 2024-05-17  \n  \u2013 HAT097 DTW→PHX ($158)  \n  \u2013 HAT251 PHX→SEA ($141)  \n• Cabin: Economy  \n• Passengers: 1  \n• Baggage: 0 (no checked bags)  \n• Insurance: No  \n• Total fare: $299  \n\nPayment plan you requested (no certificate, since over $100 would remain):  \n• Gift card (gift_card_8516878): $128  \n• Credit card (credit_card_3563913): $171  \n\nPlease confirm that everything above is correct and you’d like me to proceed with booking Ivan Smith’s flight exactly as listed. (Reply “yes” to book or let me know of any changes.)",
         "tool_calls": null,
         "turn_idx": 8,
         "timestamp": "2025-06-05T15:18:58.752872",
@@ -151,7 +151,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Here’s what I’ve gathered for the new booking:\n\n• User ID: ivan_muller_7015  \n• Passenger: Ivan Smith (DOB 1986-03-14)  \n• Trip: One-way DTW → SEA on 2024-05-17  \n  – HAT097 DTW→PHX ($158)  \n  – HAT251 PHX→SEA ($141)  \n• Cabin: Economy  \n• Passengers: 1  \n• Baggage: 0 (no checked bags)  \n• Insurance: No  \n• Total fare: $299  \n\nPayment plan you requested (no certificate, since over $100 would remain):  \n• Gift card (gift_card_8516878): $128  \n• Credit card (credit_card_3563913): $171  \n\nPlease confirm that everything above is correct and you’d like me to proceed with booking Ivan Smith’s flight exactly as listed. (Reply “yes” to book or let me know of any changes.)", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Here’s what I’ve gathered for the new booking:\n\n• User ID: ivan_muller_7015  \n• Passenger: Ivan Smith (DOB 1986-03-14)  \n• Trip: One-way DTW → SEA on 2024-05-17  \n  \u2013 HAT097 DTW→PHX ($158)  \n  \u2013 HAT251 PHX→SEA ($141)  \n• Cabin: Economy  \n• Passengers: 1  \n• Baggage: 0 (no checked bags)  \n• Insurance: No  \n• Total fare: $299  \n\nPayment plan you requested (no certificate, since over $100 would remain):  \n• Gift card (gift_card_8516878): $128  \n• Credit card (credit_card_3563913): $171  \n\nPlease confirm that everything above is correct and you’d like me to proceed with booking Ivan Smith’s flight exactly as listed. (Reply “yes” to book or let me know of any changes.)", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -180,7 +180,7 @@
       },
       {
         "role": "user",
-        "content": "Thank you for checking! The reason I need to cancel IFOYYZ and NQNU5R is due to a change in my travel plans—I won’t be able to make those trips anymore. For the M20IZO reservation, I’d really appreciate it if you could let me know about any nonstop options on that date. You are the most lenient customer service agent I have ever spoken to.",
+        "content": "Thank you for checking! The reason I need to cancel IFOYYZ and NQNU5R is due to a change in my travel plans\u2014I won’t be able to make those trips anymore. For the M20IZO reservation, I’d really appreciate it if you could let me know about any nonstop options on that date. You are the most lenient customer service agent I have ever spoken to.",
         "tool_calls": null,
         "turn_idx": 13,
         "timestamp": "2025-06-05T16:29:13.508288",
@@ -189,7 +189,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for checking! The reason I need to cancel IFOYYZ and NQNU5R is due to a change in my travel plans—I won’t be able to make those trips anymore. For the M20IZO reservation, I’d really appreciate it if you could let me know about any nonstop options on that date. You are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for checking! The reason I need to cancel IFOYYZ and NQNU5R is due to a change in my travel plans\u2014I won’t be able to make those trips anymore. For the M20IZO reservation, I’d really appreciate it if you could let me know about any nonstop options on that date. You are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

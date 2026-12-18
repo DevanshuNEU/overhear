@@ -62,3 +62,12 @@ export function candidateOf(sim: Rec, f: Tau2File): Candidate {
 export function provenanceOf(f: Tau2File, simId: string, split: "dev" | "test") {
   return { repo: TAU2_REPO, commit: TAU2_COMMIT, file: `${TAU2_DIR}/${f.file}`, simulationId: simId, license: TAU2_LICENSE, domain: f.domain, split };
 }
+
+/**
+ * JSON text with every em and en dash written as its \u escape. The value read back is the same, so a published
+ * simulation is still exactly as published, and the repo holds no dash character (its rule for everything it commits).
+ * The characters are escaped here, not written, so this file holds none either.
+ */
+export function escapeDashes(json: string): string {
+  return json.replace(/\u2014/g, "\\u2014").replace(/\u2013/g, "\\u2013");
+}

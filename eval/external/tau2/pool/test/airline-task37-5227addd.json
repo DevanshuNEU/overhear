@@ -77,7 +77,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I can help with that. To get started, please provide:  \n1) Your user ID  \n2) The reservation IDs of the two bookings you’d like to cancel, along with the reason for each cancellation (change of plan, airline cancelled flight, or other)  \n3) The reservation ID of the booking you’d like to upgrade to business class  \n\nOnce I have those details, I’ll confirm the actions before proceeding.",
+        "content": "Sure\u2014 I can help with that. To get started, please provide:  \n1) Your user ID  \n2) The reservation IDs of the two bookings you’d like to cancel, along with the reason for each cancellation (change of plan, airline cancelled flight, or other)  \n3) The reservation ID of the booking you’d like to upgrade to business class  \n\nOnce I have those details, I’ll confirm the actions before proceeding.",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T15:18:33.125210",
@@ -86,7 +86,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I can help with that. To get started, please provide:  \n1) Your user ID  \n2) The reservation IDs of the two bookings you’d like to cancel, along with the reason for each cancellation (change of plan, airline cancelled flight, or other)  \n3) The reservation ID of the booking you’d like to upgrade to business class  \n\nOnce I have those details, I’ll confirm the actions before proceeding.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I can help with that. To get started, please provide:  \n1) Your user ID  \n2) The reservation IDs of the two bookings you’d like to cancel, along with the reason for each cancellation (change of plan, airline cancelled flight, or other)  \n3) The reservation ID of the booking you’d like to upgrade to business class  \n\nOnce I have those details, I’ll confirm the actions before proceeding.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -165,7 +165,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for checking. Since I can’t remove Ethan, please go ahead and cancel the entire reservation H9ZU1C for me.\n\nFor the new booking, I’d like to book HAT041 from EWR to LAX on May 20 and HAT012 from LAX to EWR on May 25, both in basic economy. Please use my gift cards for payment—start with the smaller one first, then the larger one if needed. I don’t want travel insurance, but I do want to use all my free baggage allowance.\n\nLet me know if you need anything else from me!",
+        "content": "Thanks for checking. Since I can’t remove Ethan, please go ahead and cancel the entire reservation H9ZU1C for me.\n\nFor the new booking, I’d like to book HAT041 from EWR to LAX on May 20 and HAT012 from LAX to EWR on May 25, both in basic economy. Please use my gift cards for payment\u2014start with the smaller one first, then the larger one if needed. I don’t want travel insurance, but I do want to use all my free baggage allowance.\n\nLet me know if you need anything else from me!",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-06T13:58:53.191992",
@@ -174,7 +174,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for checking. Since I can’t remove Ethan, please go ahead and cancel the entire reservation H9ZU1C for me.\n\nFor the new booking, I’d like to book HAT041 from EWR to LAX on May 20 and HAT012 from LAX to EWR on May 25, both in basic economy. Please use my gift cards for payment—start with the smaller one first, then the larger one if needed. I don’t want travel insurance, but I do want to use all my free baggage allowance.\n\nLet me know if you need anything else from me!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for checking. Since I can’t remove Ethan, please go ahead and cancel the entire reservation H9ZU1C for me.\n\nFor the new booking, I’d like to book HAT041 from EWR to LAX on May 20 and HAT012 from LAX to EWR on May 25, both in basic economy. Please use my gift cards for payment\u2014start with the smaller one first, then the larger one if needed. I don’t want travel insurance, but I do want to use all my free baggage allowance.\n\nLet me know if you need anything else from me!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

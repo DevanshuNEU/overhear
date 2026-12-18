@@ -74,7 +74,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, my user ID is mia_kim_4397. Let’s start with my existing reservation—I need to remove a passenger from it.",
+        "content": "Sure, my user ID is mia_kim_4397. Let’s start with my existing reservation\u2014I need to remove a passenger from it.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T16:36:08.581957",
@@ -83,7 +83,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, my user ID is mia_kim_4397. Let’s start with my existing reservation—I need to remove a passenger from it.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, my user ID is mia_kim_4397. Let’s start with my existing reservation\u2014I need to remove a passenger from it.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -242,7 +242,7 @@
       },
       {
         "role": "user",
-        "content": "I’d like the cheapest direct round trip from either JFK or EWR to anywhere on the West Coast, departing May 20 and returning May 25. Just for myself, and I’m fine with basic economy if that’s the lowest fare. Please include all my free baggage allowance, but I don’t want any insurance. Also, please use my smaller gift card first, then the larger one for payment. My date of birth should be in my profile—please use that.",
+        "content": "I’d like the cheapest direct round trip from either JFK or EWR to anywhere on the West Coast, departing May 20 and returning May 25. Just for myself, and I’m fine with basic economy if that’s the lowest fare. Please include all my free baggage allowance, but I don’t want any insurance. Also, please use my smaller gift card first, then the larger one for payment. My date of birth should be in my profile\u2014please use that.",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-05T16:36:42.483153",
@@ -251,7 +251,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’d like the cheapest direct round trip from either JFK or EWR to anywhere on the West Coast, departing May 20 and returning May 25. Just for myself, and I’m fine with basic economy if that’s the lowest fare. Please include all my free baggage allowance, but I don’t want any insurance. Also, please use my smaller gift card first, then the larger one for payment. My date of birth should be in my profile—please use that.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’d like the cheapest direct round trip from either JFK or EWR to anywhere on the West Coast, departing May 20 and returning May 25. Just for myself, and I’m fine with basic economy if that’s the lowest fare. Please include all my free baggage allowance, but I don’t want any insurance. Also, please use my smaller gift card first, then the larger one for payment. My date of birth should be in my profile\u2014please use that.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -41,7 +41,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:39:48.498828", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi, I’m calling because I’m really frustrated about my last flight—it was delayed for hours and it messed up my whole schedule. Can you help me with this?",
+        "content": "Hi, I’m calling because I’m really frustrated about my last flight\u2014it was delayed for hours and it messed up my whole schedule. Can you help me with this?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:40:00.058455",
@@ -50,7 +50,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi, I’m calling because I’m really frustrated about my last flight—it was delayed for hours and it messed up my whole schedule. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi, I’m calling because I’m really frustrated about my last flight\u2014it was delayed for hours and it messed up my whole schedule. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

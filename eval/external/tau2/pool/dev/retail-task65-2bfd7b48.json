@@ -278,7 +278,7 @@
       },
       {
         "role": "user",
-        "content": "I’m mainly interested in photography, so something that can take good quality photos would be ideal. If there are any products like that—maybe a point-and-shoot camera, an instant camera, or even a smartphone with a good camera—within my budget, I’d like to hear about those options.",
+        "content": "I’m mainly interested in photography, so something that can take good quality photos would be ideal. If there are any products like that\u2014maybe a point-and-shoot camera, an instant camera, or even a smartphone with a good camera\u2014within my budget, I’d like to hear about those options.",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-06T14:02:04.955435",
@@ -287,7 +287,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m mainly interested in photography, so something that can take good quality photos would be ideal. If there are any products like that—maybe a point-and-shoot camera, an instant camera, or even a smartphone with a good camera—within my budget, I’d like to hear about those options.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m mainly interested in photography, so something that can take good quality photos would be ideal. If there are any products like that\u2014maybe a point-and-shoot camera, an instant camera, or even a smartphone with a good camera\u2014within my budget, I’d like to hear about those options.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

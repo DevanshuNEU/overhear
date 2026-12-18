@@ -606,7 +606,7 @@
       },
       {
         "role": "assistant",
-        "content": "Here are the next lowest-priced available options for each item:\n\nPatio Umbrella:\n- 7 ft, color: black, material: polyester, tilt mechanism: auto tilt — $300.24 (item ID: 7068351115)\n\nBackpack:\n- Black, size: large, material: nylon, compartment: camera — $198.00 (item ID: 3928046918)\n\nWould you like to proceed with these options for your Patio Umbrella and Backpack? If yes, I will update your order with all the cheapest available options for each item. Please confirm to continue.",
+        "content": "Here are the next lowest-priced available options for each item:\n\nPatio Umbrella:\n- 7 ft, color: black, material: polyester, tilt mechanism: auto tilt \u2014 $300.24 (item ID: 7068351115)\n\nBackpack:\n- Black, size: large, material: nylon, compartment: camera \u2014 $198.00 (item ID: 3928046918)\n\nWould you like to proceed with these options for your Patio Umbrella and Backpack? If yes, I will update your order with all the cheapest available options for each item. Please confirm to continue.",
         "tool_calls": null,
         "turn_idx": 45,
         "timestamp": "2025-06-05T15:36:49.964746",
@@ -615,7 +615,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Here are the next lowest-priced available options for each item:\n\nPatio Umbrella:\n- 7 ft, color: black, material: polyester, tilt mechanism: auto tilt — $300.24 (item ID: 7068351115)\n\nBackpack:\n- Black, size: large, material: nylon, compartment: camera — $198.00 (item ID: 3928046918)\n\nWould you like to proceed with these options for your Patio Umbrella and Backpack? If yes, I will update your order with all the cheapest available options for each item. Please confirm to continue.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Here are the next lowest-priced available options for each item:\n\nPatio Umbrella:\n- 7 ft, color: black, material: polyester, tilt mechanism: auto tilt \u2014 $300.24 (item ID: 7068351115)\n\nBackpack:\n- Black, size: large, material: nylon, compartment: camera \u2014 $198.00 (item ID: 3928046918)\n\nWould you like to proceed with these options for your Patio Umbrella and Backpack? If yes, I will update your order with all the cheapest available options for each item. Please confirm to continue.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

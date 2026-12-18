@@ -206,7 +206,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s the correct reservation—FQ8APE. Please go ahead with adding 3 checked bags, changing the passenger to myself (Omar Rossi), and upgrading to economy class. Also, I’d like to use a gift card for any payment needed.",
+        "content": "Yes, that’s the correct reservation\u2014FQ8APE. Please go ahead with adding 3 checked bags, changing the passenger to myself (Omar Rossi), and upgrading to economy class. Also, I’d like to use a gift card for any payment needed.",
         "tool_calls": null,
         "turn_idx": 14,
         "timestamp": "2025-06-05T15:40:14.067163",
@@ -215,7 +215,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s the correct reservation—FQ8APE. Please go ahead with adding 3 checked bags, changing the passenger to myself (Omar Rossi), and upgrading to economy class. Also, I’d like to use a gift card for any payment needed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s the correct reservation\u2014FQ8APE. Please go ahead with adding 3 checked bags, changing the passenger to myself (Omar Rossi), and upgrading to economy class. Also, I’d like to use a gift card for any payment needed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

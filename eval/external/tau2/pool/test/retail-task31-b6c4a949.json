@@ -132,7 +132,7 @@
       { "id": "call_wvpU9WhMxyXukjg5gHwhWUXU", "role": "tool", "content": "Error: User not found", "requestor": "assistant", "error": true, "turn_idx": 3, "timestamp": "2025-06-05T14:03:58.234629" },
       {
         "role": "assistant",
-        "content": "Sure – I can look up your order and find the tracking number. To get started, could you please provide the email address associated with your account?",
+        "content": "Sure \u2013 I can look up your order and find the tracking number. To get started, could you please provide the email address associated with your account?",
         "tool_calls": null,
         "turn_idx": 4,
         "timestamp": "2025-06-05T14:04:01.893654",
@@ -141,7 +141,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure – I can look up your order and find the tracking number. To get started, could you please provide the email address associated with your account?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure \u2013 I can look up your order and find the tracking number. To get started, could you please provide the email address associated with your account?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -238,7 +238,7 @@
       { "id": "call_7ACUMc9OvKNgQmG5GUrdsj4I", "role": "tool", "content": "{\"user_id\": \"olivia_lopez_3865\", \"name\": {\"first_name\": \"Olivia\", \"last_name\": \"Lopez\"}, \"address\": {\"address1\": \"310 Laurel Lane\", \"address2\": \"Suite 480\", \"city\": \"Fort Worth\", \"country\": \"USA\", \"state\": \"TX\", \"zip\": \"76171\"}, \"email\": \"olivia.lopez4535@example.com\", \"payment_methods\": {\"gift_card_7711863\": {\"source\": \"gift_card\", \"id\": \"gift_card_7711863\", \"balance\": 44.0}}, \"orders\": [\"#W9319364\", \"#W9373487\", \"#W2692684\", \"#W5481803\", \"#W7449508\"]}", "requestor": "assistant", "error": false, "turn_idx": 11, "timestamp": "2025-06-05T14:04:11.873848" },
       {
         "role": "assistant",
-        "content": "I see you have five recent orders:  \n- #W9319364  \n- #W9373487  \n- #W2692684  \n- #W5481803  \n- #W7449508  \n\nCould you let me know which order contained the tablet? If you’re not sure, I can pull up each order’s contents for you to identify it—just let me know.",
+        "content": "I see you have five recent orders:  \n- #W9319364  \n- #W9373487  \n- #W2692684  \n- #W5481803  \n- #W7449508  \n\nCould you let me know which order contained the tablet? If you’re not sure, I can pull up each order’s contents for you to identify it\u2014just let me know.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-05T14:04:18.173000",
@@ -247,7 +247,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I see you have five recent orders:  \n- #W9319364  \n- #W9373487  \n- #W2692684  \n- #W5481803  \n- #W7449508  \n\nCould you let me know which order contained the tablet? If you’re not sure, I can pull up each order’s contents for you to identify it—just let me know.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I see you have five recent orders:  \n- #W9319364  \n- #W9373487  \n- #W2692684  \n- #W5481803  \n- #W7449508  \n\nCould you let me know which order contained the tablet? If you’re not sure, I can pull up each order’s contents for you to identify it\u2014just let me know.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -291,7 +291,7 @@
       { "id": "call_X9rWwCR9ILih139eqJ2Qshmp", "role": "tool", "content": "{\"order_id\": \"#W9319364\", \"user_id\": \"olivia_lopez_3865\", \"address\": {\"address1\": \"310 Laurel Lane\", \"address2\": \"Suite 480\", \"city\": \"Fort Worth\", \"country\": \"USA\", \"state\": \"TX\", \"zip\": \"76171\"}, \"items\": [{\"name\": \"Office Chair\", \"product_id\": \"4794339885\", \"item_id\": \"3704016729\", \"price\": 487.67, \"options\": {\"material\": \"mesh\", \"color\": \"blue\", \"armrest\": \"fixed\", \"backrest height\": \"standard\"}}], \"status\": \"processed\", \"fulfillments\": [{\"tracking_id\": [\"468830347216\"], \"item_ids\": [\"3704016729\"]}], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 487.67, \"payment_method_id\": \"gift_card_7711863\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 15, "timestamp": "2025-06-05T14:04:21.989693" },
       {
         "role": "assistant",
-        "content": "Order #W9319364 doesn’t include a tablet—it’s for a mesh office chair (Item 3704016729) shipped under tracking number 468830347216.\n\nWhich of your other orders would you like me to check next to find the tablet? You can pick from:  \n• #W9373487  \n• #W2692684  \n• #W5481803  \n• #W7449508",
+        "content": "Order #W9319364 doesn’t include a tablet\u2014it’s for a mesh office chair (Item 3704016729) shipped under tracking number 468830347216.\n\nWhich of your other orders would you like me to check next to find the tablet? You can pick from:  \n• #W9373487  \n• #W2692684  \n• #W5481803  \n• #W7449508",
         "tool_calls": null,
         "turn_idx": 16,
         "timestamp": "2025-06-05T14:04:26.343213",
@@ -300,7 +300,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Order #W9319364 doesn’t include a tablet—it’s for a mesh office chair (Item 3704016729) shipped under tracking number 468830347216.\n\nWhich of your other orders would you like me to check next to find the tablet? You can pick from:  \n• #W9373487  \n• #W2692684  \n• #W5481803  \n• #W7449508", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Order #W9319364 doesn’t include a tablet\u2014it’s for a mesh office chair (Item 3704016729) shipped under tracking number 468830347216.\n\nWhich of your other orders would you like me to check next to find the tablet? You can pick from:  \n• #W9373487  \n• #W2692684  \n• #W5481803  \n• #W7449508", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -425,7 +425,7 @@
       },
       {
         "role": "assistant",
-        "content": "I’m sorry, but because your tablet was marked as delivered and you no longer have the item to return, we’re not able to issue a refund or return for a lost package. If you’d like a replacement, you’ll need to place a new order for the same tablet. You can do that anytime on our website—just search for product 8024098596 (10-inch, 128 GB, black) and add it to your cart. Let me know if you need any help locating it or have other questions!",
+        "content": "I’m sorry, but because your tablet was marked as delivered and you no longer have the item to return, we’re not able to issue a refund or return for a lost package. If you’d like a replacement, you’ll need to place a new order for the same tablet. You can do that anytime on our website\u2014just search for product 8024098596 (10-inch, 128 GB, black) and add it to your cart. Let me know if you need any help locating it or have other questions!",
         "tool_calls": null,
         "turn_idx": 26,
         "timestamp": "2025-06-05T14:04:50.013230",
@@ -434,7 +434,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m sorry, but because your tablet was marked as delivered and you no longer have the item to return, we’re not able to issue a refund or return for a lost package. If you’d like a replacement, you’ll need to place a new order for the same tablet. You can do that anytime on our website—just search for product 8024098596 (10-inch, 128 GB, black) and add it to your cart. Let me know if you need any help locating it or have other questions!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m sorry, but because your tablet was marked as delivered and you no longer have the item to return, we’re not able to issue a refund or return for a lost package. If you’d like a replacement, you’ll need to place a new order for the same tablet. You can do that anytime on our website\u2014just search for product 8024098596 (10-inch, 128 GB, black) and add it to your cart. Let me know if you need any help locating it or have other questions!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -453,7 +453,7 @@
       },
       {
         "role": "assistant",
-        "content": "You’d like to cancel your pending order #W9373487 (the portable charger). To proceed, please let me know your reason for cancellation—it must be either “no longer needed” or “ordered by mistake.” Once I have that, I’ll confirm and cancel the order.",
+        "content": "You’d like to cancel your pending order #W9373487 (the portable charger). To proceed, please let me know your reason for cancellation\u2014it must be either “no longer needed” or “ordered by mistake.” Once I have that, I’ll confirm and cancel the order.",
         "tool_calls": null,
         "turn_idx": 28,
         "timestamp": "2025-06-05T14:04:59.310667",
@@ -462,7 +462,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "You’d like to cancel your pending order #W9373487 (the portable charger). To proceed, please let me know your reason for cancellation—it must be either “no longer needed” or “ordered by mistake.” Once I have that, I’ll confirm and cancel the order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "You’d like to cancel your pending order #W9373487 (the portable charger). To proceed, please let me know your reason for cancellation\u2014it must be either “no longer needed” or “ordered by mistake.” Once I have that, I’ll confirm and cancel the order.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -712,7 +712,7 @@
       },
       {
         "role": "user",
-        "content": "One more thing—I also ordered a boot and a kettle. I want to cancel the boot but keep the kettle. Can you help with that?",
+        "content": "One more thing\u2014I also ordered a boot and a kettle. I want to cancel the boot but keep the kettle. Can you help with that?",
         "tool_calls": null,
         "turn_idx": 47,
         "timestamp": "2025-06-05T14:05:41.499395",
@@ -721,7 +721,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "One more thing—I also ordered a boot and a kettle. I want to cancel the boot but keep the kettle. Can you help with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "One more thing\u2014I also ordered a boot and a kettle. I want to cancel the boot but keep the kettle. Can you help with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

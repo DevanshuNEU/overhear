@@ -83,7 +83,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:34:02.449233", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi, I just made a new account—mei_patel_7272—and placed an order, but I have two issues. First, I think the 1000-piece intermediate jigsaw I ordered might be too difficult for my little one. Is it possible to switch it to the easiest puzzle with the fewest pieces? Also, I’m worried I might have typed my address wrong. Can you help me check and fix the address for my order and my account if needed?",
+        "content": "Hi, I just made a new account\u2014mei_patel_7272\u2014and placed an order, but I have two issues. First, I think the 1000-piece intermediate jigsaw I ordered might be too difficult for my little one. Is it possible to switch it to the easiest puzzle with the fewest pieces? Also, I’m worried I might have typed my address wrong. Can you help me check and fix the address for my order and my account if needed?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:34:09.069196",
@@ -92,7 +92,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi, I just made a new account—mei_patel_7272—and placed an order, but I have two issues. First, I think the 1000-piece intermediate jigsaw I ordered might be too difficult for my little one. Is it possible to switch it to the easiest puzzle with the fewest pieces? Also, I’m worried I might have typed my address wrong. Can you help me check and fix the address for my order and my account if needed?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi, I just made a new account\u2014mei_patel_7272\u2014and placed an order, but I have two issues. First, I think the 1000-piece intermediate jigsaw I ordered might be too difficult for my little one. Is it possible to switch it to the easiest puzzle with the fewest pieces? Also, I’m worried I might have typed my address wrong. Can you help me check and fix the address for my order and my account if needed?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -292,7 +292,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please switch to the 500-piece beginner puzzle. Also, my address should be 445 Maple Drive, Suite 394, Fort Worth, Texas, 76165—not 443. Please update it for both my order and my account. PayPal is fine for any price changes. Thank you!",
+        "content": "Yes, please switch to the 500-piece beginner puzzle. Also, my address should be 445 Maple Drive, Suite 394, Fort Worth, Texas, 76165\u2014not 443. Please update it for both my order and my account. PayPal is fine for any price changes. Thank you!",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-05T15:34:25.799726",
@@ -301,7 +301,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please switch to the 500-piece beginner puzzle. Also, my address should be 445 Maple Drive, Suite 394, Fort Worth, Texas, 76165—not 443. Please update it for both my order and my account. PayPal is fine for any price changes. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please switch to the 500-piece beginner puzzle. Also, my address should be 445 Maple Drive, Suite 394, Fort Worth, Texas, 76165\u2014not 443. Please update it for both my order and my account. PayPal is fine for any price changes. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

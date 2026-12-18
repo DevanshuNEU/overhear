@@ -202,7 +202,7 @@
       },
       {
         "role": "user",
-        "content": "I have the order ID—it’s 9502126. Can you check that one for me? I really want to get this return started as soon as possible.",
+        "content": "I have the order ID\u2014it’s 9502126. Can you check that one for me? I really want to get this return started as soon as possible.",
         "tool_calls": null,
         "turn_idx": 11,
         "timestamp": "2025-06-05T15:37:57.658220",
@@ -211,7 +211,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I have the order ID—it’s 9502126. Can you check that one for me? I really want to get this return started as soon as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I have the order ID\u2014it’s 9502126. Can you check that one for me? I really want to get this return started as soon as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -308,7 +308,7 @@
       },
       {
         "role": "user",
-        "content": "I want to return the air purifier and just one vacuum cleaner—the canister one. Please refund the amount to my PayPal account. And can you make sure I get the refund within 3 days? Also, let me know the total amount I should expect to get back.",
+        "content": "I want to return the air purifier and just one vacuum cleaner\u2014the canister one. Please refund the amount to my PayPal account. And can you make sure I get the refund within 3 days? Also, let me know the total amount I should expect to get back.",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-05T15:38:27.387303",
@@ -317,7 +317,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I want to return the air purifier and just one vacuum cleaner—the canister one. Please refund the amount to my PayPal account. And can you make sure I get the refund within 3 days? Also, let me know the total amount I should expect to get back.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I want to return the air purifier and just one vacuum cleaner\u2014the canister one. Please refund the amount to my PayPal account. And can you make sure I get the refund within 3 days? Also, let me know the total amount I should expect to get back.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -361,7 +361,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct. Please go ahead and process the return. But I really need the refund as soon as possible—can you do anything to speed it up or prioritize it? And just to confirm, $1,095.55 is the total refund I’ll get, right?",
+        "content": "Yes, that’s correct. Please go ahead and process the return. But I really need the refund as soon as possible\u2014can you do anything to speed it up or prioritize it? And just to confirm, $1,095.55 is the total refund I’ll get, right?",
         "tool_calls": null,
         "turn_idx": 23,
         "timestamp": "2025-06-05T15:38:39.438093",
@@ -370,7 +370,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct. Please go ahead and process the return. But I really need the refund as soon as possible—can you do anything to speed it up or prioritize it? And just to confirm, $1,095.55 is the total refund I’ll get, right?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct. Please go ahead and process the return. But I really need the refund as soon as possible\u2014can you do anything to speed it up or prioritize it? And just to confirm, $1,095.55 is the total refund I’ll get, right?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

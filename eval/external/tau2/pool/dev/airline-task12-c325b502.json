@@ -213,7 +213,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for the breakdown. That’s a bit more than I was hoping to spend. Is it possible to just upgrade myself and my companion Noah to business class if the total cost is $650 or less? If not, could you check the cost to upgrade just one of us—preferably Noah—to business class, and leave the other in economy?",
+        "content": "Thanks for the breakdown. That’s a bit more than I was hoping to spend. Is it possible to just upgrade myself and my companion Noah to business class if the total cost is $650 or less? If not, could you check the cost to upgrade just one of us\u2014preferably Noah\u2014to business class, and leave the other in economy?",
         "tool_calls": null,
         "turn_idx": 14,
         "timestamp": "2025-06-06T13:58:45.482794",
@@ -222,7 +222,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for the breakdown. That’s a bit more than I was hoping to spend. Is it possible to just upgrade myself and my companion Noah to business class if the total cost is $650 or less? If not, could you check the cost to upgrade just one of us—preferably Noah—to business class, and leave the other in economy?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for the breakdown. That’s a bit more than I was hoping to spend. Is it possible to just upgrade myself and my companion Noah to business class if the total cost is $650 or less? If not, could you check the cost to upgrade just one of us\u2014preferably Noah\u2014to business class, and leave the other in economy?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

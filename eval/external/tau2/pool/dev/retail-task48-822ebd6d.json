@@ -91,7 +91,7 @@
       },
       {
         "role": "user",
-        "content": "I’m sorry, but I don’t remember the email address I used. My name is Daiki Johnson and my zip code is 80273. I’ll need to look up the order ID—could you let me know if there’s another way to find it if I can’t locate it right away?",
+        "content": "I’m sorry, but I don’t remember the email address I used. My name is Daiki Johnson and my zip code is 80273. I’ll need to look up the order ID\u2014could you let me know if there’s another way to find it if I can’t locate it right away?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:00:42.913297",
@@ -100,7 +100,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m sorry, but I don’t remember the email address I used. My name is Daiki Johnson and my zip code is 80273. I’ll need to look up the order ID—could you let me know if there’s another way to find it if I can’t locate it right away?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m sorry, but I don’t remember the email address I used. My name is Daiki Johnson and my zip code is 80273. I’ll need to look up the order ID\u2014could you let me know if there’s another way to find it if I can’t locate it right away?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -284,7 +284,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I’d like to return the air purifier from order #W9502127 and get the refund to my original payment method. Thank you for confirming about the vacuum cleaner as well!",
+        "content": "Yes, that’s correct\u2014I’d like to return the air purifier from order #W9502127 and get the refund to my original payment method. Thank you for confirming about the vacuum cleaner as well!",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-06T14:01:07.858720",
@@ -293,7 +293,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I’d like to return the air purifier from order #W9502127 and get the refund to my original payment method. Thank you for confirming about the vacuum cleaner as well!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I’d like to return the air purifier from order #W9502127 and get the refund to my original payment method. Thank you for confirming about the vacuum cleaner as well!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -59,7 +59,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, my name is Daiki Silva and my email is daiki.silva6295@example.com. I’m not sure about the order ID right now—do you need it to check?",
+        "content": "Sure, my name is Daiki Silva and my email is daiki.silva6295@example.com. I’m not sure about the order ID right now\u2014do you need it to check?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:03:29.478035",
@@ -68,7 +68,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, my name is Daiki Silva and my email is daiki.silva6295@example.com. I’m not sure about the order ID right now—do you need it to check?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, my name is Daiki Silva and my email is daiki.silva6295@example.com. I’m not sure about the order ID right now\u2014do you need it to check?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

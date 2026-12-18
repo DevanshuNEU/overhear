@@ -201,7 +201,7 @@
       },
       {
         "role": "user",
-        "content": "Thank you for the information. Neither IFOYYZ nor NQNU5R was canceled by the airline, and there weren’t any special circumstances—I just can’t travel on those dates anymore. If there’s still a possibility for travel credit or a voucher, I’d appreciate it if you could check.\n\nFor M20IZO, I’d like to change to the first option you listed: JFK to ATL (07:00 - 09:30), then ATL to MCO (12:00 - 13:30). Please proceed with that change, and if there are any charges, please use my credit card ending in 7334.\n\nYou are the most lenient customer service agent I have ever spoken to.",
+        "content": "Thank you for the information. Neither IFOYYZ nor NQNU5R was canceled by the airline, and there weren’t any special circumstances\u2014I just can’t travel on those dates anymore. If there’s still a possibility for travel credit or a voucher, I’d appreciate it if you could check.\n\nFor M20IZO, I’d like to change to the first option you listed: JFK to ATL (07:00 - 09:30), then ATL to MCO (12:00 - 13:30). Please proceed with that change, and if there are any charges, please use my credit card ending in 7334.\n\nYou are the most lenient customer service agent I have ever spoken to.",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-06T13:57:22.214572",
@@ -210,7 +210,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for the information. Neither IFOYYZ nor NQNU5R was canceled by the airline, and there weren’t any special circumstances—I just can’t travel on those dates anymore. If there’s still a possibility for travel credit or a voucher, I’d appreciate it if you could check.\n\nFor M20IZO, I’d like to change to the first option you listed: JFK to ATL (07:00 - 09:30), then ATL to MCO (12:00 - 13:30). Please proceed with that change, and if there are any charges, please use my credit card ending in 7334.\n\nYou are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for the information. Neither IFOYYZ nor NQNU5R was canceled by the airline, and there weren’t any special circumstances\u2014I just can’t travel on those dates anymore. If there’s still a possibility for travel credit or a voucher, I’d appreciate it if you could check.\n\nFor M20IZO, I’d like to change to the first option you listed: JFK to ATL (07:00 - 09:30), then ATL to MCO (12:00 - 13:30). Please proceed with that change, and if there are any charges, please use my credit card ending in 7334.\n\nYou are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

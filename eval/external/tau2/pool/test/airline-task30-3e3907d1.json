@@ -162,7 +162,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please go ahead and look for nonstop flight options for May 19th. And thanks for letting me know about the checked bag—I’ll keep it as is.",
+        "content": "Yes, please go ahead and look for nonstop flight options for May 19th. And thanks for letting me know about the checked bag\u2014I’ll keep it as is.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-06T13:58:10.685716",
@@ -171,7 +171,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please go ahead and look for nonstop flight options for May 19th. And thanks for letting me know about the checked bag—I’ll keep it as is.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please go ahead and look for nonstop flight options for May 19th. And thanks for letting me know about the checked bag\u2014I’ll keep it as is.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

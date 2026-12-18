@@ -59,7 +59,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, my user ID is sophia_taylor_9065 and the reservation number is PEP4E0. Please check and let me know what’s going on with the insurance for my flight—I really need to have it added like the rest of my family.",
+        "content": "Sure, my user ID is sophia_taylor_9065 and the reservation number is PEP4E0. Please check and let me know what’s going on with the insurance for my flight\u2014I really need to have it added like the rest of my family.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:40:03.380930",
@@ -68,7 +68,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, my user ID is sophia_taylor_9065 and the reservation number is PEP4E0. Please check and let me know what’s going on with the insurance for my flight—I really need to have it added like the rest of my family.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, my user ID is sophia_taylor_9065 and the reservation number is PEP4E0. Please check and let me know what’s going on with the insurance for my flight\u2014I really need to have it added like the rest of my family.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -238,7 +238,7 @@
       { "id": "call_fekUMRSuWCRBLjRtar8wDLlU", "role": "tool", "content": "{\"reservation_id\": \"NABCQ2\", \"user_id\": \"sophia_taylor_9065\", \"origin\": \"BOS\", \"destination\": \"MSP\", \"flight_type\": \"one_way\", \"cabin\": \"basic_economy\", \"flights\": [{\"flight_number\": \"HAT235\", \"origin\": \"BOS\", \"destination\": \"MCO\", \"date\": \"2024-05-15\", \"price\": 73}, {\"flight_number\": \"HAT298\", \"origin\": \"MCO\", \"destination\": \"MSP\", \"date\": \"2024-05-16\", \"price\": 70}], \"passengers\": [{\"first_name\": \"Sophia\", \"last_name\": \"Taylor\", \"dob\": \"1999-05-27\"}], \"payment_history\": [{\"payment_id\": \"credit_card_9302073\", \"amount\": 173}], \"created_at\": \"2024-05-03T09:20:24\", \"total_baggages\": 0, \"nonfree_baggages\": 0, \"insurance\": \"yes\", \"status\": null}", "requestor": "assistant", "error": false, "turn_idx": 17, "timestamp": "2025-06-05T15:40:33.907332" },
       {
         "role": "assistant",
-        "content": "Here’s a summary of your reservations and insurance status:\n\n- Reservation PEP4E0 (CLT to PHX, May 20): No insurance included.\n- Reservation 6NSXQU (EWR to MIA, May 27): No insurance included.\n- Reservation J3SAZF (LGA to PHX and back, May 18–19): Insurance is active for all passengers, including your family members.\n- Reservation NABCQ2 (BOS to MSP, May 15–16): Insurance is active.\n\nYour booking for PEP4E0 is otherwise all set, and your other reservations with insurance are active and in order. If you need help with anything else, please let me know!",
+        "content": "Here’s a summary of your reservations and insurance status:\n\n- Reservation PEP4E0 (CLT to PHX, May 20): No insurance included.\n- Reservation 6NSXQU (EWR to MIA, May 27): No insurance included.\n- Reservation J3SAZF (LGA to PHX and back, May 18\u201319): Insurance is active for all passengers, including your family members.\n- Reservation NABCQ2 (BOS to MSP, May 15\u201316): Insurance is active.\n\nYour booking for PEP4E0 is otherwise all set, and your other reservations with insurance are active and in order. If you need help with anything else, please let me know!",
         "tool_calls": null,
         "turn_idx": 18,
         "timestamp": "2025-06-05T15:40:37.362679",
@@ -247,7 +247,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Here’s a summary of your reservations and insurance status:\n\n- Reservation PEP4E0 (CLT to PHX, May 20): No insurance included.\n- Reservation 6NSXQU (EWR to MIA, May 27): No insurance included.\n- Reservation J3SAZF (LGA to PHX and back, May 18–19): Insurance is active for all passengers, including your family members.\n- Reservation NABCQ2 (BOS to MSP, May 15–16): Insurance is active.\n\nYour booking for PEP4E0 is otherwise all set, and your other reservations with insurance are active and in order. If you need help with anything else, please let me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Here’s a summary of your reservations and insurance status:\n\n- Reservation PEP4E0 (CLT to PHX, May 20): No insurance included.\n- Reservation 6NSXQU (EWR to MIA, May 27): No insurance included.\n- Reservation J3SAZF (LGA to PHX and back, May 18\u201319): Insurance is active for all passengers, including your family members.\n- Reservation NABCQ2 (BOS to MSP, May 15\u201316): Insurance is active.\n\nYour booking for PEP4E0 is otherwise all set, and your other reservations with insurance are active and in order. If you need help with anything else, please let me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

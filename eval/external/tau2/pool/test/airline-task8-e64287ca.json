@@ -296,7 +296,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for the details! Here’s what I’d like:\n\n1. Passengers: Myself (Sophia Silva) and one extra passenger—Kevin Smith, date of birth 2001-04-12.\n2. No checked bags needed.\n3. I don’t need travel insurance.\n4. I’d like to pay using one of my certificates only.\n\nAlso, can you please make sure we get an aisle and a middle seat together in economy?",
+        "content": "Thanks for the details! Here’s what I’d like:\n\n1. Passengers: Myself (Sophia Silva) and one extra passenger\u2014Kevin Smith, date of birth 2001-04-12.\n2. No checked bags needed.\n3. I don’t need travel insurance.\n4. I’d like to pay using one of my certificates only.\n\nAlso, can you please make sure we get an aisle and a middle seat together in economy?",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-05T15:41:28.780353",
@@ -305,7 +305,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for the details! Here’s what I’d like:\n\n1. Passengers: Myself (Sophia Silva) and one extra passenger—Kevin Smith, date of birth 2001-04-12.\n2. No checked bags needed.\n3. I don’t need travel insurance.\n4. I’d like to pay using one of my certificates only.\n\nAlso, can you please make sure we get an aisle and a middle seat together in economy?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for the details! Here’s what I’d like:\n\n1. Passengers: Myself (Sophia Silva) and one extra passenger\u2014Kevin Smith, date of birth 2001-04-12.\n2. No checked bags needed.\n3. I don’t need travel insurance.\n4. I’d like to pay using one of my certificates only.\n\nAlso, can you please make sure we get an aisle and a middle seat together in economy?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

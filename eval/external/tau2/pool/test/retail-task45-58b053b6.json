@@ -72,7 +72,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure—I can help with that exchange. To get started, could you please provide the email address associated with your account so I can verify your order and check its eligibility?",
+        "content": "Sure\u2014I can help with that exchange. To get started, could you please provide the email address associated with your account so I can verify your order and check its eligibility?",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:04:00.394334",
@@ -81,7 +81,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure—I can help with that exchange. To get started, could you please provide the email address associated with your account so I can verify your order and check its eligibility?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014I can help with that exchange. To get started, could you please provide the email address associated with your account so I can verify your order and check its eligibility?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -259,7 +259,7 @@
       { "id": "call_nglGvSTWWcgqduJmhHqUfhFW", "role": "tool", "content": "{\"order_id\": \"#W9502127\", \"user_id\": \"daiki_johnson_9523\", \"address\": {\"address1\": \"834 Park Avenue\", \"address2\": \"Suite 947\", \"city\": \"Denver\", \"country\": \"USA\", \"state\": \"CO\", \"zip\": \"80273\"}, \"items\": [{\"name\": \"Vacuum Cleaner\", \"product_id\": \"1762337868\", \"item_id\": \"2872451762\", \"price\": 622.12, \"options\": {\"type\": \"canister\", \"bagged/bagless\": \"bagged\", \"features\": \"pet hair removal\"}}, {\"name\": \"Air Purifier\", \"product_id\": \"3821016478\", \"item_id\": \"9534205511\", \"price\": 473.43, \"options\": {\"room size\": \"large\", \"filter type\": \"ionic\", \"features\": \"smart sensors\"}}, {\"name\": \"Patio Umbrella\", \"product_id\": \"9743693396\", \"item_id\": \"6243981804\", \"price\": 329.85, \"options\": {\"size\": \"7 ft\", \"color\": \"green\", \"material\": \"sunbrella\", \"tilt mechanism\": \"auto tilt\"}}, {\"name\": \"Dumbbell Set\", \"product_id\": \"7233192239\", \"item_id\": \"3877338112\", \"price\": 545.68, \"options\": {\"weight range\": \"5-25 lbs\", \"material\": \"iron\", \"set type\": \"adjustable\"}}, {\"name\": \"Vacuum Cleaner\", \"product_id\": \"1762337868\", \"item_id\": \"6259501109\", \"price\": 652.61, \"options\": {\"type\": \"robotic\", \"bagged/bagless\": \"bagged\", \"features\": \"pet hair removal\"}}], \"status\": \"delivered\", \"fulfillments\": [{\"tracking_id\": [\"269178517234\"], \"item_ids\": [\"2872451762\", \"9534205511\", \"6243981804\", \"3877338112\", \"6259501109\"]}], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 2623.69, \"payment_method_id\": \"paypal_2433177\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 15, "timestamp": "2025-06-05T14:04:27.535126" },
       {
         "role": "assistant",
-        "content": "I see from your order #W9502127 that you have:  \n• A robotic vacuum (item ID 6259501109) – $652.61  \n• A canister vacuum (item ID 2872451762) – $622.12  \n\nYou would like to exchange the robotic vacuum (6259501109) for the canister model (2872451762). That will trigger a refund of $30.49 back to your original PayPal payment method (paypal_2433177).  \n\nPlease confirm “yes” to proceed with this exchange request, or “no” if you’d like to make any changes.",
+        "content": "I see from your order #W9502127 that you have:  \n• A robotic vacuum (item ID 6259501109) \u2013 $652.61  \n• A canister vacuum (item ID 2872451762) \u2013 $622.12  \n\nYou would like to exchange the robotic vacuum (6259501109) for the canister model (2872451762). That will trigger a refund of $30.49 back to your original PayPal payment method (paypal_2433177).  \n\nPlease confirm “yes” to proceed with this exchange request, or “no” if you’d like to make any changes.",
         "tool_calls": null,
         "turn_idx": 16,
         "timestamp": "2025-06-05T14:04:37.033747",
@@ -268,7 +268,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I see from your order #W9502127 that you have:  \n• A robotic vacuum (item ID 6259501109) – $652.61  \n• A canister vacuum (item ID 2872451762) – $622.12  \n\nYou would like to exchange the robotic vacuum (6259501109) for the canister model (2872451762). That will trigger a refund of $30.49 back to your original PayPal payment method (paypal_2433177).  \n\nPlease confirm “yes” to proceed with this exchange request, or “no” if you’d like to make any changes.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I see from your order #W9502127 that you have:  \n• A robotic vacuum (item ID 6259501109) \u2013 $652.61  \n• A canister vacuum (item ID 2872451762) \u2013 $622.12  \n\nYou would like to exchange the robotic vacuum (6259501109) for the canister model (2872451762). That will trigger a refund of $30.49 back to your original PayPal payment method (paypal_2433177).  \n\nPlease confirm “yes” to proceed with this exchange request, or “no” if you’d like to make any changes.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -396,7 +396,7 @@
       },
       {
         "role": "assistant",
-        "content": "No problem at all—just send over the gift card’s payment-method ID whenever you have it, and I’ll finalize the exchange for you with the refund to that card.",
+        "content": "No problem at all\u2014just send over the gift card’s payment-method ID whenever you have it, and I’ll finalize the exchange for you with the refund to that card.",
         "tool_calls": null,
         "turn_idx": 26,
         "timestamp": "2025-06-05T14:05:03.663563",
@@ -405,7 +405,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "No problem at all—just send over the gift card’s payment-method ID whenever you have it, and I’ll finalize the exchange for you with the refund to that card.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "No problem at all\u2014just send over the gift card’s payment-method ID whenever you have it, and I’ll finalize the exchange for you with the refund to that card.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

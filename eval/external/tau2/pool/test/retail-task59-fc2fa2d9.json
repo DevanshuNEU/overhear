@@ -221,7 +221,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I want order #W2702727 cancelled if you can’t guarantee it’ll be processed within five days, and I want the full refund of $625.60 confirmed.\n\nFor order #W8268610, my new address is 1234 Elm St, Springfield, IL, 62701. Please update the shipping address to this new location and confirm that the order will be delivered there. Also, please confirm the total price for this order after the address change, just so I have it in writing.\n\nPlease handle both requests as efficiently as possible.",
+        "content": "Yes, that’s correct\u2014I want order #W2702727 cancelled if you can’t guarantee it’ll be processed within five days, and I want the full refund of $625.60 confirmed.\n\nFor order #W8268610, my new address is 1234 Elm St, Springfield, IL, 62701. Please update the shipping address to this new location and confirm that the order will be delivered there. Also, please confirm the total price for this order after the address change, just so I have it in writing.\n\nPlease handle both requests as efficiently as possible.",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-05T15:38:37.209778",
@@ -230,7 +230,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I want order #W2702727 cancelled if you can’t guarantee it’ll be processed within five days, and I want the full refund of $625.60 confirmed.\n\nFor order #W8268610, my new address is 1234 Elm St, Springfield, IL, 62701. Please update the shipping address to this new location and confirm that the order will be delivered there. Also, please confirm the total price for this order after the address change, just so I have it in writing.\n\nPlease handle both requests as efficiently as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I want order #W2702727 cancelled if you can’t guarantee it’ll be processed within five days, and I want the full refund of $625.60 confirmed.\n\nFor order #W8268610, my new address is 1234 Elm St, Springfield, IL, 62701. Please update the shipping address to this new location and confirm that the order will be delivered there. Also, please confirm the total price for this order after the address change, just so I have it in writing.\n\nPlease handle both requests as efficiently as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -291,7 +291,7 @@
       { "id": "call_0euaNK0bP0rUGlUEOApOYz7x", "role": "tool", "content": "{\"order_id\": \"#W8268610\", \"user_id\": \"yusuf_taylor_7149\", \"address\": {\"address1\": \"1234 Elm St\", \"address2\": \"\", \"city\": \"Springfield\", \"country\": \"USA\", \"state\": \"IL\", \"zip\": \"62701\"}, \"items\": [{\"name\": \"Desk Lamp\", \"product_id\": \"6817146515\", \"item_id\": \"9083642334\", \"price\": 164.28, \"options\": {\"color\": \"white\", \"brightness\": \"high\", \"power source\": \"USB\"}}], \"status\": \"pending\", \"fulfillments\": [], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 164.28, \"payment_method_id\": \"credit_card_3599838\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 20, "timestamp": "2025-06-05T15:38:45.884515" },
       {
         "role": "assistant",
-        "content": "Your requests have been completed:\n\n1. Order #W2702727 has been cancelled. A full refund of $625.60 will be processed to your Visa ending in 4012 within 5–7 business days.\n2. The shipping address for order #W8268610 has been updated to 1234 Elm St, Springfield, IL, 62701. The total price remains $164.28, and the order will be delivered to your new address.\n\nIf you need any further assistance, please let me know!",
+        "content": "Your requests have been completed:\n\n1. Order #W2702727 has been cancelled. A full refund of $625.60 will be processed to your Visa ending in 4012 within 5\u20137 business days.\n2. The shipping address for order #W8268610 has been updated to 1234 Elm St, Springfield, IL, 62701. The total price remains $164.28, and the order will be delivered to your new address.\n\nIf you need any further assistance, please let me know!",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-05T15:38:49.808905",
@@ -300,7 +300,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Your requests have been completed:\n\n1. Order #W2702727 has been cancelled. A full refund of $625.60 will be processed to your Visa ending in 4012 within 5–7 business days.\n2. The shipping address for order #W8268610 has been updated to 1234 Elm St, Springfield, IL, 62701. The total price remains $164.28, and the order will be delivered to your new address.\n\nIf you need any further assistance, please let me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Your requests have been completed:\n\n1. Order #W2702727 has been cancelled. A full refund of $625.60 will be processed to your Visa ending in 4012 within 5\u20137 business days.\n2. The shipping address for order #W8268610 has been updated to 1234 Elm St, Springfield, IL, 62701. The total price remains $164.28, and the order will be delivered to your new address.\n\nIf you need any further assistance, please let me know!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

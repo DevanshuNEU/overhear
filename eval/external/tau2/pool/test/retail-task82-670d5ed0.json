@@ -38,7 +38,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:03:12.007145", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hey there! So, I got a bit of a situation—I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?",
+        "content": "Hey there! So, I got a bit of a situation\u2014I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:03:17.432969",
@@ -47,7 +47,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hey there! So, I got a bit of a situation—I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hey there! So, I got a bit of a situation\u2014I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -66,7 +66,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, I totally blanked on my email—sorry! But my name’s Chen Silva, and my zip code is 46281. I’m not sure about the order ID off the top of my head, but I can try to dig it up if you really need it. Is that enough to get started?",
+        "content": "Oh, I totally blanked on my email\u2014sorry! But my name’s Chen Silva, and my zip code is 46281. I’m not sure about the order ID off the top of my head, but I can try to dig it up if you really need it. Is that enough to get started?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:03:23.558142",
@@ -75,7 +75,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, I totally blanked on my email—sorry! But my name’s Chen Silva, and my zip code is 46281. I’m not sure about the order ID off the top of my head, but I can try to dig it up if you really need it. Is that enough to get started?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, I totally blanked on my email\u2014sorry! But my name’s Chen Silva, and my zip code is 46281. I’m not sure about the order ID off the top of my head, but I can try to dig it up if you really need it. Is that enough to get started?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -206,7 +206,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s exactly right! I want to return the gold one from order #W9571698—the $989.70 tablet—and get the refund back on my credit card ending in 2732. I’ll keep the silver one from the other order. Thanks for sorting this out! What do I need to do next?",
+        "content": "Yes, that’s exactly right! I want to return the gold one from order #W9571698\u2014the $989.70 tablet\u2014and get the refund back on my credit card ending in 2732. I’ll keep the silver one from the other order. Thanks for sorting this out! What do I need to do next?",
         "tool_calls": null,
         "turn_idx": 16,
         "timestamp": "2025-06-06T14:03:46.467531",
@@ -215,7 +215,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s exactly right! I want to return the gold one from order #W9571698—the $989.70 tablet—and get the refund back on my credit card ending in 2732. I’ll keep the silver one from the other order. Thanks for sorting this out! What do I need to do next?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s exactly right! I want to return the gold one from order #W9571698\u2014the $989.70 tablet\u2014and get the refund back on my credit card ending in 2732. I’ll keep the silver one from the other order. Thanks for sorting this out! What do I need to do next?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -320,7 +320,7 @@
       },
       {
         "role": "user",
-        "content": "Yep, that’s right—return both tablets and refund everything to my gift card (gift_card_7250692). Let’s do it!",
+        "content": "Yep, that’s right\u2014return both tablets and refund everything to my gift card (gift_card_7250692). Let’s do it!",
         "tool_calls": null,
         "turn_idx": 24,
         "timestamp": "2025-06-06T14:04:18.084683",
@@ -329,7 +329,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yep, that’s right—return both tablets and refund everything to my gift card (gift_card_7250692). Let’s do it!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yep, that’s right\u2014return both tablets and refund everything to my gift card (gift_card_7250692). Let’s do it!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

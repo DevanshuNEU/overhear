@@ -50,7 +50,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:03:30.481499", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin—there’s scuffing and stuff. I’d really like a fresh pair, same kind and everything. Also, I got a jigsaw puzzle, but I think I want to swap it for one with a fancier design and, um, about 500 fewer pieces, but I still want it to be just as challenging. Can you help me out?",
+        "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin\u2014there’s scuffing and stuff. I’d really like a fresh pair, same kind and everything. Also, I got a jigsaw puzzle, but I think I want to swap it for one with a fancier design and, um, about 500 fewer pieces, but I still want it to be just as challenging. Can you help me out?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:03:33.775826",
@@ -59,7 +59,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin—there’s scuffing and stuff. I’d really like a fresh pair, same kind and everything. Also, I got a jigsaw puzzle, but I think I want to swap it for one with a fancier design and, um, about 500 fewer pieces, but I still want it to be just as challenging. Can you help me out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi there! I just got my order and, well, I’m a bit confused. The hiking boots I received look like someone already took them for a spin\u2014there’s scuffing and stuff. I’d really like a fresh pair, same kind and everything. Also, I got a jigsaw puzzle, but I think I want to swap it for one with a fancier design and, um, about 500 fewer pieces, but I still want it to be just as challenging. Can you help me out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -78,7 +78,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, I can’t remember which email I used—sorry, my inbox is a mess! But my name is Yara Ito and my zip code is 75284. Will that work?",
+        "content": "Oh, I can’t remember which email I used\u2014sorry, my inbox is a mess! But my name is Yara Ito and my zip code is 75284. Will that work?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:03:42.703626",
@@ -87,7 +87,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, I can’t remember which email I used—sorry, my inbox is a mess! But my name is Yara Ito and my zip code is 75284. Will that work?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, I can’t remember which email I used\u2014sorry, my inbox is a mess! But my name is Yara Ito and my zip code is 75284. Will that work?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -131,7 +131,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, I don’t have the order ID handy right now—my papers are all over the place! Is there another way you can find it? Maybe by the items or my info? I just got the package today, if that helps!",
+        "content": "Oh, I don’t have the order ID handy right now\u2014my papers are all over the place! Is there another way you can find it? Maybe by the items or my info? I just got the package today, if that helps!",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-06T14:03:51.173275",
@@ -140,7 +140,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, I don’t have the order ID handy right now—my papers are all over the place! Is there another way you can find it? Maybe by the items or my info? I just got the package today, if that helps!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, I don’t have the order ID handy right now\u2014my papers are all over the place! Is there another way you can find it? Maybe by the items or my info? I just got the package today, if that helps!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -234,7 +234,7 @@
       },
       {
         "role": "user",
-        "content": "For the boots, I just want the exact same pair—same size, color, everything—just, you know, actually new! As for the jigsaw, I’d love something with a really cool or fancy theme, like maybe a cityscape or art, but with about 500 fewer pieces than the one I got. I still want it to be tricky though! I’m not sure about item IDs, sorry—can you suggest some options?\n\nOh, and for payment stuff, I used my credit card for both orders, so just use that for any difference or refund, please!",
+        "content": "For the boots, I just want the exact same pair\u2014same size, color, everything\u2014just, you know, actually new! As for the jigsaw, I’d love something with a really cool or fancy theme, like maybe a cityscape or art, but with about 500 fewer pieces than the one I got. I still want it to be tricky though! I’m not sure about item IDs, sorry\u2014can you suggest some options?\n\nOh, and for payment stuff, I used my credit card for both orders, so just use that for any difference or refund, please!",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-06T14:04:15.998356",
@@ -243,7 +243,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "For the boots, I just want the exact same pair—same size, color, everything—just, you know, actually new! As for the jigsaw, I’d love something with a really cool or fancy theme, like maybe a cityscape or art, but with about 500 fewer pieces than the one I got. I still want it to be tricky though! I’m not sure about item IDs, sorry—can you suggest some options?\n\nOh, and for payment stuff, I used my credit card for both orders, so just use that for any difference or refund, please!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "For the boots, I just want the exact same pair\u2014same size, color, everything\u2014just, you know, actually new! As for the jigsaw, I’d love something with a really cool or fancy theme, like maybe a cityscape or art, but with about 500 fewer pieces than the one I got. I still want it to be tricky though! I’m not sure about item IDs, sorry\u2014can you suggest some options?\n\nOh, and for payment stuff, I used my credit card for both orders, so just use that for any difference or refund, please!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -312,7 +312,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for the options! I think I’ll go with the 500-piece art theme one that’s intermediate difficulty—so, item ID 4068787148. And yes, please use my credit card for any price changes.\n\nLet me know what happens next!",
+        "content": "Thanks for the options! I think I’ll go with the 500-piece art theme one that’s intermediate difficulty\u2014so, item ID 4068787148. And yes, please use my credit card for any price changes.\n\nLet me know what happens next!",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-06T14:04:28.182597",
@@ -321,7 +321,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for the options! I think I’ll go with the 500-piece art theme one that’s intermediate difficulty—so, item ID 4068787148. And yes, please use my credit card for any price changes.\n\nLet me know what happens next!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for the options! I think I’ll go with the 500-piece art theme one that’s intermediate difficulty\u2014so, item ID 4068787148. And yes, please use my credit card for any price changes.\n\nLet me know what happens next!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

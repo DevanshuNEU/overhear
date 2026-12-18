@@ -38,7 +38,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:34:06.260866", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hey there! So, I got a bit of a situation—I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?",
+        "content": "Hey there! So, I got a bit of a situation\u2014I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:34:08.275803",
@@ -47,7 +47,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hey there! So, I got a bit of a situation—I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hey there! So, I got a bit of a situation\u2014I ended up with two tablets from my order, but I only need one. I want to send back the pricier one and get my money back on my credit card. Can you help me sort this out?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -66,7 +66,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, shoot—I’m totally blanking on which email I used for this order. I’ve got way too many! Is there another way you can look me up? Maybe with my name or zip code? My name’s Chen Silva and my zip is 46281.",
+        "content": "Oh, shoot\u2014I’m totally blanking on which email I used for this order. I’ve got way too many! Is there another way you can look me up? Maybe with my name or zip code? My name’s Chen Silva and my zip is 46281.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:34:12.034892",
@@ -75,7 +75,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, shoot—I’m totally blanking on which email I used for this order. I’ve got way too many! Is there another way you can look me up? Maybe with my name or zip code? My name’s Chen Silva and my zip is 46281.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, shoot\u2014I’m totally blanking on which email I used for this order. I’ve got way too many! Is there another way you can look me up? Maybe with my name or zip code? My name’s Chen Silva and my zip is 46281.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -206,7 +206,7 @@
       },
       {
         "role": "user",
-        "content": "Ah, perfect! I want to return the gold one—the 128GB for $989.70. That’s the more expensive one, right? I’d like the refund to go back on my credit card, please.",
+        "content": "Ah, perfect! I want to return the gold one\u2014the 128GB for $989.70. That’s the more expensive one, right? I’d like the refund to go back on my credit card, please.",
         "tool_calls": null,
         "turn_idx": 16,
         "timestamp": "2025-06-05T15:34:23.936639",
@@ -215,7 +215,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Ah, perfect! I want to return the gold one—the 128GB for $989.70. That’s the more expensive one, right? I’d like the refund to go back on my credit card, please.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Ah, perfect! I want to return the gold one\u2014the 128GB for $989.70. That’s the more expensive one, right? I’d like the refund to go back on my credit card, please.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

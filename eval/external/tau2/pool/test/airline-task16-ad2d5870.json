@@ -71,7 +71,7 @@
       },
       {
         "role": "user",
-        "content": "Sure! My user ID is aarav_garcia_1177. I don’t have the reservation ID handy—can you look it up with my user ID?",
+        "content": "Sure! My user ID is aarav_garcia_1177. I don’t have the reservation ID handy\u2014can you look it up with my user ID?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T13:57:31.559884",
@@ -80,7 +80,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure! My user ID is aarav_garcia_1177. I don’t have the reservation ID handy—can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure! My user ID is aarav_garcia_1177. I don’t have the reservation ID handy\u2014can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -180,7 +180,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I want to change reservation M05KNL, which is the one-way flight from Atlanta to Philadelphia, to the cheapest economy flight available for May 24, 2024. Please keep the same passenger (Aarav Garcia) and keep it as a one-way trip.",
+        "content": "Yes, that’s correct\u2014I want to change reservation M05KNL, which is the one-way flight from Atlanta to Philadelphia, to the cheapest economy flight available for May 24, 2024. Please keep the same passenger (Aarav Garcia) and keep it as a one-way trip.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-06T13:57:59.377076",
@@ -189,7 +189,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I want to change reservation M05KNL, which is the one-way flight from Atlanta to Philadelphia, to the cheapest economy flight available for May 24, 2024. Please keep the same passenger (Aarav Garcia) and keep it as a one-way trip.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I want to change reservation M05KNL, which is the one-way flight from Atlanta to Philadelphia, to the cheapest economy flight available for May 24, 2024. Please keep the same passenger (Aarav Garcia) and keep it as a one-way trip.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -258,7 +258,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please go ahead and change my reservation M05KNL to the first option—the cheapest economy flights on May 24, 2024, from Atlanta to Philadelphia via LGA, for a total of $207. Keep the same passenger, Aarav Garcia. I’d like to keep the same baggage allowance as before. I’m happy with the original payment method for any refund or fare difference.",
+        "content": "Yes, please go ahead and change my reservation M05KNL to the first option\u2014the cheapest economy flights on May 24, 2024, from Atlanta to Philadelphia via LGA, for a total of $207. Keep the same passenger, Aarav Garcia. I’d like to keep the same baggage allowance as before. I’m happy with the original payment method for any refund or fare difference.",
         "tool_calls": null,
         "turn_idx": 18,
         "timestamp": "2025-06-06T13:58:19.667202",
@@ -267,7 +267,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please go ahead and change my reservation M05KNL to the first option—the cheapest economy flights on May 24, 2024, from Atlanta to Philadelphia via LGA, for a total of $207. Keep the same passenger, Aarav Garcia. I’d like to keep the same baggage allowance as before. I’m happy with the original payment method for any refund or fare difference.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please go ahead and change my reservation M05KNL to the first option\u2014the cheapest economy flights on May 24, 2024, from Atlanta to Philadelphia via LGA, for a total of $207. Keep the same passenger, Aarav Garcia. I’d like to keep the same baggage allowance as before. I’m happy with the original payment method for any refund or fare difference.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -323,7 +323,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for the info! Also, I have a pair of shoes in my order—can you check if there’s a more expensive version of those too? I want to make sure I upgrade everything, but I need the same size.",
+        "content": "Thanks for the info! Also, I have a pair of shoes in my order\u2014can you check if there’s a more expensive version of those too? I want to make sure I upgrade everything, but I need the same size.",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-05T14:29:47.053667",
@@ -332,7 +332,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for the info! Also, I have a pair of shoes in my order—can you check if there’s a more expensive version of those too? I want to make sure I upgrade everything, but I need the same size.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for the info! Also, I have a pair of shoes in my order\u2014can you check if there’s a more expensive version of those too? I want to make sure I upgrade everything, but I need the same size.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

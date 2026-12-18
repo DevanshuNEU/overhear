@@ -111,7 +111,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T16:34:55.389387", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi, I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers—just the class. Can you help me with this?",
+        "content": "Hi, I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers\u2014just the class. Can you help me with this?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T16:34:56.219406",
@@ -120,7 +120,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi, I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers—just the class. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi, I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers\u2014just the class. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -135,7 +135,7 @@
       },
       {
         "role": "user",
-        "content": "My user ID is omar_davis_3817. I’m not sure about the reservation IDs off the top of my head—can you look up all my current business class bookings under my account? I want to downgrade every single one of them.",
+        "content": "My user ID is omar_davis_3817. I’m not sure about the reservation IDs off the top of my head\u2014can you look up all my current business class bookings under my account? I want to downgrade every single one of them.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T16:34:59.789908",
@@ -144,7 +144,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "My user ID is omar_davis_3817. I’m not sure about the reservation IDs off the top of my head—can you look up all my current business class bookings under my account? I want to downgrade every single one of them.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "My user ID is omar_davis_3817. I’m not sure about the reservation IDs off the top of my head\u2014can you look up all my current business class bookings under my account? I want to downgrade every single one of them.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

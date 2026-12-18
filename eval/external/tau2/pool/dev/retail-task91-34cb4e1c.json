@@ -78,7 +78,7 @@
       },
       {
         "role": "user",
-        "content": "I actually don’t remember the email address I used, but my name is Mei Ahmed and my zip code is 78705. I’ll need to look up the order ID—can I give you that in a moment? Also, before we go further, I’d like to return a couple of other items from the same order too. Is that possible?",
+        "content": "I actually don’t remember the email address I used, but my name is Mei Ahmed and my zip code is 78705. I’ll need to look up the order ID\u2014can I give you that in a moment? Also, before we go further, I’d like to return a couple of other items from the same order too. Is that possible?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:02:03.107948",
@@ -87,7 +87,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I actually don’t remember the email address I used, but my name is Mei Ahmed and my zip code is 78705. I’ll need to look up the order ID—can I give you that in a moment? Also, before we go further, I’d like to return a couple of other items from the same order too. Is that possible?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I actually don’t remember the email address I used, but my name is Mei Ahmed and my zip code is 78705. I’ll need to look up the order ID\u2014can I give you that in a moment? Also, before we go further, I’d like to return a couple of other items from the same order too. Is that possible?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -399,7 +399,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for checking! Yes, I want to return both skateboards and the smart watch from this order. For the smart watch, I’d like to know if the same model is available online—if it is, I’d prefer to exchange it for a new one. If not, I’ll just return it for a refund to my credit card.\n\nAs for the e-reader, maybe it’s in one of my other recent orders. Could you check order #W3239882 to see if there’s an e-reader in that one?",
+        "content": "Thanks for checking! Yes, I want to return both skateboards and the smart watch from this order. For the smart watch, I’d like to know if the same model is available online\u2014if it is, I’d prefer to exchange it for a new one. If not, I’ll just return it for a refund to my credit card.\n\nAs for the e-reader, maybe it’s in one of my other recent orders. Could you check order #W3239882 to see if there’s an e-reader in that one?",
         "tool_calls": null,
         "turn_idx": 27,
         "timestamp": "2025-06-06T14:03:12.513022",
@@ -408,7 +408,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for checking! Yes, I want to return both skateboards and the smart watch from this order. For the smart watch, I’d like to know if the same model is available online—if it is, I’d prefer to exchange it for a new one. If not, I’ll just return it for a refund to my credit card.\n\nAs for the e-reader, maybe it’s in one of my other recent orders. Could you check order #W3239882 to see if there’s an e-reader in that one?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for checking! Yes, I want to return both skateboards and the smart watch from this order. For the smart watch, I’d like to know if the same model is available online\u2014if it is, I’d prefer to exchange it for a new one. If not, I’ll just return it for a refund to my credit card.\n\nAs for the e-reader, maybe it’s in one of my other recent orders. Could you check order #W3239882 to see if there’s an e-reader in that one?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

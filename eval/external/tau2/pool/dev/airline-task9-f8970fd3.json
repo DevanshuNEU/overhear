@@ -309,7 +309,7 @@
       { "id": "call_WjAnBJ1MEpwdVBiX6Ughvdov", "role": "tool", "content": "[]", "requestor": "assistant", "error": false, "turn_idx": 21, "timestamp": "2025-06-05T14:21:10.202256" },
       {
         "role": "assistant",
-        "content": "Your reservation NQNU5R has been successfully cancelled and the full refund of $6,178 will be processed to your original payment method within 5–7 business days.\n\nI also checked nonstop flights from JFK to MCO on 2024-05-23, and unfortunately none are available. Would you like to:\n\n1. Search for a nonstop flight on a different date?  \n2. Continue with your existing connection via ATL on 05/22?  \n3. Explore one-stop options on 05/23 instead?\n\nLet me know which you'd prefer!",
+        "content": "Your reservation NQNU5R has been successfully cancelled and the full refund of $6,178 will be processed to your original payment method within 5\u20137 business days.\n\nI also checked nonstop flights from JFK to MCO on 2024-05-23, and unfortunately none are available. Would you like to:\n\n1. Search for a nonstop flight on a different date?  \n2. Continue with your existing connection via ATL on 05/22?  \n3. Explore one-stop options on 05/23 instead?\n\nLet me know which you'd prefer!",
         "tool_calls": null,
         "turn_idx": 22,
         "timestamp": "2025-06-05T14:21:13.467253",
@@ -318,7 +318,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Your reservation NQNU5R has been successfully cancelled and the full refund of $6,178 will be processed to your original payment method within 5–7 business days.\n\nI also checked nonstop flights from JFK to MCO on 2024-05-23, and unfortunately none are available. Would you like to:\n\n1. Search for a nonstop flight on a different date?  \n2. Continue with your existing connection via ATL on 05/22?  \n3. Explore one-stop options on 05/23 instead?\n\nLet me know which you'd prefer!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Your reservation NQNU5R has been successfully cancelled and the full refund of $6,178 will be processed to your original payment method within 5\u20137 business days.\n\nI also checked nonstop flights from JFK to MCO on 2024-05-23, and unfortunately none are available. Would you like to:\n\n1. Search for a nonstop flight on a different date?  \n2. Continue with your existing connection via ATL on 05/22?  \n3. Explore one-stop options on 05/23 instead?\n\nLet me know which you'd prefer!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

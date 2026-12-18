@@ -97,7 +97,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I’d be happy to help with your exchange. To get started, could you please provide the email address associated with your account or order so I can verify your identity and locate your order?",
+        "content": "Sure\u2014 I’d be happy to help with your exchange. To get started, could you please provide the email address associated with your account or order so I can verify your identity and locate your order?",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:13:40.348853",
@@ -106,7 +106,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I’d be happy to help with your exchange. To get started, could you please provide the email address associated with your account or order so I can verify your identity and locate your order?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I’d be happy to help with your exchange. To get started, could you please provide the email address associated with your account or order so I can verify your identity and locate your order?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -384,7 +384,7 @@
       { "id": "call_HF6mwTe5IrCQTtF3kyIPGfb3", "role": "tool", "content": "{\"order_id\": \"#W3470184\", \"user_id\": \"aarav_anderson_8794\", \"address\": {\"address1\": \"931 Maple Drive\", \"address2\": \"Suite 985\", \"city\": \"Philadelphia\", \"country\": \"USA\", \"state\": \"PA\", \"zip\": \"19031\"}, \"items\": [{\"name\": \"Wireless Earbuds\", \"product_id\": \"9924732112\", \"item_id\": \"6452271382\", \"price\": 258.84, \"options\": {\"color\": \"blue\", \"battery life\": \"4 hours\", \"water resistance\": \"IPX4\"}}, {\"name\": \"Water Bottle\", \"product_id\": \"8310926033\", \"item_id\": \"2366567022\", \"price\": 54.04, \"options\": {\"capacity\": \"1000ml\", \"material\": \"stainless steel\", \"color\": \"blue\"}}, {\"name\": \"Wireless Earbuds\", \"product_id\": \"9924732112\", \"item_id\": \"1646531091\", \"price\": 232.49, \"options\": {\"color\": \"blue\", \"battery life\": \"6 hours\", \"water resistance\": \"IPX4\"}}, {\"name\": \"Wireless Earbuds\", \"product_id\": \"9924732112\", \"item_id\": \"2757705742\", \"price\": 258.97, \"options\": {\"color\": \"blue\", \"battery life\": \"4 hours\", \"water resistance\": \"IPX7\"}}, {\"name\": \"Bookshelf\", \"product_id\": \"8600330539\", \"item_id\": \"1768466237\", \"price\": 549.84, \"options\": {\"material\": \"glass\", \"color\": \"black\", \"height\": \"3 ft\"}}], \"status\": \"delivered\", \"fulfillments\": [{\"tracking_id\": [\"326433164179\"], \"item_ids\": [\"6452271382\", \"2366567022\", \"1646531091\", \"2757705742\", \"1768466237\"]}], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 1354.18, \"payment_method_id\": \"gift_card_7245904\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 23, "timestamp": "2025-06-05T14:14:25.111384" },
       {
         "role": "assistant",
-        "content": "I’ve located order #W3470184, which is delivered and contains the following earbuds:\n\n • Item 2757705742 – Wireless Earbuds (IPX7) – $258.97  \n • Item 6452271382 – Wireless Earbuds (IPX4) – $258.84  \n • Item 1646531091 – Wireless Earbuds (IPX4) – $232.49  \n\nYou’d like to exchange the IPX7 earbuds (item 2757705742) for the cheapest earbud from this order, which is item 1646531091 (IPX4) at $232.49.\n\nPrice difference: $258.97 − $232.49 = $26.48 will be refunded to your gift card (gift_card_7245904) once the exchange is complete.\n\nDoes everything look correct? If so, please reply “yes” to confirm, and I will submit your exchange request. If not, let me know what needs to be adjusted.",
+        "content": "I’ve located order #W3470184, which is delivered and contains the following earbuds:\n\n • Item 2757705742 \u2013 Wireless Earbuds (IPX7) \u2013 $258.97  \n • Item 6452271382 \u2013 Wireless Earbuds (IPX4) \u2013 $258.84  \n • Item 1646531091 \u2013 Wireless Earbuds (IPX4) \u2013 $232.49  \n\nYou’d like to exchange the IPX7 earbuds (item 2757705742) for the cheapest earbud from this order, which is item 1646531091 (IPX4) at $232.49.\n\nPrice difference: $258.97 − $232.49 = $26.48 will be refunded to your gift card (gift_card_7245904) once the exchange is complete.\n\nDoes everything look correct? If so, please reply “yes” to confirm, and I will submit your exchange request. If not, let me know what needs to be adjusted.",
         "tool_calls": null,
         "turn_idx": 24,
         "timestamp": "2025-06-05T14:14:32.359254",
@@ -393,7 +393,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’ve located order #W3470184, which is delivered and contains the following earbuds:\n\n • Item 2757705742 – Wireless Earbuds (IPX7) – $258.97  \n • Item 6452271382 – Wireless Earbuds (IPX4) – $258.84  \n • Item 1646531091 – Wireless Earbuds (IPX4) – $232.49  \n\nYou’d like to exchange the IPX7 earbuds (item 2757705742) for the cheapest earbud from this order, which is item 1646531091 (IPX4) at $232.49.\n\nPrice difference: $258.97 − $232.49 = $26.48 will be refunded to your gift card (gift_card_7245904) once the exchange is complete.\n\nDoes everything look correct? If so, please reply “yes” to confirm, and I will submit your exchange request. If not, let me know what needs to be adjusted.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’ve located order #W3470184, which is delivered and contains the following earbuds:\n\n • Item 2757705742 \u2013 Wireless Earbuds (IPX7) \u2013 $258.97  \n • Item 6452271382 \u2013 Wireless Earbuds (IPX4) \u2013 $258.84  \n • Item 1646531091 \u2013 Wireless Earbuds (IPX4) \u2013 $232.49  \n\nYou’d like to exchange the IPX7 earbuds (item 2757705742) for the cheapest earbud from this order, which is item 1646531091 (IPX4) at $232.49.\n\nPrice difference: $258.97 − $232.49 = $26.48 will be refunded to your gift card (gift_card_7245904) once the exchange is complete.\n\nDoes everything look correct? If so, please reply “yes” to confirm, and I will submit your exchange request. If not, let me know what needs to be adjusted.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -43,7 +43,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T14:23:54.897614", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi there! I need some help with an order I just placed. I realized I sent it to my son's address in Washington DC by mistake, and I also want to make a couple of changes to the items—specifically, the desk lamp color and the backpack details. Can you help me with that?",
+        "content": "Hi there! I need some help with an order I just placed. I realized I sent it to my son's address in Washington DC by mistake, and I also want to make a couple of changes to the items\u2014specifically, the desk lamp color and the backpack details. Can you help me with that?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T14:23:57.259246",
@@ -52,7 +52,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi there! I need some help with an order I just placed. I realized I sent it to my son's address in Washington DC by mistake, and I also want to make a couple of changes to the items—specifically, the desk lamp color and the backpack details. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi there! I need some help with an order I just placed. I realized I sent it to my son's address in Washington DC by mistake, and I also want to make a couple of changes to the items\u2014specifically, the desk lamp color and the backpack details. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

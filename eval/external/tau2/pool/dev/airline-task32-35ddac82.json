@@ -267,7 +267,7 @@
       },
       {
         "role": "user",
-        "content": "Thank you for checking. I’d actually be willing to upgrade to regular economy if that would make it possible to change my flight, since I know basic economy is usually more restrictive. Also, I’d like to keep the same passengers—myself, Olivia Santos, and Lei Johansson. \n\nCould you let me know what the price difference would be for the change? I’d prefer not to spend more than $100 if possible, and I’d like to use the same payment method as before.",
+        "content": "Thank you for checking. I’d actually be willing to upgrade to regular economy if that would make it possible to change my flight, since I know basic economy is usually more restrictive. Also, I’d like to keep the same passengers\u2014myself, Olivia Santos, and Lei Johansson. \n\nCould you let me know what the price difference would be for the change? I’d prefer not to spend more than $100 if possible, and I’d like to use the same payment method as before.",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-05T16:24:37.576528",
@@ -276,7 +276,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for checking. I’d actually be willing to upgrade to regular economy if that would make it possible to change my flight, since I know basic economy is usually more restrictive. Also, I’d like to keep the same passengers—myself, Olivia Santos, and Lei Johansson. \n\nCould you let me know what the price difference would be for the change? I’d prefer not to spend more than $100 if possible, and I’d like to use the same payment method as before.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for checking. I’d actually be willing to upgrade to regular economy if that would make it possible to change my flight, since I know basic economy is usually more restrictive. Also, I’d like to keep the same passengers\u2014myself, Olivia Santos, and Lei Johansson. \n\nCould you let me know what the price difference would be for the change? I’d prefer not to spend more than $100 if possible, and I’d like to use the same payment method as before.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

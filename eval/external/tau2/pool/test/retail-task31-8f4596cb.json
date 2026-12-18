@@ -453,7 +453,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, just leave the order as it is. I don’t want to cancel both. \n\nOne more thing—I want to return the sneaker I got. Can you help me with that?",
+        "content": "Yes, just leave the order as it is. I don’t want to cancel both. \n\nOne more thing\u2014I want to return the sneaker I got. Can you help me with that?",
         "tool_calls": null,
         "turn_idx": 31,
         "timestamp": "2025-06-05T15:42:34.667392",
@@ -462,7 +462,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, just leave the order as it is. I don’t want to cancel both. \n\nOne more thing—I want to return the sneaker I got. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, just leave the order as it is. I don’t want to cancel both. \n\nOne more thing\u2014I want to return the sneaker I got. Can you help me with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

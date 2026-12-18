@@ -56,7 +56,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:43:50.516628", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hey there! I could use a hand with an order I placed recently. My work-from-home dreams just got crushed—turns out, I’ll be back in the office soon (so much for working in pajamas, right?). I ordered some home office stuff and hiking gear, but now I only need the hiking items. Can you help me figure out how to return or cancel just the office items? And, uh, I can’t quite remember what those were…",
+        "content": "Hey there! I could use a hand with an order I placed recently. My work-from-home dreams just got crushed\u2014turns out, I’ll be back in the office soon (so much for working in pajamas, right?). I ordered some home office stuff and hiking gear, but now I only need the hiking items. Can you help me figure out how to return or cancel just the office items? And, uh, I can’t quite remember what those were…",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:43:52.872359",
@@ -65,7 +65,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hey there! I could use a hand with an order I placed recently. My work-from-home dreams just got crushed—turns out, I’ll be back in the office soon (so much for working in pajamas, right?). I ordered some home office stuff and hiking gear, but now I only need the hiking items. Can you help me figure out how to return or cancel just the office items? And, uh, I can’t quite remember what those were…", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hey there! I could use a hand with an order I placed recently. My work-from-home dreams just got crushed\u2014turns out, I’ll be back in the office soon (so much for working in pajamas, right?). I ordered some home office stuff and hiking gear, but now I only need the hiking items. Can you help me figure out how to return or cancel just the office items? And, uh, I can’t quite remember what those were…", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -80,7 +80,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, that’s a bit awkward—I actually don’t have an email tied to my account. Is there another way you can look me up? Maybe with my name or address? I’m Noah Patel, and I live in NYC, zip code 10108.",
+        "content": "Oh, that’s a bit awkward\u2014I actually don’t have an email tied to my account. Is there another way you can look me up? Maybe with my name or address? I’m Noah Patel, and I live in NYC, zip code 10108.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:43:55.768662",
@@ -89,7 +89,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, that’s a bit awkward—I actually don’t have an email tied to my account. Is there another way you can look me up? Maybe with my name or address? I’m Noah Patel, and I live in NYC, zip code 10108.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, that’s a bit awkward\u2014I actually don’t have an email tied to my account. Is there another way you can look me up? Maybe with my name or address? I’m Noah Patel, and I live in NYC, zip code 10108.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -224,7 +224,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that sounds perfect! Please go ahead and cancel the office items—the keyboard, headphones, and chair. I’ll keep the hiking gear, because if I can’t work from the woods, I can at least hike through them, right?\n\nAlso, could you let me know the total amount I’ll get back for those canceled items? And I’d like the refund to go back to my original payment method, if possible.",
+        "content": "Yes, that sounds perfect! Please go ahead and cancel the office items\u2014the keyboard, headphones, and chair. I’ll keep the hiking gear, because if I can’t work from the woods, I can at least hike through them, right?\n\nAlso, could you let me know the total amount I’ll get back for those canceled items? And I’d like the refund to go back to my original payment method, if possible.",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-05T15:44:17.001987",
@@ -233,7 +233,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that sounds perfect! Please go ahead and cancel the office items—the keyboard, headphones, and chair. I’ll keep the hiking gear, because if I can’t work from the woods, I can at least hike through them, right?\n\nAlso, could you let me know the total amount I’ll get back for those canceled items? And I’d like the refund to go back to my original payment method, if possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that sounds perfect! Please go ahead and cancel the office items\u2014the keyboard, headphones, and chair. I’ll keep the hiking gear, because if I can’t work from the woods, I can at least hike through them, right?\n\nAlso, could you let me know the total amount I’ll get back for those canceled items? And I’d like the refund to go back to my original payment method, if possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -248,7 +248,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s exactly what I want—please go ahead and make those changes! And thanks for breaking down the refund amount (I’ll try not to spend it all on trail mix). Let me know if you need anything else from me to get this sorted.",
+        "content": "Yes, that’s exactly what I want\u2014please go ahead and make those changes! And thanks for breaking down the refund amount (I’ll try not to spend it all on trail mix). Let me know if you need anything else from me to get this sorted.",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-05T15:44:24.177020",
@@ -257,7 +257,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s exactly what I want—please go ahead and make those changes! And thanks for breaking down the refund amount (I’ll try not to spend it all on trail mix). Let me know if you need anything else from me to get this sorted.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s exactly what I want\u2014please go ahead and make those changes! And thanks for breaking down the refund amount (I’ll try not to spend it all on trail mix). Let me know if you need anything else from me to get this sorted.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -325,7 +325,7 @@
       },
       {
         "role": "user",
-        "content": "Ah, bummer! I was hoping to keep my hiking dreams alive, but I get it—sometimes systems are more stubborn than a squirrel with a granola bar. Thanks for sorting out the refund, though!\n\nYes, could you please send me the info on how to reorder the helmet and boots? I want to make sure I don’t end up hiking barefoot or helmetless in the wilds of Central Park.",
+        "content": "Ah, bummer! I was hoping to keep my hiking dreams alive, but I get it\u2014sometimes systems are more stubborn than a squirrel with a granola bar. Thanks for sorting out the refund, though!\n\nYes, could you please send me the info on how to reorder the helmet and boots? I want to make sure I don’t end up hiking barefoot or helmetless in the wilds of Central Park.",
         "tool_calls": null,
         "turn_idx": 23,
         "timestamp": "2025-06-05T15:44:41.146208",
@@ -334,7 +334,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Ah, bummer! I was hoping to keep my hiking dreams alive, but I get it—sometimes systems are more stubborn than a squirrel with a granola bar. Thanks for sorting out the refund, though!\n\nYes, could you please send me the info on how to reorder the helmet and boots? I want to make sure I don’t end up hiking barefoot or helmetless in the wilds of Central Park.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Ah, bummer! I was hoping to keep my hiking dreams alive, but I get it\u2014sometimes systems are more stubborn than a squirrel with a granola bar. Thanks for sorting out the refund, though!\n\nYes, could you please send me the info on how to reorder the helmet and boots? I want to make sure I don’t end up hiking barefoot or helmetless in the wilds of Central Park.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -349,7 +349,7 @@
       },
       {
         "role": "user",
-        "content": "That’s super helpful, thank you! I’ll hop online and place the order—hopefully my hiking boots arrive before my sense of adventure runs out. Appreciate your help with all this, and for making the process less stressful (and more squirrel-themed). I’m all set for now!",
+        "content": "That’s super helpful, thank you! I’ll hop online and place the order\u2014hopefully my hiking boots arrive before my sense of adventure runs out. Appreciate your help with all this, and for making the process less stressful (and more squirrel-themed). I’m all set for now!",
         "tool_calls": null,
         "turn_idx": 25,
         "timestamp": "2025-06-05T15:44:49.974993",
@@ -358,7 +358,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "That’s super helpful, thank you! I’ll hop online and place the order—hopefully my hiking boots arrive before my sense of adventure runs out. Appreciate your help with all this, and for making the process less stressful (and more squirrel-themed). I’m all set for now!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "That’s super helpful, thank you! I’ll hop online and place the order\u2014hopefully my hiking boots arrive before my sense of adventure runs out. Appreciate your help with all this, and for making the process less stressful (and more squirrel-themed). I’m all set for now!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

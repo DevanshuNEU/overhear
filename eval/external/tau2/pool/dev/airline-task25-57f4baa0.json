@@ -146,7 +146,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please book the exact same flights for Ivan Smith, just for him alone—no additional passengers. He won’t need any bags or insurance.\n\nFor payment, I’d like to use my certificate. But before confirming, could you let me know how much of my certificate balance will be left after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.",
+        "content": "Yes, please book the exact same flights for Ivan Smith, just for him alone\u2014no additional passengers. He won’t need any bags or insurance.\n\nFor payment, I’d like to use my certificate. But before confirming, could you let me know how much of my certificate balance will be left after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-05T16:46:52.004925",
@@ -155,7 +155,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please book the exact same flights for Ivan Smith, just for him alone—no additional passengers. He won’t need any bags or insurance.\n\nFor payment, I’d like to use my certificate. But before confirming, could you let me know how much of my certificate balance will be left after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please book the exact same flights for Ivan Smith, just for him alone\u2014no additional passengers. He won’t need any bags or insurance.\n\nFor payment, I’d like to use my certificate. But before confirming, could you let me know how much of my certificate balance will be left after this booking? If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -218,7 +218,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—please go ahead and make the booking for Ivan Smith with those details and payment methods. Thank you!",
+        "content": "Yes, that’s correct\u2014please go ahead and make the booking for Ivan Smith with those details and payment methods. Thank you!",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-05T16:47:09.154962",
@@ -227,7 +227,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—please go ahead and make the booking for Ivan Smith with those details and payment methods. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014please go ahead and make the booking for Ivan Smith with those details and payment methods. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -98,7 +98,7 @@
       },
       {
         "role": "user",
-        "content": "I don’t have a strong preference for the airport—whichever has the best option is fine. My user ID is mia_li_3668.",
+        "content": "I don’t have a strong preference for the airport\u2014whichever has the best option is fine. My user ID is mia_li_3668.",
         "tool_calls": null,
         "turn_idx": 5,
         "timestamp": "2025-06-05T16:10:01.620958",
@@ -107,7 +107,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I don’t have a strong preference for the airport—whichever has the best option is fine. My user ID is mia_li_3668.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I don’t have a strong preference for the airport\u2014whichever has the best option is fine. My user ID is mia_li_3668.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

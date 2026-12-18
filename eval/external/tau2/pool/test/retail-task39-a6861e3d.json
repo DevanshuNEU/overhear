@@ -51,7 +51,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:04:08.053756", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hey there! I hope you’re ready for a little fun, because I’m here to update my address and maybe crack a smile or two. I just moved from the land of alligators (Florida) to the land of cacti (Phoenix), and I need to update my address on my account. Also, I’m on a quest for the cheapest t-shirt you’ve got—my wardrobe needs a little desert flair! Oh, and if possible, I’d love to order it right here with you. \n\nLet me know what info you need—just don’t ask for my email, because my memory is like a goldfish on vacation!",
+        "content": "Hey there! I hope you’re ready for a little fun, because I’m here to update my address and maybe crack a smile or two. I just moved from the land of alligators (Florida) to the land of cacti (Phoenix), and I need to update my address on my account. Also, I’m on a quest for the cheapest t-shirt you’ve got\u2014my wardrobe needs a little desert flair! Oh, and if possible, I’d love to order it right here with you. \n\nLet me know what info you need\u2014just don’t ask for my email, because my memory is like a goldfish on vacation!",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:04:11.842335",
@@ -60,7 +60,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hey there! I hope you’re ready for a little fun, because I’m here to update my address and maybe crack a smile or two. I just moved from the land of alligators (Florida) to the land of cacti (Phoenix), and I need to update my address on my account. Also, I’m on a quest for the cheapest t-shirt you’ve got—my wardrobe needs a little desert flair! Oh, and if possible, I’d love to order it right here with you. \n\nLet me know what info you need—just don’t ask for my email, because my memory is like a goldfish on vacation!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hey there! I hope you’re ready for a little fun, because I’m here to update my address and maybe crack a smile or two. I just moved from the land of alligators (Florida) to the land of cacti (Phoenix), and I need to update my address on my account. Also, I’m on a quest for the cheapest t-shirt you’ve got\u2014my wardrobe needs a little desert flair! Oh, and if possible, I’d love to order it right here with you. \n\nLet me know what info you need\u2014just don’t ask for my email, because my memory is like a goldfish on vacation!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -79,7 +79,7 @@
       },
       {
         "role": "user",
-        "content": "Absolutely! My name is Fatima Taylor, and my zip code is 32169. (That’s my old Florida zip—where the humidity is higher than my grocery bill!) \n\nLet me know if you need anything else to find my account. And hey, why did the t-shirt go to therapy? Because it had too many issues!",
+        "content": "Absolutely! My name is Fatima Taylor, and my zip code is 32169. (That’s my old Florida zip\u2014where the humidity is higher than my grocery bill!) \n\nLet me know if you need anything else to find my account. And hey, why did the t-shirt go to therapy? Because it had too many issues!",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:04:18.232416",
@@ -88,7 +88,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Absolutely! My name is Fatima Taylor, and my zip code is 32169. (That’s my old Florida zip—where the humidity is higher than my grocery bill!) \n\nLet me know if you need anything else to find my account. And hey, why did the t-shirt go to therapy? Because it had too many issues!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Absolutely! My name is Fatima Taylor, and my zip code is 32169. (That’s my old Florida zip\u2014where the humidity is higher than my grocery bill!) \n\nLet me know if you need anything else to find my account. And hey, why did the t-shirt go to therapy? Because it had too many issues!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -132,7 +132,7 @@
       },
       {
         "role": "user",
-        "content": "I’d love to help, but I’m a little shy about sharing my full address out loud. However, my new address should be in my most recent order—could you grab it from there? I promise it’s not a riddle, I just like to keep things mysterious! \n\nAnd speaking of mysteries, what do you call a t-shirt that can play the guitar? A rock tee! \n\nLet me know if you can pull my new address from my last order, and I’m excited to hear about those t-shirt deals!",
+        "content": "I’d love to help, but I’m a little shy about sharing my full address out loud. However, my new address should be in my most recent order\u2014could you grab it from there? I promise it’s not a riddle, I just like to keep things mysterious! \n\nAnd speaking of mysteries, what do you call a t-shirt that can play the guitar? A rock tee! \n\nLet me know if you can pull my new address from my last order, and I’m excited to hear about those t-shirt deals!",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-06T14:04:28.292812",
@@ -141,7 +141,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’d love to help, but I’m a little shy about sharing my full address out loud. However, my new address should be in my most recent order—could you grab it from there? I promise it’s not a riddle, I just like to keep things mysterious! \n\nAnd speaking of mysteries, what do you call a t-shirt that can play the guitar? A rock tee! \n\nLet me know if you can pull my new address from my last order, and I’m excited to hear about those t-shirt deals!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’d love to help, but I’m a little shy about sharing my full address out loud. However, my new address should be in my most recent order\u2014could you grab it from there? I promise it’s not a riddle, I just like to keep things mysterious! \n\nAnd speaking of mysteries, what do you call a t-shirt that can play the guitar? A rock tee! \n\nLet me know if you can pull my new address from my last order, and I’m excited to hear about those t-shirt deals!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -210,7 +210,7 @@
       },
       {
         "role": "user",
-        "content": "That’s the one! Please go ahead and update my address to 157 Oak Street, Suite 258, Phoenix, AZ, 85033, USA. You nailed it—faster than a tumbleweed in a dust storm!\n\nAnd while you’re searching for that bargain t-shirt, here’s a quick one: Why did the scarecrow get a t-shirt? Because he was outstanding in his field!\n\nLet me know when you find the cheapest tee, and if I can snag it right here with you!",
+        "content": "That’s the one! Please go ahead and update my address to 157 Oak Street, Suite 258, Phoenix, AZ, 85033, USA. You nailed it\u2014faster than a tumbleweed in a dust storm!\n\nAnd while you’re searching for that bargain t-shirt, here’s a quick one: Why did the scarecrow get a t-shirt? Because he was outstanding in his field!\n\nLet me know when you find the cheapest tee, and if I can snag it right here with you!",
         "tool_calls": null,
         "turn_idx": 13,
         "timestamp": "2025-06-06T14:04:45.767406",
@@ -219,7 +219,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "That’s the one! Please go ahead and update my address to 157 Oak Street, Suite 258, Phoenix, AZ, 85033, USA. You nailed it—faster than a tumbleweed in a dust storm!\n\nAnd while you’re searching for that bargain t-shirt, here’s a quick one: Why did the scarecrow get a t-shirt? Because he was outstanding in his field!\n\nLet me know when you find the cheapest tee, and if I can snag it right here with you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "That’s the one! Please go ahead and update my address to 157 Oak Street, Suite 258, Phoenix, AZ, 85033, USA. You nailed it\u2014faster than a tumbleweed in a dust storm!\n\nAnd while you’re searching for that bargain t-shirt, here’s a quick one: Why did the scarecrow get a t-shirt? Because he was outstanding in his field!\n\nLet me know when you find the cheapest tee, and if I can snag it right here with you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -313,7 +313,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for the update! I’ll take the red, size L, cotton, v-neck t-shirt for $46.66—my wardrobe could use a little more “red-dy” for action! \n\nFor payment, can you use the same method I used for my last order? (I promise my credit card isn’t maxed out from buying too many cactus souvenirs.)\n\nLet me know if you need anything else from me to place the order. And here’s a quick one: Why did the t-shirt get promoted? Because it was top drawer!",
+        "content": "Thanks for the update! I’ll take the red, size L, cotton, v-neck t-shirt for $46.66\u2014my wardrobe could use a little more “red-dy” for action! \n\nFor payment, can you use the same method I used for my last order? (I promise my credit card isn’t maxed out from buying too many cactus souvenirs.)\n\nLet me know if you need anything else from me to place the order. And here’s a quick one: Why did the t-shirt get promoted? Because it was top drawer!",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-06T14:05:06.342265",
@@ -322,7 +322,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for the update! I’ll take the red, size L, cotton, v-neck t-shirt for $46.66—my wardrobe could use a little more “red-dy” for action! \n\nFor payment, can you use the same method I used for my last order? (I promise my credit card isn’t maxed out from buying too many cactus souvenirs.)\n\nLet me know if you need anything else from me to place the order. And here’s a quick one: Why did the t-shirt get promoted? Because it was top drawer!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for the update! I’ll take the red, size L, cotton, v-neck t-shirt for $46.66\u2014my wardrobe could use a little more “red-dy” for action! \n\nFor payment, can you use the same method I used for my last order? (I promise my credit card isn’t maxed out from buying too many cactus souvenirs.)\n\nLet me know if you need anything else from me to place the order. And here’s a quick one: Why did the t-shirt get promoted? Because it was top drawer!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -341,7 +341,7 @@
       },
       {
         "role": "user",
-        "content": "Looks like I’ll need a human touch for this t-shirt quest! Yes, please transfer me to a human agent who can help me place the order. \n\nAnd before I go—why did the t-shirt cross the road? To get to the other style!\n\nThanks for your help so far!",
+        "content": "Looks like I’ll need a human touch for this t-shirt quest! Yes, please transfer me to a human agent who can help me place the order. \n\nAnd before I go\u2014why did the t-shirt cross the road? To get to the other style!\n\nThanks for your help so far!",
         "tool_calls": null,
         "turn_idx": 23,
         "timestamp": "2025-06-06T14:05:18.649907",
@@ -350,7 +350,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Looks like I’ll need a human touch for this t-shirt quest! Yes, please transfer me to a human agent who can help me place the order. \n\nAnd before I go—why did the t-shirt cross the road? To get to the other style!\n\nThanks for your help so far!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Looks like I’ll need a human touch for this t-shirt quest! Yes, please transfer me to a human agent who can help me place the order. \n\nAnd before I go\u2014why did the t-shirt cross the road? To get to the other style!\n\nThanks for your help so far!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

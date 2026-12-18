@@ -50,7 +50,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:00:36.869728", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi there! I need some help with a few exchanges and a cancellation from my recent orders. I’d like to exchange a bicycle for a larger frame size for my kid, and also swap out a jigsaw puzzle from the same order for one with the same difficulty but 1000 more pieces—preferably with an art theme instead of animals, if that’s possible. \n\nAdditionally, I want to exchange a camera I ordered for one with a slightly lower resolution, but I’d like to keep all the other features the same. For both exchanges, I’d prefer to use my Visa card for any payments or refunds.\n\nLastly, I need to cancel just the skateboard from one of my orders. Can you help me with all of this?",
+        "content": "Hi there! I need some help with a few exchanges and a cancellation from my recent orders. I’d like to exchange a bicycle for a larger frame size for my kid, and also swap out a jigsaw puzzle from the same order for one with the same difficulty but 1000 more pieces\u2014preferably with an art theme instead of animals, if that’s possible. \n\nAdditionally, I want to exchange a camera I ordered for one with a slightly lower resolution, but I’d like to keep all the other features the same. For both exchanges, I’d prefer to use my Visa card for any payments or refunds.\n\nLastly, I need to cancel just the skateboard from one of my orders. Can you help me with all of this?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:00:40.695063",
@@ -59,7 +59,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi there! I need some help with a few exchanges and a cancellation from my recent orders. I’d like to exchange a bicycle for a larger frame size for my kid, and also swap out a jigsaw puzzle from the same order for one with the same difficulty but 1000 more pieces—preferably with an art theme instead of animals, if that’s possible. \n\nAdditionally, I want to exchange a camera I ordered for one with a slightly lower resolution, but I’d like to keep all the other features the same. For both exchanges, I’d prefer to use my Visa card for any payments or refunds.\n\nLastly, I need to cancel just the skateboard from one of my orders. Can you help me with all of this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi there! I need some help with a few exchanges and a cancellation from my recent orders. I’d like to exchange a bicycle for a larger frame size for my kid, and also swap out a jigsaw puzzle from the same order for one with the same difficulty but 1000 more pieces\u2014preferably with an art theme instead of animals, if that’s possible. \n\nAdditionally, I want to exchange a camera I ordered for one with a slightly lower resolution, but I’d like to keep all the other features the same. For both exchanges, I’d prefer to use my Visa card for any payments or refunds.\n\nLastly, I need to cancel just the skateboard from one of my orders. Can you help me with all of this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -184,7 +184,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, I’ll do my best! The bicycle and the jigsaw puzzle were ordered together—I remember that because they were both for my kid’s birthday. The camera was in a separate order, and the skateboard was also ordered separately. \n\nIf you need more details, I think the jigsaw puzzle had an animal theme, and the camera was one of the higher resolution models, but I’d like to exchange it for a slightly lower resolution version with the same features. The skateboard is the only item I want to cancel from its order.\n\nLet me know if you need any more information to find the right orders!",
+        "content": "Sure, I’ll do my best! The bicycle and the jigsaw puzzle were ordered together\u2014I remember that because they were both for my kid’s birthday. The camera was in a separate order, and the skateboard was also ordered separately. \n\nIf you need more details, I think the jigsaw puzzle had an animal theme, and the camera was one of the higher resolution models, but I’d like to exchange it for a slightly lower resolution version with the same features. The skateboard is the only item I want to cancel from its order.\n\nLet me know if you need any more information to find the right orders!",
         "tool_calls": null,
         "turn_idx": 11,
         "timestamp": "2025-06-06T14:00:54.884559",
@@ -193,7 +193,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, I’ll do my best! The bicycle and the jigsaw puzzle were ordered together—I remember that because they were both for my kid’s birthday. The camera was in a separate order, and the skateboard was also ordered separately. \n\nIf you need more details, I think the jigsaw puzzle had an animal theme, and the camera was one of the higher resolution models, but I’d like to exchange it for a slightly lower resolution version with the same features. The skateboard is the only item I want to cancel from its order.\n\nLet me know if you need any more information to find the right orders!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, I’ll do my best! The bicycle and the jigsaw puzzle were ordered together\u2014I remember that because they were both for my kid’s birthday. The camera was in a separate order, and the skateboard was also ordered separately. \n\nIf you need more details, I think the jigsaw puzzle had an animal theme, and the camera was one of the higher resolution models, but I’d like to exchange it for a slightly lower resolution version with the same features. The skateboard is the only item I want to cancel from its order.\n\nLet me know if you need any more information to find the right orders!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

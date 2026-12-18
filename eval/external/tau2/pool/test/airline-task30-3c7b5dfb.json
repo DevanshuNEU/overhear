@@ -145,7 +145,7 @@
       { "id": "call_obxtQLOofsO0Ll6HajT8iUMH", "role": "tool", "content": "[{\"flight_number\": \"HAT175\", \"origin\": \"LAS\", \"destination\": \"IAH\", \"status\": \"available\", \"scheduled_departure_time_est\": \"17:00:00\", \"scheduled_arrival_time_est\": \"20:00:00\", \"date\": null, \"available_seats\": {\"basic_economy\": 10, \"economy\": 3, \"business\": 2}, \"prices\": {\"basic_economy\": 96, \"economy\": 155, \"business\": 203}}, {\"flight_number\": \"HAT266\", \"origin\": \"LAS\", \"destination\": \"IAH\", \"status\": \"available\", \"scheduled_departure_time_est\": \"13:00:00\", \"scheduled_arrival_time_est\": \"16:00:00\", \"date\": null, \"available_seats\": {\"basic_economy\": 8, \"economy\": 16, \"business\": 13}, \"prices\": {\"basic_economy\": 89, \"economy\": 146, \"business\": 373}}]", "requestor": "assistant", "error": false, "turn_idx": 7, "timestamp": "2025-06-05T14:21:03.877568" },
       {
         "role": "assistant",
-        "content": "I see two available nonstop options on your outbound date (2024-05-19) in economy:\n\n1) Flight HAT175, departs LAS 17:00 – IAH 20:00, fare $155  \n2) Flight HAT266, departs LAS 13:00 – IAH 16:00, fare $146  \n\nYour current outbound total is $353; with HAT175 your new outbound+return would be $155 + $184 = $339 (a $198 refund), or with HAT266 it’d be $146 + $184 = $330 (a $207 refund), refunded back to your gift card.\n\nRegarding the checked bag: our policy only allows adding bags after booking, not removing them, so I’m unable to remove it for a refund.\n\nWhich nonstop flight would you like to switch to? Once you pick, I’ll send you a confirmation summary for you to approve (please reply “yes” to proceed).",
+        "content": "I see two available nonstop options on your outbound date (2024-05-19) in economy:\n\n1) Flight HAT175, departs LAS 17:00 \u2013 IAH 20:00, fare $155  \n2) Flight HAT266, departs LAS 13:00 \u2013 IAH 16:00, fare $146  \n\nYour current outbound total is $353; with HAT175 your new outbound+return would be $155 + $184 = $339 (a $198 refund), or with HAT266 it’d be $146 + $184 = $330 (a $207 refund), refunded back to your gift card.\n\nRegarding the checked bag: our policy only allows adding bags after booking, not removing them, so I’m unable to remove it for a refund.\n\nWhich nonstop flight would you like to switch to? Once you pick, I’ll send you a confirmation summary for you to approve (please reply “yes” to proceed).",
         "tool_calls": null,
         "turn_idx": 8,
         "timestamp": "2025-06-05T14:21:19.440484",
@@ -154,12 +154,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I see two available nonstop options on your outbound date (2024-05-19) in economy:\n\n1) Flight HAT175, departs LAS 17:00 – IAH 20:00, fare $155  \n2) Flight HAT266, departs LAS 13:00 – IAH 16:00, fare $146  \n\nYour current outbound total is $353; with HAT175 your new outbound+return would be $155 + $184 = $339 (a $198 refund), or with HAT266 it’d be $146 + $184 = $330 (a $207 refund), refunded back to your gift card.\n\nRegarding the checked bag: our policy only allows adding bags after booking, not removing them, so I’m unable to remove it for a refund.\n\nWhich nonstop flight would you like to switch to? Once you pick, I’ll send you a confirmation summary for you to approve (please reply “yes” to proceed).", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I see two available nonstop options on your outbound date (2024-05-19) in economy:\n\n1) Flight HAT175, departs LAS 17:00 \u2013 IAH 20:00, fare $155  \n2) Flight HAT266, departs LAS 13:00 \u2013 IAH 16:00, fare $146  \n\nYour current outbound total is $353; with HAT175 your new outbound+return would be $155 + $184 = $339 (a $198 refund), or with HAT266 it’d be $146 + $184 = $330 (a $207 refund), refunded back to your gift card.\n\nRegarding the checked bag: our policy only allows adding bags after booking, not removing them, so I’m unable to remove it for a refund.\n\nWhich nonstop flight would you like to switch to? Once you pick, I’ll send you a confirmation summary for you to approve (please reply “yes” to proceed).", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "Thanks for explaining the options. I’ll go with Flight HAT266, departing at 13:00. And I understand about the checked bag—thanks for letting me know.\n\nPlease send me the confirmation summary for this change.",
+        "content": "Thanks for explaining the options. I’ll go with Flight HAT266, departing at 13:00. And I understand about the checked bag\u2014thanks for letting me know.\n\nPlease send me the confirmation summary for this change.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-05T14:21:20.450123",
@@ -168,7 +168,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for explaining the options. I’ll go with Flight HAT266, departing at 13:00. And I understand about the checked bag—thanks for letting me know.\n\nPlease send me the confirmation summary for this change.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for explaining the options. I’ll go with Flight HAT266, departing at 13:00. And I understand about the checked bag\u2014thanks for letting me know.\n\nPlease send me the confirmation summary for this change.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

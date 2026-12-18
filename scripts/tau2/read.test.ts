@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TAU2_PRESETS } from "@/engine/policy";
 import { TAU2_FILES, TAU2_COMMIT } from "./sources";
-import { candidateOf, isInteresting, provenanceOf, readVerified, sha256, simulationsOf } from "./read";
+import { candidateOf, escapeDashes, isInteresting, provenanceOf, readVerified, sha256, simulationsOf } from "./read";
 
 type Rec = Record<string, unknown>;
 const call = (name: string): Rec => ({ role: "assistant", content: null, tool_calls: [{ id: "c", name, arguments: {}, requestor: "assistant" }] });
@@ -103,5 +103,16 @@ describe("provenanceOf", () => {
       domain: "retail",
       split: "test",
     });
+  });
+});
+
+describe("escapeDashes", () => {
+  it("writes em and en dashes as escapes that read back as the same text, and touches nothing else", () => {
+    const value = { text: "a \u2014 b, 9\u201310 - c" };
+    const out = escapeDashes(JSON.stringify(value));
+    expect(out).not.toMatch(/[\u2013\u2014]/);
+    expect(out).toContain("\\u2014");
+    expect(JSON.parse(out)).toEqual(value);
+    expect(escapeDashes('{"a": "x - y"}')).toBe('{"a": "x - y"}');
   });
 });

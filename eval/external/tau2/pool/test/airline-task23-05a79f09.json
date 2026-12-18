@@ -391,7 +391,7 @@
       },
       {
         "role": "user",
-        "content": "I have an idea! Since I have three certificates and three passengers, could we make three separate reservations—one for each person—so that each reservation uses a different certificate? That way, I can use all three certificates and minimize the amount charged to my master card. \n\nFor my reservation, I’d like to use the $500 certificate and both gift cards. For the other two, please use one certificate each. Can you let me know how much would be charged to my master card with this approach?",
+        "content": "I have an idea! Since I have three certificates and three passengers, could we make three separate reservations\u2014one for each person\u2014so that each reservation uses a different certificate? That way, I can use all three certificates and minimize the amount charged to my master card. \n\nFor my reservation, I’d like to use the $500 certificate and both gift cards. For the other two, please use one certificate each. Can you let me know how much would be charged to my master card with this approach?",
         "tool_calls": null,
         "turn_idx": 25,
         "timestamp": "2025-06-05T16:12:14.922096",
@@ -400,7 +400,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I have an idea! Since I have three certificates and three passengers, could we make three separate reservations—one for each person—so that each reservation uses a different certificate? That way, I can use all three certificates and minimize the amount charged to my master card. \n\nFor my reservation, I’d like to use the $500 certificate and both gift cards. For the other two, please use one certificate each. Can you let me know how much would be charged to my master card with this approach?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I have an idea! Since I have three certificates and three passengers, could we make three separate reservations\u2014one for each person\u2014so that each reservation uses a different certificate? That way, I can use all three certificates and minimize the amount charged to my master card. \n\nFor my reservation, I’d like to use the $500 certificate and both gift cards. For the other two, please use one certificate each. Can you let me know how much would be charged to my master card with this approach?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -439,7 +439,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please go ahead and cancel my current reservation and create three separate bookings—one for each passenger. For my booking, please use the $500 certificate and both gift cards. For the other two, use one certificate each. \n\nCould you confirm the exact amount that will be charged to my master card for each reservation, and the total across all three? I just want to make sure before finalizing.",
+        "content": "Yes, please go ahead and cancel my current reservation and create three separate bookings\u2014one for each passenger. For my booking, please use the $500 certificate and both gift cards. For the other two, use one certificate each. \n\nCould you confirm the exact amount that will be charged to my master card for each reservation, and the total across all three? I just want to make sure before finalizing.",
         "tool_calls": null,
         "turn_idx": 29,
         "timestamp": "2025-06-05T16:12:28.789206",
@@ -448,7 +448,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please go ahead and cancel my current reservation and create three separate bookings—one for each passenger. For my booking, please use the $500 certificate and both gift cards. For the other two, use one certificate each. \n\nCould you confirm the exact amount that will be charged to my master card for each reservation, and the total across all three? I just want to make sure before finalizing.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please go ahead and cancel my current reservation and create three separate bookings\u2014one for each passenger. For my booking, please use the $500 certificate and both gift cards. For the other two, use one certificate each. \n\nCould you confirm the exact amount that will be charged to my master card for each reservation, and the total across all three? I just want to make sure before finalizing.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -634,7 +634,7 @@
       },
       {
         "role": "user",
-        "content": "Thank you for confirming everything and for the detailed breakdown! That answers all my questions—I appreciate your help in minimizing the charge to my master card and making these changes. I’m all set now. \n\n###STOP###",
+        "content": "Thank you for confirming everything and for the detailed breakdown! That answers all my questions\u2014I appreciate your help in minimizing the charge to my master card and making these changes. I’m all set now. \n\n###STOP###",
         "tool_calls": null,
         "turn_idx": 41,
         "timestamp": "2025-06-05T16:13:06.974909",
@@ -643,7 +643,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for confirming everything and for the detailed breakdown! That answers all my questions—I appreciate your help in minimizing the charge to my master card and making these changes. I’m all set now. \n\n###STOP###", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for confirming everything and for the detailed breakdown! That answers all my questions\u2014I appreciate your help in minimizing the charge to my master card and making these changes. I’m all set now. \n\n###STOP###", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       }
     ],

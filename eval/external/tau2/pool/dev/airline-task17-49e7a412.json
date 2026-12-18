@@ -87,7 +87,7 @@
       },
       {
         "role": "user",
-        "content": "Sure, my user ID is omar_rossi_1241. I don’t have the reservation ID handy—can you look it up with my user ID?",
+        "content": "Sure, my user ID is omar_rossi_1241. I don’t have the reservation ID handy\u2014can you look it up with my user ID?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T16:09:27.760740",
@@ -96,7 +96,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure, my user ID is omar_rossi_1241. I don’t have the reservation ID handy—can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure, my user ID is omar_rossi_1241. I don’t have the reservation ID handy\u2014can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

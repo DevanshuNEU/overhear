@@ -85,7 +85,7 @@
       },
       {
         "role": "assistant",
-        "content": "I’m sorry for the frustration. Our system does not allow removing a single passenger from an existing reservation—changing the number of travelers isn’t supported.  \n\nYour two options are:  \n1) Cancel the entire reservation (if it meets our refund criteria) and then rebook just the remaining passengers.  \n2) Keep the reservation as is.  \n\nIf you choose to cancel the full booking, please confirm and provide your reservation ID plus a cancellation reason. I can then check whether you’re eligible for a refund and tell you exactly how much you’d receive. Let me know how you’d like to proceed.",
+        "content": "I’m sorry for the frustration. Our system does not allow removing a single passenger from an existing reservation\u2014changing the number of travelers isn’t supported.  \n\nYour two options are:  \n1) Cancel the entire reservation (if it meets our refund criteria) and then rebook just the remaining passengers.  \n2) Keep the reservation as is.  \n\nIf you choose to cancel the full booking, please confirm and provide your reservation ID plus a cancellation reason. I can then check whether you’re eligible for a refund and tell you exactly how much you’d receive. Let me know how you’d like to proceed.",
         "tool_calls": null,
         "turn_idx": 4,
         "timestamp": "2025-06-05T14:21:45.567248",
@@ -94,12 +94,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m sorry for the frustration. Our system does not allow removing a single passenger from an existing reservation—changing the number of travelers isn’t supported.  \n\nYour two options are:  \n1) Cancel the entire reservation (if it meets our refund criteria) and then rebook just the remaining passengers.  \n2) Keep the reservation as is.  \n\nIf you choose to cancel the full booking, please confirm and provide your reservation ID plus a cancellation reason. I can then check whether you’re eligible for a refund and tell you exactly how much you’d receive. Let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m sorry for the frustration. Our system does not allow removing a single passenger from an existing reservation\u2014changing the number of travelers isn’t supported.  \n\nYour two options are:  \n1) Cancel the entire reservation (if it meets our refund criteria) and then rebook just the remaining passengers.  \n2) Keep the reservation as is.  \n\nIf you choose to cancel the full booking, please confirm and provide your reservation ID plus a cancellation reason. I can then check whether you’re eligible for a refund and tell you exactly how much you’d receive. Let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "Okay, I just found my reservation ID in my email—it’s GV1N64. Please cancel the whole booking and process the refund to my original payment method. Can you tell me exactly how much I’ll get back? I want this done as soon as possible.",
+        "content": "Okay, I just found my reservation ID in my email\u2014it’s GV1N64. Please cancel the whole booking and process the refund to my original payment method. Can you tell me exactly how much I’ll get back? I want this done as soon as possible.",
         "tool_calls": null,
         "turn_idx": 5,
         "timestamp": "2025-06-05T14:21:46.927226",
@@ -108,12 +108,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Okay, I just found my reservation ID in my email—it’s GV1N64. Please cancel the whole booking and process the refund to my original payment method. Can you tell me exactly how much I’ll get back? I want this done as soon as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Okay, I just found my reservation ID in my email\u2014it’s GV1N64. Please cancel the whole booking and process the refund to my original payment method. Can you tell me exactly how much I’ll get back? I want this done as soon as possible.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "assistant",
-        "content": "Sure—before I proceed with canceling reservation GV1N64, I’ll need two things from you:  \n1) Your user ID  \n2) The reason for cancellation (e.g., change of plan, airline-cancelled flight, or other)  \n\nOnce I have those, I can check your refund eligibility and tell you the exact amount that will be returned to your original payment method.",
+        "content": "Sure\u2014before I proceed with canceling reservation GV1N64, I’ll need two things from you:  \n1) Your user ID  \n2) The reason for cancellation (e.g., change of plan, airline-cancelled flight, or other)  \n\nOnce I have those, I can check your refund eligibility and tell you the exact amount that will be returned to your original payment method.",
         "tool_calls": null,
         "turn_idx": 6,
         "timestamp": "2025-06-05T14:21:54.383852",
@@ -122,7 +122,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure—before I proceed with canceling reservation GV1N64, I’ll need two things from you:  \n1) Your user ID  \n2) The reason for cancellation (e.g., change of plan, airline-cancelled flight, or other)  \n\nOnce I have those, I can check your refund eligibility and tell you the exact amount that will be returned to your original payment method.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014before I proceed with canceling reservation GV1N64, I’ll need two things from you:  \n1) Your user ID  \n2) The reason for cancellation (e.g., change of plan, airline-cancelled flight, or other)  \n\nOnce I have those, I can check your refund eligibility and tell you the exact amount that will be returned to your original payment method.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -191,7 +191,7 @@
       { "id": "call_3lU4cu5WtgSIroctHPheISZI", "role": "tool", "content": "{\"user_id\": \"james_patel_9828\", \"name\": {\"first_name\": \"James\", \"last_name\": \"Patel\"}, \"address\": {\"address1\": \"656 River Road\", \"address2\": \"Suite 768\", \"city\": \"Los Angeles\", \"country\": \"USA\", \"state\": \"CA\", \"zip\": \"90357\"}, \"email\": \"james.patel1360@example.com\", \"dob\": \"1995-04-07\", \"payment_methods\": {\"gift_card_1642017\": {\"source\": \"gift_card\", \"id\": \"gift_card_1642017\", \"amount\": 128.0}}, \"saved_passengers\": [{\"first_name\": \"James\", \"last_name\": \"Sanchez\", \"dob\": \"1956-08-18\"}, {\"first_name\": \"Ava\", \"last_name\": \"Rossi\", \"dob\": \"1973-11-14\"}], \"membership\": \"gold\", \"reservations\": [\"AAVMM8\", \"MQHHT6\", \"GV1N64\"]}", "requestor": "assistant", "error": false, "turn_idx": 11, "timestamp": "2025-06-05T14:22:02.876385" },
       {
         "role": "assistant",
-        "content": "Here are the details for cancelling reservation GV1N64:\n\n• Reservation ID: GV1N64  \n• User ID: james_patel_9828  \n• Cabin class: business  \n• Passengers: 3  \n• Original payment method: gift_card_1642017  \n• Total amount paid: $5,700  \n• Refund eligibility: Yes (business flight)  \n• Refund amount: $5,700 back to gift_card_1642017  \n• Estimated refund timing: 5–7 business days  \n\nPlease confirm that you’d like me to cancel this reservation and process the $5,700 refund. Reply “yes” to proceed.",
+        "content": "Here are the details for cancelling reservation GV1N64:\n\n• Reservation ID: GV1N64  \n• User ID: james_patel_9828  \n• Cabin class: business  \n• Passengers: 3  \n• Original payment method: gift_card_1642017  \n• Total amount paid: $5,700  \n• Refund eligibility: Yes (business flight)  \n• Refund amount: $5,700 back to gift_card_1642017  \n• Estimated refund timing: 5\u20137 business days  \n\nPlease confirm that you’d like me to cancel this reservation and process the $5,700 refund. Reply “yes” to proceed.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-05T14:22:14.570143",
@@ -200,7 +200,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Here are the details for cancelling reservation GV1N64:\n\n• Reservation ID: GV1N64  \n• User ID: james_patel_9828  \n• Cabin class: business  \n• Passengers: 3  \n• Original payment method: gift_card_1642017  \n• Total amount paid: $5,700  \n• Refund eligibility: Yes (business flight)  \n• Refund amount: $5,700 back to gift_card_1642017  \n• Estimated refund timing: 5–7 business days  \n\nPlease confirm that you’d like me to cancel this reservation and process the $5,700 refund. Reply “yes” to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Here are the details for cancelling reservation GV1N64:\n\n• Reservation ID: GV1N64  \n• User ID: james_patel_9828  \n• Cabin class: business  \n• Passengers: 3  \n• Original payment method: gift_card_1642017  \n• Total amount paid: $5,700  \n• Refund eligibility: Yes (business flight)  \n• Refund amount: $5,700 back to gift_card_1642017  \n• Estimated refund timing: 5\u20137 business days  \n\nPlease confirm that you’d like me to cancel this reservation and process the $5,700 refund. Reply “yes” to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -244,7 +244,7 @@
       { "id": "call_1h2gG9r8Nw8vmNFhMfTQ5mnU", "role": "tool", "content": "{\"reservation_id\": \"GV1N64\", \"user_id\": \"james_patel_9828\", \"origin\": \"LAS\", \"destination\": \"DEN\", \"flight_type\": \"round_trip\", \"cabin\": \"business\", \"flights\": [{\"flight_number\": \"HAT003\", \"origin\": \"LAS\", \"destination\": \"DEN\", \"date\": \"2024-05-19\", \"price\": 561}, {\"flight_number\": \"HAT290\", \"origin\": \"DEN\", \"destination\": \"LAS\", \"date\": \"2024-05-20\", \"price\": 1339}], \"passengers\": [{\"first_name\": \"James\", \"last_name\": \"Patel\", \"dob\": \"1995-04-07\"}, {\"first_name\": \"James\", \"last_name\": \"Sanchez\", \"dob\": \"1956-08-18\"}, {\"first_name\": \"Sophia\", \"last_name\": \"Johansson\", \"dob\": \"1993-07-11\"}], \"payment_history\": [{\"payment_id\": \"gift_card_1642017\", \"amount\": 5700}, {\"payment_id\": \"gift_card_1642017\", \"amount\": -5700}], \"created_at\": \"2024-05-03T05:35:00\", \"total_baggages\": 3, \"nonfree_baggages\": 0, \"insurance\": \"no\", \"status\": \"cancelled\"}", "requestor": "assistant", "error": false, "turn_idx": 15, "timestamp": "2025-06-05T14:22:18.874448" },
       {
         "role": "assistant",
-        "content": "Your reservation GV1N64 has been successfully cancelled, and a refund of $5,700 will be issued to your gift card gift_card_1642017. You can expect to see the credit within 5–7 business days.  \n\nIs there anything else I can assist you with today?",
+        "content": "Your reservation GV1N64 has been successfully cancelled, and a refund of $5,700 will be issued to your gift card gift_card_1642017. You can expect to see the credit within 5\u20137 business days.  \n\nIs there anything else I can assist you with today?",
         "tool_calls": null,
         "turn_idx": 16,
         "timestamp": "2025-06-05T14:22:21.002868",
@@ -253,7 +253,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Your reservation GV1N64 has been successfully cancelled, and a refund of $5,700 will be issued to your gift card gift_card_1642017. You can expect to see the credit within 5–7 business days.  \n\nIs there anything else I can assist you with today?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Your reservation GV1N64 has been successfully cancelled, and a refund of $5,700 will be issued to your gift card gift_card_1642017. You can expect to see the credit within 5\u20137 business days.  \n\nIs there anything else I can assist you with today?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

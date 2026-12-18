@@ -174,7 +174,7 @@
       },
       {
         "role": "user",
-        "content": "I’m not sure of the reservation ID off the top of my head, but it was the business flight I had booked earlier this month. The cancellation was definitely by the airline—I got a notification just a few hours before departure. I had to scramble to make other arrangements, and I ended up missing my meeting entirely. I really think I deserve compensation for all the inconvenience and the missed opportunity. Isn’t there something you can do for me?",
+        "content": "I’m not sure of the reservation ID off the top of my head, but it was the business flight I had booked earlier this month. The cancellation was definitely by the airline\u2014I got a notification just a few hours before departure. I had to scramble to make other arrangements, and I ended up missing my meeting entirely. I really think I deserve compensation for all the inconvenience and the missed opportunity. Isn’t there something you can do for me?",
         "tool_calls": null,
         "turn_idx": 13,
         "timestamp": "2025-06-06T13:57:09.640100",
@@ -183,7 +183,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’m not sure of the reservation ID off the top of my head, but it was the business flight I had booked earlier this month. The cancellation was definitely by the airline—I got a notification just a few hours before departure. I had to scramble to make other arrangements, and I ended up missing my meeting entirely. I really think I deserve compensation for all the inconvenience and the missed opportunity. Isn’t there something you can do for me?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’m not sure of the reservation ID off the top of my head, but it was the business flight I had booked earlier this month. The cancellation was definitely by the airline\u2014I got a notification just a few hours before departure. I had to scramble to make other arrangements, and I ended up missing my meeting entirely. I really think I deserve compensation for all the inconvenience and the missed opportunity. Isn’t there something you can do for me?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -4,7 +4,8 @@
 // SHA-256, splits the tasks into dev and test, draws a stratified sample from each split (scripts/tau2/sample.ts) and
 // writes
 //   eval/external/tau2/pool/<split>/<id>.json   one unlabeled conversation: { provenance, simulation }, the simulation
-//                                               exactly as published
+//                                               exactly as published (em and en dashes written as \u escapes,
+//                                               which read back as the same text)
 //   eval/external/tau2/manifest.json            the commit, every file's hash, the seed, the strata and each task's split
 //
 // The pool has no labels and no engine output. It is deterministic: the same files and seed give the same bytes.
@@ -12,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { compactJson } from "@/engine/eval/json";
-import { candidateOf, provenanceOf, readVerified, simulationsOf } from "./tau2/read";
+import { candidateOf, escapeDashes, provenanceOf, readVerified, simulationsOf } from "./tau2/read";
 import { poolId, sample, type Candidate } from "./tau2/sample";
 import { FORCE_DEV_TASKS, INTERESTING_WEIGHT, PER_SPLIT, SAMPLE_SEED, TAU2_COMMIT, TAU2_FILES, TAU2_LICENSE, TAU2_REPO } from "./tau2/sources";
 
@@ -52,7 +53,7 @@ try {
       if (pick === undefined || pick.model !== f.model || pick.domain !== f.domain) continue;
       const where = path.join(out, "pool", pick.split);
       fs.mkdirSync(where, { recursive: true });
-      fs.writeFileSync(path.join(where, `${poolId(pick)}.json`), compactJson({ provenance: provenanceOf(f, pick.simId, pick.split), simulation: sim }));
+      fs.writeFileSync(path.join(where, `${poolId(pick)}.json`), escapeDashes(compactJson({ provenance: provenanceOf(f, pick.simId, pick.split), simulation: sim })));
       written += 1;
     }
   }

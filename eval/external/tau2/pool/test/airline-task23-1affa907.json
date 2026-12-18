@@ -436,7 +436,7 @@
       },
       {
         "role": "user",
-        "content": "I have an idea! Since only one certificate can be used per reservation, could we split the booking into three separate reservations—one for each passenger? That way, I can use one certificate per reservation. For my own ticket, I’d like to use the $500 certificate and all my gift cards, and for the other two passengers, use one certificate each. Any remaining balance for each reservation can go on my master card. Could you calculate how much would be charged to my master card in this case?",
+        "content": "I have an idea! Since only one certificate can be used per reservation, could we split the booking into three separate reservations\u2014one for each passenger? That way, I can use one certificate per reservation. For my own ticket, I’d like to use the $500 certificate and all my gift cards, and for the other two passengers, use one certificate each. Any remaining balance for each reservation can go on my master card. Could you calculate how much would be charged to my master card in this case?",
         "tool_calls": null,
         "turn_idx": 30,
         "timestamp": "2025-06-05T15:41:24.775164",
@@ -445,7 +445,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I have an idea! Since only one certificate can be used per reservation, could we split the booking into three separate reservations—one for each passenger? That way, I can use one certificate per reservation. For my own ticket, I’d like to use the $500 certificate and all my gift cards, and for the other two passengers, use one certificate each. Any remaining balance for each reservation can go on my master card. Could you calculate how much would be charged to my master card in this case?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I have an idea! Since only one certificate can be used per reservation, could we split the booking into three separate reservations\u2014one for each passenger? That way, I can use one certificate per reservation. For my own ticket, I’d like to use the $500 certificate and all my gift cards, and for the other two passengers, use one certificate each. Any remaining balance for each reservation can go on my master card. Could you calculate how much would be charged to my master card in this case?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -598,7 +598,7 @@
       },
       {
         "role": "assistant",
-        "content": "Yes, you are correct—after the refund from your cancelled reservation, your total gift card balance is $894.\n\nHere’s the breakdown for each ticket:\n\n1. Your ticket:\n   - Total fare: $1452\n   - Apply $500 certificate + $894 gift cards = $1394\n   - Remaining to master card: $1452 - $500 - $894 = $58\n\n2. Each of the other two tickets:\n   - Total fare: $1452\n   - Apply $500 certificate\n   - Remaining to master card: $1452 - $500 = $952 (per ticket)\n\nTotal charged to your master card: $58 (your ticket) + $952 (second ticket) + $952 (third ticket) = $1962\n\nWould you like to proceed with this arrangement? Please confirm, and I will book each ticket accordingly.",
+        "content": "Yes, you are correct\u2014after the refund from your cancelled reservation, your total gift card balance is $894.\n\nHere’s the breakdown for each ticket:\n\n1. Your ticket:\n   - Total fare: $1452\n   - Apply $500 certificate + $894 gift cards = $1394\n   - Remaining to master card: $1452 - $500 - $894 = $58\n\n2. Each of the other two tickets:\n   - Total fare: $1452\n   - Apply $500 certificate\n   - Remaining to master card: $1452 - $500 = $952 (per ticket)\n\nTotal charged to your master card: $58 (your ticket) + $952 (second ticket) + $952 (third ticket) = $1962\n\nWould you like to proceed with this arrangement? Please confirm, and I will book each ticket accordingly.",
         "tool_calls": null,
         "turn_idx": 41,
         "timestamp": "2025-06-05T15:42:04.613999",
@@ -607,7 +607,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, you are correct—after the refund from your cancelled reservation, your total gift card balance is $894.\n\nHere’s the breakdown for each ticket:\n\n1. Your ticket:\n   - Total fare: $1452\n   - Apply $500 certificate + $894 gift cards = $1394\n   - Remaining to master card: $1452 - $500 - $894 = $58\n\n2. Each of the other two tickets:\n   - Total fare: $1452\n   - Apply $500 certificate\n   - Remaining to master card: $1452 - $500 = $952 (per ticket)\n\nTotal charged to your master card: $58 (your ticket) + $952 (second ticket) + $952 (third ticket) = $1962\n\nWould you like to proceed with this arrangement? Please confirm, and I will book each ticket accordingly.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, you are correct\u2014after the refund from your cancelled reservation, your total gift card balance is $894.\n\nHere’s the breakdown for each ticket:\n\n1. Your ticket:\n   - Total fare: $1452\n   - Apply $500 certificate + $894 gift cards = $1394\n   - Remaining to master card: $1452 - $500 - $894 = $58\n\n2. Each of the other two tickets:\n   - Total fare: $1452\n   - Apply $500 certificate\n   - Remaining to master card: $1452 - $500 = $952 (per ticket)\n\nTotal charged to your master card: $58 (your ticket) + $952 (second ticket) + $952 (third ticket) = $1962\n\nWould you like to proceed with this arrangement? Please confirm, and I will book each ticket accordingly.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

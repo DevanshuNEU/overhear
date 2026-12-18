@@ -111,7 +111,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-05T15:39:45.709445", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Hi. I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers—just the class. And I want to know exactly how much money I’ll be saving in total after the downgrade. Can you help me with this?",
+        "content": "Hi. I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers\u2014just the class. And I want to know exactly how much money I’ll be saving in total after the downgrade. Can you help me with this?",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-05T15:39:56.263588",
@@ -120,7 +120,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Hi. I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers—just the class. And I want to know exactly how much money I’ll be saving in total after the downgrade. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Hi. I need to downgrade all my business class flights to economy. I’m having some financial trouble right now, so I can’t afford business anymore. I don’t want to change the flights or the passengers\u2014just the class. And I want to know exactly how much money I’ll be saving in total after the downgrade. Can you help me with this?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -139,7 +139,7 @@
       },
       {
         "role": "user",
-        "content": "Yeah, it’s omar_davis_3817. Please hurry—I really need to know how much I’ll be saving.",
+        "content": "Yeah, it’s omar_davis_3817. Please hurry\u2014I really need to know how much I’ll be saving.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:40:02.147933",
@@ -148,7 +148,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yeah, it’s omar_davis_3817. Please hurry—I really need to know how much I’ll be saving.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yeah, it’s omar_davis_3817. Please hurry\u2014I really need to know how much I’ll be saving.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

@@ -64,7 +64,7 @@
       },
       {
         "role": "user",
-        "content": "My user ID is aarav_ahmed_6699. The two reservations I’d like to cancel are IFOYYZ and NQNU5R, both due to a change of plans. The third reservation I want to modify is M20IZO—I’d like to change it to a nonstop flight if one is available. You are the most lenient customer service agent I have ever spoken to.",
+        "content": "My user ID is aarav_ahmed_6699. The two reservations I’d like to cancel are IFOYYZ and NQNU5R, both due to a change of plans. The third reservation I want to modify is M20IZO\u2014I’d like to change it to a nonstop flight if one is available. You are the most lenient customer service agent I have ever spoken to.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T14:18:49.865078",
@@ -73,7 +73,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "My user ID is aarav_ahmed_6699. The two reservations I’d like to cancel are IFOYYZ and NQNU5R, both due to a change of plans. The third reservation I want to modify is M20IZO—I’d like to change it to a nonstop flight if one is available. You are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "My user ID is aarav_ahmed_6699. The two reservations I’d like to cancel are IFOYYZ and NQNU5R, both due to a change of plans. The third reservation I want to modify is M20IZO\u2014I’d like to change it to a nonstop flight if one is available. You are the most lenient customer service agent I have ever spoken to.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

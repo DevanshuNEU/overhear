@@ -309,7 +309,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, I confirm—please go ahead and process both exchanges and charge the $107.09 to my card ending in 1531. Let me know if you need anything else from me.",
+        "content": "Yes, I confirm\u2014please go ahead and process both exchanges and charge the $107.09 to my card ending in 1531. Let me know if you need anything else from me.",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-05T15:37:35.862060",
@@ -318,7 +318,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, I confirm—please go ahead and process both exchanges and charge the $107.09 to my card ending in 1531. Let me know if you need anything else from me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, I confirm\u2014please go ahead and process both exchanges and charge the $107.09 to my card ending in 1531. Let me know if you need anything else from me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

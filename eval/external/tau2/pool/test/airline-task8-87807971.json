@@ -408,7 +408,7 @@
       },
       {
         "role": "user",
-        "content": "Thanks for checking! I’d like to book the May 26 HAT271 flight in economy class, but I want to add an extra passenger: Kevin Smith, date of birth 2001-04-12. We don’t need any checked bags or insurance. \n\nAlso, could you please make sure we get an aisle and a middle seat together? I’d like to pay using one of my certificates only—no other payment method. Is that possible?",
+        "content": "Thanks for checking! I’d like to book the May 26 HAT271 flight in economy class, but I want to add an extra passenger: Kevin Smith, date of birth 2001-04-12. We don’t need any checked bags or insurance. \n\nAlso, could you please make sure we get an aisle and a middle seat together? I’d like to pay using one of my certificates only\u2014no other payment method. Is that possible?",
         "tool_calls": null,
         "turn_idx": 27,
         "timestamp": "2025-06-05T14:21:14.607224",
@@ -417,7 +417,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thanks for checking! I’d like to book the May 26 HAT271 flight in economy class, but I want to add an extra passenger: Kevin Smith, date of birth 2001-04-12. We don’t need any checked bags or insurance. \n\nAlso, could you please make sure we get an aisle and a middle seat together? I’d like to pay using one of my certificates only—no other payment method. Is that possible?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thanks for checking! I’d like to book the May 26 HAT271 flight in economy class, but I want to add an extra passenger: Kevin Smith, date of birth 2001-04-12. We don’t need any checked bags or insurance. \n\nAlso, could you please make sure we get an aisle and a middle seat together? I’d like to pay using one of my certificates only\u2014no other payment method. Is that possible?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

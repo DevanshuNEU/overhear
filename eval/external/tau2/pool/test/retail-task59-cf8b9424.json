@@ -218,7 +218,7 @@
       },
       {
         "role": "user",
-        "content": "Let me clarify: I want to cancel the older order—the one that was placed much earlier in the year—if it can’t be processed within 5 days. Please confirm which order that is, since I want to make sure we’re talking about the right one.\n\nAnd yes, I do want to update the shipping address for order #W2702727 to 1234 Elm St, Springfield, IL, 62701. Please go ahead with that and confirm once it’s done.",
+        "content": "Let me clarify: I want to cancel the older order\u2014the one that was placed much earlier in the year\u2014if it can’t be processed within 5 days. Please confirm which order that is, since I want to make sure we’re talking about the right one.\n\nAnd yes, I do want to update the shipping address for order #W2702727 to 1234 Elm St, Springfield, IL, 62701. Please go ahead with that and confirm once it’s done.",
         "tool_calls": null,
         "turn_idx": 14,
         "timestamp": "2025-06-05T15:35:21.792080",
@@ -227,7 +227,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Let me clarify: I want to cancel the older order—the one that was placed much earlier in the year—if it can’t be processed within 5 days. Please confirm which order that is, since I want to make sure we’re talking about the right one.\n\nAnd yes, I do want to update the shipping address for order #W2702727 to 1234 Elm St, Springfield, IL, 62701. Please go ahead with that and confirm once it’s done.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Let me clarify: I want to cancel the older order\u2014the one that was placed much earlier in the year\u2014if it can’t be processed within 5 days. Please confirm which order that is, since I want to make sure we’re talking about the right one.\n\nAnd yes, I do want to update the shipping address for order #W2702727 to 1234 Elm St, Springfield, IL, 62701. Please go ahead with that and confirm once it’s done.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

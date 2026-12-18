@@ -306,7 +306,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I want to exchange only the helmet from order #W3947049 and only the luggage set from order #W6876713. For the grill, please update order #W3561391 to the charcoal, medium, rotisserie type, just like the one I already received.\n\nYou can use my Visa ending in 7312 for any price differences or refunds. Please go ahead and process these changes. Thank you!",
+        "content": "Yes, that’s correct\u2014I want to exchange only the helmet from order #W3947049 and only the luggage set from order #W6876713. For the grill, please update order #W3561391 to the charcoal, medium, rotisserie type, just like the one I already received.\n\nYou can use my Visa ending in 7312 for any price differences or refunds. Please go ahead and process these changes. Thank you!",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-05T15:38:00.196284",
@@ -315,7 +315,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I want to exchange only the helmet from order #W3947049 and only the luggage set from order #W6876713. For the grill, please update order #W3561391 to the charcoal, medium, rotisserie type, just like the one I already received.\n\nYou can use my Visa ending in 7312 for any price differences or refunds. Please go ahead and process these changes. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I want to exchange only the helmet from order #W3947049 and only the luggage set from order #W6876713. For the grill, please update order #W3561391 to the charcoal, medium, rotisserie type, just like the one I already received.\n\nYou can use my Visa ending in 7312 for any price differences or refunds. Please go ahead and process these changes. Thank you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

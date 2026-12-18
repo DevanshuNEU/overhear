@@ -129,7 +129,7 @@
       },
       {
         "role": "user",
-        "content": "I’d prefer not to give my address directly—since both my old and new homes are on Elm Avenue, and my recent orders should have the info you need. Could you please look up my latest orders and update the shipping and default address to the new one listed there? I want to make sure everything is consistent.\n\nOnce that’s done, I’d like to exchange the tablet I just bought for the most affordable model you have, since moving has been expensive. Can you help with that?",
+        "content": "I’d prefer not to give my address directly\u2014since both my old and new homes are on Elm Avenue, and my recent orders should have the info you need. Could you please look up my latest orders and update the shipping and default address to the new one listed there? I want to make sure everything is consistent.\n\nOnce that’s done, I’d like to exchange the tablet I just bought for the most affordable model you have, since moving has been expensive. Can you help with that?",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-06T14:05:34.467657",
@@ -138,7 +138,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’d prefer not to give my address directly—since both my old and new homes are on Elm Avenue, and my recent orders should have the info you need. Could you please look up my latest orders and update the shipping and default address to the new one listed there? I want to make sure everything is consistent.\n\nOnce that’s done, I’d like to exchange the tablet I just bought for the most affordable model you have, since moving has been expensive. Can you help with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’d prefer not to give my address directly\u2014since both my old and new homes are on Elm Avenue, and my recent orders should have the info you need. Could you please look up my latest orders and update the shipping and default address to the new one listed there? I want to make sure everything is consistent.\n\nOnce that’s done, I’d like to exchange the tablet I just bought for the most affordable model you have, since moving has been expensive. Can you help with that?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

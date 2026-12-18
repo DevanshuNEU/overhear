@@ -82,7 +82,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure—before we can look up your orders and calculate any savings, I’ll need to locate your account. Could you please provide the email address you used for your purchase? Once I’ve found your account, I can pull up the order(s) for the water bottle, pet bed, and office chair, check their delivered status, and then outline the return and exchange options (and any savings) for you.",
+        "content": "Sure\u2014before we can look up your orders and calculate any savings, I’ll need to locate your account. Could you please provide the email address you used for your purchase? Once I’ve found your account, I can pull up the order(s) for the water bottle, pet bed, and office chair, check their delivered status, and then outline the return and exchange options (and any savings) for you.",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:09:43.454582",
@@ -91,7 +91,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure—before we can look up your orders and calculate any savings, I’ll need to locate your account. Could you please provide the email address you used for your purchase? Once I’ve found your account, I can pull up the order(s) for the water bottle, pet bed, and office chair, check their delivered status, and then outline the return and exchange options (and any savings) for you.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014before we can look up your orders and calculate any savings, I’ll need to locate your account. Could you please provide the email address you used for your purchase? Once I’ve found your account, I can pull up the order(s) for the water bottle, pet bed, and office chair, check their delivered status, and then outline the return and exchange options (and any savings) for you.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -379,7 +379,7 @@
       },
       {
         "role": "assistant",
-        "content": "Your return for the water bottle remains in “return requested” status, and you’ll receive a \\$54.04 refund to your Mastercard ending in 1037 within 5–7 business days. You don’t need to do anything else right now—an email with return instructions will arrive shortly.\n\nGlad I could help. Have a great day!",
+        "content": "Your return for the water bottle remains in “return requested” status, and you’ll receive a \\$54.04 refund to your Mastercard ending in 1037 within 5\u20137 business days. You don’t need to do anything else right now\u2014an email with return instructions will arrive shortly.\n\nGlad I could help. Have a great day!",
         "tool_calls": null,
         "turn_idx": 24,
         "timestamp": "2025-06-05T14:11:40.359386",
@@ -388,7 +388,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Your return for the water bottle remains in “return requested” status, and you’ll receive a \\$54.04 refund to your Mastercard ending in 1037 within 5–7 business days. You don’t need to do anything else right now—an email with return instructions will arrive shortly.\n\nGlad I could help. Have a great day!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Your return for the water bottle remains in “return requested” status, and you’ll receive a \\$54.04 refund to your Mastercard ending in 1037 within 5\u20137 business days. You don’t need to do anything else right now\u2014an email with return instructions will arrive shortly.\n\nGlad I could help. Have a great day!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

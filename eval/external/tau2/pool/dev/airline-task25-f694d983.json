@@ -156,7 +156,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I want to book the same flights, but just for Ivan Smith. However, for this new reservation, please do not include any checked bags or travel insurance.\n\nI don’t remember Ivan Smith’s date of birth, but it should be saved in my profile. Can you use that information? And before proceeding, I’d like to use my certificate for payment and know how much balance will be left after this booking. If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead. Can you check that for me?",
+        "content": "Yes, that’s correct\u2014I want to book the same flights, but just for Ivan Smith. However, for this new reservation, please do not include any checked bags or travel insurance.\n\nI don’t remember Ivan Smith’s date of birth, but it should be saved in my profile. Can you use that information? And before proceeding, I’d like to use my certificate for payment and know how much balance will be left after this booking. If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead. Can you check that for me?",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-06T13:58:05.840239",
@@ -165,7 +165,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I want to book the same flights, but just for Ivan Smith. However, for this new reservation, please do not include any checked bags or travel insurance.\n\nI don’t remember Ivan Smith’s date of birth, but it should be saved in my profile. Can you use that information? And before proceeding, I’d like to use my certificate for payment and know how much balance will be left after this booking. If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead. Can you check that for me?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I want to book the same flights, but just for Ivan Smith. However, for this new reservation, please do not include any checked bags or travel insurance.\n\nI don’t remember Ivan Smith’s date of birth, but it should be saved in my profile. Can you use that information? And before proceeding, I’d like to use my certificate for payment and know how much balance will be left after this booking. If more than $100 would be left unused, I’d prefer to use my gift card and credit card instead. Can you check that for me?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -307,7 +307,7 @@
       },
       {
         "role": "user",
-        "content": "No problem—please use the full $128 from my gift card, and charge the remaining $247 to my credit card. Go ahead with that payment split.",
+        "content": "No problem\u2014please use the full $128 from my gift card, and charge the remaining $247 to my credit card. Go ahead with that payment split.",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-06T13:58:47.045333",
@@ -316,7 +316,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "No problem—please use the full $128 from my gift card, and charge the remaining $247 to my credit card. Go ahead with that payment split.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "No problem\u2014please use the full $128 from my gift card, and charge the remaining $247 to my credit card. Go ahead with that payment split.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

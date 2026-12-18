@@ -70,7 +70,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I can help with that. To get started, please provide your user ID and the reservation ID of the flight you’d like to cancel. If you don’t know the reservation ID, let me know and I can help you look it up.",
+        "content": "Sure\u2014 I can help with that. To get started, please provide your user ID and the reservation ID of the flight you’d like to cancel. If you don’t know the reservation ID, let me know and I can help you look it up.",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:20:58.004359",
@@ -79,7 +79,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I can help with that. To get started, please provide your user ID and the reservation ID of the flight you’d like to cancel. If you don’t know the reservation ID, let me know and I can help you look it up.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I can help with that. To get started, please provide your user ID and the reservation ID of the flight you’d like to cancel. If you don’t know the reservation ID, let me know and I can help you look it up.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

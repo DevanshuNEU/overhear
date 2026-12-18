@@ -75,7 +75,7 @@
       { "role": "assistant", "content": "Hi! How can I help you today?", "tool_calls": null, "turn_idx": 0, "timestamp": "2025-06-06T14:02:33.786756", "cost": 0, "usage": null, "raw_data": null },
       {
         "role": "user",
-        "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a little water. Also, I want to change a 17-inch laptop I ordered to a 13-inch one instead. Don’t waste my time—just tell me what I need to do.",
+        "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a little water. Also, I want to change a 17-inch laptop I ordered to a 13-inch one instead. Don’t waste my time\u2014just tell me what I need to do.",
         "tool_calls": null,
         "turn_idx": 1,
         "timestamp": "2025-06-06T14:02:37.294739",
@@ -84,7 +84,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a little water. Also, I want to change a 17-inch laptop I ordered to a 13-inch one instead. Don’t waste my time—just tell me what I need to do.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yeah, listen, I need to return a speaker I bought because it’s overpriced and it can’t even handle a little water. Also, I want to change a 17-inch laptop I ordered to a 13-inch one instead. Don’t waste my time\u2014just tell me what I need to do.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -103,7 +103,7 @@
       },
       {
         "role": "user",
-        "content": "Ugh, fine. My name’s Aarav Santos. My email is aarav.santos8321@example.com. I don’t have the order IDs right now—just look it up with my info. Hurry up, I don’t have all day.",
+        "content": "Ugh, fine. My name’s Aarav Santos. My email is aarav.santos8321@example.com. I don’t have the order IDs right now\u2014just look it up with my info. Hurry up, I don’t have all day.",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T14:02:42.678518",
@@ -112,7 +112,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Ugh, fine. My name’s Aarav Santos. My email is aarav.santos8321@example.com. I don’t have the order IDs right now—just look it up with my info. Hurry up, I don’t have all day.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Ugh, fine. My name’s Aarav Santos. My email is aarav.santos8321@example.com. I don’t have the order IDs right now\u2014just look it up with my info. Hurry up, I don’t have all day.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -181,7 +181,7 @@
       },
       {
         "role": "user",
-        "content": "Are you serious? I gave you my email already—aarav.santos8321@example.com. Try aarav.santos8320@example.com if you can’t find it. My zip code is 94109. Now can you finally get on with it?",
+        "content": "Are you serious? I gave you my email already\u2014aarav.santos8321@example.com. Try aarav.santos8320@example.com if you can’t find it. My zip code is 94109. Now can you finally get on with it?",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-06T14:02:59.990716",
@@ -190,7 +190,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Are you serious? I gave you my email already—aarav.santos8321@example.com. Try aarav.santos8320@example.com if you can’t find it. My zip code is 94109. Now can you finally get on with it?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Are you serious? I gave you my email already\u2014aarav.santos8321@example.com. Try aarav.santos8320@example.com if you can’t find it. My zip code is 94109. Now can you finally get on with it?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

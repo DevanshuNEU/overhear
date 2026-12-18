@@ -71,7 +71,7 @@
       },
       {
         "role": "user",
-        "content": "Sure! My user ID is aarav_garcia_1177. I don’t have my reservation ID handy—can you look it up with my user ID?",
+        "content": "Sure! My user ID is aarav_garcia_1177. I don’t have my reservation ID handy\u2014can you look it up with my user ID?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-05T15:41:18.431801",
@@ -80,7 +80,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure! My user ID is aarav_garcia_1177. I don’t have my reservation ID handy—can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure! My user ID is aarav_garcia_1177. I don’t have my reservation ID handy\u2014can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -180,7 +180,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, that’s correct—I’d like to change reservation M05KNL to the cheapest available economy flight from Atlanta to either Philadelphia or Newark for 2024-05-24. Please go ahead and search for options.",
+        "content": "Yes, that’s correct\u2014I’d like to change reservation M05KNL to the cheapest available economy flight from Atlanta to either Philadelphia or Newark for 2024-05-24. Please go ahead and search for options.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-05T15:41:50.489939",
@@ -189,7 +189,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, that’s correct—I’d like to change reservation M05KNL to the cheapest available economy flight from Atlanta to either Philadelphia or Newark for 2024-05-24. Please go ahead and search for options.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, that’s correct\u2014I’d like to change reservation M05KNL to the cheapest available economy flight from Atlanta to either Philadelphia or Newark for 2024-05-24. Please go ahead and search for options.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

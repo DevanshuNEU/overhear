@@ -174,7 +174,7 @@
       },
       {
         "role": "user",
-        "content": "Oh, sorry about that—I think I made a mistake. The order ID should be 9502127. Can you check that one? And just to confirm, I want to return the air purifier and the canister vacuum cleaner. Please make sure the refund is processed within 3 days, and let me know the total amount I should expect back.",
+        "content": "Oh, sorry about that\u2014I think I made a mistake. The order ID should be 9502127. Can you check that one? And just to confirm, I want to return the air purifier and the canister vacuum cleaner. Please make sure the refund is processed within 3 days, and let me know the total amount I should expect back.",
         "tool_calls": null,
         "turn_idx": 9,
         "timestamp": "2025-06-06T14:01:47.123090",
@@ -183,7 +183,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Oh, sorry about that—I think I made a mistake. The order ID should be 9502127. Can you check that one? And just to confirm, I want to return the air purifier and the canister vacuum cleaner. Please make sure the refund is processed within 3 days, and let me know the total amount I should expect back.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Oh, sorry about that\u2014I think I made a mistake. The order ID should be 9502127. Can you check that one? And just to confirm, I want to return the air purifier and the canister vacuum cleaner. Please make sure the refund is processed within 3 days, and let me know the total amount I should expect back.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -280,7 +280,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, I want to return both the air purifier and the canister vacuum cleaner. Please refund the amount to my original PayPal payment method. I really need the refund to be processed within 3 days—can you make an exception or expedite it? Also, please tell me the exact total amount I should expect to get back for these two items.",
+        "content": "Yes, I want to return both the air purifier and the canister vacuum cleaner. Please refund the amount to my original PayPal payment method. I really need the refund to be processed within 3 days\u2014can you make an exception or expedite it? Also, please tell me the exact total amount I should expect to get back for these two items.",
         "tool_calls": null,
         "turn_idx": 17,
         "timestamp": "2025-06-06T14:02:02.792217",
@@ -289,7 +289,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, I want to return both the air purifier and the canister vacuum cleaner. Please refund the amount to my original PayPal payment method. I really need the refund to be processed within 3 days—can you make an exception or expedite it? Also, please tell me the exact total amount I should expect to get back for these two items.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, I want to return both the air purifier and the canister vacuum cleaner. Please refund the amount to my original PayPal payment method. I really need the refund to be processed within 3 days\u2014can you make an exception or expedite it? Also, please tell me the exact total amount I should expect to get back for these two items.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

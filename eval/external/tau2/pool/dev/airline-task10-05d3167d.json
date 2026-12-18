@@ -53,7 +53,7 @@
       },
       {
         "role": "user",
-        "content": "Sure! My user ID is liam_khan_2521. I don’t have the reservation ID handy right now—can you look it up with my user ID?",
+        "content": "Sure! My user ID is liam_khan_2521. I don’t have the reservation ID handy right now\u2014can you look it up with my user ID?",
         "tool_calls": null,
         "turn_idx": 3,
         "timestamp": "2025-06-06T13:56:57.768331",
@@ -62,7 +62,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure! My user ID is liam_khan_2521. I don’t have the reservation ID handy right now—can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure! My user ID is liam_khan_2521. I don’t have the reservation ID handy right now\u2014can you look it up with my user ID?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -171,7 +171,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, please go ahead and change the IAH to SEA flight to May 24 and upgrade all passengers to business class for that segment. For now, I’d like to keep the return flights as they are—no changes to those. Can you let me know the total extra cost for these changes before proceeding?",
+        "content": "Yes, please go ahead and change the IAH to SEA flight to May 24 and upgrade all passengers to business class for that segment. For now, I’d like to keep the return flights as they are\u2014no changes to those. Can you let me know the total extra cost for these changes before proceeding?",
         "tool_calls": null,
         "turn_idx": 15,
         "timestamp": "2025-06-06T13:57:11.540300",
@@ -180,7 +180,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, please go ahead and change the IAH to SEA flight to May 24 and upgrade all passengers to business class for that segment. For now, I’d like to keep the return flights as they are—no changes to those. Can you let me know the total extra cost for these changes before proceeding?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, please go ahead and change the IAH to SEA flight to May 24 and upgrade all passengers to business class for that segment. For now, I’d like to keep the return flights as they are\u2014no changes to those. Can you let me know the total extra cost for these changes before proceeding?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

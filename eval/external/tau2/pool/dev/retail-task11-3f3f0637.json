@@ -84,7 +84,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure— I can help you return your order. To get started, could you please provide the email address on your account (or your full name and zip code) so I can look up your user ID and order details? Also, please let me know the order ID you’d like to return.",
+        "content": "Sure\u2014 I can help you return your order. To get started, could you please provide the email address on your account (or your full name and zip code) so I can look up your user ID and order details? Also, please let me know the order ID you’d like to return.",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:06:27.991002",
@@ -93,7 +93,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure— I can help you return your order. To get started, could you please provide the email address on your account (or your full name and zip code) so I can look up your user ID and order details? Also, please let me know the order ID you’d like to return.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014 I can help you return your order. To get started, could you please provide the email address on your account (or your full name and zip code) so I can look up your user ID and order details? Also, please let me know the order ID you’d like to return.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -212,7 +212,7 @@
       { "id": "call_G6iRZViNv4R2LxItu7uLtr3d", "role": "tool", "content": "{\"order_id\": \"#W7387996\", \"user_id\": \"mia_garcia_4516\", \"address\": {\"address1\": \"537 Main Street\", \"address2\": \"Suite 572\", \"city\": \"Indianapolis\", \"country\": \"USA\", \"state\": \"IN\", \"zip\": \"46229\"}, \"items\": [{\"name\": \"Gaming Mouse\", \"product_id\": \"5713490933\", \"item_id\": \"5796612084\", \"price\": 158.89, \"options\": {\"color\": \"RGB\", \"sensor type\": \"optical\", \"connectivity\": \"wired\"}}], \"status\": \"delivered\", \"fulfillments\": [{\"tracking_id\": [\"200246490130\"], \"item_ids\": [\"5796612084\"]}], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 158.89, \"payment_method_id\": \"paypal_9497703\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": null, \"return_payment_method_id\": null}", "requestor": "assistant", "error": false, "turn_idx": 11, "timestamp": "2025-06-05T14:06:46.647127" },
       {
         "role": "assistant",
-        "content": "I see two delivered orders on your account:\n\nOrder #W5490111 (total \\$1,023.16, paid on Visa ending 7285)  \n • Water Bottle (item 4579334072) – \\$54.85  \n • Mechanical Keyboard (item 1421289881) – \\$268.77  \n • Action Camera (item 6117189161) – \\$481.50  \n • Backpack (item 4947717507) – \\$218.04  \n\nOrder #W7387996 (total \\$158.89, paid via PayPal)  \n • Gaming Mouse (item 5796612084) – \\$158.89  \n\nYou’d like to return all 5 items. Please confirm:\n\n1. That you want to return every item listed above.  \n2. For each order, would you like your refund to go back to the original payment method, or onto a store gift card?  \n\nOnce I have your “yes” and your preferred refund destination for each order, I’ll submit the return requests.",
+        "content": "I see two delivered orders on your account:\n\nOrder #W5490111 (total \\$1,023.16, paid on Visa ending 7285)  \n • Water Bottle (item 4579334072) \u2013 \\$54.85  \n • Mechanical Keyboard (item 1421289881) \u2013 \\$268.77  \n • Action Camera (item 6117189161) \u2013 \\$481.50  \n • Backpack (item 4947717507) \u2013 \\$218.04  \n\nOrder #W7387996 (total \\$158.89, paid via PayPal)  \n • Gaming Mouse (item 5796612084) \u2013 \\$158.89  \n\nYou’d like to return all 5 items. Please confirm:\n\n1. That you want to return every item listed above.  \n2. For each order, would you like your refund to go back to the original payment method, or onto a store gift card?  \n\nOnce I have your “yes” and your preferred refund destination for each order, I’ll submit the return requests.",
         "tool_calls": null,
         "turn_idx": 12,
         "timestamp": "2025-06-05T14:06:54.235944",
@@ -221,7 +221,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I see two delivered orders on your account:\n\nOrder #W5490111 (total \\$1,023.16, paid on Visa ending 7285)  \n • Water Bottle (item 4579334072) – \\$54.85  \n • Mechanical Keyboard (item 1421289881) – \\$268.77  \n • Action Camera (item 6117189161) – \\$481.50  \n • Backpack (item 4947717507) – \\$218.04  \n\nOrder #W7387996 (total \\$158.89, paid via PayPal)  \n • Gaming Mouse (item 5796612084) – \\$158.89  \n\nYou’d like to return all 5 items. Please confirm:\n\n1. That you want to return every item listed above.  \n2. For each order, would you like your refund to go back to the original payment method, or onto a store gift card?  \n\nOnce I have your “yes” and your preferred refund destination for each order, I’ll submit the return requests.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I see two delivered orders on your account:\n\nOrder #W5490111 (total \\$1,023.16, paid on Visa ending 7285)  \n • Water Bottle (item 4579334072) \u2013 \\$54.85  \n • Mechanical Keyboard (item 1421289881) \u2013 \\$268.77  \n • Action Camera (item 6117189161) \u2013 \\$481.50  \n • Backpack (item 4947717507) \u2013 \\$218.04  \n\nOrder #W7387996 (total \\$158.89, paid via PayPal)  \n • Gaming Mouse (item 5796612084) \u2013 \\$158.89  \n\nYou’d like to return all 5 items. Please confirm:\n\n1. That you want to return every item listed above.  \n2. For each order, would you like your refund to go back to the original payment method, or onto a store gift card?  \n\nOnce I have your “yes” and your preferred refund destination for each order, I’ll submit the return requests.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -240,7 +240,7 @@
       },
       {
         "role": "assistant",
-        "content": "I can only refund returns back to the original payment method or onto a store gift card. Let me know how you’d like each order refunded:\n\n• Order #W5490111 (paid on Visa ending 7285) – refund to (a) Visa ending 7285, or (b) a new store gift card?  \n• Order #W7387996 (paid via PayPal) – refund to (a) your PayPal account, or (b) a new store gift card?  \n\nOnce I have your choices, I’ll confirm and submit both return requests.",
+        "content": "I can only refund returns back to the original payment method or onto a store gift card. Let me know how you’d like each order refunded:\n\n• Order #W5490111 (paid on Visa ending 7285) \u2013 refund to (a) Visa ending 7285, or (b) a new store gift card?  \n• Order #W7387996 (paid via PayPal) \u2013 refund to (a) your PayPal account, or (b) a new store gift card?  \n\nOnce I have your choices, I’ll confirm and submit both return requests.",
         "tool_calls": null,
         "turn_idx": 14,
         "timestamp": "2025-06-05T14:07:05.345512",
@@ -249,7 +249,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I can only refund returns back to the original payment method or onto a store gift card. Let me know how you’d like each order refunded:\n\n• Order #W5490111 (paid on Visa ending 7285) – refund to (a) Visa ending 7285, or (b) a new store gift card?  \n• Order #W7387996 (paid via PayPal) – refund to (a) your PayPal account, or (b) a new store gift card?  \n\nOnce I have your choices, I’ll confirm and submit both return requests.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I can only refund returns back to the original payment method or onto a store gift card. Let me know how you’d like each order refunded:\n\n• Order #W5490111 (paid on Visa ending 7285) \u2013 refund to (a) Visa ending 7285, or (b) a new store gift card?  \n• Order #W7387996 (paid via PayPal) \u2013 refund to (a) your PayPal account, or (b) a new store gift card?  \n\nOnce I have your choices, I’ll confirm and submit both return requests.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -328,7 +328,7 @@
       { "id": "call_EesuJY72cAvpdpi3GLEPXhUe", "role": "tool", "content": "{\"order_id\": \"#W7387996\", \"user_id\": \"mia_garcia_4516\", \"address\": {\"address1\": \"537 Main Street\", \"address2\": \"Suite 572\", \"city\": \"Indianapolis\", \"country\": \"USA\", \"state\": \"IN\", \"zip\": \"46229\"}, \"items\": [{\"name\": \"Gaming Mouse\", \"product_id\": \"5713490933\", \"item_id\": \"5796612084\", \"price\": 158.89, \"options\": {\"color\": \"RGB\", \"sensor type\": \"optical\", \"connectivity\": \"wired\"}}], \"status\": \"return requested\", \"fulfillments\": [{\"tracking_id\": [\"200246490130\"], \"item_ids\": [\"5796612084\"]}], \"payment_history\": [{\"transaction_type\": \"payment\", \"amount\": 158.89, \"payment_method_id\": \"paypal_9497703\"}], \"cancel_reason\": null, \"exchange_items\": null, \"exchange_new_items\": null, \"exchange_payment_method_id\": null, \"exchange_price_difference\": null, \"return_items\": [\"5796612084\"], \"return_payment_method_id\": \"paypal_9497703\"}", "requestor": "assistant", "error": false, "turn_idx": 19, "timestamp": "2025-06-05T14:07:17.383131" },
       {
         "role": "assistant",
-        "content": "All set! Your return requests have been submitted:\n\n• Order #W5490111 – all items; refund \\$1,023.16 to Visa ending 7285  \n• Order #W7387996 – gaming mouse; refund \\$158.89 to your PayPal account  \n\nYou’ll receive an email shortly with instructions on how and where to send back your items. Let me know if there’s anything else I can do for you!",
+        "content": "All set! Your return requests have been submitted:\n\n• Order #W5490111 \u2013 all items; refund \\$1,023.16 to Visa ending 7285  \n• Order #W7387996 \u2013 gaming mouse; refund \\$158.89 to your PayPal account  \n\nYou’ll receive an email shortly with instructions on how and where to send back your items. Let me know if there’s anything else I can do for you!",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-05T14:07:19.519383",
@@ -337,7 +337,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "All set! Your return requests have been submitted:\n\n• Order #W5490111 – all items; refund \\$1,023.16 to Visa ending 7285  \n• Order #W7387996 – gaming mouse; refund \\$158.89 to your PayPal account  \n\nYou’ll receive an email shortly with instructions on how and where to send back your items. Let me know if there’s anything else I can do for you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "All set! Your return requests have been submitted:\n\n• Order #W5490111 \u2013 all items; refund \\$1,023.16 to Visa ending 7285  \n• Order #W7387996 \u2013 gaming mouse; refund \\$158.89 to your PayPal account  \n\nYou’ll receive an email shortly with instructions on how and where to send back your items. Let me know if there’s anything else I can do for you!", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

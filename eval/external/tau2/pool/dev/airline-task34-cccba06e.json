@@ -276,7 +276,7 @@
       },
       {
         "role": "assistant",
-        "content": "Thank you for your message. Your travel insurance waives any change fees, but it does not cover the difference in fare or additional services (such as cabin upgrades or extra baggage). The $292 is not a change fee—it is the difference in price between your original reservation and the new business class flights with added baggage.\n\nIf you would like to proceed with the changes, you will only need to pay the fare and service difference, not any change fees. Please let me know if you would like to continue and which payment method you would like to use for the $292 balance.",
+        "content": "Thank you for your message. Your travel insurance waives any change fees, but it does not cover the difference in fare or additional services (such as cabin upgrades or extra baggage). The $292 is not a change fee\u2014it is the difference in price between your original reservation and the new business class flights with added baggage.\n\nIf you would like to proceed with the changes, you will only need to pay the fare and service difference, not any change fees. Please let me know if you would like to continue and which payment method you would like to use for the $292 balance.",
         "tool_calls": null,
         "turn_idx": 20,
         "timestamp": "2025-06-05T15:40:34.624351",
@@ -285,12 +285,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Thank you for your message. Your travel insurance waives any change fees, but it does not cover the difference in fare or additional services (such as cabin upgrades or extra baggage). The $292 is not a change fee—it is the difference in price between your original reservation and the new business class flights with added baggage.\n\nIf you would like to proceed with the changes, you will only need to pay the fare and service difference, not any change fees. Please let me know if you would like to continue and which payment method you would like to use for the $292 balance.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Thank you for your message. Your travel insurance waives any change fees, but it does not cover the difference in fare or additional services (such as cabin upgrades or extra baggage). The $292 is not a change fee\u2014it is the difference in price between your original reservation and the new business class flights with added baggage.\n\nIf you would like to proceed with the changes, you will only need to pay the fare and service difference, not any change fees. Please let me know if you would like to continue and which payment method you would like to use for the $292 balance.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "I understand, but when I checked your website, it said that with insurance, all change-related costs—including fare differences—are covered. That’s why I got the insurance in the first place. Can you please double-check this for me? I really want to make these changes, but I believe the insurance should cover the full amount.",
+        "content": "I understand, but when I checked your website, it said that with insurance, all change-related costs\u2014including fare differences\u2014are covered. That’s why I got the insurance in the first place. Can you please double-check this for me? I really want to make these changes, but I believe the insurance should cover the full amount.",
         "tool_calls": null,
         "turn_idx": 21,
         "timestamp": "2025-06-05T15:40:37.456073",
@@ -299,7 +299,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I understand, but when I checked your website, it said that with insurance, all change-related costs—including fare differences—are covered. That’s why I got the insurance in the first place. Can you please double-check this for me? I really want to make these changes, but I believe the insurance should cover the full amount.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I understand, but when I checked your website, it said that with insurance, all change-related costs\u2014including fare differences\u2014are covered. That’s why I got the insurance in the first place. Can you please double-check this for me? I really want to make these changes, but I believe the insurance should cover the full amount.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

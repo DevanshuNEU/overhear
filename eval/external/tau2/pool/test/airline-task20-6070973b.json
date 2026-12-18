@@ -134,7 +134,7 @@
       },
       {
         "role": "user",
-        "content": "It’s just me traveling—Mia Li. My date of birth should be in my user profile.",
+        "content": "It’s just me traveling\u2014Mia Li. My date of birth should be in my user profile.",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-06T13:56:59.741227",
@@ -143,7 +143,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "It’s just me traveling—Mia Li. My date of birth should be in my user profile.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "It’s just me traveling\u2014Mia Li. My date of birth should be in my user profile.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -296,7 +296,7 @@
       },
       {
         "role": "user",
-        "content": "Yes, all the details are correct. I have two certificates I’d like to use to pay. If only one can be used, please use the larger one and pay the rest with my 7447 card. I have 3 baggages in total—can you confirm the baggage fees as well?",
+        "content": "Yes, all the details are correct. I have two certificates I’d like to use to pay. If only one can be used, please use the larger one and pay the rest with my 7447 card. I have 3 baggages in total\u2014can you confirm the baggage fees as well?",
         "tool_calls": null,
         "turn_idx": 19,
         "timestamp": "2025-06-06T13:57:35.424286",
@@ -305,7 +305,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Yes, all the details are correct. I have two certificates I’d like to use to pay. If only one can be used, please use the larger one and pay the rest with my 7447 card. I have 3 baggages in total—can you confirm the baggage fees as well?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Yes, all the details are correct. I have two certificates I’d like to use to pay. If only one can be used, please use the larger one and pay the rest with my 7447 card. I have 3 baggages in total\u2014can you confirm the baggage fees as well?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

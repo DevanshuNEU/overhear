@@ -107,7 +107,7 @@
       },
       {
         "role": "assistant",
-        "content": "Sure—I'd be happy to help you find your tracking number. First, could you please let me know the email address you used for your order so I can look up your account?",
+        "content": "Sure\u2014I'd be happy to help you find your tracking number. First, could you please let me know the email address you used for your order so I can look up your account?",
         "tool_calls": null,
         "turn_idx": 2,
         "timestamp": "2025-06-05T14:09:59.431607",
@@ -116,7 +116,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "Sure—I'd be happy to help you find your tracking number. First, could you please let me know the email address you used for your order so I can look up your account?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "Sure\u2014I'd be happy to help you find your tracking number. First, could you please let me know the email address you used for your order so I can look up your account?", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -397,7 +397,7 @@
       },
       {
         "role": "assistant",
-        "content": "You’d like to cancel order #W9373487 for the Portable Charger (item 4063401924) priced at \\$109.27, which is still pending. To proceed, please let me know your cancellation reason—either “no longer needed” or “ordered by mistake”—and confirm that you’d like to cancel.",
+        "content": "You’d like to cancel order #W9373487 for the Portable Charger (item 4063401924) priced at \\$109.27, which is still pending. To proceed, please let me know your cancellation reason\u2014either “no longer needed” or “ordered by mistake”\u2014and confirm that you’d like to cancel.",
         "tool_calls": null,
         "turn_idx": 24,
         "timestamp": "2025-06-05T14:10:58.245723",
@@ -406,7 +406,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "You’d like to cancel order #W9373487 for the Portable Charger (item 4063401924) priced at \\$109.27, which is still pending. To proceed, please let me know your cancellation reason—either “no longer needed” or “ordered by mistake”—and confirm that you’d like to cancel.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "You’d like to cancel order #W9373487 for the Portable Charger (item 4063401924) priced at \\$109.27, which is still pending. To proceed, please let me know your cancellation reason\u2014either “no longer needed” or “ordered by mistake”\u2014and confirm that you’d like to cancel.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {

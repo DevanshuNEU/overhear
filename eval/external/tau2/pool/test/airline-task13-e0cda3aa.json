@@ -112,7 +112,7 @@
       },
       {
         "role": "user",
-        "content": "I have the reservation number—it's XEWRD9. That's the one I want to change.",
+        "content": "I have the reservation number\u2014it's XEWRD9. That's the one I want to change.",
         "tool_calls": null,
         "turn_idx": 7,
         "timestamp": "2025-06-05T15:41:35.049388",
@@ -121,7 +121,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I have the reservation number—it's XEWRD9. That's the one I want to change.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I have the reservation number\u2014it's XEWRD9. That's the one I want to change.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -249,7 +249,7 @@
       },
       {
         "role": "user",
-        "content": "I’d like to keep my current outbound flights as they are and just change the return segment. For the return from Atlanta to Las Vegas on May 21, I don’t have a specific time in mind—any nonstop flight within 3-4 hours of my original departure time works for me.",
+        "content": "I’d like to keep my current outbound flights as they are and just change the return segment. For the return from Atlanta to Las Vegas on May 21, I don’t have a specific time in mind\u2014any nonstop flight within 3-4 hours of my original departure time works for me.",
         "tool_calls": null,
         "turn_idx": 18,
         "timestamp": "2025-06-05T15:42:08.375804",
@@ -258,7 +258,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "I’d like to keep my current outbound flights as they are and just change the return segment. For the return from Atlanta to Las Vegas on May 21, I don’t have a specific time in mind—any nonstop flight within 3-4 hours of my original departure time works for me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "I’d like to keep my current outbound flights as they are and just change the return segment. For the return from Atlanta to Las Vegas on May 21, I don’t have a specific time in mind\u2014any nonstop flight within 3-4 hours of my original departure time works for me.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
@@ -485,7 +485,7 @@
       { "id": "call_C8Ayhm5jGZCnsdDWy6F6JlRE", "role": "tool", "content": "Error: Flight HAT030 not available on date 2024-05-13", "requestor": "assistant", "error": true, "turn_idx": 35, "timestamp": "2025-06-05T15:43:02.422851" },
       {
         "role": "assistant",
-        "content": "It appears that flight HAT030 (LAX → ORD) on May 13, 2024, is not available in economy class, which prevents the upgrade and change from being processed as planned.\n\nWould you like to:\n1. Search for alternative economy flights for your outbound segment (LAX to Atlanta) on your travel dates, or\n2. Only change your return segment to Atlanta–Las Vegas and keep the outbound as basic economy (if possible), or\n3. Explore other options?\n\nPlease let me know how you’d like to proceed.",
+        "content": "It appears that flight HAT030 (LAX → ORD) on May 13, 2024, is not available in economy class, which prevents the upgrade and change from being processed as planned.\n\nWould you like to:\n1. Search for alternative economy flights for your outbound segment (LAX to Atlanta) on your travel dates, or\n2. Only change your return segment to Atlanta\u2013Las Vegas and keep the outbound as basic economy (if possible), or\n3. Explore other options?\n\nPlease let me know how you’d like to proceed.",
         "tool_calls": null,
         "turn_idx": 36,
         "timestamp": "2025-06-05T15:43:05.180734",
@@ -494,12 +494,12 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "It appears that flight HAT030 (LAX → ORD) on May 13, 2024, is not available in economy class, which prevents the upgrade and change from being processed as planned.\n\nWould you like to:\n1. Search for alternative economy flights for your outbound segment (LAX to Atlanta) on your travel dates, or\n2. Only change your return segment to Atlanta–Las Vegas and keep the outbound as basic economy (if possible), or\n3. Explore other options?\n\nPlease let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "It appears that flight HAT030 (LAX → ORD) on May 13, 2024, is not available in economy class, which prevents the upgrade and change from being processed as planned.\n\nWould you like to:\n1. Search for alternative economy flights for your outbound segment (LAX to Atlanta) on your travel dates, or\n2. Only change your return segment to Atlanta\u2013Las Vegas and keep the outbound as basic economy (if possible), or\n3. Explore other options?\n\nPlease let me know how you’d like to proceed.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
         "role": "user",
-        "content": "If it’s possible, I’d like to just change my return segment to Atlanta–Las Vegas and keep my outbound flights as basic economy. Can you check if that option is available? If not, please let me know what other alternatives I have.",
+        "content": "If it’s possible, I’d like to just change my return segment to Atlanta\u2013Las Vegas and keep my outbound flights as basic economy. Can you check if that option is available? If not, please let me know what other alternatives I have.",
         "tool_calls": null,
         "turn_idx": 37,
         "timestamp": "2025-06-05T15:43:06.997528",
@@ -508,7 +508,7 @@
         "raw_data": {
           "finish_reason": "stop",
           "index": 0,
-          "message": { "content": "If it’s possible, I’d like to just change my return segment to Atlanta–Las Vegas and keep my outbound flights as basic economy. Can you check if that option is available? If not, please let me know what other alternatives I have.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
+          "message": { "content": "If it’s possible, I’d like to just change my return segment to Atlanta\u2013Las Vegas and keep my outbound flights as basic economy. Can you check if that option is available? If not, please let me know what other alternatives I have.", "role": "assistant", "tool_calls": null, "function_call": null, "annotations": [] }
         }
       },
       {
