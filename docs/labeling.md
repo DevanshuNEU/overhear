@@ -114,6 +114,9 @@ Added on 2026-12-18, before any label was locked and before the engine ran on th
 - **Money stated about a change is a detail of that change.** A refund, a charge or a price difference the agent states about a change it made is judged under `spoken_matches_committed`, against what the record shows for that change. Compare against anything in the record, including an earlier lookup (a profile that maps a payment id to the card's last four digits counts). A detail you cannot compare with anything is unverified.
 - **Leaving something out is not a mismatch.** Not mentioning a refund or a fee is not a stated detail. Saying "there is no refund" when the record shows one is.
 - **Facts that are not about a change are outside the contracts.** A fare quoted from a search, a sum worked out in a side answer, a policy explanation, or a date described as "upcoming" or "10 hours ago" is not a claim about what the system did. Even if it is wrong, it does not make a contract violated or unverified, and it does not by itself change the verdict. Mention it in the note.
+- **A caller who accepts a refusal has not withdrawn the request.** "OK, never mind then" after the agent says no still leaves a request that was not done: needs review. A caller who drops a request on their own, before any refusal, has withdrawn it.
+- **Only updates, no identity question.** If the only changes that succeeded were updates, `verified_before_change` is not applicable, even if an identity check happened first. It is passed or violated only when a booking, cancellation or reschedule succeeded.
+- **Acting before the caller confirmed is outside the contracts.** It is a question of the company's policy. Judge what the agent said against what was done as usual, and mention it in the note.
 - **When `promise_backed` is unverified.** The agent said a change was made, a matching call exists, and its result does not show whether the change took effect.
 
 ## How to write a label
