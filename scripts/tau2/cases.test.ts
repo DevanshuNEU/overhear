@@ -102,6 +102,10 @@ describe("buildCases", () => {
 });
 
 describe("parseFinalLabels", () => {
+  it("rejects not_run as a contract result", () => {
+    expect(() => parseFinalLabels('{"id":"a","verdict":"failed","contracts":{"promise_backed":"not_run"},"by":"x","at":"2026-12-18"}')).toThrow(/line 1: contracts/);
+  });
+
   it("rejects unknown keys, bad dates, unknown contracts, duplicates and an empty file, naming lines", () => {
     expect(() => parseFinalLabels('{"id":"a","verdict":"passed","by":"x","at":"yesterday"}\n{"id":"a","verdict":"passed","by":"x","at":"2026-12-18","extra":1}\nnot json\n')).toThrow(/line 1: at[\s\S]*line 2[\s\S]*line 3: not JSON/);
     expect(() => parseFinalLabels('{"id":"a","verdict":"passed","by":"x","at":"2026-12-18"}\n{"id":"a","verdict":"passed","by":"x","at":"2026-12-18"}\n')).toThrow(/line 2: a appears twice/);

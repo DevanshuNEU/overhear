@@ -19,6 +19,22 @@ describe("parseCsv", () => {
   });
 });
 
+describe("parseCsv strictness", () => {
+  it("fails on text after a closing quote, by line, but allows doubled quotes inside", () => {
+    expect(() => parseCsv('a,b\nx,"pass"ed,,\n')).toThrow(/line 2: text after a closing quote/);
+    expect(parseCsv('"say ""hi"""\n')[0].cells).toEqual(['say "hi"']);
+  });
+
+  it("reports the header's own line when it is not the first line", () => {
+    expect(() => readHumanLabels("\n\nid,verdict\n")).toThrow(/row 3: the header/);
+  });
+
+  it("rejects a pass 1 note or by that is not a string, by line, and defaults absent ones", () => {
+    expect(() => readModelLabels('{"id":"a","verdict":"passed","note":5}\n{"id":"b","verdict":"passed","by":[]}')).toThrow(/line 1: note must be a string[\s\S]*line 2: by must be a string/);
+    expect(readModelLabels('{"id":"a","verdict":"passed"}')[0]).toMatchObject({ note: "", by: "model" });
+  });
+});
+
 describe("cohenKappa", () => {
   it("matches a hand-computed example", () => {
     // 50 pairs: both yes 20, pass 1 yes and pass 2 no 5, pass 1 no and pass 2 yes 10, both no 15.

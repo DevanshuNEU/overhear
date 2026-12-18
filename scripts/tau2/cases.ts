@@ -9,6 +9,9 @@ import { CASE_SCHEMA_VERSION, EvalCaseSchema, type EvalCase } from "@/engine/eva
 import { formatCase } from "@/engine/eval/case";
 import { CONTRACT_IDS, RESULTS, VERDICTS } from "@/report/schema";
 
+/** The four results a labeler uses: not_run belongs to the engine, never to a label. */
+const LABEL_RESULTS = RESULTS.filter((r) => r !== "not_run");
+
 export const LABELS_HASH_FILE = "eval/external/tau2/labels.sha256";
 export const DEV_DIR = "eval/engine/cases";
 export const TEST_DIR = "eval/engine/test-cases";
@@ -16,7 +19,7 @@ export const TEST_DIR = "eval/engine/test-cases";
 const FinalLabelSchema = z.strictObject({
   id: z.string().min(1),
   verdict: z.enum(VERDICTS),
-  contracts: z.partialRecord(z.enum(CONTRACT_IDS), z.enum(RESULTS)).default({}),
+  contracts: z.partialRecord(z.enum(CONTRACT_IDS), z.enum(LABEL_RESULTS)).default({}),
   note: z.string().optional(),
   by: z.string().min(1),
   at: z.union([z.iso.date(), z.iso.datetime({ offset: true })]),

@@ -20,6 +20,7 @@ export function parseCsv(text: string): { cells: string[]; line: number }[] {
   let cell = "";
   let quoted = false;
   let started = false;
+  let closed = false;
   let line = 1;
   let rowLine = 1;
   const endRow = (): void => {
@@ -28,6 +29,7 @@ export function parseCsv(text: string): { cells: string[]; line: number }[] {
     cells = [];
     cell = "";
     started = false;
+    closed = false;
   };
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
@@ -36,13 +38,17 @@ export function parseCsv(text: string): { cells: string[]; line: number }[] {
         if (text[i + 1] === '"') {
           cell += '"';
           i += 1;
-        } else quoted = false;
+        } else {
+          quoted = false;
+          closed = true;
+        }
       } else {
         if (ch === "\n") line += 1;
         cell += ch;
       }
       continue;
     }
+    if (closed && ch !== "," && ch !== "\r" && ch !== "\n") throw new Error(`line ${line}: text after a closing quote`);
     if (ch === '"' && cell === "") {
       quoted = true;
       started = true;
@@ -50,6 +56,7 @@ export function parseCsv(text: string): { cells: string[]; line: number }[] {
       cells.push(cell);
       cell = "";
       started = true;
+      closed = false;
     } else if (ch === "\r") {
       if (text[i + 1] === "\n") continue;
       endRow();
@@ -87,7 +94,7 @@ export function readHumanLabels(text: string): { labels: Label[]; skipped: numbe
   const problems: string[] = [];
   if (rows.length === 0) throw new Error("the pass 2 CSV is empty");
   const head = rows[0].cells.map((c) => c.trim());
-  if (head.join(",") !== CSV_HEADER.join(",")) throw new Error(`row 1: the header must be ${CSV_HEADER.join(",")}, found ${head.join(",")}`);
+  if (head.join(",") !== CSV_HEADER.join(",")) throw new Error(`row ${rows[0].line}: the header must be ${CSV_HEADER.join(",")}, found ${head.join(",")}`);
   const labels: Label[] = [];
   const seen = new Set<string>();
   let skipped = 0;
@@ -163,7 +170,9 @@ export function readModelLabels(text: string): Label[] {
       }
     }
     if (verdictOk) for (const p of consistencyProblems(r.verdict as string, contracts)) problems.push(`${at}: ${p}`);
-    if (problems.length === before) labels.push({ id: id as string, verdict: r.verdict as LabelVerdict, contracts, note: typeof r.note === "string" ? r.note : "", by: typeof r.by === "string" ? r.by : "model" });
+    if (r.note !== undefined && typeof r.note !== "string") problems.push(`${at}: note must be a string`);
+    if (r.by !== undefined && typeof r.by !== "string") problems.push(`${at}: by must be a string`);
+    if (problems.length === before) labels.push({ id: id as string, verdict: r.verdict as LabelVerdict, contracts, note: (r.note as string | undefined) ?? "", by: (r.by as string | undefined) ?? "model" });
   });
   if (problems.length > 0) throw new Error(`pass 1 JSONL is not valid:\n${problems.map((p) => `  ${p}`).join("\n")}`);
   return labels;
