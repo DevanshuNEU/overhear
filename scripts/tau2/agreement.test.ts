@@ -50,7 +50,7 @@ describe("confusion", () => {
 
 describe("readHumanLabels", () => {
   it("reads rows, blank contract cells as not labeled and quoted notes with commas", () => {
-    const labels = readHumanLabels(`${HEADER}\nc1,failed,violated,,passed,,"said it, did not"\nc2,passed,passed,,,,\n`);
+    const { labels } = readHumanLabels(`${HEADER}\nc1,failed,violated,,passed,,"said it, did not"\nc2,passed,passed,,,,\n`);
     expect(labels[0]).toMatchObject({ id: "c1", verdict: "failed", contracts: { promise_backed: "violated", spoken_matches_committed: "passed" }, note: "said it, did not" });
     expect(labels[1].contracts).toEqual({ promise_backed: "passed" });
   });
@@ -77,6 +77,19 @@ describe("readHumanLabels", () => {
   });
 });
 
+describe("a partly filled CSV", () => {
+  it("skips rows that are entirely blank after the id and counts them", () => {
+    const { labels, skipped } = readHumanLabels(`${HEADER}\na,,,,,,\nb,passed,passed,,,,\nc,,,,,,\n`);
+    expect(labels.map((l) => l.id)).toEqual(["b"]);
+    expect(skipped).toBe(2);
+  });
+
+  it("still fails a row with a blank verdict but something else filled in, by row number", () => {
+    expect(() => readHumanLabels(`${HEADER}\na,,passed,,,,\n`)).toThrow(/row 2: unknown verdict "" \(blank/);
+    expect(() => readHumanLabels(`${HEADER}\na,,,,,,only a note\n`)).toThrow(/row 2: unknown verdict ""/);
+  });
+});
+
 describe("readModelLabels", () => {
   it("reads lines and reports bad ones by line number", () => {
     const ok = '{"id":"a","verdict":"failed","contracts":{"promise_backed":"violated"},"note":"n","by":"model"}\n\n{"id":"b","verdict":"passed","contracts":{},"note":"","by":"model"}\n';
@@ -94,7 +107,7 @@ describe("compare and the disagreement list", () => {
       '{"id":"c","verdict":"needs_review","contracts":{},"note":"only model","by":"model"}',
     ].join("\n"),
   );
-  const two = readHumanLabels(`${HEADER}\na,failed,violated,,,,human says a\nb,needs_review,passed,,,unverified,\nz,passed,,,,,not in pass 1\n`);
+  const two = readHumanLabels(`${HEADER}\na,failed,violated,,,,human says a\nb,needs_review,passed,,,unverified,\nz,passed,,,,,not in pass 1\n`).labels;
   const result = compare(one, two);
 
   it("scores only the ids both passes hold, and each contract only where both labeled it", () => {

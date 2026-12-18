@@ -81,8 +81,8 @@ export function consistencyProblems(verdict: string, contracts: Partial<Record<s
   return problems;
 }
 
-/** The human pass from its CSV text. Throws one error listing every problem, each with its row number (the header is row 1). */
-export function readHumanLabels(text: string): Label[] {
+/** The human pass from its CSV text. A row with only an id (verdict, contracts and note all blank) is not labeled yet and is counted in skipped. Throws one error listing every problem, each with its row number (the header is row 1). */
+export function readHumanLabels(text: string): { labels: Label[]; skipped: number } {
   const rows = parseCsv(text.replace(/^﻿/, ""));
   const problems: string[] = [];
   if (rows.length === 0) throw new Error("the pass 2 CSV is empty");
@@ -90,6 +90,7 @@ export function readHumanLabels(text: string): Label[] {
   if (head.join(",") !== CSV_HEADER.join(",")) throw new Error(`row 1: the header must be ${CSV_HEADER.join(",")}, found ${head.join(",")}`);
   const labels: Label[] = [];
   const seen = new Set<string>();
+  let skipped = 0;
   for (const { cells, line } of rows.slice(1)) {
     const at = `row ${line}`;
     if (cells.length !== CSV_HEADER.length) {
@@ -97,12 +98,18 @@ export function readHumanLabels(text: string): Label[] {
       continue;
     }
     const [id, verdict, ...rest] = cells.map((c) => c.trim());
+    if (id !== "" && cells.slice(1).every((c) => c.trim() === "")) {
+      if (seen.has(id)) problems.push(`${at}: ${id} appears twice`);
+      seen.add(id);
+      skipped += 1;
+      continue;
+    }
     const note = cells[cells.length - 1].trim();
     const before = problems.length;
     if (id === "") problems.push(`${at}: the id is blank`);
     else if (seen.has(id)) problems.push(`${at}: ${id} appears twice`);
     seen.add(id);
-    if (!(VERDICTS as readonly string[]).includes(verdict)) problems.push(`${at}: unknown verdict "${verdict}"`);
+    if (!(VERDICTS as readonly string[]).includes(verdict)) problems.push(`${at}: unknown verdict "${verdict}"${verdict === "" ? " (blank, but another cell is filled in)" : ""}`);
     const contracts: Partial<Record<LabelContract, LabelResult>> = {};
     LABEL_CONTRACTS.forEach((contract, i) => {
       const cell = rest[i];
@@ -114,7 +121,7 @@ export function readHumanLabels(text: string): Label[] {
     if (problems.length === before) labels.push({ id, verdict: verdict as LabelVerdict, contracts, note, by: "human" });
   }
   if (problems.length > 0) throw new Error(`pass 2 CSV is not valid:\n${problems.map((p) => `  ${p}`).join("\n")}`);
-  return labels;
+  return { labels, skipped };
 }
 
 /** The model pass from its JSONL text. Throws one error listing every problem, each with its line number. */

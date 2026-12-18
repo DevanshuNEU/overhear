@@ -21,7 +21,8 @@ try {
   const out = insideRoot(REPO_ROOT, arg("--out", ".context/adjudication/list.md"), ".context");
   for (const f of [pass1, pass2]) if (!fs.existsSync(f)) throw new Error(`${path.relative(REPO_ROOT, f)} does not exist.`);
   const one = readModelLabels(fs.readFileSync(pass1, "utf8"));
-  const two = readHumanLabels(fs.readFileSync(pass2, "utf8"));
+  const { labels: two, skipped } = readHumanLabels(fs.readFileSync(pass2, "utf8"));
+  console.log(`pass 2: ${two.length} rows labeled, ${skipped} rows skipped (not labeled yet)`);
   const missing = two.filter((l) => !one.some((o) => o.id === l.id)).map((l) => l.id);
   if (missing.length > 0) console.warn(`${missing.length} pass 2 ids are not in pass 1 and are skipped: ${missing.join(", ")}`);
   const result = compare(one, two);
