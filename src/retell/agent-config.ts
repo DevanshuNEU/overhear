@@ -191,11 +191,11 @@ export function buildLlmConfig(appUrl: string): RetellLlmConfig {
   return { begin_message, general_prompt, general_tools };
 }
 
-export function buildAgentConfig(llmId: string): RetellAgentConfig {
+export function buildAgentConfig(llmId: string, appUrl = env.APP_URL): RetellAgentConfig {
   return {
     response_engine: { type: "retell-llm", llm_id: llmId },
     voice_id: PLACEHOLDER_VOICE_ID,
-    webhook_url: `${env.APP_URL}/api/webhooks/retell`,
+    webhook_url: `${appUrl}/api/webhooks/retell`,
     // Bias the transcriber toward the demo personas' names; uncommon names
     // otherwise come through as near-misses that fail verify_patient.
     boosted_keywords: [...new Set(DEMO_PERSONAS.flatMap((p) => p.name.split(" ")))],

@@ -108,3 +108,9 @@ The agent asks for the caller's full name and date of birth and reads both back.
 - **A similar name with the same date of birth.** A different patient whose name sounds close could match. When a name is close to two files with the same date of birth, `verify_patient` picks one only on an exact match; otherwise it fails and the agent asks for the spelling. Confirming the name on file ("I found a file for Maria Lopez. Is that you?") covers the rest, but the lookup itself is still loose. The fix is to match the spelled name exactly, and use similarity only to suggest "did you mean" while the caller confirms.
 
 These matter for the demo clinic only. Overhear itself doesn't verify anyone: it checks whether what the agent said matches what its tools did. It does check that the agent verified the caller before changing an appointment: a booking, cancel or reschedule with no successful `verify_patient` before it reads Failed (the `verified_before_change` rule in `docs/call-report.md`, rule 17).
+
+## Update an existing agent
+
+Set RETELL_AGENT_ID, RETELL_API_KEY and APP_URL (an HTTPS origin without a trailing slash) in the environment. Run `npm run update:agent` to read the agent and its linked Retell LLM. The preview lists changed fields with sensitive values summarized. Use `npm run update:agent -- --example` for a simulated preview without credentials or network access.
+
+Review the target and any other agents sharing its LLM first. Only `npm run update:agent -- --push` writes changes. It updates the linked LLM first, then the agent, preserving its voice and engine binding. Tool lists are replaced as a whole. If either request fails, preview again to see what remains.
