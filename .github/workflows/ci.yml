@@ -28,6 +28,18 @@ jobs:
           DATABASE_URL: postgres://build:build@localhost:5432/build
           RETELL_API_KEY: build-dummy
           APP_URL: http://localhost:3000
+  # The RL experiment's environment, reward v2 and notebook checks (rl/). Standard library plus pytest and nbformat:
+  # no GPU and no model weights, so this stays fast.
+  rl-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install pytest nbformat ./rl
+      - run: python -m pytest rl/tests -q -m "not slow"
+      - run: python rl/notebooks/build_notebook.py --check
   # The pasted Retell key, followed through a real `next dev` (scripts/canary-live.ts). A separate job, so it runs
   # beside the checks above. About 25 seconds a run.
   canary-live:
