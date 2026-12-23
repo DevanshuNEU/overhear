@@ -132,7 +132,7 @@ CELL3_MD = "## 3. Get the code\nInstalls the `overhear_rl` package (environment,
 CELL3 = '''#@title 3. Get the code from GitHub
 CODE_REPO = "https://github.com/DevanshuNEU/overhear.git"
 # Tried in order. After the pull request is merged "master" works; until then the branch does.
-CODE_REFS = ["master", "DevanshuNEU/30lf2"]
+CODE_REFS = ["master", "DevanshuNEU/devanshuneu/rl-colab-grpo-notebook"]
 
 installed = None
 for ref in CODE_REFS:
