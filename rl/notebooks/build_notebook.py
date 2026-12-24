@@ -81,13 +81,30 @@ Between stages you can stop; your Drive keeps everything.
 CELL1_MD = "## 1. Check the GPU and install the pinned packages\nTakes 3 to 8 minutes the first time and a few seconds after a reconnect (it skips what is already installed)."
 
 CELL1 = '''#@title 1. GPU check and pinned install
+# ---- Billing guard: runs before anything is installed --------------------------------------------------
+REQUIRED_GPU = "any"  # "any", or part of the GPU name you need: "L4", "A100", "H100", "G4". A different GPU disconnects at once.
+INSTALL_VLLM = True   # full profile only. On a G4 (Blackwell) set this to False: vLLM's own torch may not match its driver.
+PROFILE = "auto"      # "auto" picks from the GPU: T4 (or any GPU under 20 GB) gets "t4", L4/A100/H100/G4 get "full"
+
+import subprocess as _sp
+
+_smi = _sp.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
+_ALIAS = {"G4": ("RTX PRO 6000", "BLACKWELL")}  # Colab's G4 shows up as an RTX PRO 6000 Blackwell
+_want = REQUIRED_GPU.strip().upper()
+_names = _ALIAS.get(_want, (_want,))
+if _want != "ANY" and not any(n in _smi.upper() for n in _names):
+    _got = next((k for k in ("T4", "L4", "A100", "H100", "V100", "G4") if k in _smi.upper() or (k == "G4" and "BLACKWELL" in _smi.upper())), _smi or "no GPU")
+    print(f"\\n*** Got {_got}, wanted {REQUIRED_GPU}: disconnecting so you aren't billed ***\\n", flush=True)
+    from google.colab import runtime
+
+    runtime.unassign()
+    raise SystemExit(f"Wrong GPU ({_got}); runtime released. Reconnect later, or set REQUIRED_GPU = 'any'.")
+# ---- end of the billing guard ---------------------------------------------------------------------------
+
 import importlib.metadata as md
 import os
 import subprocess
 import sys
-
-PROFILE = "auto"      # "auto" picks from the GPU: T4 (or any GPU under 20 GB) gets "t4", L4/A100/H100 get "full"
-INSTALL_VLLM = True   # full profile only: set to False if the install below fails and you want to skip vLLM
 
 CORE = %(core)r
 VLLM = %(vllm)r
