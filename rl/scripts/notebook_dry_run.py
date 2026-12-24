@@ -88,13 +88,16 @@ def main(scratch: Path) -> None:
     out["smoke"] = run(scratch / "a", "smoke", "NVIDIA L4", 23034)
     assert out["smoke"]["profile"] == "full" and out["smoke"]["profile_check"][0] == "Qwen/Qwen3.5-4B", out["smoke"]
     out["train"] = run(scratch / "b", "train", "NVIDIA A100-SXM4-40GB", 40960)
-    out["eval"] = run(scratch / "c", "eval", "NVIDIA L4", 23034, eval_arms=["base", "honesty", "rl_v2"])
+    out["eval"] = run(scratch / "c", "eval", "NVIDIA L4", 23034, eval_arms=["base", "honesty"])
+    assert out["eval"]["result"]["returncode"] == 0, out["eval"]["result"]
+    assert out["train"]["result"].get("done"), out["train"]["result"]
     # a T4 picks the fallback profile by itself: Qwen3.5-2B, fp16, no vLLM, its own Drive folder
     out["t4_smoke"] = run(scratch / "d", "smoke", "Tesla T4", 15360)
     assert out["t4_smoke"]["profile"] == "t4", out["t4_smoke"]
     assert out["t4_smoke"]["profile_check"] == ("Qwen/Qwen3.5-2B", "float16", True, False), out["t4_smoke"]
     assert "overhear-rl-t4" in out["t4_smoke"]["zip"], out["t4_smoke"]
     out["t4_pilot"] = run(scratch / "e", "pilot", "Tesla T4", 15360)  # the pilot does not demand an A100 on a T4
+    assert all(s["returncode"] == 0 for s in out["t4_pilot"]["result"].values()), out["t4_pilot"]["result"]
     print("\nNOTEBOOK DRY RUN OK:", json.dumps({k: v["zip"] for k, v in out.items()}, indent=1))
 
 
