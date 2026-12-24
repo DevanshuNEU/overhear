@@ -1,0 +1,10 @@
+# Pinned stack for the Colab notebook (Python 3.11 to 3.14). Torch comes from the Colab image, or from vLLM's own pin.
+# transformers is held below 5.26 because vllm 0.35.0 requires transformers<5.26; trl 1.20.0 supports 5.25.1.
+transformers==5.25.1
+trl==1.20.0
+peft==0.22.0
+accelerate==1.16.0
+datasets==5.2.0
+pillow
+# Fast kernels for Qwen3.5's gated delta net layers; without them transformers falls back to a slow torch path.
+flash-linear-attention==0.6.2

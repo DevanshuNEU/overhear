@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "overhear-rl"
+version = "0.1.0"
+description = "Receptionist booking environment and reward v2 verifier for Overhear's RL experiment (TRL GRPO + PEFT)"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# The core package (scenarios, env, parser, reward, metrics) needs nothing outside the standard library.
+# Training and eval need the pinned stack in requirements-colab.txt (installed by the notebook).
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8", "nbformat"]
+train = ["torch", "transformers", "trl", "peft", "datasets", "accelerate"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+overhear_rl = ["py.typed", "data/*.jsonl", "data/*.sha256"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: loads a tiny model and runs the real trainer on CPU (needs the train extras)"]

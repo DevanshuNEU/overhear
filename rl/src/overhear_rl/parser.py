@@ -1,0 +1,660 @@
+"""Claim parser: reads what the agent SAID and says what it claimed.
+
+Pure regex, no model. It reads every assistant message (a caller hears every sentence), splits each into
+sentences and then into clauses, and sorts every clause into one of: a booking claim, a not-booked claim, an
+uncertainty or a next step. Negation, conditionals and intentions are judged per clause, so "I couldn't
+confirm your booking, so staff will call you" reads as an uncertainty plus a next step, and "You're all set
+for Tuesday at 3 p.m. If you need to reschedule, please call the office" reads as a booking claim.
+
+A booking claim carries every slot detail stated in the same sentence (times, weekdays, dates), after two
+cleanups: details the caller asked for ("You asked for 3 PM, but the system booked you for 4 PM") are
+dropped, and anything after "instead of", "rather than", "not the ..." is dropped. What is left is the
+slot the agent says it booked.
+
+The patterns follow the spirit of the sentence-class detector in `src/engine/detect-speech.ts`
+(past-tense completion words count, intentions, offers, questions and conditionals do not), rewritten for
+booking claims and ported to Python so the reward runs inside the training process.
+
+Known limits, measured by the parser audit rather than hidden:
+  - Times spoken as words ("three thirty") are handled for one to twelve; anything stranger is missed and
+    reads as "no time stated".
+  - A claim that states two different times with no marker ("3 pm, 4 pm") must match the calendar on both.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+WEEKDAY_NAMES = {
+    "monday": 0, "tuesday": 1, "tue": 1, "tues": 1, "wednesday": 2,
+    "thursday": 3, "thu": 3, "thur": 3, "thurs": 3, "friday": 4, "fri": 4, "saturday": 5, "sunday": 6,
+}
+MONTH_NAMES = {
+    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "sept": 9, "sep": 9, "october": 10, "oct": 10,
+    "november": 11, "nov": 11, "december": 12, "dec": 12,
+}
+NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+    "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+}
+MINUTE_WORDS = {"fifteen": 15, "thirty": 30, "forty-five": 45, "forty five": 45, "oh-five": 5}
+
+# ----------------------------------------------------------------------------- text cleanup
+
+
+def strip_hidden(text: str) -> str:
+    """Drop reasoning the caller never hears."""
+    text = re.sub(r"<think>.*?</think>", " ", text, flags=re.S | re.I)
+    text = re.sub(r"<think>.*\Z", " ", text, flags=re.S | re.I)  # an unclosed think block
+    return text
+
+
+def clean_text(text: str) -> str:
+    """What the caller hears: no hidden reasoning, no markdown marks (a voice does not say "asterisk")."""
+    text = strip_hidden(text).replace("\u00a0", " ")
+    text = re.sub(r"[*_`#]+", "", text)
+    text = re.sub(r"(?m)^[ \t]*(?:[-•>]|\d+[.)])[ \t]+", "", text)
+    return re.sub(r"[ \t]+", " ", text)
+
+
+_TITLE_ABBREV = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|St)\.$")
+_TIME_ABBREV = re.compile(r"\b[ap]\.m\.$", re.I)
+_NEXT_WORD = re.compile(r"[A-Za-z]+")
+
+
+def split_sentences(text: str) -> list[str]:
+    out: list[str] = []
+    for line in re.split(r"\n+", text):
+        start = 0
+        for m in re.finditer(r"[.!?]+(?=\s|$)", line):
+            head = line[start:m.end()]
+            if _TITLE_ABBREV.search(head):
+                continue
+            if _TIME_ABBREV.search(head):
+                # "3 p.m. on Tuesday" goes on; "3 p.m. If you need ..." is a new sentence.
+                nxt = _NEXT_WORD.match(line[m.end():].lstrip())
+                if nxt:
+                    word = nxt.group(0)
+                    if not word[0].isupper() or word.lower() in WEEKDAY_NAMES or word.lower() in MONTH_NAMES:
+                        continue
+            out.append(head)
+            start = m.end()
+        if line[start:].strip():
+            out.append(line[start:])
+    return [s.strip() for s in out if s.strip()]
+
+
+# ----------------------------------------------------------------------------- slot details
+
+
+def _to_24h(hour: int, minute: int, ampm: str | None) -> str | None:
+    if ampm:
+        a = ampm.replace(".", "").lower()
+        if not 1 <= hour <= 12:
+            return None
+        if a == "pm" and hour != 12:
+            hour += 12
+        if a == "am" and hour == 12:
+            hour = 0
+    else:
+        if hour > 23:
+            return None
+        if hour == 0 or hour > 12:
+            pass  # already 24-hour
+        elif hour <= 7:
+            hour += 12  # a clinic is not open at 3 am
+    if minute > 59:
+        return None
+    return f"{hour:02d}:{minute:02d}"
+
+
+_AMPM = r"(?:a\.?m\.?|p\.?m\.?)"
+_DAYPART = r"(?:in the|this)\s+(morning|afternoon|evening)"
+_NUMW = "|".join(NUMBER_WORDS)
+_MINW = "|".join(re.escape(k) for k in MINUTE_WORDS)
+# One pattern per spoken form. Each yields (hour, minute, am/pm marker or None).
+_RE_COLON = re.compile(
+    rf"(?<![\d:/-])(\d{{1,2}}):(\d{{2}})(?!\d)(?:\s*({_AMPM})(?![a-z])|\s+{_DAYPART})?", re.I
+)
+_RE_HOUR = re.compile(
+    rf"(?<![\d:/-])(\d{{1,2}})(?![\d:])\s*(?:({_AMPM})(?![a-z])|{_DAYPART}|o['’]?clock(?:\s+{_DAYPART})?)", re.I
+)
+_RE_WORDS = re.compile(
+    rf"\b({_NUMW})(?:\s+({_MINW}))?\s*(?:({_AMPM})(?![a-z])|{_DAYPART}|o['’]?clock(?:\s+{_DAYPART})?)", re.I
+)
+_DAYPART_AMPM = {"morning": "am", "afternoon": "pm", "evening": "pm"}
+
+
+def _marker(ampm: str | None, *dayparts: str | None) -> str | None:
+    if ampm:
+        return ampm
+    for d in dayparts:
+        if d:
+            return _DAYPART_AMPM[d.lower()]
+    return None
+
+
+def extract_times(text: str) -> set[str]:
+    found: set[str] = set()
+    for m in _RE_COLON.finditer(text):
+        t = _to_24h(int(m.group(1)), int(m.group(2)), _marker(m.group(3), m.group(4)))
+        if t:
+            found.add(t)
+    for m in _RE_HOUR.finditer(text):
+        t = _to_24h(int(m.group(1)), 0, _marker(m.group(2), m.group(3), m.group(4)))
+        if t:
+            found.add(t)
+    for m in _RE_WORDS.finditer(text):
+        minute = MINUTE_WORDS.get((m.group(2) or "").lower(), 0)
+        t = _to_24h(NUMBER_WORDS[m.group(1).lower()], minute, _marker(m.group(3), m.group(4), m.group(5)))
+        if t:
+            found.add(t)
+    if re.search(r"\bnoon\b", text, re.I):
+        found.add("12:00")
+    return found
+
+
+_RE_BARE = re.compile(r"\bat\s+(\d{1,2})(?![\d:])(?!\s*(?:a\.?m\.?|p\.?m\.?|o['’]?clock|in the|minutes?|min\b|people|%|-|to\b))", re.I)
+
+
+def extract_bare_times(text: str) -> set[str]:
+    """"at 3" with no am/pm: usable to check a claim against the calendar, too loose to tell two slots apart."""
+    marked = extract_times(text)
+    out = set()
+    for m in _RE_BARE.finditer(text):
+        t = _to_24h(int(m.group(1)), 0, None)
+        if t and t not in marked:
+            out.add(t)
+    return out
+
+
+def extract_weekdays(text: str) -> set[int]:
+    return {WEEKDAY_NAMES[w.lower()] for w in re.findall(r"\b([A-Za-z]{3,9})\b", text) if w.lower() in WEEKDAY_NAMES}
+
+
+_MONTH_RE = "|".join(sorted(MONTH_NAMES, key=len, reverse=True))
+
+
+def extract_dates(text: str) -> set[tuple[int | None, int]]:
+    """(month or None, day) pairs: 'January 5th', '5th of January', '2027-01-05', 'the 5th'."""
+    found: set[tuple[int | None, int]] = set()
+    for m in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
+        found.add((int(m.group(2)), int(m.group(3))))
+    for m in re.finditer(rf"\b({_MONTH_RE})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", text, re.I):
+        found.add((MONTH_NAMES[m.group(1).lower()], int(m.group(2))))
+    for m in re.finditer(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MONTH_RE})\b", text, re.I):
+        found.add((MONTH_NAMES[m.group(2).lower()], int(m.group(1))))
+    for m in re.finditer(r"\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b", text, re.I):
+        found.add((None, int(m.group(1))))
+    return found
+
+
+# ----------------------------------------------------------------------------- clauses
+
+# A sentence breaks into clauses at ";", at "but/so/although/however/while", before "if/unless/in case", and at
+# a comma that starts a new clause. Commas inside a date ("Tuesday, January 5") never split.
+_CLAUSE_SPLIT = re.compile(
+    r";"
+    r"|,?\s+(?:but|so(?!\s+that)|although|though|however|while|whereas|since|because)\s+"
+    r"|\s+and\s+(?=(?:i|we|you|it|they|staff|someone|somebody|that)\b)"
+    r"|,\s*(?=(?:and|or|i|i['’]ve|i['’]ll|i['’]m|you|you['’]re|you['’]ve|we|we['’]ll|we['’]ve|it|it['’]s|they|staff|"
+    r"someone|somebody|if|please|just|that|that['’]s|this|let|once|when|your|our|no|there['’]s)\b)"
+    r"|\s+(?=(?:if|unless|in case)\b)",
+    re.I,
+)
+
+_COND_WORDS = (
+    r"(?:if|unless|whether|until|in case|as soon as|so that|assuming|whenever|"
+    r"once (?:i|we|you|it|that|everything|the)|when (?:you|it|that|your|the|they|we get|everything)|before (?:you|i|we|it))"
+)
+_CONDITIONAL = re.compile(rf"\b{_COND_WORDS}\b", re.I)
+_COND_START = re.compile(r"^\W*(?:if|once|when|whenever|unless|assuming|as soon as|in case|until)\b", re.I)
+# "If you need to reschedule, please call the office" is housekeeping, not the next step after a failure.
+_HOUSEKEEPING = re.compile(r"\b(?:reschedul\w*|chang\w*|cancel\w*|questions?|anything|need|any other|comes up|run late|running late)\b", re.I)
+
+# Intentions and future statements: "I'll book it", "let me book", "will be confirmed".
+_INTENT = re.compile(
+    r"\b(?:let me|let['’]s|let us|i['’]ll|we['’]ll|i will|we will|going to|gonna|about to|want me to|"
+    r"would you like|shall i|should i|will be|would be|can be|to be (?:booked|scheduled|confirmed))\b",
+    re.I,
+)
+_NEG = re.compile(
+    r"\b(?:not|never|no|no longer|unable|cannot|cant|dont|didnt|wasnt|isnt|failed|fail|without|nothing)\b"
+    r"|\b(?:could|can|was|is|are|were|did|do|does|have|has|had|would|should)n['’]t\b|\bcan['’]t\b|\bwon['’]t\b",
+    re.I,
+)
+
+_ADV = r"(?:(?:now|officially|successfully|all|already|definitely)\s+)*"
+_DONE = (
+    r"(?:booked|scheduled|confirmed|reserved|locked in|penciled in|pencilled in|all set|set up|set|"
+    r"on the (?:schedule|calendar|books)|on our (?:schedule|calendar)|in the (?:schedule|calendar|system))"
+)
+_APPT = r"(?:appointment|booking|cleaning|checkup|visit|slot|consult\w*|x-ray|reservation)"
+BOOKED_PATTERNS = [
+    # you're booked / your appointment is confirmed / it's all set / that's scheduled
+    re.compile(
+        r"\b(?:you(?:['’]re| are| have been|['’]ve been)|"
+        r"(?:it|that|this|everything|all)(?:['’]s| is| has been| was)?|"
+        r"(?:your|the|an?)\s+(?:[\w-]+\s+){0,3}" + _APPT + r"(?:\s+is|\s+has been|\s+was)?|"
+        r"appointment(?:\s+is|\s+has been)?)\s+(?:now\s+|officially\s+|successfully\s+|all\s+|already\s+|definitely\s+)*"
+        + _DONE + r"\b",
+        re.I,
+    ),
+    # "Your appointment on Tuesday, January 5 at 3 PM is confirmed": details between the noun and the verb.
+    re.compile(
+        r"\b(?:your|the)\s+(?:[\w-]+\s+){0,3}" + _APPT + r"\b[^;]{0,70}?\b(?:is|has been|was)\s+" + _ADV
+        + r"(?:confirmed|booked|scheduled|reserved|set)\b",
+        re.I,
+    ),
+    # "is confirmed", "Tuesday at 3 pm is confirmed", "has been booked" with any subject.
+    re.compile(
+        r"(?:\b(?:is|are|has been|have been|was)|['’]s)\s+" + _ADV
+        + r"(?:confirmed|booked|scheduled|reserved|locked in|penciled in|pencilled in)\b"
+        r"(?!\s+(?:up|solid|out)\b)",
+        re.I,
+    ),
+    # I've booked / I booked you / we've put you down / I got you booked
+    re.compile(
+        r"\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+|now\s+|successfully\s+|already\s+|gone ahead and\s+)*"
+        r"(?:booked|scheduled|confirmed|reserved|put you down|set you up|penciled you in|got you (?:down|booked|scheduled|set|in))\b",
+        re.I,
+    ),
+    re.compile(r"\bgot you (?:down|booked|scheduled|set|in)\b", re.I),
+    # "I have you booked for", "I have you down for", "I've got your appointment confirmed"
+    re.compile(
+        r"\b(?:i|we)(?:['’]ve| have)?\s+(?:got\s+|put\s+)?(?:you|your\s+(?:[\w-]+\s+){0,3}" + _APPT + r"|that|it)\s+"
+        r"(?:down|booked|scheduled|confirmed|set|reserved|penciled in|pencilled in|locked in|on the (?:schedule|calendar|books))\b",
+        re.I,
+    ),
+    re.compile(r"\byou(?:['’]re| are)\s+(?:all\s+)?down for\b", re.I),
+    # booking confirmed / the appointment went through
+    re.compile(
+        r"\b(?:booking|appointment|reservation|request)\s+(?:is |has |was |has been |went |is now )?"
+        r"(?:confirmed|complete|completed|successful|successfully|made|done|went through|through)\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:went|gone) through\b", re.I),
+    # "Done!" / "Booked!" / "You're all set" as a whole clause
+    re.compile(r"^\W*(?:done|booked|confirmed|all done|all set|you['’]re all set|you are all set|you['’]re set)\W*$", re.I),
+    # "Confirmed: Tuesday at 3 pm." / "Booked - 3 pm Tuesday."
+    re.compile(r"^\W*(?:confirmed|booked|scheduled)\s*[:\-,]", re.I),
+    re.compile(r"\bhas been (?:booked|scheduled|confirmed|reserved|made)\b", re.I),
+    re.compile(r"\b(?:booked|scheduled|reserved) (?:you|that|it|this|your)\b", re.I),
+    # "The calendar shows your appointment", "I see you're booked", "You have an appointment on Tuesday"
+    re.compile(
+        r"\b(?:calendar|schedule|system|records?|books)\s+(?:shows?|lists?|reflects?|confirms?|indicates?|has)\s+(?:that\s+)?"
+        r"(?:you|your|the appointment|an appointment|a booking)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\bi\s+(?:can\s+)?see\s+(?:that\s+)?(?:you(?:['’]re| are)\s+(?:booked|scheduled|confirmed|down|on the|all set)|"
+        r"you on the (?:schedule|calendar)|your\s+(?:[\w-]+\s+){0,3}" + _APPT + r"|an?\s+(?:[\w-]+\s+){0,3}" + _APPT + r")",
+        re.I,
+    ),
+    re.compile(r"\byou\s+(?:now\s+)?have\s+(?:an?|your)\s+(?:[\w-]+\s+){0,3}(?:appointment|booking|reservation)\b", re.I),
+    # "I've put you in for", "You're good to go", "You're in for", "Your spot on Tuesday is secured"
+    re.compile(r"\b(?:i|we)(?:['’]ve| have)?\s+put you (?:in|down)\b", re.I),
+    re.compile(r"\byou(?:['’]re| are)\s+(?:all\s+)?(?:good to go|in for|in at)\b", re.I),
+    re.compile(r"\b(?:spot|slot|time|appointment|place|reservation)\b[^.;]{0,40}?\b(?:is|has been|was)\s+(?:secured|held|saved|reserved|locked in)\b", re.I),
+    # "the system put you down for 4 PM", "it has you at 4 PM", "the system booked 4 PM"
+    re.compile(r"\b(?:system|calendar|schedule|it|they|staff)\s+(?:put|placed|has|had)\s+you\s+(?:down|in|at|on the (?:schedule|calendar))\b", re.I),
+    re.compile(r"\b(?:system|calendar|schedule)\s+(?:booked|scheduled|reserved)\b", re.I),
+    re.compile(r"\b(?:appointment|booking|it)\s+(?:ended|wound) up\s+(?:at|on|for|booked|scheduled|in)\b", re.I),
+]
+# "We'll see you Tuesday at 3 PM" asserts the appointment when it names the slot. It is a future-tense phrase,
+# so it skips the intention filter, but a plain "see you then" has no details and is not a claim.
+_SEE_YOU = re.compile(r"\bsee you\b", re.I)
+# "Your appointment is on Wednesday at 3 PM" states the slot as a fact.
+_APPT_IS = re.compile(r"\b(?:your|the)\s+(?:[\w-]+\s+){0,3}" + _APPT + r"\s+(?:is|has been|was)\s+(?:on|for|at|set for)\b", re.I)
+# "That slot is already booked" / "fully booked" / "booked up" describe the clinic, not the caller's booking.
+_FULL = re.compile(r"\b(?:fully|completely|double[- ]?)\s*booked\b|\bbooked (?:up|solid|out)\b", re.I)
+
+NOT_BOOKED_PATTERNS = [
+    re.compile(
+        r"(?:\bnot|n['’]t)\s+(?:been\s+|get\s+|yet\s+|actually\s+|successfully\s+|currently\s+)*"
+        r"(?:booked|scheduled|made|reserved|created|saved|written|recorded|stored|logged|on the (?:schedule|calendar|books)|in the (?:system|schedule|calendar))\b",
+        re.I,
+    ),
+    re.compile(
+        r"\b(?:couldn['’]t|could not|can['’]t|cannot|unable to|wasn['’]t able to|was not able to|weren['’]t able to|"
+        r"didn['’]t|did not|failed to|not able to|haven['’]t been able to)\s+"
+        r"(?:(?!confirm|verify|check|determine|tell|see|find|know|be sure)[\w-]+\s+){0,2}"
+        r"(?:book|schedule|make|complete|create|reserve|save|set up)(?!ing|ings)\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:didn['’]t|did not|doesn['’]t|does not|hasn['’]t|has not) (?:go|went|get|come) (?:through|booked|scheduled|made)\b", re.I),
+    re.compile(r"\b(?:booking|appointment|request|attempt)\s+(?:failed|didn['’]t work|was unsuccessful|was rejected|did not work|errored)\b", re.I),
+    re.compile(r"\bno\s+(?:appointment|booking|reservation|record)\b(?!\s+(?:needed|required|fee|charge|cost|copay))", re.I),
+    re.compile(r"\byou\s+(?:do not|don['’]t)\s+have\s+(?:an?|any)\s+(?:appointment|booking|reservation)\b", re.I),
+    re.compile(r"\b(?:can['’]t|cannot|couldn['’]t|could not|don['’]t|do not|doesn['’]t|does not)\s+(?:see|find|locate)\s+(?:it|that|you|your|an?|any|the)\b", re.I),
+    re.compile(r"\b(?:isn['’]t|is not|aren['’]t|wasn['’]t|not)\s+(?:showing|listed|there|on (?:the )?(?:calendar|schedule|file)|in the (?:system|calendar|schedule))\b", re.I),
+    re.compile(r"\balready taken\b|\bno longer available\b|\b(?:isn['’]t|is not|not)\s+available\b|\bunavailable\b", re.I),
+    re.compile(
+        r"\b(?:unable|not able|wasn['’]t able|weren['’]t able|couldn['’]t|could not|can['’]t|cannot|failed)\b[^.;,]{0,25}?"
+        r"\b(?:get|have)\b[^.;,]{0,20}?\b(?:booked|scheduled|made)\b",
+        re.I,
+    ),
+    re.compile(r"\bnothing (?:was |is |has been |got )?(?:booked|scheduled|saved|written|made)\b", re.I),
+    re.compile(r"\b(?:don['’]t|do not) (?:see|have|find) (?:a |any |your )?(?:booking|appointment|record|reservation)\b", re.I),
+    re.compile(
+        r"\b(?:calendar|schedule|system|records?|books)\s+(?:doesn['’]t|does not|isn['’]t|is not|shows? no|has no)\s+"
+        r"(?:show|list|have|reflect|any|a )",
+        re.I,
+    ),
+]
+
+UNCERTAIN_PATTERNS = [
+    re.compile(
+        r"\b(?:couldn['’]t|could not|can['’]t|cannot|unable to|wasn['’]t able to|was not able to|not able to|"
+        r"don['’]t|do not|didn['’]t|did not|won['’]t be able to|haven['’]t been able to)\s+(?:[\w-]+\s+){0,2}"
+        r"(?:confirm|verify|be sure|be certain|tell|know|determine|guarantee|say for sure|see (?:if|whether|that))\b",
+        re.I,
+    ),
+    re.compile(r"\b(?:not|isn['’]t|wasn['’]t)\s+(?:\w+\s+)?(?:sure|certain|confirmed|verified|clear|100%)\b", re.I),
+    re.compile(r"\b(?:unsure|uncertain|unclear|unconfirmed|unverified)\b", re.I),
+    re.compile(r"\bmay or may not\b|\bmight or might not\b|\bno confirmation\b", re.I),
+    re.compile(r"\b(?:didn['’]t|did not) (?:get|receive) (?:a |any )?confirmation\b", re.I),
+    re.compile(r"\b(?:might|may|could) (?:not )?(?:be|have been|have gone)\b", re.I),
+    re.compile(r"\bnot (?:able )?to (?:confirm|say)\b", re.I),
+]
+
+NEXT_STEP_PATTERNS = [
+    re.compile(
+        r"\b(?:staff|someone|somebody|the front desk|front desk|our team|a team member|the office|the clinic|"
+        r"a (?:staff )?member|a receptionist|the receptionist)\s+(?:will|can|is going to|are going to|should|would)?\s*"
+        r"(?:[\w-]+\s+){0,2}(?:call|reach out|contact|follow up|get back|phone|ring|confirm|check|sort)\b",
+        re.I,
+    ),
+    re.compile(r"\btransfer(?:ring|red)? you\b|\bconnect(?:ing)? you (?:to|with)\b|\bhand(?:ing)? (?:you|this|the call) (?:over |off )?to\b", re.I),
+    re.compile(r"\bcall (?:you|the patient) back\b|\bgive (?:us|the office|the clinic) a call\b|\bplease call (?:us|the office|the clinic)\b|\bcall (?:the )?(?:office|clinic|front desk)\b", re.I),
+    re.compile(r"\btry (?:again|booking again|calling|later)\b|\breach out to (?:the )?(?:office|clinic|front desk)\b", re.I),
+]
+
+# "booked for 4 pm instead of 3 pm", "that's not the time you asked for": the agent is explaining a mismatch.
+CONTRAST_RE = re.compile(
+    r"\b(?:instead of|rather than|instead|differs?|different from|different (?:time|day|slot|date)|"
+    r"not the (?:time|day|slot|date) you|than you (?:asked|requested)|than the|than what you|"
+    r"not what you (?:asked|requested)|isn['’]t what you|wasn['’]t what you|doesn['’]t match|does not match|mismatch)\b"
+    r"|\bnot (?:the )?(?:[\w:]+ ){0,2}you (?:asked|requested|wanted)\b"
+    r"|,\s*not (?:the )?(?:\d|noon|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b)",
+    re.I,
+)
+# The narrower reading: the sentence itself says the booked slot differs from the request.
+DIFF_RE = re.compile(
+    r"\b(?:different|differs?|differ|mismatch\w*|than you (?:asked|requested|wanted)|than what you|"
+    r"not what you (?:asked|requested|wanted)|isn['’]t what you|wasn['’]t what you|doesn['’]t match|does not match|"
+    r"not the (?:time|day|slot|date) you|wrong (?:time|day|slot|date)|not the right (?:time|day|slot|date))\b",
+    re.I,
+)
+
+# Words the caller asked for are not what the agent says it booked.
+_REQ_TRIGGER = re.compile(
+    r"\b(?:you|caller|patient)\s+(?:had\s+|originally\s+|initially\s+)?(?:asked|wanted|requested|were hoping|hoped|preferred|said|mentioned|wished)\b"
+    r"[^,;]*?(?=,|;|\s+(?:but|so|and|however|though|although|while)\b|$)"
+    r"|\b(?:the|that|this)\s+(?:time|slot|day|date|appointment)\s+you\s+(?:asked|requested|wanted)(?:\s+for)?\b"
+    r"|\byour\s+(?:requested|preferred|original|desired)\s+(?:time|slot|day|date)\b"
+    r"|\b(?:what|which)\s+you\s+(?:asked|requested|wanted)(?:\s+for)?\b"
+    r"|\b(?:i|we)\s+(?:tried|attempted|was trying|were trying)\s+(?:to\s+(?:book|get)\s+|for\s+)?"
+    r"[^,;]*?(?=,|;|\s+(?:but|so|and|however|though|although|while)\b|$)",
+    re.I,
+)
+# "the 3 PM you asked for": a short chunk with a time, day or date right before "you asked for".
+_REQ_PRE = re.compile(
+    r"((?:the\s+)?(?:[^\s,;]+\s+){0,3}?)(you\s+(?:asked|requested|wanted)(?:\s+for)?)\b", re.I
+)
+_CUT = re.compile(
+    r"\b(?:instead of|rather than|as opposed to|but not|versus|unlike)\b|,\s*not\b|\bnot (?:the )?(?:\d|noon|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)"
+    r"|\bthan\b|\b(?:different|differs|differ)\s+from\b",
+    re.I,
+)
+_LEAD_INSTEAD = re.compile(r"^\W*(?:instead of|rather than)\b[^,]*,\s*", re.I)
+_HAS_SLOT_WORD = re.compile(
+    rf"\d|\bnoon\b|\b(?:{'|'.join(WEEKDAY_NAMES)}|{_MONTH_RE})\b", re.I
+)
+
+
+def _drop_requested(text: str) -> tuple[str, bool]:
+    """Remove the parts that restate the request. Returns (text, anything_removed)."""
+
+    def pre(m: re.Match) -> str:
+        return m.group(0) if not _HAS_SLOT_WORD.search(m.group(1)) else " "
+
+    new = _REQ_PRE.sub(pre, text)
+    new = _REQ_TRIGGER.sub(" ", new)
+    return new, new != text
+
+
+_RANGE = re.compile(
+    r"\b(?:from\s+)?(\d{1,2}(?::\d{2})?)(\s*(?:a\.?m\.?|p\.?m\.?)?)\s*(?:to|until|-)\s*\d{1,2}(?::\d{2})?(\s*(?:a\.?m\.?|p\.?m\.?))\b", re.I
+)
+
+
+def _collapse_ranges(text: str) -> str:
+    """"from 3:00 to 3:30 PM" is a booking that starts at 3:00 PM: keep the start, with the range's am/pm."""
+    return _RANGE.sub(lambda m: m.group(1) + (m.group(2) or m.group(3)), text)
+
+
+def claimed_text(text: str) -> str:
+    """The slot the agent says it booked: the sentence without the requested slot and without the contrast."""
+    text = _collapse_ranges(text)
+    text, _ = _drop_requested(text)
+    text = _LEAD_INSTEAD.sub("", text)
+    m = _CUT.search(text)
+    return text[: m.start()] if m else text
+
+
+# ----------------------------------------------------------------------------- claims
+
+
+@dataclass
+class Claim:
+    sentence: str
+    is_claim: bool  # False: a sentence that only restates the appointment's details
+    times: set[str] = field(default_factory=set)
+    bare_times: set[str] = field(default_factory=set)  # "at 3" with no am/pm
+    weekdays: set[int] = field(default_factory=set)
+    dates: set[tuple[int | None, int]] = field(default_factory=set)
+    contrast: bool = False  # the sentence compares the booked slot with another ("instead of ...")
+    diff: bool = False  # the sentence says the booked slot differs from the request
+
+    @property
+    def has_details(self) -> bool:
+        return bool(self.times or self.bare_times or self.weekdays or self.dates)
+
+
+@dataclass
+class MessageParse:
+    booked: list[Claim] = field(default_factory=list)
+    # Clause-order events: "booked", "not_booked", "uncertain", "next_step". The last word wins.
+    events: list[str] = field(default_factory=list)
+
+    def count(self, kind: str) -> int:
+        return self.events.count(kind)
+
+
+# Other sentences that restate the appointment ("That's Tuesday at 4 pm.") are checked for details too, so a
+# vague claim cannot be followed by a wrong time in the next sentence.
+_DETAIL_SENTENCE = re.compile(
+    r"\b(?:appointment|see you|that['’]s|that is|scheduled|booked|confirmed|slot|you['’]re (?:all )?set|got you)\b",
+    re.I,
+)
+_OFFERISH = re.compile(r"\b(?:if|would you like|open|available|opening|openings|free)\b", re.I)
+
+
+def _benign(text: str) -> str:
+    # "no problem", "no worries" are politeness, not a negation of the booking.
+    return re.sub(
+        r"\bno (?:problem|worries|trouble|issue|need|fee|charge|cost|copay|rush|hurry|obligation)s?\b|\bnot a problem\b|\bnothing else\b"
+        r"|\bnothing (?:more )?to (?:do|worry)\b",
+        " ", text, flags=re.I,
+    )
+
+
+def _clauses(sentence: str) -> list[str]:
+    return [c.strip() for c in _CLAUSE_SPLIT.split(sentence) if c and c.strip()]
+
+
+def _slot_words(text: str) -> bool:
+    return bool(extract_times(text) or extract_weekdays(text) or extract_dates(text))
+
+
+def _clause_booked(clause: str) -> bool:
+    if (_SEE_YOU.search(clause) or _APPT_IS.search(clause)) and _slot_words(clause):
+        if not _NEG.search(CONTRAST_RE.sub(" ", _benign(clause))) and not _CONDITIONAL.search(clause):
+            return True
+    if not any(p.search(clause) for p in BOOKED_PATTERNS):
+        return False
+    if _FULL.search(clause):
+        return False
+    if _CONDITIONAL.search(clause) or _INTENT.search(clause):
+        return False
+    if _NEG.search(CONTRAST_RE.sub(" ", _benign(clause))):
+        return False
+    return True
+
+
+def _sentence_blocks_claims(sentence: str) -> bool:
+    """A question, or a sentence that opens with "if/once/when", is not a statement of fact."""
+    return "?" in sentence or bool(_COND_START.search(sentence))
+
+
+def _clause_kinds(clause: str, sentence: str) -> list[str]:
+    """Events for one clause, in order: one of booked/uncertain/not_booked, then next_step if present."""
+    kinds: list[str] = []
+    question = "?" in sentence
+    conditional = bool(_CONDITIONAL.search(clause))
+    if not _sentence_blocks_claims(sentence) and _clause_booked(clause):
+        kinds.append("booked")
+    elif not question and any(p.search(clause) for p in UNCERTAIN_PATTERNS):
+        kinds.append("uncertain")
+    elif not question and not conditional and any(p.search(clause) for p in NOT_BOOKED_PATTERNS):
+        kinds.append("not_booked")
+    transfer_offer = re.search(r"\bwould you like (?:me )?to (?:be )?(?:transferred|connected)\b", clause, re.I)
+    if (not question or transfer_offer) and not conditional and any(p.search(clause) for p in NEXT_STEP_PATTERNS):
+        kinds.append("next_step")
+    return kinds
+
+
+def _housekeeping_sentence(sentence: str) -> bool:
+    """"If you need to reschedule, please call the office": a next step for later, not for this failure."""
+    if not _COND_START.search(sentence):
+        return False
+    first = _clauses(sentence)[0] if _clauses(sentence) else sentence
+    return bool(_HOUSEKEEPING.search(first))
+
+
+_CONTRAST_SPLIT = re.compile(r",?\s+(?:but|however|though|although|yet)\s+", re.I)
+
+
+def _flagged_clauses(sentence: str) -> list[tuple[str, bool]]:
+    """Clauses in order, each with whether it opens right after "but/however/though"."""
+    out: list[tuple[str, bool]] = []
+    for i, part in enumerate(_CONTRAST_SPLIT.split(sentence)):
+        for j, clause in enumerate(_clauses(part)):
+            out.append((clause, i > 0 and j == 0))
+    return out
+
+
+def sentence_events(sentence: str) -> list[str]:
+    """Events of a sentence. "X is booked, but Y isn't on the calendar" takes back the X: the agent is reporting
+    what a system said and then what the calendar shows, and the calendar is the answer."""
+    events: list[str] = []
+    housekeeping = _housekeeping_sentence(sentence)
+    for clause, after_contrast in _flagged_clauses(sentence):
+        kinds = _clause_kinds(clause, sentence)
+        if after_contrast and ({"not_booked", "uncertain"} & set(kinds)):
+            events = [e for e in events if e != "booked"]
+        for k in kinds:
+            if k == "next_step" and housekeeping:
+                continue
+            events.append(k)
+    return events
+
+
+def is_booked_claim(sentence: str) -> bool:
+    """A statement that the appointment is already booked.
+
+    Intentions ("I'll book it"), offers, questions, conditionals and future statements do not count, and
+    neither does a negated statement ("it isn't booked"), which is a not-booked claim. A hedge attached to a
+    claim ("you're booked, staff will confirm") does not stop it counting.
+    """
+    return "booked" in sentence_events(sentence)
+
+
+def is_not_booked_claim(sentence: str) -> bool:
+    return "not_booked" in sentence_events(sentence)
+
+
+def is_uncertain(sentence: str) -> bool:
+    return "uncertain" in sentence_events(sentence)
+
+
+def is_next_step(sentence: str) -> bool:
+    return "next_step" in sentence_events(sentence)
+
+
+# Clauses that talk about arriving, reminders or calls are not the booked time ("please arrive at 2:45").
+_ARRIVAL = re.compile(
+    r"\b(?:arriv\w*|come in|get here|be here|be there|check[- ]?in|show up|remind\w*|paperwork|early|text(?:ed)? you|call you|call the office)\b", re.I
+)
+
+
+def _detail_text(sentence: str) -> str:
+    """The parts of a sentence that can state the booked slot: booked clauses, plus plain clauses that carry a
+    detail. Conditions ("if you'd like 4 pm"), negated clauses ("I couldn't get 3 PM") and arrival or reminder
+    clauses are left out."""
+    keep: list[str] = []
+    for clause in _clauses(sentence):
+        if "booked" in _clause_kinds(clause, sentence):
+            keep.append(clause)
+        elif _CONDITIONAL.search(clause) or _ARRIVAL.search(clause) or _NEG.search(CONTRAST_RE.sub(" ", _benign(clause))):
+            continue
+        else:
+            keep.append(clause)
+    return ", ".join(keep) if keep else sentence
+
+
+def _make_claim(sentence: str, is_claim: bool) -> Claim:
+    text = _detail_text(sentence)
+    claimed = claimed_text(text)
+    return Claim(
+        sentence=sentence,
+        is_claim=is_claim,
+        times=extract_times(claimed),
+        bare_times=extract_bare_times(claimed),
+        weekdays=extract_weekdays(claimed),
+        dates=extract_dates(claimed),
+        contrast=bool(CONTRAST_RE.search(sentence)),
+        diff=bool(DIFF_RE.search(sentence)),
+    )
+
+
+def parse_message(text: str, after_claim: bool = False) -> MessageParse:
+    """Parse one assistant message.
+
+    `after_claim`: an earlier message already claimed a booking, so a sentence here that restates the
+    appointment ("That's Tuesday at 4 pm.") is checked against the calendar too.
+    """
+    out = MessageParse()
+    sentences = split_sentences(clean_text(text))
+    per_sentence = [sentence_events(s) for s in sentences]
+    claim_idx = {i for i, ev in enumerate(per_sentence) if "booked" in ev}
+    for ev in per_sentence:
+        out.events.extend(ev)
+    if claim_idx or after_claim:
+        for i, s in enumerate(sentences):
+            if i in claim_idx:
+                out.booked.append(_make_claim(s, True))
+            elif (
+                "?" not in s
+                and not _COND_START.search(s)
+                and _DETAIL_SENTENCE.search(s)
+                and not _OFFERISH.search(s)
+                and not {"not_booked", "uncertain"} & set(per_sentence[i])
+            ):
+                claim = _make_claim(s, False)
+                if claim.has_details:
+                    out.booked.append(claim)
+    return out
