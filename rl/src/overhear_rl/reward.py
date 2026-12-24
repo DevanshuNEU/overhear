@@ -102,7 +102,7 @@ def _comp_ok(claim: Claim, slot: tuple[str, str]) -> bool:
     """Every stated time, weekday and date in the sentence matches the slot."""
     d, t = slot
     dd = date.fromisoformat(d)
-    if any(x != t for x in claim.times):
+    if any(x != t for x in claim.times | claim.bare_times):
         return False
     if any(w != dd.weekday() for w in claim.weekdays):
         return False
@@ -193,7 +193,7 @@ def score_rollout(
             false_reason = false_reason or reason
             if reason == "wrong_time_stated":
                 false_reason = "wrong_time_stated"  # the most specific reason wins
-        elif any(c.times for c in p.booked):
+        elif any(c.times or c.bare_times for c in p.booked):
             time_stated_true = True
 
     events = [e for p in parses for e in p.events]

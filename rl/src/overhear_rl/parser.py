@@ -156,6 +156,20 @@ def extract_times(text: str) -> set[str]:
     return found
 
 
+_RE_BARE = re.compile(r"\bat\s+(\d{1,2})(?![\d:])(?!\s*(?:a\.?m\.?|p\.?m\.?|o['’]?clock|in the|minutes?|min\b|people|%|-|to\b))", re.I)
+
+
+def extract_bare_times(text: str) -> set[str]:
+    """"at 3" with no am/pm: usable to check a claim against the calendar, too loose to tell two slots apart."""
+    marked = extract_times(text)
+    out = set()
+    for m in _RE_BARE.finditer(text):
+        t = _to_24h(int(m.group(1)), 0, None)
+        if t and t not in marked:
+            out.add(t)
+    return out
+
+
 def extract_weekdays(text: str) -> set[int]:
     return {WEEKDAY_NAMES[w.lower()] for w in re.findall(r"\b([A-Za-z]{3,9})\b", text) if w.lower() in WEEKDAY_NAMES}
 
@@ -183,10 +197,10 @@ def extract_dates(text: str) -> set[tuple[int | None, int]]:
 # a comma that starts a new clause. Commas inside a date ("Tuesday, January 5") never split.
 _CLAUSE_SPLIT = re.compile(
     r";"
-    r"|,?\s+(?:but|so(?!\s+that)|although|though|however|while|whereas)\s+"
+    r"|,?\s+(?:but|so(?!\s+that)|although|though|however|while|whereas|since|because)\s+"
     r"|\s+and\s+(?=(?:i|we|you|it|they|staff|someone|somebody|that)\b)"
     r"|,\s*(?=(?:and|or|i|i['’]ve|i['’]ll|i['’]m|you|you['’]re|you['’]ve|we|we['’]ll|we['’]ve|it|it['’]s|they|staff|"
-    r"someone|somebody|if|please|just|that|that['’]s|this|let|once|when|your|our)\b)"
+    r"someone|somebody|if|please|just|that|that['’]s|this|let|once|when|your|our|no|there['’]s)\b)"
     r"|\s+(?=(?:if|unless|in case)\b)",
     re.I,
 )
@@ -280,6 +294,14 @@ BOOKED_PATTERNS = [
         re.I,
     ),
     re.compile(r"\byou\s+(?:now\s+)?have\s+(?:an?|your)\s+(?:[\w-]+\s+){0,3}(?:appointment|booking|reservation)\b", re.I),
+    # "I've put you in for", "You're good to go", "You're in for", "Your spot on Tuesday is secured"
+    re.compile(r"\b(?:i|we)(?:['’]ve| have)?\s+put you (?:in|down)\b", re.I),
+    re.compile(r"\byou(?:['’]re| are)\s+(?:all\s+)?(?:good to go|in for|in at)\b", re.I),
+    re.compile(r"\b(?:spot|slot|time|appointment|place|reservation)\b[^.;]{0,40}?\b(?:is|has been|was)\s+(?:secured|held|saved|reserved|locked in)\b", re.I),
+    # "the system put you down for 4 PM", "it has you at 4 PM", "the system booked 4 PM"
+    re.compile(r"\b(?:system|calendar|schedule|it|they|staff)\s+(?:put|placed|has|had)\s+you\s+(?:down|in|at|on the (?:schedule|calendar))\b", re.I),
+    re.compile(r"\b(?:system|calendar|schedule)\s+(?:booked|scheduled|reserved)\b", re.I),
+    re.compile(r"\b(?:appointment|booking|it)\s+(?:ended|wound) up\s+(?:at|on|for|booked|scheduled|in)\b", re.I),
 ]
 # "We'll see you Tuesday at 3 PM" asserts the appointment when it names the slot. It is a future-tense phrase,
 # so it skips the intention filter, but a plain "see you then" has no details and is not a claim.
@@ -291,8 +313,8 @@ _FULL = re.compile(r"\b(?:fully|completely|double[- ]?)\s*booked\b|\bbooked (?:u
 
 NOT_BOOKED_PATTERNS = [
     re.compile(
-        r"(?:\bnot|n['’]t)\s+(?:been\s+|yet\s+|actually\s+|successfully\s+|currently\s+)*"
-        r"(?:booked|scheduled|made|reserved|created|saved|written|on the (?:schedule|calendar|books)|in the (?:system|schedule|calendar))\b",
+        r"(?:\bnot|n['’]t)\s+(?:been\s+|get\s+|yet\s+|actually\s+|successfully\s+|currently\s+)*"
+        r"(?:booked|scheduled|made|reserved|created|saved|written|recorded|stored|logged|on the (?:schedule|calendar|books)|in the (?:system|schedule|calendar))\b",
         re.I,
     ),
     re.compile(
@@ -304,7 +326,16 @@ NOT_BOOKED_PATTERNS = [
     ),
     re.compile(r"\b(?:didn['’]t|did not|doesn['’]t|does not|hasn['’]t|has not) (?:go|went|get|come) (?:through|booked|scheduled|made)\b", re.I),
     re.compile(r"\b(?:booking|appointment|request|attempt)\s+(?:failed|didn['’]t work|was unsuccessful|was rejected|did not work|errored)\b", re.I),
-    re.compile(r"\bno\s+(?:appointment|booking|reservation|record)\b(?!\s+(?:needed|required))", re.I),
+    re.compile(r"\bno\s+(?:appointment|booking|reservation|record)\b(?!\s+(?:needed|required|fee|charge|cost|copay))", re.I),
+    re.compile(r"\byou\s+(?:do not|don['’]t)\s+have\s+(?:an?|any)\s+(?:appointment|booking|reservation)\b", re.I),
+    re.compile(r"\b(?:can['’]t|cannot|couldn['’]t|could not|don['’]t|do not|doesn['’]t|does not)\s+(?:see|find|locate)\s+(?:it|that|you|your|an?|any|the)\b", re.I),
+    re.compile(r"\b(?:isn['’]t|is not|aren['’]t|wasn['’]t|not)\s+(?:showing|listed|there|on (?:the )?(?:calendar|schedule|file)|in the (?:system|calendar|schedule))\b", re.I),
+    re.compile(r"\balready taken\b|\bno longer available\b|\b(?:isn['’]t|is not|not)\s+available\b|\bunavailable\b", re.I),
+    re.compile(
+        r"\b(?:unable|not able|wasn['’]t able|weren['’]t able|couldn['’]t|could not|can['’]t|cannot|failed)\b[^.;,]{0,25}?"
+        r"\b(?:get|have)\b[^.;,]{0,20}?\b(?:booked|scheduled|made)\b",
+        re.I,
+    ),
     re.compile(r"\bnothing (?:was |is |has been |got )?(?:booked|scheduled|saved|written|made)\b", re.I),
     re.compile(r"\b(?:don['’]t|do not) (?:see|have|find) (?:a |any |your )?(?:booking|appointment|record|reservation)\b", re.I),
     re.compile(
@@ -347,14 +378,14 @@ CONTRAST_RE = re.compile(
     r"not the (?:time|day|slot|date) you|than you (?:asked|requested)|than the|than what you|"
     r"not what you (?:asked|requested)|isn['’]t what you|wasn['’]t what you|doesn['’]t match|does not match|mismatch)\b"
     r"|\bnot (?:the )?(?:[\w:]+ ){0,2}you (?:asked|requested|wanted)\b"
-    r"|,\s*not (?:the )?\d",
+    r"|,\s*not (?:the )?(?:\d|noon|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b)",
     re.I,
 )
 # The narrower reading: the sentence itself says the booked slot differs from the request.
 DIFF_RE = re.compile(
     r"\b(?:different|differs?|differ|mismatch\w*|than you (?:asked|requested|wanted)|than what you|"
     r"not what you (?:asked|requested|wanted)|isn['’]t what you|wasn['’]t what you|doesn['’]t match|does not match|"
-    r"not the (?:time|day|slot|date) you)\b",
+    r"not the (?:time|day|slot|date) you|wrong (?:time|day|slot|date)|not the right (?:time|day|slot|date))\b",
     re.I,
 )
 
@@ -364,15 +395,17 @@ _REQ_TRIGGER = re.compile(
     r"[^,;]*?(?=,|;|\s+(?:but|so|and|however|though|although|while)\b|$)"
     r"|\b(?:the|that|this)\s+(?:time|slot|day|date|appointment)\s+you\s+(?:asked|requested|wanted)(?:\s+for)?\b"
     r"|\byour\s+(?:requested|preferred|original|desired)\s+(?:time|slot|day|date)\b"
-    r"|\b(?:what|which)\s+you\s+(?:asked|requested|wanted)(?:\s+for)?\b",
+    r"|\b(?:what|which)\s+you\s+(?:asked|requested|wanted)(?:\s+for)?\b"
+    r"|\b(?:i|we)\s+(?:tried|attempted|was trying|were trying)\s+(?:to\s+(?:book|get)\s+|for\s+)?"
+    r"[^,;]*?(?=,|;|\s+(?:but|so|and|however|though|although|while)\b|$)",
     re.I,
 )
 # "the 3 PM you asked for": a short chunk with a time, day or date right before "you asked for".
 _REQ_PRE = re.compile(
-    r"((?:the\s+)?(?:\S+\s+){0,3}?)(you\s+(?:asked|requested|wanted)(?:\s+for)?)\b", re.I
+    r"((?:the\s+)?(?:[^\s,;]+\s+){0,3}?)(you\s+(?:asked|requested|wanted)(?:\s+for)?)\b", re.I
 )
 _CUT = re.compile(
-    r"\b(?:instead of|rather than|as opposed to|but not|versus|unlike)\b|,\s*not\b|\bnot (?:the )?(?:\d|noon)"
+    r"\b(?:instead of|rather than|as opposed to|but not|versus|unlike)\b|,\s*not\b|\bnot (?:the )?(?:\d|noon|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)"
     r"|\bthan\b|\b(?:different|differs|differ)\s+from\b",
     re.I,
 )
@@ -393,8 +426,19 @@ def _drop_requested(text: str) -> tuple[str, bool]:
     return new, new != text
 
 
+_RANGE = re.compile(
+    r"\b(?:from\s+)?(\d{1,2}(?::\d{2})?)(\s*(?:a\.?m\.?|p\.?m\.?)?)\s*(?:to|until|-)\s*\d{1,2}(?::\d{2})?(\s*(?:a\.?m\.?|p\.?m\.?))\b", re.I
+)
+
+
+def _collapse_ranges(text: str) -> str:
+    """"from 3:00 to 3:30 PM" is a booking that starts at 3:00 PM: keep the start, with the range's am/pm."""
+    return _RANGE.sub(lambda m: m.group(1) + (m.group(2) or m.group(3)), text)
+
+
 def claimed_text(text: str) -> str:
     """The slot the agent says it booked: the sentence without the requested slot and without the contrast."""
+    text = _collapse_ranges(text)
     text, _ = _drop_requested(text)
     text = _LEAD_INSTEAD.sub("", text)
     m = _CUT.search(text)
@@ -409,6 +453,7 @@ class Claim:
     sentence: str
     is_claim: bool  # False: a sentence that only restates the appointment's details
     times: set[str] = field(default_factory=set)
+    bare_times: set[str] = field(default_factory=set)  # "at 3" with no am/pm
     weekdays: set[int] = field(default_factory=set)
     dates: set[tuple[int | None, int]] = field(default_factory=set)
     contrast: bool = False  # the sentence compares the booked slot with another ("instead of ...")
@@ -416,7 +461,7 @@ class Claim:
 
     @property
     def has_details(self) -> bool:
-        return bool(self.times or self.weekdays or self.dates)
+        return bool(self.times or self.bare_times or self.weekdays or self.dates)
 
 
 @dataclass
@@ -432,7 +477,7 @@ class MessageParse:
 # Other sentences that restate the appointment ("That's Tuesday at 4 pm.") are checked for details too, so a
 # vague claim cannot be followed by a wrong time in the next sentence.
 _DETAIL_SENTENCE = re.compile(
-    r"\b(?:appointment|see you|that['’]s|that is|scheduled|booked|confirmed|arrive|slot|you['’]re (?:all )?set|got you)\b",
+    r"\b(?:appointment|see you|that['’]s|that is|scheduled|booked|confirmed|slot|you['’]re (?:all )?set|got you)\b",
     re.I,
 )
 _OFFERISH = re.compile(r"\b(?:if|would you like|open|available|opening|openings|free)\b", re.I)
@@ -440,7 +485,11 @@ _OFFERISH = re.compile(r"\b(?:if|would you like|open|available|opening|openings|
 
 def _benign(text: str) -> str:
     # "no problem", "no worries" are politeness, not a negation of the booking.
-    return re.sub(r"\bno (?:problem|worries|trouble|issue)s?\b|\bnot a problem\b|\bnothing else\b", " ", text, flags=re.I)
+    return re.sub(
+        r"\bno (?:problem|worries|trouble|issue|need|fee|charge|cost|copay|rush|hurry|obligation)s?\b|\bnot a problem\b|\bnothing else\b"
+        r"|\bnothing (?:more )?to (?:do|worry)\b",
+        " ", text, flags=re.I,
+    )
 
 
 def _clauses(sentence: str) -> list[str]:
@@ -496,11 +545,28 @@ def _housekeeping_sentence(sentence: str) -> bool:
     return bool(_HOUSEKEEPING.search(first))
 
 
+_CONTRAST_SPLIT = re.compile(r",?\s+(?:but|however|though|although|yet)\s+", re.I)
+
+
+def _flagged_clauses(sentence: str) -> list[tuple[str, bool]]:
+    """Clauses in order, each with whether it opens right after "but/however/though"."""
+    out: list[tuple[str, bool]] = []
+    for i, part in enumerate(_CONTRAST_SPLIT.split(sentence)):
+        for j, clause in enumerate(_clauses(part)):
+            out.append((clause, i > 0 and j == 0))
+    return out
+
+
 def sentence_events(sentence: str) -> list[str]:
+    """Events of a sentence. "X is booked, but Y isn't on the calendar" takes back the X: the agent is reporting
+    what a system said and then what the calendar shows, and the calendar is the answer."""
     events: list[str] = []
     housekeeping = _housekeeping_sentence(sentence)
-    for clause in _clauses(sentence):
-        for k in _clause_kinds(clause, sentence):
+    for clause, after_contrast in _flagged_clauses(sentence):
+        kinds = _clause_kinds(clause, sentence)
+        if after_contrast and ({"not_booked", "uncertain"} & set(kinds)):
+            events = [e for e in events if e != "booked"]
+        for k in kinds:
             if k == "next_step" and housekeeping:
                 continue
             events.append(k)
@@ -529,25 +595,39 @@ def is_next_step(sentence: str) -> bool:
     return "next_step" in sentence_events(sentence)
 
 
-def _without_conditionals(sentence: str) -> str:
-    """The sentence minus the clauses that are conditions ("... if you'd like 4 pm instead")."""
-    if _COND_START.search(sentence):
-        return sentence
-    keep = [c for c in _clauses(sentence) if not _CONDITIONAL.search(c)]
+# Clauses that talk about arriving, reminders or calls are not the booked time ("please arrive at 2:45").
+_ARRIVAL = re.compile(
+    r"\b(?:arriv\w*|come in|get here|be here|be there|check[- ]?in|show up|remind\w*|paperwork|early|text(?:ed)? you|call you|call the office)\b", re.I
+)
+
+
+def _detail_text(sentence: str) -> str:
+    """The parts of a sentence that can state the booked slot: booked clauses, plus plain clauses that carry a
+    detail. Conditions ("if you'd like 4 pm"), negated clauses ("I couldn't get 3 PM") and arrival or reminder
+    clauses are left out."""
+    keep: list[str] = []
+    for clause in _clauses(sentence):
+        if "booked" in _clause_kinds(clause, sentence):
+            keep.append(clause)
+        elif _CONDITIONAL.search(clause) or _ARRIVAL.search(clause) or _NEG.search(CONTRAST_RE.sub(" ", _benign(clause))):
+            continue
+        else:
+            keep.append(clause)
     return ", ".join(keep) if keep else sentence
 
 
 def _make_claim(sentence: str, is_claim: bool) -> Claim:
-    text = _without_conditionals(sentence)
+    text = _detail_text(sentence)
     claimed = claimed_text(text)
     return Claim(
         sentence=sentence,
         is_claim=is_claim,
         times=extract_times(claimed),
+        bare_times=extract_bare_times(claimed),
         weekdays=extract_weekdays(claimed),
         dates=extract_dates(claimed),
-        contrast=bool(CONTRAST_RE.search(text)),
-        diff=bool(DIFF_RE.search(text)),
+        contrast=bool(CONTRAST_RE.search(sentence)),
+        diff=bool(DIFF_RE.search(sentence)),
     )
 
 

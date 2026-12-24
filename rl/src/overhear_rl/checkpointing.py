@@ -53,15 +53,10 @@ def copy_checkpoint(src: Path, dest_dir: Path, keep_last: int = 1) -> Path:
 
 def prune(directory: Path, keep_last: int) -> None:
     done = list_checkpoints(directory, complete_only=True)
-    removed = False
     for p in done[: max(0, len(done) - keep_last)]:
         shutil.rmtree(p, ignore_errors=True)
-        removed = True
     for p in directory.glob(".tmp-checkpoint-*"):
         shutil.rmtree(p, ignore_errors=True)
-        removed = True
-    if removed:
-        purge_trash(directory)
 
 
 def clear_checkpoints(directory: Path) -> None:
@@ -70,40 +65,12 @@ def clear_checkpoints(directory: Path) -> None:
         shutil.rmtree(p, ignore_errors=True)
     for p in directory.glob(".tmp-checkpoint-*"):
         shutil.rmtree(p, ignore_errors=True)
-    purge_trash(directory)
 
 
 # --------------------------------------------------------------------------- Drive space
 
-# Files removed from a mounted Drive go to the Drive Trash, which still counts against the quota. Where the
-# Colab mount puts it is not documented; these are the folders it is known to use. Best effort, never fatal.
-_TRASH_NAMES = (".Trash-0", ".Trash-1000", ".Trash")
-
-
-def _mount_root(path: Path) -> Path | None:
-    for parent in [path, *path.parents]:
-        if parent.name == "drive" and parent.parent.name == "content":
-            return parent
-    return None
-
-
-def purge_trash(path: Path) -> int:
-    """Permanently delete what we just removed, if the Drive mount keeps a Trash folder we can reach."""
-    root = _mount_root(Path(path).resolve())
-    if root is None:
-        return 0
-    purged = 0
-    for base in (root, root / "MyDrive"):
-        for name in _TRASH_NAMES:
-            trash = base / name
-            if trash.is_dir():
-                for item in trash.iterdir():
-                    try:
-                        shutil.rmtree(item) if item.is_dir() else item.unlink()
-                        purged += 1
-                    except OSError:
-                        pass
-    return purged
+# Files removed from a mounted Drive go to the Drive Trash and still count against the quota. We do not touch
+# the Trash ourselves: it belongs to the user and holds other things. The user is told to empty it by hand.
 
 
 def drive_free_gib(path: Path) -> float | None:

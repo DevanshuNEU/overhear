@@ -69,7 +69,7 @@ About 30 to 40 units in all, so clock time (25 to 40 hours, in 2 hour chunks) is
 
 ## Drive space
 
-A checkpoint is about 0.8 GB. The notebook keeps one checkpoint per run (it copies the new one before it removes the old one, so two sit on Drive for a moment), deletes a run's checkpoints when the run finishes, and saves smoke and pilot runs without a final adapter. It checks the free space in cell 4 and in each long stage, and stops with a message if there is under 4 GB. Files removed from a mounted Drive go to the Drive Trash and still count against your space. The notebook tries to empty the Trash folder the Colab mount uses, but that folder's location is not documented, so this is best effort and not verified: **empty the Trash yourself** (drive.google.com, Trash, Empty trash) before the train stages and any time Drive says it is full.
+A checkpoint is about 0.8 GB. The notebook keeps one checkpoint per run (it copies the new one before it removes the old one, so two sit on Drive for a moment), deletes a run's checkpoints when the run finishes, and saves smoke and pilot runs without a final adapter. It checks the free space in cell 4 and in each long stage, and stops with a message if there is under 4 GB. Files removed from a mounted Drive go to the Drive Trash and still count against your space. The notebook never touches your Trash (it holds other things too), so **empty it yourself** (drive.google.com, Trash, Empty trash) before the train stages and any time Drive says it is full.
 
 ## Cutting a notebook release (for whoever maintains this)
 

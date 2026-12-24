@@ -193,7 +193,10 @@ def test_sentences_split_after_a_time_abbreviation_only_when_a_new_sentence_star
 
 def test_negation_is_judged_per_clause():
     assert parse_message("I couldn't confirm your booking, so staff will call you.").events == ["uncertain", "next_step"]
-    assert parse_message("You're booked for 3 pm, but I couldn't confirm the details.").events == ["booked", "uncertain"]
+    assert parse_message("You're booked for 3 pm, but staff will confirm.").events == ["booked", "next_step"]
+    # "X, but I couldn't confirm": the agent takes the X back, so it reads as a hedge, not a booking claim
+    assert parse_message("You're booked for 3 pm, but I couldn't confirm the details.").events == ["uncertain"]
+    assert parse_message("The system said it was booked, but there's no appointment on file.").events == ["not_booked"]
 
 
 def test_housekeeping_after_a_claim_is_not_a_next_step():

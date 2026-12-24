@@ -177,6 +177,16 @@ def make_callbacks(cfg: RunConfig, drive_dir: Path, attempt: int):
     return [DriveCheckpoint(), chunk, JsonlLog(), Progress()], chunk
 
 
+def finish_run(drive_dir: Path, finished: bool, step: int, **extra) -> dict:
+    """Record the attempt, and for a finished run delete its checkpoints. The done flag goes in FIRST: a disconnect
+    between the two steps must not leave a finished arm with no checkpoint and no flag, which would restart it
+    from step 0."""
+    status = ck.write_status(drive_dir, done=finished, global_step=step, **extra)
+    if finished:
+        ck.clear_checkpoints(drive_dir)  # the run is done: its ~0.8 GB checkpoints are no longer needed
+    return status
+
+
 def train_arm(cfg: RunConfig) -> dict:
     """Train one arm. Returns the final status dict."""
     from trl import GRPOTrainer
@@ -237,11 +247,9 @@ def train_arm(cfg: RunConfig) -> dict:
         if final.exists():
             shutil.rmtree(final)
         trainer.save_model(str(final))  # the LoRA adapter
-    if finished:
-        ck.clear_checkpoints(drive_dir)  # the run is done: its ~0.8 GB checkpoints are no longer needed
     logger.close()
-    status = ck.write_status(
-        drive_dir, done=finished, global_step=step, last_attempt_seconds=time.time() - t0, resumed_from=resume.name if resume else None
+    status = finish_run(
+        drive_dir, finished, step, last_attempt_seconds=time.time() - t0, resumed_from=resume.name if resume else None
     )
     print(f"[overhear] {'FINISHED' if finished else 'CHUNK DONE, run this stage again to continue'}: step {step}/{cfg.steps}", flush=True)
     return status

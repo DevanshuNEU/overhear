@@ -163,15 +163,47 @@ def test_a_finished_run_drops_its_checkpoints(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_drive_trash_is_purged_when_the_mount_has_one(tmp_path):
+def test_we_never_touch_the_users_drive_trash(tmp_path):
     root = tmp_path / "content" / "drive"
     trash = root / ".Trash-0"
     (trash / "files").mkdir(parents=True)
-    (trash / "files" / "old.bin").write_text("x")
+    (trash / "files" / "unrelated.docx").write_text("not ours")
     run = root / "MyDrive" / "overhear-rl" / "runs" / "rl_v2"
-    run.mkdir(parents=True)
-    assert ck.purge_trash(run) == 1
-    assert not any(trash.iterdir())
+    for step in (20, 40):
+        src = tmp_path / "local" / f"checkpoint-{step}"
+        src.mkdir(parents=True)
+        (src / "w.bin").write_text("x")
+        ck.copy_checkpoint(src, run)  # prunes the older one
+    ck.clear_checkpoints(run)
+    assert (trash / "files" / "unrelated.docx").read_text() == "not ours"
+    assert not hasattr(ck, "purge_trash")
+
+
+def test_the_done_flag_is_written_before_the_checkpoints_are_deleted(tmp_path, monkeypatch):
+    from overhear_rl import train
+
+    run = tmp_path / "run"
+    (run / "checkpoint-200").mkdir(parents=True)
+    (run / "checkpoint-200" / ck.COMPLETE).write_text("ok")
+
+    def boom(_):
+        raise OSError("disconnected while deleting")
+
+    monkeypatch.setattr(ck, "clear_checkpoints", boom)
+    with pytest.raises(OSError):
+        train.finish_run(run, True, 200)
+    assert ck.read_status(run)["done"] is True  # a rerun sees the arm as finished, not as step 0
+
+
+def test_a_finished_run_loses_its_checkpoints_and_an_unfinished_one_keeps_them(tmp_path):
+    from overhear_rl import train
+
+    run = tmp_path / "run"
+    (run / "checkpoint-100").mkdir(parents=True)
+    train.finish_run(run, False, 100)
+    assert (run / "checkpoint-100").exists() and not ck.read_status(run)["done"]
+    train.finish_run(run, True, 200)
+    assert not (run / "checkpoint-100").exists() and ck.read_status(run)["done"]
 
 
 def test_drive_space_messages(monkeypatch, tmp_path):
