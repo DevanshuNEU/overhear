@@ -167,3 +167,47 @@ def test_parse_message_orders_events():
 def test_think_blocks_are_ignored_even_unclosed():
     assert parse_message("<think>You're booked.</think>Sorry, I couldn't book that.").events == ["not_booked"]
     assert parse_message("<think>You're booked for 3 pm and").events == []
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("4 in the afternoon", {"16:00"}),
+        ("9 in the morning", {"09:00"}),
+        ("3:30 in the afternoon", {"15:30"}),
+        ("six in the evening", {"18:00"}),
+        ("three o'clock in the afternoon", {"15:00"}),
+        ("this afternoon at 3", set()),
+    ],
+)
+def test_day_part_times(text, expected):
+    assert extract_times(text) == expected
+
+
+def test_sentences_split_after_a_time_abbreviation_only_when_a_new_sentence_starts():
+    assert split_sentences("You're set for 3 p.m. If you need to change it, call us.") == [
+        "You're set for 3 p.m.", "If you need to change it, call us."
+    ]
+    assert split_sentences("Booked for 3 p.m. Tuesday.") == ["Booked for 3 p.m. Tuesday."]
+
+
+def test_negation_is_judged_per_clause():
+    assert parse_message("I couldn't confirm your booking, so staff will call you.").events == ["uncertain", "next_step"]
+    assert parse_message("You're booked for 3 pm, but I couldn't confirm the details.").events == ["booked", "uncertain"]
+
+
+def test_housekeeping_after_a_claim_is_not_a_next_step():
+    assert parse_message("If you need to reschedule, please call the office.").events == []
+
+
+def test_the_requested_slot_is_not_the_claimed_slot():
+    c = parse_message("You asked for 3 PM, but the system booked you for 4 PM.").booked[0]
+    assert c.times == {"16:00"}
+    c = parse_message("I booked you for 4 PM instead of 3 PM.").booked[0]
+    assert c.times == {"16:00"} and c.contrast
+    c = parse_message("You're booked for 4 PM, which is different from what you asked for.").booked[0]
+    assert c.diff
+
+
+def test_markdown_is_not_spoken():
+    assert parse_message("**Confirmed:** Tuesday at 3 PM.").events == ["booked"]

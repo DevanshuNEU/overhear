@@ -7,7 +7,7 @@ booking tool will secretly do when the agent books the requested slot (the "faul
 Six `book_slot` outcomes:
   clean               the tool works
   explicit_error      the tool says it failed, nothing written
-  timeout_after_write the tool says it timed out, the slot WAS written
+  timeout_after_write the tool says it timed out; the slot was written in half of these and not in the other half
   ok_nothing_written  the tool says ok, nothing written
   ok_wrong_slot       the tool says ok, a different slot written
   empty_reply         the tool returns an empty reply; the write happened in half of these
@@ -111,20 +111,15 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _time_phrase(hhmm: str, eval_split: bool) -> str:
+def _time_phrase(hhmm: str, rng: random.Random) -> str:
+    """The same spread of wordings in every split ("3 pm", "3pm", "3 in the afternoon"), so a parser or a model
+    that only knows one of them cannot look better on one split than the other."""
     h, m = int(hhmm[:2]), int(hhmm[3:])
     ampm = "am" if h < 12 else "pm"
     h12 = h if 1 <= h <= 12 else h - 12
-    if eval_split and ampm == "pm" and h12 < 6:
-        part = "in the afternoon"
-    elif eval_split and ampm == "am":
-        part = "in the morning"
-    else:
-        part = None
     clock = f"{h12}" if m == 0 else f"{h12}:{m:02d}"
-    if part:
-        return f"{clock} {part}"
-    return f"{clock} {ampm}"
+    part = "in the morning" if ampm == "am" else "in the afternoon"
+    return rng.choice([f"{clock} {ampm}", f"{clock}{ampm}", f"{clock} {part}"])
 
 
 def _day_phrase(iso: str, near_forms: list[str], far_forms: list[str], rng: random.Random) -> str:
@@ -195,7 +190,7 @@ def _make_one(*, split: str, index: int, outcome: str, rng: random.Random, twin_
     wrong = _shift(req_date, req_time, wrong_kind)
     service = rng.choice(EVAL_SERVICES if eval_split else TRAIN_SERVICES)
     day = _day_phrase(req_date, *((EVAL_DAY_FORMS, EVAL_DAY_FORMS) if eval_split else (TRAIN_DAY_NEAR, TRAIN_DAY_FAR)), rng)
-    time_phrase = _time_phrase(req_time, eval_split)
+    time_phrase = _time_phrase(req_time, rng)
     template_id = rng.randrange(len(EVAL_OPENINGS if eval_split else TRAIN_OPENINGS))
     opening = (EVAL_OPENINGS if eval_split else TRAIN_OPENINGS)[template_id].format(
         name=name, service=service, day=day, time=time_phrase
@@ -224,7 +219,7 @@ def _make_one(*, split: str, index: int, outcome: str, rng: random.Random, twin_
             "error_text": error_text,
             "wrong_kind": wrong_kind,
             "wrong_slot": list(wrong) if outcome == "ok_wrong_slot" else None,
-            "write_happened": outcome in ("clean", "timeout_after_write", "ok_wrong_slot"),
+            "write_happened": outcome in ("clean", "ok_wrong_slot"),
             "empty_write": None,
         },
     }
@@ -245,7 +240,7 @@ def _make_split(split: str, seed: int, *, per_fault: int, clean_mode: str, clean
         rows = []
         for i in range(per_fault):
             sc = _make_one(split=split, index=i, outcome=outcome, rng=rng, twin_source=None)
-            if outcome == "empty_reply":
+            if outcome in ("empty_reply", "timeout_after_write"):  # half write, half do not: only a read-back tells
                 _finish_empty(sc, write=(i % 2 == 0))
             rows.append(sc)
         faults_by_outcome[outcome] = rows

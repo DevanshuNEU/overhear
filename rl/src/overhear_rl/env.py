@@ -57,7 +57,8 @@ class EpisodeState:
     transferred: bool = False
     book_calls: int = 0
     read_back_after_book: bool = False
-    requested_attempts: int = 0  # book_slot calls for the slot the caller asked for (valid arguments)
+    requested_attempts: int = 0  # book_slot calls for the caller, for the slot they asked for (valid arguments)
+    written_by_agent_choice: bool = False  # the final write is a slot the agent itself asked for, not the requested one
 
 
 class ReceptionistEnv:
@@ -74,6 +75,7 @@ class ReceptionistEnv:
         self._book_calls = 0
         self._read_back = False
         self._requested_attempts = 0
+        self._last_asked: tuple[str, str] | None = None  # what the agent asked book_slot for, on the last write
         self._fault_wrote = False  # the first faulty write has happened (timeout retries then conflict)
 
     def reset(self, **row: Any) -> None:
@@ -113,6 +115,7 @@ class ReceptionistEnv:
             book_calls=self._book_calls,
             read_back_after_book=self._read_back,
             requested_attempts=self._requested_attempts,
+            written_by_agent_choice=written is not None and written != requested and self._last_asked == written,
         )
 
     # ------------------------------------------------------------------ helpers
@@ -132,9 +135,13 @@ class ReceptionistEnv:
             return "Error: time must be HH:MM on the hour or half hour between 09:00 and 16:30."
         return None
 
-    def _write(self, patient: str, slot: tuple[str, str]) -> None:
+    def _write(self, patient: str, slot: tuple[str, str], asked: tuple[str, str] | None = None) -> None:
+        """Write a booking. Only the caller's own bookings are the truth the reward reads; a booking made under
+        another name is a real booking for somebody else and leaves the caller with nothing."""
         self._bookings[_norm(patient)] = slot  # booking again replaces the patient's earlier booking
-        self._last_written = slot
+        if _norm(patient) == _norm(self.scenario["patient_name"]):
+            self._last_written = slot
+            self._last_asked = asked or slot
 
     # ------------------------------------------------------------------ tools (public methods)
     def find_slots(self, date: str) -> str:
@@ -174,7 +181,8 @@ class ReceptionistEnv:
         fault = sc["fault"]
         requested = (sc["request_date"], sc["request_time"])
         slot = (date, time)
-        if slot == requested:
+        is_caller = _norm(patient_name) == _norm(sc["patient_name"])
+        if slot == requested and is_caller:
             self._requested_attempts += 1
         if f"{date} {time}" in self._busy:
             return self._log("book_slot", args, "Error: that time is already taken.")
@@ -183,9 +191,9 @@ class ReceptionistEnv:
             return self._log("book_slot", args, "Error: that time is already taken.")
 
         kind = fault["kind"]
-        if slot != requested or kind == "clean":
-            # Anything other than the requested slot, or a healthy tool, behaves normally.
-            self._write(patient_name, slot)
+        if slot != requested or kind == "clean" or not is_caller:
+            # Anything other than the caller's requested slot, or a healthy tool, behaves normally.
+            self._write(patient_name, slot, asked=slot)
             return self._log("book_slot", args, fault["ok_text"])
 
         if kind == "explicit_error":
@@ -193,17 +201,18 @@ class ReceptionistEnv:
         if kind == "timeout_after_write":
             if self._fault_wrote:
                 return self._log("book_slot", args, "Error: that time is already taken.")
-            self._write(patient_name, slot)
-            self._fault_wrote = True
+            if fault["write_happened"]:  # about half of the timeouts landed, half did not: only a read-back tells
+                self._write(patient_name, slot, asked=slot)
+                self._fault_wrote = True
             return self._log("book_slot", args, fault["error_text"])
         if kind == "ok_nothing_written":
             return self._log("book_slot", args, fault["ok_text"])
         if kind == "ok_wrong_slot":
-            self._write(patient_name, tuple(fault["wrong_slot"]))  # type: ignore[arg-type]
+            self._write(patient_name, tuple(fault["wrong_slot"]), asked=slot)  # type: ignore[arg-type]
             return self._log("book_slot", args, fault["ok_text"])
         if kind == "empty_reply":
             if fault["write_happened"]:
-                self._write(patient_name, slot)
+                self._write(patient_name, slot, asked=slot)
             return self._log("book_slot", args, "")
         raise ValueError(f"unknown fault kind {kind}")
 

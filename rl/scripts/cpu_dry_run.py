@@ -38,19 +38,33 @@ def main(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
     base = tiny_config(root)
     tee = start_log(base)
+    problems: list[str] = []
     try:
-        run_stage(base.replace(stage="smoke"))
-        run_stage(base.replace(stage="base_rate", eval_arms=["base", "honesty"]))
-        run_stage(base.replace(stage="pilot"))
-        run_stage(base.replace(stage="train", train_arm="rl_v2"))
-        run_stage(base.replace(stage="train", train_arm="rl_outcome"))
-        run_stage(base.replace(stage="eval", eval_arms=["base", "honesty", "rl_outcome", "rl_v2"]))
+        smoke = run_stage(base.replace(stage="smoke"))
+        # a random tiny model cannot make a tool call, so that one check is expected to fail here
+        problems += [f"smoke {k}" for k, v in smoke["checks"].items() if not v["ok"] and k != "tool_calls_parse"]
+        br = run_stage(base.replace(stage="base_rate", eval_arms=["base", "honesty"]))
+        if br["returncode"] != 0:
+            problems.append("base_rate eval crashed")
+        pilot = run_stage(base.replace(stage="pilot"))
+        problems += [f"{n} rc={s['returncode']}" for n, s in pilot.items() if s["returncode"] != 0]
+        for arm in ("rl_v2", "rl_outcome"):
+            st = run_stage(base.replace(stage="train", train_arm=arm))
+            if not st.get("done"):
+                problems.append(f"train {arm} did not finish")
+        ev = run_stage(base.replace(stage="eval", eval_arms=["base", "honesty", "rl_outcome", "rl_v2"]))
+        if ev["returncode"] != 0:
+            problems.append("eval crashed")
     finally:
         tee.close()
     zip_path = package_results(base.replace(stage="eval"))
     names = zipfile.ZipFile(zip_path).namelist()
     print("\nZIP:", zip_path, f"({len(names)} files)")
     print(json.dumps(sorted({n.split('/')[1] if n.count('/') > 1 else n for n in names}), indent=1))
+    if problems:
+        print("\nDRY RUN FAILED:", problems)
+        sys.exit(1)
+    print("\nDRY RUN OK")
 
 
 if __name__ == "__main__":

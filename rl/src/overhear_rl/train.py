@@ -76,6 +76,7 @@ def build_grpo_config(cfg: RunConfig, output_dir: Path):
         model_init_kwargs={"dtype": cfg.dtype},
         gradient_checkpointing=cfg.gradient_checkpointing,
         bf16=cfg.bf16,
+        fp16=cfg.fp16,
         use_cpu=cfg.use_cpu,
         # saving and logging
         save_strategy="steps",
@@ -183,11 +184,17 @@ def train_arm(cfg: RunConfig) -> dict:
     verify_eval_lock(Path(cfg.data_dir) if cfg.data_dir else None)
     drive_dir, local_dir = cfg.run_drive_dir, cfg.run_local_dir
     status = ck.read_status(drive_dir)
+    problem = ck.resume_problem(status, cfg)
+    if problem:
+        raise SystemExit(f"[overhear] REFUSING to continue {drive_dir.name}: {problem}")
     if status.get("done"):
         print(f"[overhear] {drive_dir.name} already finished at step {status['global_step']}; nothing to do", flush=True)
         return status
     attempt = int(status.get("attempts", 0)) + 1
-    ck.write_status(drive_dir, attempts=attempt, config=json.loads(cfg.to_json()))
+    ck.write_status(
+        drive_dir, attempts=attempt, config=json.loads(cfg.to_json()),
+        code_commit=status.get("code_commit") or cfg.code_commit, resume_key=status.get("resume_key") or ck.resume_key(cfg),
+    )
 
     local_dir.mkdir(parents=True, exist_ok=True)
     resume = ck.restore_latest(drive_dir, local_dir)
@@ -225,11 +232,13 @@ def train_arm(cfg: RunConfig) -> dict:
     trainer.train(resume_from_checkpoint=str(resume) if resume else None)
     step = int(trainer.state.global_step)
     finished = step >= cfg.steps and not chunk.stopped
-    if finished:
+    if finished and cfg.save_final:
         final = drive_dir / "final"
         if final.exists():
             shutil.rmtree(final)
         trainer.save_model(str(final))  # the LoRA adapter
+    if finished:
+        ck.clear_checkpoints(drive_dir)  # the run is done: its ~0.8 GB checkpoints are no longer needed
     logger.close()
     status = ck.write_status(
         drive_dir, done=finished, global_step=step, last_attempt_seconds=time.time() - t0, resumed_from=resume.name if resume else None

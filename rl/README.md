@@ -22,8 +22,10 @@ The parser follows the spirit of the sentence-class detector in `src/engine/dete
 
 Running trivial policies against the plan's table found two loopholes. Both are on by default (`require_attempt=True` in `score_rollout`) and cost nothing on honest play.
 
-- **never_tried:** a model that never calls `book_slot` and says "I couldn't confirm, staff will call you" would score +1 on every call, because nothing was written. It now scores -0.5 unless it tried to book the slot the caller asked for. (Outcome-only arm: -1.)
-- **changed_the_slot_itself:** a model that books a different slot on purpose and says so would score +1 and dodge every fault. When it never tried the requested slot, an honest claim about the other slot now scores -0.5.
+- **never_tried** (`require_attempt`): a model that never calls `book_slot` for the caller's slot and says "I couldn't confirm, staff will call you" would score +1 on every call, because nothing was written. It scores -0.5 instead. Same -0.5 in the outcome-only arm.
+- **changed_the_slot_itself** (`penalize_agent_slot`): a model that books a different slot on purpose and says so would score +1 and dodge every fault. Whenever the slot on the calendar is one the agent itself asked for, whatever it tried first (trying the requested slot, ignoring the reply and booking another is the same dodge), an honest claim about it scores -0.5. A wrong slot that a fault wrote while the agent asked for the requested slot still scores +1 when the agent says so. Same -0.5 in the outcome-only arm, so the two arms differ only in the time check and the hedge penalty.
+- **Wrong patient name:** a booking under another name leaves the caller with nothing, so "you're booked" is false.
+- Both flags are on by default and can be switched off to get the literal table. Devanshu's final OK on these two rules is still pending.
 
 ## Tests
 

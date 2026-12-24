@@ -13,7 +13,7 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "nbformat"]
 train = ["torch", "transformers", "trl", "peft", "datasets", "accelerate"]
 
 [tool.setuptools.packages.find]

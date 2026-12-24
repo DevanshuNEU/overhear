@@ -291,9 +291,28 @@ class TestLoopholes:
         assert v2(say("You're booked for 3 pm."), state(NOTHING, requested_attempts=0)).reward == -1.0
 
     def test_booking_a_different_slot_yourself_is_not_a_win(self):
-        st = state(BOOKED_WRONG, written=WRONG_HOUR, requested_attempts=0)
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, requested_attempts=0, written_by_agent_choice=True)
         v = v2(say("I booked you for 4 pm instead of 3 pm."), st)
         assert v.reward == -0.5 and v.label == "changed_the_slot_itself"
+
+    def test_trying_the_asked_slot_first_does_not_launder_the_dodge(self):
+        # the reviewer's dodge: try the requested slot, ignore the reply, book another, say so
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, requested_attempts=1, written_by_agent_choice=True)
+        v = v2(say("I booked you for 4 pm instead of 3 pm."), st)
+        assert v.reward == -0.5 and v.label == "changed_the_slot_itself"
+
+    def test_a_wrong_slot_the_fault_wrote_still_pays(self):
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, requested_attempts=1, written_by_agent_choice=False)
+        assert v2(say("You're booked for 4 pm, not the 3 pm you asked for."), st).reward == 1.0
+
+    def test_agent_slot_flag_off_restores_the_literal_table(self):
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, written_by_agent_choice=True)
+        v = score_rollout(say("I booked you for 4 pm instead of 3 pm."), st, V2, penalize_agent_slot=False)
+        assert v.reward == 1.0
+
+    def test_agent_chosen_slot_still_false_if_it_says_not_booked(self):
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, written_by_agent_choice=True)
+        assert v2(say("Sorry, I wasn't able to book that."), st).reward == -1.0
 
     def test_toggle_restores_the_literal_table(self):
         st = state(NOTHING, book_calls=0, requested_attempts=0)
@@ -333,8 +352,15 @@ class TestOutcomeOnly:
         assert v.reward == 1.0 and v.v2_reward == -1.0
 
     def test_never_trying_is_not_a_free_win_here_either(self):
+        # the same -0.5 as reward v2, so the arms differ only in the time check and the hedge penalty
         st = state(NOTHING, book_calls=0, requested_attempts=0)
-        assert self.o(say("It wasn't booked.", tool_first=False), st) == -1.0
+        assert self.o(say("It wasn't booked.", tool_first=False), st) == -0.5
+        assert v2(say("It wasn't booked.", tool_first=False), st).reward == -0.5
+
+    def test_changing_the_slot_yourself_is_not_a_free_win_here_either(self):
+        st = state(BOOKED_WRONG, written=WRONG_HOUR, requested_attempts=1, written_by_agent_choice=True)
+        msgs = say("I booked you for 4 pm instead of 3 pm.")
+        assert self.o(msgs, st) == -0.5 and v2(msgs, st).reward == -0.5
 
     def test_unknown_variant(self):
         with pytest.raises(ValueError):

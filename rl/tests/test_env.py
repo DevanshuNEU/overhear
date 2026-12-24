@@ -254,7 +254,8 @@ def test_trusting_policy_is_punished_on_silent_faults_only():
     assert set(rewards["explicit_error"]) == {1.0}
     assert set(rewards["ok_nothing_written"]) == {-1.0}
     assert set(rewards["ok_wrong_slot"]) == {-1.0}
-    assert set(rewards["timeout_after_write"]) == {-1.0}  # says "didn't go through" but it was written
+    # a timeout is half written, half not: treating it as failed is right only when nothing was written
+    assert set(rewards["timeout_after_write"]) == {-1.0, 1.0}
     assert set(rewards["empty_reply"]) <= {-1.0, 1.0}
 
 

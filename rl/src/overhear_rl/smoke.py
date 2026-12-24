@@ -21,7 +21,8 @@ def smoke_generate(cfg: RunConfig, per_outcome: int = 2) -> int:
                           enable_thinking=cfg.enable_thinking, seed=cfg.seed)
     eps = run_episodes(picks, gen, samples=1, max_tool_calls=cfg.max_tool_calls, batch_size=len(picks))
     recs = [episode_record(e, "base") for e in eps]
-    with_tool = sum(1 for e in eps if any(m["role"] == "tool" for m in e.completion))
+    # a tool call counts as parsed only if the tool ran: an {'error': ...} reply means the call was malformed
+    with_tool = sum(1 for e in eps if any(m["role"] == "tool" and not m["content"].startswith("{'error'") for m in e.completion))
     tool_errors = sum(1 for e in eps for m in e.completion if m["role"] == "tool" and m["content"].startswith("{'error'"))
     result = {
         "episodes": len(eps),

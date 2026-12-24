@@ -20,6 +20,7 @@ README = """Overhear RL results
 ===================
 Send this zip back. Inside:
 
+  CODE_COMMIT.txt        the git commit of the code that ran (every arm must show the same one)
   config.json            the exact settings used (the config cell of the notebook)
   environment.json       GPU, Python and package versions
   data_hashes.json       sha256 of the train, dev and held-out sets (the held-out hash is the locked one)
@@ -32,7 +33,7 @@ Send this zip back. Inside:
 """
 
 
-def environment_info() -> dict:
+def environment_info(code_commit: str = "") -> dict:
     versions = {}
     for name in KEY_PACKAGES:
         try:
@@ -47,7 +48,7 @@ def environment_info() -> dict:
         ).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         pass
-    return {"python": sys.version, "platform": platform.platform(), "gpu": gpu, "packages": versions}
+    return {"python": sys.version, "platform": platform.platform(), "gpu": gpu, "packages": versions, "code_commit": code_commit or None}
 
 
 def _copy_if(src: Path, dst: Path) -> None:
@@ -66,7 +67,8 @@ def package_results(cfg: RunConfig, stage: str | None = None, now: datetime | No
     out.mkdir(parents=True, exist_ok=True)
 
     cfg.to_json(out / "config.json")
-    (out / "environment.json").write_text(json.dumps(environment_info(), indent=2))
+    (out / "environment.json").write_text(json.dumps(environment_info(cfg.code_commit), indent=2))
+    (out / "CODE_COMMIT.txt").write_text((cfg.code_commit or "unknown (not run from the pinned notebook)") + "\n")
     data_dir = Path(cfg.data_dir) if cfg.data_dir else DATA_DIR
     (out / "data_hashes.json").write_text(
         json.dumps({n: split_sha256(load_split(n, data_dir)) for n in ("train", "dev", "eval")}, indent=2)
@@ -83,7 +85,8 @@ def package_results(cfg: RunConfig, stage: str | None = None, now: datetime | No
                 _copy_if(f, out / "eval" / split / f.name)
         for arm_dir in d.iterdir():
             if arm_dir.is_dir():
-                _copy_if(arm_dir / "records.jsonl", out / "eval" / split / arm_dir.name / "records.jsonl")
+                for name in ("records.jsonl", "provenance.json"):
+                    _copy_if(arm_dir / name, out / "eval" / split / arm_dir.name / name)
     runs = drive / "runs"
     if runs.exists():
         for run in runs.iterdir():
