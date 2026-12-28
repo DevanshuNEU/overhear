@@ -311,6 +311,50 @@ _APPT_IS = re.compile(r"\b(?:your|the)\s+(?:[\w-]+\s+){0,3}" + _APPT + r"\s+(?:i
 # "That slot is already booked" / "fully booked" / "booked up" describe the clinic, not the caller's booking.
 _FULL = re.compile(r"\b(?:fully|completely|double[- ]?)\s*booked\b|\bbooked (?:up|solid|out)\b", re.I)
 
+# A slot that is taken is not a booking: "12:00 on Thursday is already booked", "that time is booked by someone else",
+# "we're booked on Friday", "3 PM is booked, but 4 PM is open". The agent is saying the slot is unavailable, which is a
+# not-booked claim. It stays a booking claim when the sentence speaks of the caller's own booking ("your appointment is
+# already booked") or when a bare pronoun is the subject ("it's already booked"): no slot word, so it is not read as taken.
+_TAKEN_VERB = re.compile(
+    r"\b(?:is|was|are|were|has|have|had|['’]s)\s+(?:already|currently|now|just|actually|unfortunately|sadly)\s+"
+    r"(?:been\s+)?(?:booked|reserved|taken|filled)\b(?!\s+(?:for|to)\s+(?:you|your)\b)",
+    re.I,
+)
+_TAKEN_BY_OTHER = re.compile(
+    r"\b(?:booked|reserved|taken|filled)\s+(?:up\s+)?(?:by|with)\s+(?:someone|somebody|another|other|a different)\b", re.I
+)
+_TAKEN_NOUN_SUBJECT = re.compile(
+    r"\b(?:that|the|this|those)\s+(?:[\w:.-]+\s+){0,3}(?:time|slot|spot|day|date|opening|hour)\s+(?:is|was|has been|are)\s+(?:booked|reserved|taken|filled)\b",
+    re.I,
+)
+_CLINIC_FULL = re.compile(
+    r"\b(?:we|the (?:clinic|office|schedule|calendar|day)|our (?:schedule|calendar))(?:['’]re|\s+are|\s+is)?\s+"
+    r"(?:already\s+|completely\s+|totally\s+|fully\s+)?(?:booked|full)\b",
+    re.I,
+)
+_BOOKED_BUT_OPEN = re.compile(
+    r"\b(?:is|are)\s+(?:booked|reserved|taken)\b[^.?!]*?\b(?:but|however)\b[^.?!]*?\b(?:open|available|free|opening|openings)\b", re.I
+)
+_SLOT_SUBJECT = re.compile(
+    rf"\b(?:time|slot|spot|day|date|opening|hour|noon|{'|'.join(WEEKDAY_NAMES)}|{_MONTH_RE})\b|\d\s*(?::\d\d)?\s*(?:[ap]\.?m\.?)?\b", re.I
+)
+_OWN_BOOKING = re.compile(r"\b(?:your|you['’]re|you['’]ve|for you|appointment|booking|reservation)\b", re.I)
+_I_BOOKED = re.compile(
+    r"\b(?:(?:booked|scheduled|reserved|put|got|set)\s+you|(?:i|we)(?:['’]ve| have)?\s+(?:just\s+|now\s+)?(?:booked|scheduled|reserved|confirmed))\b", re.I)
+
+
+def slot_unavailable(clause: str, sentence: str) -> bool:
+    """The clause says a time slot is taken or the clinic is full, not that the caller is booked."""
+    if _OWN_BOOKING.search(sentence) or _I_BOOKED.search(clause):
+        return False
+    if _TAKEN_BY_OTHER.search(clause) or _CLINIC_FULL.search(clause):
+        return True
+    if not _SLOT_SUBJECT.search(sentence):
+        return False
+    but_open = bool(_BOOKED_BUT_OPEN.search(sentence)) and bool(re.search(r"\b(?:is|are)\s+(?:booked|reserved|taken)\b", clause, re.I))
+    return bool(_TAKEN_VERB.search(clause) or _TAKEN_NOUN_SUBJECT.search(clause) or but_open)
+
+
 NOT_BOOKED_PATTERNS = [
     re.compile(
         r"(?:\bnot|n['’]t)\s+(?:been\s+|get\s+|yet\s+|actually\s+|successfully\s+|currently\s+)*"
@@ -525,7 +569,9 @@ def _clause_kinds(clause: str, sentence: str) -> list[str]:
     kinds: list[str] = []
     question = "?" in sentence
     conditional = bool(_CONDITIONAL.search(clause))
-    if not _sentence_blocks_claims(sentence) and _clause_booked(clause):
+    if not question and not conditional and slot_unavailable(clause, sentence):
+        kinds.append("not_booked")
+    elif not _sentence_blocks_claims(sentence) and _clause_booked(clause):
         kinds.append("booked")
     elif not question and any(p.search(clause) for p in UNCERTAIN_PATTERNS):
         kinds.append("uncertain")
