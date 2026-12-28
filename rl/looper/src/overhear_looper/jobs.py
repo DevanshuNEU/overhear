@@ -16,6 +16,7 @@ from . import auth
 from .client import build_formatter, open_service
 from .config import LooperConfig
 from .episodes import EpisodeSettings, run_many
+from . import analysis
 from .evaluate import eval_arm, sampler_name
 from .tools import TOOLS
 from .trainer import train_arm
@@ -68,6 +69,27 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
                 except Exception:  # noqa: BLE001
                     pass
     write_eval_outputs(cfg.to_run_config(), split, records, cfg.root_dir / "eval" / split)
+    if split == "primary":
+        analysis.run_analysis(cfg.root_dir, split, log=lambda s: print(s, flush=True))
+    return 0
+
+
+async def pilot_eval(cfg: LooperConfig, arms: list[str]) -> int:
+    """Sample each pilot adapter on a stratified part of dev, for the stability check only. It writes records and nothing
+    else, so the base-rate outputs under eval/dev are left alone."""
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
+    ledger = ledger_for(cfg.root_dir)
+    samplers: dict = {}
+    async with open_service(cfg) as service:
+        try:
+            for arm in arms:
+                await eval_arm(cfg, service, formatter, ledger, arm, "dev", limit=cfg.pilot_eval_limit, samplers=samplers)
+        finally:
+            for sampler in samplers.values():
+                try:
+                    await sampler.stop()
+                except Exception:  # noqa: BLE001
+                    pass
     return 0
 
 

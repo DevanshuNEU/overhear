@@ -69,11 +69,11 @@ def test_project_plan_scales_measured_tokens_to_the_whole_plan(capsys):
     gen = {"episodes": 16, "usage": {"train_tokens": 0, "prompt_tokens": 16 * 2400, "cached_tokens": 16 * 1500, "generated_tokens": 16 * 200}}
     plan = project_plan(cfg, logs, gen)
     assert plan["plan"]["train_one_arm"]["train_tokens"] == 200 * 40_000
-    assert plan["plan"]["train_two_arms"]["train_tokens"] == 400 * 40_000
+    assert plan["plan"]["train_six_runs"]["train_tokens"] == 1200 * 40_000
     assert plan["plan"]["pilot"]["train_tokens"] == 75 * 40_000
     assert plan["plan"]["base_rate"]["prompt_tokens"] == 120 * 4 * 2 * 2400
-    assert plan["plan"]["eval"]["generated_tokens"] == 240 * 4 * 4 * 200
-    total = sum(plan["plan"][k]["train_tokens"] for k in ("pilot", "train_two_arms"))
+    assert plan["plan"]["eval"]["generated_tokens"] == 800 * 4 * 8 * 200  # the primary set, 4 draws, 8 arms
+    total = sum(plan["plan"][k]["train_tokens"] for k in ("pilot", "train_six_runs"))
     assert plan["whole_plan"]["train_tokens"] == total
     assert plan["hours_per_arm"] == pytest.approx(200 * 30 / 3600)
     assert "WHOLE PLAN" in capsys.readouterr().out

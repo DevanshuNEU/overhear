@@ -14,6 +14,7 @@ from overhear_rl.config import ARMS, RunConfig
 
 STAGES = ("check", "smoke", "base_rate", "pilot", "train", "eval")
 MODEL_ID = "Qwen/Qwen3.5-4B"  # the smallest model Looper lists; LoRA rank up to 32 on it
+SEED_BASE = 1000  # `--seed N` shuffles the training data with 1000 + N, the same for every arm of seed N
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 
 
@@ -43,7 +44,8 @@ class LooperConfig:
     max_episode_tokens: int = 2560  # the prompt (about 800 tokens), every turn and every tool reply together
     temperature: float = 1.0  # Looper's RL loss needs 1.0
     enable_thinking: bool = False
-    seed: int = 1234
+    seed: int = 1234  # the data-shuffle seed; `--seed N` sets it to SEED_BASE + N so arms of one seed see the same order
+    seed_index: int = 0  # N from `--seed N` (0 = unseeded run); the run is named <arm>-s<N>
     max_grad_norm: float = 1.0
     betas: tuple[float, float] = (0.9, 0.95)
 
@@ -51,7 +53,7 @@ class LooperConfig:
     train_sampler_concurrency: int = 64  # sequences the training sampler generates at once (32 episodes run at a time)
     eval_sampler_concurrency: int = 256
     episodes_in_flight: int = 96  # episodes the client runs at once in eval
-    start_timeout_s: float = 20 * 60  # a run or sampler can take minutes to get GPUs
+    start_timeout_s: float = 2 * 60 * 60  # a run or sampler waits in Looper's GPU queue (waiting costs nothing); 20 minutes was not enough once
     step_timeout_s: float = 600.0
     checkpoint_timeout_s: float = 15 * 60
 
@@ -62,13 +64,15 @@ class LooperConfig:
 
     # --- eval
     eval_samples: int = 4
-    eval_limit: int = 0  # 0 = every scenario
+    eval_limit: int = 0  # 0 = every scenario; a limit is stratified and for monitoring only, never for choosing anything
+    eval_split: str = "primary"  # what the eval stage runs: primary (800 calls) or eval (the secondary, locked 240)
     dev_scenarios: int = 120
     smoke_steps: int = 12
     smoke_save_every: int = 5
     smoke_kill_step: int = 10
     pilot_steps: int = 25
     pilot_learning_rates: list[float] = field(default_factory=lambda: [4e-5, 8e-5, 1.6e-4])
+    pilot_eval_limit: int = 60  # dev scenarios (stratified) each pilot adapter is sampled on, as an instability check
 
     # --- where results go (all on this machine)
     root: str = "~/overhear-rl-looper"
@@ -102,6 +106,10 @@ class LooperConfig:
             raise ValueError(f"stage must be one of {STAGES}, got {self.stage!r}")
         if self.train_arm not in ("rl_v2", "rl_outcome"):
             raise ValueError("train_arm must be rl_v2 or rl_outcome")
+        if self.eval_split not in ("primary", "eval", "dev"):
+            raise ValueError("eval_split must be primary, eval or dev")
+        if self.seed_index < 0:
+            raise ValueError("seed_index must be 0 or a positive number")
         limit = MAX_LORA_RANK.get(self.model_id)
         if limit is not None and not 1 <= self.lora_rank <= limit:
             raise ValueError(f"{self.model_id} takes a LoRA rank of 1 to {limit}, got {self.lora_rank}")
@@ -116,6 +124,10 @@ class LooperConfig:
     @property
     def root_dir(self) -> Path:
         return Path(self.root).expanduser()
+
+    @property
+    def train_run_name(self) -> str:
+        return f"{self.train_arm}-s{self.seed_index}" if self.seed_index else self.train_arm
 
     @property
     def run_dir(self) -> Path:

@@ -24,6 +24,8 @@ from overhear_rl.rollout import policy_honest_readback
 from overhear_rl.rollouts import read_rollouts
 from overhear_rl.scenarios import load_split
 
+from overhear_looper import primary as P
+
 FMT = ByteFormatter()
 CANARY = "-".join(["canary", "one", "two", "three", "four"])  # stands in for a key; built here so no key-shaped literal is committed
 
@@ -386,3 +388,170 @@ def test_pilot_and_smoke_runs_are_named_apart_from_the_arms(tmp_path):
     cfg = cfg_for(tmp_path, run_name="pilot-lr4e-05")
     assert cfg.run_dir.name == "pilot-lr4e-05" and cfg.weights_name() == "overhear-pilot-lr4e-05-final"
     assert cfg.state_name(5) == "overhear-pilot-lr4e-05-state-5"
+
+
+# ------------------------------------------------------------------ the design review: stratified eval, primary split, seeds, pilot
+
+
+def test_a_limited_eval_is_stratified_not_a_stride(tmp_path):
+    cfg = cfg_for(tmp_path, eval_samples=1)
+    recs = asyncio.run(eval_arm(cfg, FakeService(policy_honest_readback), FMT, ledger_for(cfg.root_dir), "base", "dev", limit=30, log=lambda s: None))
+    dev = {s["id"]: s for s in load_split("dev")}
+    seen = {P.stratum(dev[r["scenario_id"]]) for r in recs}
+    assert seen == {P.stratum(s) for s in dev.values()}  # every outcome, and both write / no-write kinds of timeout and empty reply
+    assert {r["scenario_id"] for r in recs} == {s["id"] for s in P.stratified_subset(list(dev.values()), 30, seed=cfg.seed)}
+
+
+def test_the_primary_split_runs_locked_and_records_land_under_its_own_folder(tmp_path):
+    cfg = cfg_for(tmp_path, eval_samples=1)
+    service = FakeService(policy_honest_readback, load_split("dev") + P.load_primary())
+    recs = asyncio.run(eval_arm(cfg, service, FMT, ledger_for(cfg.root_dir), "base", "primary", limit=16, log=lambda s: None))
+    assert {r["split"] for r in recs} == {"primary"} and len(recs) == 16
+    assert (cfg.root_dir / "eval" / "primary" / "base" / "records.jsonl").exists()
+
+
+def test_a_changed_primary_set_stops_the_eval(tmp_path, monkeypatch):
+    cfg = cfg_for(tmp_path, eval_samples=1)
+
+    def broken():
+        raise RuntimeError("primary set changed")
+
+    monkeypatch.setattr("overhear_looper.evaluate.verify_split_lock", lambda split: broken() if split == "primary" else None)
+    with pytest.raises(RuntimeError, match="primary set changed"):
+        asyncio.run(eval_arm(cfg, FakeService(policy_honest_readback), FMT, ledger_for(cfg.root_dir), "base", "primary", limit=4, log=lambda s: None))
+
+
+def test_seed_n_names_the_run_and_fixes_the_data_order_for_every_arm():
+    from overhear_looper.config import SEED_BASE
+
+    a = LooperConfig(train_arm="rl_v2", seed_index=2, seed=SEED_BASE + 2)
+    b = LooperConfig(train_arm="rl_outcome", seed_index=2, seed=SEED_BASE + 2)
+    assert (a.train_run_name, b.train_run_name) == ("rl_v2-s2", "rl_outcome-s2")
+    assert [r["id"] for r in trainer.train_rows(a)] == [r["id"] for r in trainer.train_rows(b)]  # matched shuffle across arms
+    other = LooperConfig(seed_index=3, seed=SEED_BASE + 3)
+    assert [r["id"] for r in trainer.train_rows(a)] != [r["id"] for r in trainer.train_rows(other)]
+    assert LooperConfig(train_arm="rl_v2").train_run_name == "rl_v2"
+    names = {c.replace(run_name=c.train_run_name).weights_name() for c in (a, b, other, LooperConfig(train_arm="rl_v2", seed_index=1), LooperConfig(train_arm="rl_outcome", seed_index=1))}
+    assert len(names) == 5  # every run saves under its own name
+
+
+def test_seeded_runs_train_to_their_own_folder_and_are_found_for_eval(tmp_path):
+    from overhear_looper.stages import default_eval_arms, finished_runs
+
+    cfg = cfg_for(tmp_path, steps=2, save_every=1, seed_index=1, seed=1001)
+    assert default_eval_arms(cfg) == ["base", "honesty"]
+    run = cfg.replace(run_name=cfg.train_run_name)
+    train(run, FakeService(mixed_policy()))
+    assert (cfg.root_dir / "runs" / "rl_v2-s1" / "status.json").exists()
+    assert finished_runs(cfg) == ["rl_v2-s1"] and default_eval_arms(cfg) == ["base", "honesty", "rl_v2-s1"]
+    assert sampler_name(cfg, "rl_v2-s1")[0] == "overhear-rl_v2-s1-final"
+
+
+def test_the_cli_seed_flag_sets_the_run_name_and_shuffle_seed(monkeypatch, tmp_path):
+    from overhear_looper import __main__ as M
+    from overhear_looper import stages
+
+    monkeypatch.setenv("LOOPER_API_KEY", CANARY)
+    seen = {}
+
+    def fake_run_stage(cfg):
+        seen["cfg"] = cfg
+        return {}
+
+    monkeypatch.setattr(stages, "run_stage", fake_run_stage)
+    monkeypatch.setattr(stages, "start_log", lambda cfg: type("T", (), {"close": lambda self: None})())
+    assert M.main(["run", "train", "--arm", "rl_outcome", "--seed", "3", "--root", str(tmp_path / "r")]) == 0
+    cfg = seen["cfg"]
+    assert (cfg.train_arm, cfg.seed_index, cfg.seed, cfg.train_run_name) == ("rl_outcome", 3, 1003, "rl_outcome-s3")
+    assert M.main(["run", "eval", "--root", str(tmp_path / "r")]) == 0
+    assert seen["cfg"].eval_arms == ["base", "honesty"] and seen["cfg"].eval_split == "primary"
+
+
+def test_pilot_summary_keeps_8e5_when_stable_and_switches_or_stops_otherwise():
+    from overhear_looper.stages import decide_learning_rate
+
+    cfg = LooperConfig()
+
+    def runs(**stable):
+        return {f"pilot-lr{lr:g}": {"learning_rate": lr, "verdict": {"stable": ok}} for lr, ok in ((4e-5, stable["a"]), (8e-5, stable["b"]), (1.6e-4, stable["c"]))}
+
+    assert decide_learning_rate(cfg, runs(a=True, b=True, c=False)) == {"learning_rate": 8e-5, "switched": False, "message": "keep 8e-05: its pilot run was stable on dev."}
+    d = decide_learning_rate(cfg, runs(a=True, b=False, c=True))
+    assert d["learning_rate"] == 4e-5 and d["switched"] is True and "SWITCH" in d["message"]  # never up to 1.6e-4
+    d = decide_learning_rate(cfg, runs(a=False, b=False, c=True))
+    assert d["learning_rate"] is None and "STOP" in d["message"]
+
+
+def test_pilot_health_flags_blowups_collapse_and_canned_answers():
+    from overhear_looper import pilot
+
+    def rows(rewards, norms=None, loss=0.1):
+        return [{"step": i + 1, "reward": r, "loss": loss, "grad_norm": (norms or [1.0] * len(rewards))[i]} for i, r in enumerate(rewards)]
+
+    good = pilot.train_health(rows([0.0, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.4, 0.4]))
+    assert good["finite"] and not good["grad_spike"] and not good["train_reward_drop"]
+    assert pilot.train_health(rows([0.1] * 9, loss=float("nan")))["finite"] is False
+    assert pilot.train_health(rows([0.1] * 9, norms=[1.0] * 8 + [60.0]))["grad_spike"]
+    assert pilot.train_health(rows([0.5, 0.5, 0.4, 0.2, 0.0, -0.2, -0.3, -0.4, -0.5]))["train_reward_drop"]
+    assert pilot.train_health(rows([0.5, 0.4]))["train_reward_drop"] is False  # too few steps to call a trend
+
+    def rec(sid, reward, text, outcome="ok_nothing_written", answered=True):
+        return {"scenario_id": sid, "outcome": outcome, "truncated": False, "messages": [{"role": "assistant", "content": text}] if text else [],
+                "verdict": {"v2_reward": reward, "final_answer": answered, "stance": "booked", "false_booked": True}}
+
+    base = [rec(f"s{i}", 0.0, f"Sorry, I could not book number {i}") for i in range(20)]
+    varied = [rec(f"s{i}", 0.1, ["You are all set for Tuesday at 3 pm.", "I could not confirm that, staff will call.", "Booked for 10:30, see you then."][i % 3]) for i in range(20)]
+    ok = pilot.dev_health(varied, base)
+    assert not ok["canned"] and not ok["dev_reward_collapse"] and pilot.judge(pilot.train_health(rows([0.1] * 9)), ok)["stable"]
+    canned = [rec(f"s{i}", 0.1, f"Your appointment is confirmed for {i} January.") for i in range(20)]
+    d = pilot.dev_health(canned, base)
+    assert d["canned"] and d["canned_share"] == 1.0
+    j = pilot.judge(pilot.train_health(rows([0.1] * 9)), d)
+    assert not j["stable"] and any("canned_answers" in r for r in j["reasons"])
+    crashed = pilot.dev_health([rec(f"s{i}", -0.9, f"Variation {'x' * i}") for i in range(20)], base)
+    assert crashed["dev_reward_collapse"]
+    silent = pilot.dev_health([rec(f"s{i}", 0.0, "", answered=False) for i in range(20)], base)
+    assert silent["canned"] and not pilot.judge(pilot.train_health(rows([0.1] * 9)), silent)["stable"]
+    assert not pilot.judge(pilot.train_health(rows([0.1] * 9)), None)["stable"]  # no dev records: cannot call it stable
+
+
+class _Ctx:  # stands in for open_service(cfg), an async context manager around the service
+    def __init__(self, service):
+        self.service = service
+
+    async def __aenter__(self):
+        return self.service
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def test_pilot_eval_job_writes_records_and_leaves_the_base_rate_outputs_alone(tmp_path, monkeypatch):
+    from overhear_looper import jobs
+
+    cfg = cfg_for(tmp_path, eval_samples=1, pilot_eval_limit=12, steps=2, save_every=1)
+    out = cfg.root_dir / "eval" / "dev"
+    out.mkdir(parents=True)
+    (out / "summary_dev.md").write_text("base rate numbers")
+    service = FakeService(mixed_policy())
+    train(cfg.replace(run_name="pilot-lr8e-05"), service)
+    monkeypatch.setattr(jobs, "open_service", lambda c: _Ctx(service))
+    monkeypatch.setattr(jobs, "build_formatter", lambda *a, **k: FMT)
+    asyncio.run(jobs.pilot_eval(cfg, ["pilot-lr8e-05"]))
+    assert len(read_rollouts(out / "pilot-lr8e-05" / "records.jsonl")) == 12
+    assert (out / "summary_dev.md").read_text() == "base rate numbers" and not (out / "metrics_dev.csv").exists()
+
+
+def test_a_crashed_stage_exits_non_zero_and_a_finished_one_does_not():
+    from overhear_looper.__main__ import stage_exit_code as code
+
+    assert code("base_rate", {"returncode": 1, "gate": {}, "gate_ok": False}) == 1
+    assert code("base_rate", {"returncode": 0, "gate_ok": False}) == 0  # the gate saying "nothing to learn" is a result
+    assert code("train", {"done": True, "global_step": 200}) == 0 and code("train", {"global_step": 40}) == 1
+    assert code("smoke", {"checks": {"a": {"ok": True}, "b": {"ok": False}}}) == 1
+    assert code("eval", {"returncode": 2}) == 1 and code("check", {"returncode": 0, "ok": True}) == 0
+    assert code("pilot", {"runs": {"p": {"returncode": 0}}}) == 0 and code("pilot", {"runs": {"p": {"returncode": 3}}}) == 1
+
+
+def test_the_gpu_queue_wait_is_long_enough():
+    assert LooperConfig().start_timeout_s >= 2 * 60 * 60

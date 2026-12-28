@@ -24,12 +24,16 @@ from overhear_rl.rollouts import read_rollouts
 from overhear_rl.scenarios import verify_eval_lock
 from overhear_rl.stages import Tee, banner
 
+from . import pilot
 from .client import tokenizer_revision
 from .config import LooperConfig, resume_problem
 from .package import package_results
+from .primary import verify_primary_lock
 from .usage import Tokens, ledger_for
 
-EVAL_SCENARIOS = 240  # the locked held-out set
+EVAL_SCENARIOS = 800  # the primary eval set: 400 silent-fault calls and their 400 clean twins
+PLAN_RUNS = 6  # rl_v2 x 3 seeds and rl_outcome x 3 seeds
+PLAN_EVAL_ARMS = 8  # base, honesty and the six runs
 
 
 def start_log(cfg: LooperConfig) -> Tee:
@@ -72,7 +76,8 @@ def read_jsonl(path: Path) -> list[dict]:
 def run_stage(cfg: LooperConfig) -> dict:
     cfg.validate()
     banner(f"STAGE {cfg.stage} (Looper project {cfg.project!r}, model {cfg.model_id}, results in {cfg.root_dir})")
-    print(f"locked held-out set hash: {verify_eval_lock()}", flush=True)
+    print(f"locked secondary held-out set hash: {verify_eval_lock()}", flush=True)
+    print(f"locked primary eval set hash:       {verify_primary_lock()}", flush=True)
     stages = {"check": stage_check, "smoke": stage_smoke, "base_rate": stage_base_rate, "pilot": stage_pilot,
               "train": stage_train, "eval": stage_eval}
     result = stages[cfg.stage](cfg)
@@ -168,23 +173,23 @@ def project_plan(cfg: LooperConfig, logs: list[dict], gen: dict) -> dict:
     per_episode = Tokens(**{k: int(v / gen["episodes"]) for k, v in gen["usage"].items()})
     step_s = statistics.median(r["step_s"] for r in rows if r.get("attempt") == 1 and r["step"] > 1) if len(rows) > 2 else rows[0]["step_s"]
     dev_calls = cfg.dev_scenarios * cfg.eval_samples * 2
-    eval_calls = EVAL_SCENARIOS * cfg.eval_samples * len(cfg.eval_arms)
+    eval_calls = EVAL_SCENARIOS * cfg.eval_samples * PLAN_EVAL_ARMS
     plan = {
         "base_rate": per_episode.scaled(dev_calls),
         "pilot": per_step.scaled(cfg.pilot_steps * len(cfg.pilot_learning_rates)),
         "train_one_arm": per_step.scaled(cfg.steps),
-        "train_two_arms": per_step.scaled(cfg.steps * 2),
+        "train_six_runs": per_step.scaled(cfg.steps * PLAN_RUNS),
         "eval": per_episode.scaled(eval_calls),
     }
     total = Tokens()
-    for k in ("base_rate", "pilot", "train_two_arms", "eval"):
+    for k in ("base_rate", "pilot", "train_six_runs", "eval"):
         total.add(plan[k])
     print(f"  measured: {per_step.line()} per training step (32 calls), median {step_s:.0f} s a step", flush=True)
     print(f"            {per_episode.prompt_tokens} prompt and {per_episode.generated_tokens} generated tokens per call when only sampling", flush=True)
     for name, t in plan.items():
         extra = f", about {step_s * cfg.steps / 3600:.1f} h" if name == "train_one_arm" else ""
         print(f"  {name:>15}: {t.line()}{extra}", flush=True)
-    print(f"  {'WHOLE PLAN':>15}: {total.line()}  (smoke, base_rate, pilot, two arms, eval)", flush=True)
+    print(f"  {'WHOLE PLAN':>15}: {total.line()}  (base_rate, pilot, six training runs, primary eval)", flush=True)
     print("  Turn tokens into dollars: note your credit balance in the Looper portal before and after the smoke run, then "
           "spend divided by the smoke run's tokens (usage.json) is your rate per token.", flush=True)
     return {"seconds_per_step": step_s, "per_step": per_step.asdict(), "per_call_sampling_only": per_episode.asdict(),
@@ -235,56 +240,107 @@ def _train_once(cfg: LooperConfig, name: str) -> int:
 
 
 def stage_pilot(cfg: LooperConfig) -> dict:
+    """A short run at each learning rate, then each adapter sampled on a stratified part of dev. The only question is
+    whether a run blew up or collapsed (see pilot.py). The plan keeps cfg.learning_rate unless it is unstable."""
     out = stage_dir(cfg, "pilot")
-    summary: dict = {}
+    rcfg = cfg.to_run_config()
+    summary: dict = {"runs": {}}
+    trained: list[str] = []
     for lr in cfg.pilot_learning_rates:
         name = f"pilot-lr{lr:g}"
         banner(f"PILOT {name}: {cfg.pilot_steps} steps at learning rate {lr:g}")
         pcfg = cfg.replace(run_name=name, train_arm="rl_v2", learning_rate=lr, steps=cfg.pilot_steps,
                            save_every=max(1, cfg.pilot_steps // 2), warmup_steps=5, download_final=False)
         rc = _train_once(pcfg, name)
+        status = ck.read_status(cfg.root_dir / "runs" / name)
+        summary["runs"][name] = {"learning_rate": lr, "returncode": rc, "done": bool(status.get("done"))}
+        if status.get("done") and status.get("weights_checkpoint"):
+            trained.append(name)
+    if trained:
+        banner(f"PILOT CHECK: sampling {len(trained)} adapters on {cfg.pilot_eval_limit} dev scenarios (a stratified spread; monitoring only)")
+        rc = run_sub(["pilot-eval", "--config", write_cfg(cfg, "pilot-eval"), "--arms", ",".join(trained)])
+        summary["pilot_eval_returncode"] = rc
+    base_dev = read_jsonl(records_path(rcfg, "dev", "base"))
+    if not base_dev:
+        print("  no base-model dev records (run the base_rate stage first): the reward-collapse check against base is skipped", flush=True)
+    for name, entry in summary["runs"].items():
         logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl")
-        by_step = {r["step"]: r for r in logs if "reward" in r}
-        series = [by_step[s]["reward"] for s in sorted(by_step)]
-        k = max(1, min(8, len(series) // 3))
-        summary[name] = {
-            "learning_rate": lr, "returncode": rc, "steps_logged": len(series),
-            "reward_first": sum(series[:k]) / k if series else None, "reward_last": sum(series[-k:]) / k if series else None,
-            "dead_group_share_last": (by_step[max(by_step)].get("overhear/dead_group_share") if by_step else None),
-        }
-    banner("PILOT SUMMARY (mean reward of the first vs last steps; higher last is better; check dead_group_share too)")
-    for name, s in summary.items():
-        if s["reward_first"] is None:
-            print(f"  {name}: no steps logged (rc={s['returncode']})", flush=True)
-        else:
-            print(f"  {name}: reward {s['reward_first']:+.2f} -> {s['reward_last']:+.2f}, dead groups at end {s['dead_group_share_last']}", flush=True)
-    (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2))
+        entry["train"] = pilot.train_health(logs)
+        dev_records = read_jsonl(records_path(rcfg, "dev", name)) if name in trained else []
+        entry["dev"] = pilot.dev_health(dev_records, base_dev) if dev_records else None
+        entry["verdict"] = pilot.judge(entry["train"], entry["dev"]) if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]}
+    summary["decision"] = decide_learning_rate(cfg, summary["runs"])
+    banner("PILOT STABILITY (a run is unstable if it blew up or collapsed; nothing here is a score)")
+    for name, e in summary["runs"].items():
+        t, d = e["train"], e["dev"]
+        dev_line = "no dev records" if d is None else (f"dev v2 reward {d['v2_reward']:+.2f} (base {d['base_v2_reward'] if d['base_v2_reward'] is None else format(d['base_v2_reward'], '+.2f')}), "
+                                                      f"top answer opening {d['canned_share']:.0%}, no final answer {d['no_final_answer']:.0%}")
+        print(f"  {name}: {'STABLE' if e['verdict']['stable'] else 'UNSTABLE'}; {t['steps']} steps, train reward {t['reward_first']} -> {t['reward_last']}, "
+              f"grad_norm max {t['grad_norm_max']} (median {t['grad_norm_median']}); {dev_line}", flush=True)
+        for reason in e["verdict"]["reasons"]:
+            print(f"      - {reason}", flush=True)
+    print(f"  DECISION: {summary['decision']['message']}", flush=True)
+    (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2, default=str))
     return summary
+
+
+def decide_learning_rate(cfg: LooperConfig, runs: dict) -> dict:
+    """Keep cfg.learning_rate if its pilot run was stable. Otherwise the highest stable rate below it. Otherwise stop."""
+    stable = {e["learning_rate"] for e in runs.values() if e["verdict"]["stable"]}
+    keep = cfg.learning_rate
+    if keep in stable:
+        return {"learning_rate": keep, "switched": False, "message": f"keep {keep:g}: its pilot run was stable on dev."}
+    lower = sorted((lr for lr in stable if lr < keep), reverse=True)
+    if lower:
+        return {"learning_rate": lower[0], "switched": True,
+                "message": f"SWITCH to {lower[0]:g}: the {keep:g} pilot run was unstable on dev (reasons in this summary), and {lower[0]:g} was stable. Record this in the write-up."}
+    return {"learning_rate": None, "switched": None, "message": f"STOP: the {keep:g} pilot run was unstable and no lower rate was stable. Ask before spending more."}
 
 
 def stage_train(cfg: LooperConfig) -> dict:
     arm = cfg.train_arm
-    banner(f"TRAIN arm {arm}: {cfg.steps} steps at lr {cfg.learning_rate:g}. Keep this computer awake and online until it finishes.")
-    run_dir = cfg.root_dir / "runs" / arm
+    name = cfg.train_run_name  # rl_v2-s1 for `--seed 1`; the name makes the checkpoints of every run unique
+    banner(f"TRAIN {name}: {cfg.steps} steps at lr {cfg.learning_rate:g}, data seed {cfg.seed}. Keep this computer awake and online until it finishes.")
+    run_dir = cfg.root_dir / "runs" / name
     status = ck.read_status(run_dir)
     problem = resume_problem(status, cfg)
     if problem:
-        raise SystemExit(f"STOPPED: arm {arm}: {problem}")
+        raise SystemExit(f"STOPPED: {name}: {problem}")
     if status.get("done"):
-        print(f"Arm {arm} is already finished ({status['global_step']} steps). Go to the next arm or the eval stage.", flush=True)
+        print(f"{name} is already finished ({status['global_step']} steps). Go to the next arm or the eval stage.", flush=True)
         return status
     if status.get("global_step"):
         print(f"Found progress: step {status['global_step']}. Resuming from the newest state checkpoint.", flush=True)
-    rc = _train_once(cfg.replace(run_name=arm), arm)
+    rc = _train_once(cfg.replace(run_name=name), name)
     status = ck.read_status(run_dir)
     if status.get("done"):
-        print(f"\nARM {arm} FINISHED at step {status['global_step']}.", flush=True)
+        print(f"\n{name} FINISHED at step {status['global_step']}.", flush=True)
     else:
         print(f"\nStopped at step {status.get('global_step')} of {cfg.steps} (rc={rc}). RUN THIS STAGE AGAIN to continue: it resumes by itself "
               f"from the newest state checkpoint (saved every {cfg.save_every} steps).", flush=True)
     return status
 
 
+def finished_runs(cfg: LooperConfig) -> list[str]:
+    """Every trained run under <root>/runs that finished and has a saved adapter: rl_v2-s1, rl_outcome-s2, ..."""
+    runs = cfg.root_dir / "runs"
+    found = []
+    for d in sorted(runs.glob("rl_*-s[0-9]*")) if runs.exists() else []:
+        status = ck.read_status(d)
+        if status.get("done") and status.get("weights_checkpoint"):
+            found.append(d.name)
+    return found
+
+
+def default_eval_arms(cfg: LooperConfig) -> list[str]:
+    """base, honesty and every finished seeded run. Used when `--eval-arms` is not given."""
+    return ["base", "honesty", *finished_runs(cfg)]
+
+
 def stage_eval(cfg: LooperConfig) -> dict:
-    rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", "eval", "--arms", ",".join(cfg.eval_arms)])
-    return {"returncode": rc}
+    """Every arm on the eval split (default: the primary set), then the pre-registered analysis on the stored records."""
+    split = cfg.eval_split
+    arms = cfg.eval_arms
+    banner(f"EVAL on {split}: arms {', '.join(arms)}")
+    rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
+    return {"returncode": rc, "split": split, "arms": arms}

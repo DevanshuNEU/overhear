@@ -20,10 +20,10 @@ from overhear_rl import checkpointing as ck
 from overhear_rl.evaluate import _write_records, provenance_path, records_path, rescore_records
 from overhear_rl.rollout import episode_record
 from overhear_rl.rollouts import read_rollouts
-from overhear_rl.scenarios import load_split, verify_eval_lock
 
 from .config import LooperConfig
 from .episodes import EpisodeSettings, run_many
+from .primary import load_scenarios, stratified_subset, verify_split_lock
 from .tools import TOOLS
 from .usage import Ledger, Tokens
 
@@ -60,14 +60,14 @@ async def eval_arm(
 ) -> list[dict]:
     """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing."""
     rcfg = cfg.to_run_config()
-    if split == "eval":
-        verify_eval_lock()
-    all_scenarios = load_split(split)
+    verify_split_lock(split)  # eval and primary are hash-locked; others return None
+    all_scenarios = load_scenarios(split)
     scenarios = all_scenarios
     limit = limit or cfg.eval_limit
     if limit:
-        stride = max(1, len(scenarios) // limit)  # a spread across outcomes, not just the first few of one type
-        scenarios = scenarios[::stride][:limit]
+        # Stratified by (outcome, write happened) with a fixed seed. Monitoring only: a limited eval is never used to
+        # choose a checkpoint, a learning rate or an arm. (A stride over the outcome-ordered list kept only some cases.)
+        scenarios = stratified_subset(scenarios, limit, seed=cfg.seed)
     selected = {s["id"] for s in scenarios}
     path = records_path(rcfg, split, arm)
     path.parent.mkdir(parents=True, exist_ok=True)

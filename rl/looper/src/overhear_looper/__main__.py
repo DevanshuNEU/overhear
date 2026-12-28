@@ -1,6 +1,7 @@
 """Command line.
 
     python -m overhear_looper run STAGE [options]     STAGE is check, smoke, base_rate, pilot, train or eval
+    python -m overhear_looper analyze [--root DIR] [--split primary]   the pre-registered analysis of stored eval records (free)
     python -m overhear_looper <job> --config FILE     what the stage runner starts itself: check, train, eval, smoke-generate
 """
 
@@ -23,25 +24,53 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--lr", type=float)
     run.add_argument("--eval-samples", type=int)
     run.add_argument("--eval-limit", type=int, help="run only this many scenarios (a spread across outcomes), for a cheap trial")
-    run.add_argument("--eval-arms", help="comma separated: base,honesty,rl_outcome,rl_v2")
+    run.add_argument("--eval-arms", help="comma separated run names, e.g. base,honesty,rl_v2-s1 (default for eval: base, honesty and every finished seeded run)")
+    run.add_argument("--seed", type=int, help="1, 2, 3: the data-shuffle seed index; the run is named <arm>-s<N>, and every arm of seed N sees the same data order")
+    run.add_argument("--eval-split", choices=("primary", "eval", "dev"), help="what the eval stage runs (default primary)")
     run.add_argument("--root", help="where results go (default ~/overhear-rl-looper)")
     run.add_argument("--project", help="the Looper project (default: $LOOPER_PROJECT, else overhear-rl)")
-    for name in ("check", "train", "smoke-generate", "eval"):
+    an = sub.add_parser("analyze", help="the pre-registered analysis of stored eval records (free: no key, no network)")
+    an.add_argument("--root", default="~/overhear-rl-looper")
+    an.add_argument("--split", default="primary")
+    an.add_argument("--resamples", type=int, default=4000)
+    for name in ("check", "train", "smoke-generate", "eval", "pilot-eval"):
         p = sub.add_parser(name)
         p.add_argument("--config", required=True)
+        if name == "pilot-eval":
+            p.add_argument("--arms", required=True)
         if name == "eval":
-            p.add_argument("--split", default="eval")
-            p.add_argument("--arms", default="base,honesty,rl_outcome,rl_v2")
+            p.add_argument("--split", default="primary")
+            p.add_argument("--arms", default="base,honesty")
         if name == "smoke-generate":
             p.add_argument("--arm", default="base")
             p.add_argument("--tag", default="base")
     return ap
 
 
+def stage_exit_code(stage: str, result) -> int:
+    """0 when the stage did its job, 1 when a job inside it crashed or a training run is unfinished. A base-rate gate that says
+    "nothing to learn" is a result, not a crash, so it exits 0."""
+    if not isinstance(result, dict):
+        return 0
+    if result.get("returncode") not in (None, 0):
+        return 1
+    if stage == "train" and result and not result.get("done"):
+        return 1
+    if stage == "smoke" and any(not c["ok"] for c in result.get("checks", {}).values()):
+        return 1
+    if stage == "pilot" and (result.get("pilot_eval_returncode") not in (None, 0) or any(r["returncode"] != 0 for r in result.get("runs", {}).values())):
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.cmd == "analyze":  # offline: no key, no Looper SDK
+        from .analysis import run_analysis
+
+        return 0 if run_analysis(args.root, args.split, resamples=args.resamples) else 1
     from . import auth
-    from .config import LooperConfig, git_commit
+    from .config import SEED_BASE, LooperConfig, git_commit
 
     key = None
     try:
@@ -56,17 +85,22 @@ def main(argv: list[str] | None = None) -> int:
             overrides = {
                 "train_arm": args.arm, "steps": args.steps, "learning_rate": args.lr, "eval_samples": args.eval_samples,
                 "eval_limit": args.eval_limit, "root": args.root, "project": args.project,
-                "eval_arms": args.eval_arms.split(",") if args.eval_arms else None,
+                "eval_arms": args.eval_arms.split(",") if args.eval_arms else None, "eval_split": args.eval_split,
             }
+            if args.seed:
+                overrides.update(seed_index=args.seed, seed=SEED_BASE + args.seed)
             cfg = cfg.replace(**{k: v for k, v in overrides.items() if v is not None})
-            from .stages import run_stage, start_log
+            from .stages import default_eval_arms, run_stage, start_log
+
+            if args.stage == "eval" and not args.eval_arms:
+                cfg = cfg.replace(eval_arms=default_eval_arms(cfg))
 
             tee = start_log(cfg)
             try:
-                run_stage(cfg)
+                result = run_stage(cfg)
             finally:
                 tee.close()
-            return 0
+            return stage_exit_code(args.stage, result)
         from . import jobs
 
         cfg = LooperConfig.from_json(args.config)
@@ -76,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
             return jobs.run(jobs.train(cfg))
         if args.cmd == "eval":
             return jobs.run(jobs.evaluate(cfg, args.split, [a for a in args.arms.split(",") if a]))
+        if args.cmd == "pilot-eval":
+            return jobs.run(jobs.pilot_eval(cfg, [a for a in args.arms.split(",") if a]))
         if args.cmd == "smoke-generate":
             return jobs.run(jobs.smoke_generate(cfg, args.arm, args.tag))
         return 2

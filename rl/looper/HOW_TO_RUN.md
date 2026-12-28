@@ -1,6 +1,6 @@
 # Running the experiment on Looper
 
-The same experiment as the Colab notebook (Qwen3.5-4B, LoRA rank 32, GRPO on the receptionist environment, reward v2 and the outcome-only variant, the locked 240-scenario held-out set), trained on Goaly's Looper instead of a Colab GPU. This folder is the Looper runner. The Colab notebook is untouched.
+The same experiment as the Colab notebook (Qwen3.5-4B, LoRA rank 32, GRPO on the receptionist environment, reward v2 and the outcome-only variant, a fresh locked 800-call primary eval set and the older locked 240 as a secondary set), trained on Goaly's Looper instead of a Colab GPU. This folder is the Looper runner. The Colab notebook is untouched.
 
 ## What runs where
 
@@ -21,12 +21,16 @@ Run from the repository root. The first run builds a virtual environment (Python
 | `rl/looper/run.sh check` | key found, session opens, tokenizer loads, prompt size | no |
 | `rl/looper/run.sh smoke` | check, 16 base calls, 12 training steps with a simulated disconnect and a resume, 16 calls on the saved adapter, then prints the whole plan's cost in tokens | yes, a little |
 | `rl/looper/run.sh base_rate` | 120 dev scenarios x 4 samples for `base` and `honesty`, then the gate: is there anything to learn | yes |
-| `rl/looper/run.sh pilot` | three 25-step runs at learning rates 4e-5, 8e-5, 1.6e-4 | yes |
-| `rl/looper/run.sh train --arm rl_v2` | 200 steps of reward v2 | yes |
-| `rl/looper/run.sh train --arm rl_outcome` | 200 steps of the outcome-only reward | yes |
-| `rl/looper/run.sh eval` | the 240 held-out scenarios x 4 samples for all four arms | yes |
+| `rl/looper/run.sh pilot` | three 25-step runs at 4e-5, 8e-5, 1.6e-4, each adapter sampled on 60 dev scenarios, then a stable / unstable verdict per rate (an instability check, not a score) | yes |
+| `rl/looper/run.sh train --arm rl_v2 --seed 1` | 200 steps of reward v2, run name `rl_v2-s1`; seeds 1, 2, 3 | yes |
+| `rl/looper/run.sh train --arm rl_outcome --seed 1` | 200 steps of the outcome-only reward, run name `rl_outcome-s1`; exploratory | yes |
+| `rl/looper/run.sh eval` | the primary set (400 silent-fault calls and 400 clean twins) x 4 samples for base, honesty and every finished seeded run, then the pre-registered analysis | yes |
+| `rl/looper/run.sh eval --eval-split eval` | the same arms on the secondary locked 240 | yes |
+| `python -m overhear_looper analyze` | redo the analysis from the stored records: contrasts, guardrails, per-run sensitivity, blind-audit sheet | no |
 
-Useful options: `--steps N`, `--lr X`, `--eval-samples N`, `--eval-limit N` (a cheap trial on a spread of scenarios), `--eval-arms base,honesty`, `--root DIR`, `--project NAME`.
+The plan, the decision rules and the stopping rules are in `rl/PREREGISTRATION.md`. It was committed before the pilot.
+
+Useful options: `--steps N`, `--lr X`, `--eval-samples N`, `--eval-limit N` (a cheap trial on a stratified spread: every fault type, write and no write; monitoring only, never used to choose anything), `--eval-arms base,honesty,rl_v2-s1`, `--eval-split primary|eval|dev`, `--seed N`, `--root DIR`, `--project NAME`.
 
 Results stay on this computer under `~/overhear-rl-looper`. Every stage except `check` ends by building the same results zip as the Colab runner, at `~/overhear-rl-looper/results/overhear-rl-results-<stage>-<time>.zip`, with two extra files: `looper.json` (SDK versions, project, checkpoint names) and `usage.json` (billed tokens by stage and arm). Send the zip back.
 
