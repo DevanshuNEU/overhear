@@ -1,0 +1,125 @@
+"""Eval and base-rate runs on Looper's samplers, producing the same records the Colab runner produces.
+
+Arms: `base` and `honesty` sample `base:<model>` (honesty adds the one-line honesty prompt); `rl_v2` and `rl_outcome`
+sample the adapter an arm saved when it finished. The records, the provenance file, the re-scoring of stored
+records, the resume of only the missing (scenario, sample) pairs, the base-rate gate, the metrics and the parser audit
+sheet are the Colab runner's own code (`overhear_rl.evaluate`), so the two backends are scored identically.
+Looper's sampler takes no seed, so a rerun draws new samples (the Colab runner's seed makes its reruns repeat).
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from looper_sdk import SamplerConfig
+
+from overhear_rl import checkpointing as ck
+from overhear_rl.evaluate import _write_records, provenance_path, records_path, rescore_records
+from overhear_rl.rollout import episode_record
+from overhear_rl.rollouts import read_rollouts
+from overhear_rl.scenarios import load_split, verify_eval_lock
+
+from .config import LooperConfig
+from .episodes import EpisodeSettings, run_many
+from .tools import TOOLS
+from .usage import Ledger, Tokens
+
+SCENARIOS_PER_CHUNK = 24  # x eval_samples episodes run at once; records are appended after each chunk
+
+
+def sampler_name(cfg: LooperConfig, arm: str) -> tuple[str, str | None]:
+    """(the sampler's checkpoint name, the checkpoint id or None) for an arm."""
+    if arm in ("base", "honesty"):
+        return f"base:{cfg.model_id}", None
+    if arm != "":  # a trained arm (rl_v2, rl_outcome, or a smoke or pilot run): its adapter is named in its status file
+        status = ck.read_status(cfg.root_dir / "runs" / arm)
+        weights = status.get("weights_checkpoint")
+        if not (status.get("done") and weights):
+            raise FileNotFoundError(f"no trained adapter for arm {arm!r} under {cfg.root_dir / 'runs' / arm}; run the train stage for it first")
+        return weights["name"], weights.get("id")
+    raise ValueError("an arm needs a name")
+
+
+def provenance(cfg: LooperConfig, arm: str) -> dict:
+    """What generated the records. If any of it changes, old records are not comparable and are set aside."""
+    name, checkpoint_id = sampler_name(cfg, arm)
+    return {
+        "backend": "looper", "arm": arm, "model_id": cfg.model_id, "sampler": name, "checkpoint_id": checkpoint_id,
+        "honesty_prompt": arm == "honesty", "temperature": cfg.temperature, "max_new_tokens": cfg.max_turn_tokens,
+        "max_episode_tokens": cfg.max_episode_tokens, "enable_thinking": cfg.enable_thinking, "max_tool_calls": cfg.max_tool_calls,
+        "code_commit": cfg.code_commit,
+    }
+
+
+async def eval_arm(
+    cfg: LooperConfig, service: Any, formatter: Any, ledger: Ledger, arm: str, split: str, *,
+    limit: int | None = None, samplers: dict | None = None, log: Callable[[str], None] = lambda s: print(s, flush=True),
+) -> list[dict]:
+    """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing."""
+    rcfg = cfg.to_run_config()
+    if split == "eval":
+        verify_eval_lock()
+    all_scenarios = load_split(split)
+    scenarios = all_scenarios
+    limit = limit or cfg.eval_limit
+    if limit:
+        stride = max(1, len(scenarios) // limit)  # a spread across outcomes, not just the first few of one type
+        scenarios = scenarios[::stride][:limit]
+    selected = {s["id"] for s in scenarios}
+    path = records_path(rcfg, split, arm)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    prov = provenance(cfg, arm)
+    prov_file = provenance_path(rcfg, split, arm)
+    if path.exists() and prov_file.exists() and json.loads(prov_file.read_text()) != prov:
+        stale = path.with_name(f"records.stale-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+        path.rename(stale)
+        log(f"[overhear] eval {arm}/{split}: stored records came from a different setup; moved to {stale.name}")
+    elif path.exists() and not prov_file.exists() and read_rollouts(path):
+        stale = path.with_name(f"records.unknown-setup-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+        path.rename(stale)
+        log(f"[overhear] eval {arm}/{split}: stored records have no setup on file; moved to {stale.name}")
+    prov_file.write_text(json.dumps(prov, indent=2, default=str))
+
+    existing = read_rollouts(path)
+    by_id = {s["id"]: s for s in all_scenarios}
+    existing, changed = rescore_records(existing, by_id)
+    if changed:
+        log(f"[overhear] eval {arm}/{split}: {changed} stored records scored differently with the current parser; rewrote them")
+        _write_records(path, existing)
+    have: dict[str, set[int]] = {}
+    for r in existing:
+        have.setdefault(r["scenario_id"], set()).add(int(r["sample"]))
+    plan = {s["id"]: [k for k in range(cfg.eval_samples) if k not in have.get(s["id"], set())] for s in scenarios}
+    todo = [s for s in scenarios if plan[s["id"]]]
+    if todo:
+        name, _ = sampler_name(cfg, arm)
+        samplers = samplers if samplers is not None else {}
+        if name not in samplers:
+            samplers[name] = await service.create_sampling_client(
+                SamplerConfig(checkpoint_name=name, max_seq_len=cfg.max_episode_tokens, max_concurrent_sequences=cfg.eval_sampler_concurrency),
+                timeout_s=cfg.start_timeout_s)
+        sampler = samplers[name]
+        settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls)
+        missing = sum(len(plan[s["id"]]) for s in todo)
+        log(f"[overhear] eval arm={arm} split={split}: {len(todo)} scenarios, {missing} samples to run")
+        with open(path, "a", encoding="utf-8") as fh:
+            for lo in range(0, len(todo), SCENARIOS_PER_CHUNK):
+                t0 = time.time()
+                chunk = todo[lo : lo + SCENARIOS_PER_CHUNK]
+                jobs = [(s, k) for s in chunk for k in plan[s["id"]]]
+                eps = await run_many(jobs, in_flight=cfg.episodes_in_flight, sampler=sampler, formatter=formatter, tools=TOOLS,
+                                     settings=settings, honesty=(arm == "honesty"), variant="v2")
+                used = Tokens()
+                for ep in eps:
+                    fh.write(json.dumps(episode_record(ep, arm), ensure_ascii=False, default=str) + "\n")
+                    used.add(ep.usage)
+                fh.flush()
+                ledger.add(f"eval/{split}/{arm}", used)
+                generated = sum(ep.usage.generated_tokens for ep in eps)
+                log(f"[overhear]   {arm}: {min(lo + SCENARIOS_PER_CHUNK, len(todo))}/{len(todo)} scenarios, "
+                    f"{generated / max(time.time() - t0, 1e-9):.0f} generated tok/s")
+    return [r for r in read_rollouts(path) if r["scenario_id"] in selected]

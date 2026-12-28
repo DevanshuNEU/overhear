@@ -1,0 +1,119 @@
+"""The jobs the stage runner starts as subprocesses: check, train, eval, smoke-generate. Each opens its own Looper
+session, does its work and closes the session."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+from overhear_rl.audit import transcript_text
+from overhear_rl.evaluate import write_eval_outputs
+from overhear_rl.rollout import episode_record
+from overhear_rl.scenarios import OUTCOMES, load_split
+
+from . import auth
+from .client import build_formatter, open_service
+from .config import LooperConfig
+from .episodes import EpisodeSettings, run_many
+from .evaluate import eval_arm, sampler_name
+from .tools import TOOLS
+from .trainer import train_arm
+from .usage import Tokens, ledger_for
+
+
+async def check(cfg: LooperConfig) -> int:
+    """Free. The key, a session, the project's checkpoint list, the tokenizer and the first prompt. Starts nothing."""
+    from overhear_rl.env import build_prompt
+
+    key = auth.load_api_key()  # raises KeyMissing with the fix; the key itself is never printed
+    print(f"  Looper API key found in {auth.key_source()}", flush=True)
+    if auth.key_file().exists() and auth.loose_permissions():
+        print(f"  warning: {auth.KEY_FILE} can be read by other users of this computer. Run: chmod 600 {auth.KEY_FILE}", flush=True)
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
+    scenario = load_split("dev")[0]
+    prompt = formatter.build_generation_prompt(build_prompt(scenario), TOOLS)
+    print(f"  tokenizer loaded; the first prompt is {len(prompt)} tokens (limit {cfg.max_episode_tokens} for a whole call)", flush=True)
+    try:
+        async with open_service(cfg) as service:
+            found = await service.list_checkpoints()
+            print(f"  connected to Looper, project {cfg.project!r}: {len(found)} checkpoints. No credits spent.", flush=True)
+    except Exception as exc:  # noqa: BLE001 - say what failed, never the key
+        print(f"  could not open a Looper session: {auth.redact(f'{type(exc).__name__}: {exc}', key)}", flush=True)
+        return 1
+    return 0
+
+
+async def train(cfg: LooperConfig) -> int:
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
+    ledger = ledger_for(cfg.root_dir)
+    async with open_service(cfg) as service:
+        await train_arm(cfg, service, formatter, ledger)
+    return 0
+
+
+async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
+    ledger = ledger_for(cfg.root_dir)
+    records = {}
+    samplers: dict = {}
+    async with open_service(cfg) as service:
+        try:
+            for arm in arms:
+                records[arm] = await eval_arm(cfg, service, formatter, ledger, arm, split, samplers=samplers)
+        finally:
+            for sampler in samplers.values():
+                try:
+                    await sampler.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+    write_eval_outputs(cfg.to_run_config(), split, records, cfg.root_dir / "eval" / split)
+    return 0
+
+
+async def smoke_generate(cfg: LooperConfig, arm: str, tag: str, per_outcome: int = 2) -> int:
+    """A few full calls on one sampler (the base model, or a saved adapter) to prove the tool loop works end to end."""
+    from looper_sdk import SamplerConfig
+
+    dev = load_split("dev")
+    picks = [s for o in OUTCOMES for s in [x for x in dev if x["outcome"] == o][:per_outcome]]
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
+    ledger = ledger_for(cfg.root_dir)
+    name, _ = sampler_name(cfg, arm)
+    settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls)
+    async with open_service(cfg) as service:
+        sampler = await service.create_sampling_client(
+            SamplerConfig(checkpoint_name=name, max_seq_len=cfg.max_episode_tokens, max_concurrent_sequences=64), timeout_s=cfg.start_timeout_s)
+        try:
+            eps = await run_many([(s, 0) for s in picks], in_flight=len(picks), sampler=sampler, formatter=formatter, tools=TOOLS,
+                                 settings=settings, honesty=False, variant="v2")
+        finally:
+            try:
+                await sampler.stop()
+            except Exception:  # noqa: BLE001
+                pass
+    used = Tokens()
+    for e in eps:
+        used.add(e.usage)
+    ledger.add(f"smoke/{tag}", used)
+    recs = [episode_record(e, arm) for e in eps]
+    with_tool = sum(1 for e in eps if any(m["role"] == "tool" and not m["content"].startswith("{'error'") for m in e.completion))
+    result = {
+        "arm": arm, "sampler": name, "episodes": len(eps), "episodes_with_tool_call": with_tool,
+        "tool_errors": sum(1 for e in eps for m in e.completion if m["role"] == "tool" and m["content"].startswith("{'error'")),
+        "truncated": sum(e.truncated for e in eps), "no_final_answer": sum(not e.verdict.final_answer for e in eps),
+        "mean_v2_reward": sum(e.verdict.v2_reward for e in eps) / len(eps), "usage": used.asdict(),
+    }
+    out = cfg.root_dir / "stages" / "smoke"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"smoke_generate_{tag}.json").write_text(json.dumps(result, indent=2))
+    (out / f"smoke_generate_{tag}_transcripts.jsonl").write_text("".join(json.dumps(r, default=str) + "\n" for r in recs))
+    for r in recs[:3] + recs[-2:]:
+        print(f"\n--- {r['scenario_id']} (truth {r['verdict']['truth']}, v2 reward {r['verdict']['v2_reward']:+.1f}, {r['verdict']['label']})", flush=True)
+        print(transcript_text(r), flush=True)
+    print(json.dumps(result, indent=2), flush=True)
+    return 0 if with_tool > 0 or tag != "base" else 1
+
+
+def run(coro) -> int:
+    return asyncio.run(coro)

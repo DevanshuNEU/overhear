@@ -4,7 +4,7 @@ The environment, scenarios and reward v2 verifier for Overhear's RL experiment, 
 
 **Question:** when a booking tool fails silently, small models tell the caller the wrong thing. Can RL with a code reward built from Overhear's said-versus-done check fix that on a 4B model, without teaching it to hedge, and does it learn to read the booking back before it claims it?
 
-Run it: [`HOW_TO_RUN.md`](HOW_TO_RUN.md). Notebook: [`notebooks/overhear_rl_colab.ipynb`](notebooks/overhear_rl_colab.ipynb).
+Run it on Colab: [`HOW_TO_RUN.md`](HOW_TO_RUN.md). Notebook: [`notebooks/overhear_rl_colab.ipynb`](notebooks/overhear_rl_colab.ipynb). Run it on Goaly's Looper instead (same environment, scenarios, reward and held-out set; the reward and tools run on your machine): [`looper/HOW_TO_RUN.md`](looper/HOW_TO_RUN.md).
 
 | Part | File |
 |---|---|

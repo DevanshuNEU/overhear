@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "overhear-rl-looper"
+version = "0.1.0"
+description = "Runs Overhear's RL experiment (receptionist env, reward v2) on Goaly's Looper instead of Colab"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+# overhear-rl is the package one folder up (the env, scenarios, parser, reward v2, metrics). Install both:
+#   pip install -e rl -e rl/looper
+# The Looper pins below are the versions the Looper docs install together and that this runner was checked against.
+dependencies = [
+  "overhear-rl",
+  "goaly-looper==0.1.0b11",
+  "goaly-looper-cookbook==0.1.0b2",
+  "transformers==5.19.0",
+  "jinja2==3.1.6",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+overhear_looper = ["tool_schemas.json"]

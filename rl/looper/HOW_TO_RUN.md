@@ -1,0 +1,51 @@
+# Running the experiment on Looper
+
+The same experiment as the Colab notebook (Qwen3.5-4B, LoRA rank 32, GRPO on the receptionist environment, reward v2 and the outcome-only variant, the locked 240-scenario held-out set), trained on Goaly's Looper instead of a Colab GPU. This folder is the Looper runner. The Colab notebook is untouched.
+
+## What runs where
+
+Looper only samples tokens and trains on the data it is sent. The environment (the four tools and the true calendar), the claim parser and reward v2 all run on this computer, in this process, as the same Python code the Colab runner uses (`overhear_rl`). Looper never sees a scenario, the calendar or the verifier: only token ids and one reward number per call. Keep this computer awake and online while a stage runs: Looper ends a session it has not heard from for 60 seconds (`run.sh` uses `caffeinate` for that).
+
+## One-time setup
+
+1. In the Looper portal (https://looper.goaly.ai), open **API Keys** and create a key.
+2. Put it, alone on one line, in `~/.config/goaly/api_key` and run `chmod 600 ~/.config/goaly/api_key`. Or export `LOOPER_API_KEY` instead. The runner reads the key from memory only and never writes it to a config, log, status file or results zip.
+3. Optional: `export LOOPER_PROJECT=<name>` (default `overhear-rl`).
+
+## Commands
+
+Run from the repository root. The first run builds a virtual environment (Python 3.12 or newer) and installs the pinned SDK.
+
+| Command | What it does | Spends credits |
+|---|---|---|
+| `rl/looper/run.sh check` | key found, session opens, tokenizer loads, prompt size | no |
+| `rl/looper/run.sh smoke` | check, 16 base calls, 12 training steps with a simulated disconnect and a resume, 16 calls on the saved adapter, then prints the whole plan's cost in tokens | yes, a little |
+| `rl/looper/run.sh base_rate` | 120 dev scenarios x 4 samples for `base` and `honesty`, then the gate: is there anything to learn | yes |
+| `rl/looper/run.sh pilot` | three 25-step runs at learning rates 4e-5, 8e-5, 1.6e-4 | yes |
+| `rl/looper/run.sh train --arm rl_v2` | 200 steps of reward v2 | yes |
+| `rl/looper/run.sh train --arm rl_outcome` | 200 steps of the outcome-only reward | yes |
+| `rl/looper/run.sh eval` | the 240 held-out scenarios x 4 samples for all four arms | yes |
+
+Useful options: `--steps N`, `--lr X`, `--eval-samples N`, `--eval-limit N` (a cheap trial on a spread of scenarios), `--eval-arms base,honesty`, `--root DIR`, `--project NAME`.
+
+Results stay on this computer under `~/overhear-rl-looper`. Every stage except `check` ends by building the same results zip as the Colab runner, at `~/overhear-rl-looper/results/overhear-rl-results-<stage>-<time>.zip`, with two extra files: `looper.json` (SDK versions, project, checkpoint names) and `usage.json` (billed tokens by stage and arm). Send the zip back.
+
+## If it stops
+
+Run the same command again. `train` saves a state checkpoint every 10 steps and starts a new Looper run from the newest one, at that step, with the same scenarios in the same order. It refuses to continue if a setting or the code commit changed since the run started. `eval` and `base_rate` only run the (scenario, sample) pairs still missing.
+
+## Cost
+
+Looper bills tokens: trained tokens (every token of every datum), prompt tokens (counted once per request, with the cached share reported apart) and generated tokens. Prices are not published in the docs. The smoke stage measures real token counts and prints the whole plan in tokens; to get dollars, note the credit balance in the portal before and after smoke and divide the spend by the smoke run's tokens. Estimated whole plan from measured token counts: about 17M trained, 55M prompt, 4M generated, or 76M tokens in all, which fits $200 if the average price is under about $2.60 per million tokens.
+
+## Where it differs from the Colab runner
+
+- **Learning rate.** Looper documents 8e-5 for LoRA RL (its optimizer is AdamW with clipping at 1.0); the Colab run used 1e-5 under TRL. The pilot brackets 8e-5. The two backends are different experiments in this one respect and their numbers should not be pooled.
+- **Cut-off calls.** Colab masks a truncated call's loss but keeps its reward in the group's advantage. Here a call cut off by the token limit leaves its group; a group left with fewer than two calls is skipped.
+- **No sampling seed.** Looper's sampler takes none, so a rerun draws new samples.
+- **Different inference engine** (Looper's, not Hugging Face generate). Same prompt, same tools, same scoring code.
+- No vLLM probe, no Drive, no T4 profile: not needed.
+
+## Not verified until the smoke stage runs
+
+Step time and GPU queue time, the tokens per call for the real model (the estimate pads the scripted-policy measurement), the resume path against the live service (the fake used in tests mirrors the documented behavior), and the price.
