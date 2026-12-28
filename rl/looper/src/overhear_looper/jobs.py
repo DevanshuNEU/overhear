@@ -23,6 +23,18 @@ from .trainer import train_arm
 from .usage import Tokens, ledger_for
 
 
+async def stop_samplers(samplers: dict, keep: str | None = None) -> None:
+    """Stop every sampler except `keep`. An organization can run only so many GPUs at once (a third adapter's sampler
+    waited forever, "at its GPU limit", behind two idle ones), so an arm's sampler is stopped before the next arm's starts.
+    Arms that share a sampler (base and honesty both sample the base model) keep it."""
+    for name in [n for n in samplers if n != keep]:
+        sampler = samplers.pop(name)
+        try:
+            await sampler.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 async def check(cfg: LooperConfig) -> int:
     """Free. The key, a session, the project's checkpoint list, the tokenizer and the first prompt. Starts nothing."""
     from overhear_rl.env import build_prompt
@@ -61,13 +73,10 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
     async with open_service(cfg) as service:
         try:
             for arm in arms:
+                await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
                 records[arm] = await eval_arm(cfg, service, formatter, ledger, arm, split, samplers=samplers)
         finally:
-            for sampler in samplers.values():
-                try:
-                    await sampler.stop()
-                except Exception:  # noqa: BLE001
-                    pass
+            await stop_samplers(samplers)
     write_eval_outputs(cfg.to_run_config(), split, records, cfg.root_dir / "eval" / split)
     if split == "primary":
         analysis.run_analysis(cfg.root_dir, split, log=lambda s: print(s, flush=True))
@@ -83,13 +92,10 @@ async def pilot_eval(cfg: LooperConfig, arms: list[str]) -> int:
     async with open_service(cfg) as service:
         try:
             for arm in arms:
+                await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
                 await eval_arm(cfg, service, formatter, ledger, arm, "dev", limit=cfg.pilot_eval_limit, samplers=samplers)
         finally:
-            for sampler in samplers.values():
-                try:
-                    await sampler.stop()
-                except Exception:  # noqa: BLE001
-                    pass
+            await stop_samplers(samplers)
     return 0
 
 

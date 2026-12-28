@@ -555,3 +555,38 @@ def test_a_crashed_stage_exits_non_zero_and_a_finished_one_does_not():
 
 def test_the_gpu_queue_wait_is_long_enough():
     assert LooperConfig().start_timeout_s >= 2 * 60 * 60
+
+
+def test_each_arms_sampler_is_stopped_before_the_next_one_starts(tmp_path, monkeypatch):
+    """The pilot's third adapter once waited forever behind two idle samplers ("organization is at its GPU limit")."""
+    from overhear_looper import jobs
+    from looper_support import FakeSampler
+
+    cfg = cfg_for(tmp_path, eval_samples=1, steps=2, save_every=1)
+    service = FakeService(mixed_policy())
+    for run in ("rl_v2-s1", "rl_v2-s2"):
+        train(cfg.replace(run_name=run), service)
+    live: list[str] = []
+    peak = [0]
+
+    class Sampler(FakeSampler):
+        def __init__(self, name):
+            super().__init__(mixed_policy())
+            self.name = name
+
+        async def stop(self):
+            live.remove(self.name)
+
+    class Service(FakeService):
+        async def create_sampling_client(self, config, *, timeout_s=None):
+            live.append(config.checkpoint_name)
+            peak[0] = max(peak[0], len(set(live)))
+            return Sampler(config.checkpoint_name)
+
+    svc = Service(mixed_policy())
+    svc.checkpoints = service.checkpoints
+    monkeypatch.setattr(jobs, "open_service", lambda c: _Ctx(svc))
+    monkeypatch.setattr(jobs, "build_formatter", lambda *a, **k: FMT)
+    monkeypatch.setattr(jobs, "write_eval_outputs", lambda *a, **k: None)
+    asyncio.run(jobs.evaluate(cfg, "dev", ["base", "honesty", "rl_v2-s1", "rl_v2-s2"]))
+    assert peak[0] == 1 and live == []  # one GPU sampler at a time, none left running
