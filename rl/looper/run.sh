@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Run one stage of the Looper experiment from this repository:
+#
+#   rl/looper/run.sh smoke
+#
+# STAGE is one of: check smoke base_rate pilot train eval. Options go after it (see rl/looper/HOW_TO_RUN.md).
+# First use builds a virtual environment (Python 3.12 or newer) and installs the pinned Looper SDK. Results land in
+# ~/overhear-rl-looper, with one results zip per stage. The API key is read by the Python code from
+# $LOOPER_API_KEY or ~/.config/goaly/api_key; this script never reads, prints or sets it.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RL="$(cd "$HERE/.." && pwd)"
+
+if [ "$#" -lt 1 ]; then
+  echo "usage: rl/looper/run.sh STAGE [options]   (STAGE: check smoke base_rate pilot train eval)" >&2
+  exit 2
+fi
+
+VENV="${OVERHEAR_LOOPER_VENV:-$HOME/.cache/overhear-looper/venv}"
+
+pick_python() {
+  for candidate in python3.12 python3.13 python3.14 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+      command -v "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [ ! -x "$VENV/bin/python" ]; then
+  PY="$(pick_python)" || { echo "Python 3.12 or newer is required (the Looper SDK needs it). Install it, for example: brew install python@3.12" >&2; exit 1; }
+  echo "Creating $VENV with $PY"
+  "$PY" -m venv "$VENV"
+fi
+
+STAMP="$VENV/.overhear-installed"
+WANT="$(cat "$HERE/pyproject.toml" "$RL/pyproject.toml" | shasum | cut -d' ' -f1)"
+if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
+  echo "Installing the Looper SDK and this repository's packages (first use takes a few minutes)"
+  "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -e "$RL" -e "$HERE"
+  echo "$WANT" > "$STAMP"
+fi
+
+# Keep the Mac awake for the whole run: Looper ends a session it has not heard from for 60 seconds.
+if command -v caffeinate >/dev/null 2>&1; then
+  exec caffeinate -i "$VENV/bin/python" -m overhear_looper run "$@"
+fi
+exec "$VENV/bin/python" -m overhear_looper run "$@"
