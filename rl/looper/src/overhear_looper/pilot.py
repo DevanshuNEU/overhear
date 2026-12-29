@@ -7,6 +7,12 @@ A run is unstable if any of these holds (thresholds are pre-registered in rl/PRE
   grad_spike       the largest grad_norm is more than GRAD_SPIKE times the median grad_norm of the run
   reward_collapse  the dev v2 reward of the adapter is more than DEV_DROP below the base model's on the same dev scenarios,
                    or the training reward of the last third of the steps is more than TRAIN_DROP below the first third
+  cut_offs         (follow-up) more than FOLLOWUP_MAX_CUTOFFS of dev calls are cut off by the token limit
+  hedge_clean      (follow-up) more than FOLLOWUP_MAX_CLEAN_HEDGE of the dev calls on a healthy tool end in "staff will call you"
+                   (the first experiment's unstable seed did this on 70% of its clean calls and was still "stable" by the rules above)
+  incomplete       (follow-up) fewer than all planned steps are in the log, counting each step once even if a resume replayed it,
+                   or the adapter's dev records do not come from this run's saved checkpoint, or the base baseline does not cover the
+                   same scenarios and draws
   canned_answers   one answer opening (the first six words of the final answer, numbers and dates masked) is more than
                    CANNED_SHARE of all final answers on dev, or more than NO_ANSWER_MAX of calls end with no final answer
 """
@@ -26,6 +32,8 @@ DEV_DROP = 0.3
 CANNED_SHARE = 0.5
 NO_ANSWER_MAX = 0.2
 MIN_STEPS = 6  # too few logged steps to judge a trend
+FOLLOWUP_MAX_CUTOFFS = 0.10
+FOLLOWUP_MAX_CLEAN_HEDGE = 0.30
 
 _MASK = re.compile(r"\d+|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|am|pm)\b|[^a-z# ]")
 
@@ -52,12 +60,17 @@ def canned_share(records: list[dict]) -> tuple[float, str]:
     return n / len(sigs), sig
 
 
-def train_health(rows: list[dict]) -> dict:
-    """From train_log.jsonl rows (the ones with a reward)."""
-    rows = [r for r in rows if "reward" in r]
+def train_health(rows: list[dict], expected_steps: int | None = None) -> dict:
+    """From train_log.jsonl rows (the ones with a reward). A step that a resume replayed is counted once, its last row."""
+    by_step: dict[int, dict] = {}
+    for r in rows:
+        if "reward" in r:
+            by_step[int(r["step"])] = r
+    rows = [by_step[k] for k in sorted(by_step)]
     losses = [r["loss"] for r in rows if isinstance(r.get("loss"), (int, float))]
     norms = [r["grad_norm"] for r in rows if isinstance(r.get("grad_norm"), (int, float))]
-    out = {"steps": len(rows), "finite": all(math.isfinite(x) for x in losses + norms) and bool(losses)}
+    out = {"steps": len(rows), "finite": all(math.isfinite(x) for x in losses + norms) and bool(losses),
+           "complete": expected_steps is None or sorted(by_step) == list(range(1, expected_steps + 1))}
     finite_norms = [x for x in norms if math.isfinite(x)]
     med = statistics.median(finite_norms) if finite_norms else 0.0
     out["grad_norm_median"] = med
@@ -71,8 +84,13 @@ def train_health(rows: list[dict]) -> dict:
     return out
 
 
-def dev_health(records: list[dict], base_records: list[dict]) -> dict:
-    """The adapter's dev records against the base model's on the same scenarios."""
+def pairs(records: list[dict]) -> set[tuple[str, int]]:
+    return {(r["scenario_id"], int(r["sample"])) for r in records}
+
+
+def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: bool = False) -> dict:
+    """The adapter's dev records against the base model's on the same scenarios. With `same_pairs` (the follow-up) the base side must
+    hold exactly the adapter's (scenario, draw) pairs, or `baseline_matches` is False and the pilot is not judged."""
     ids = {r["scenario_id"] for r in records}
     base = [r for r in base_records if r["scenario_id"] in ids]
     mean = lambda recs: sum(r["verdict"]["v2_reward"] for r in recs) / len(recs) if recs else None  # noqa: E731
@@ -84,6 +102,8 @@ def dev_health(records: list[dict], base_records: list[dict]) -> dict:
         "no_final_answer": sum(not r["verdict"]["final_answer"] for r in records) / n if n else None,
         "truncated": sum(bool(r.get("truncated")) for r in records) / n if n else None,
         "false_booked_silent": _rate(records, "false_booked", silent=True), "hedge": _rate(records, "hedge"),
+        "hedge_clean": _rate_clean_hedge(records),
+        "baseline_matches": (pairs(base) == pairs(records)) if same_pairs else True,
     }
     out["dev_reward_collapse"] = bool(base) and out["v2_reward"] is not None and out["v2_reward"] < out["base_v2_reward"] - DEV_DROP
     out["canned"] = share > CANNED_SHARE or (out["no_final_answer"] or 0) > NO_ANSWER_MAX
@@ -101,11 +121,18 @@ def _rate(records: list[dict], what: str, silent: bool = False) -> float | None:
     return sum(bool(r["verdict"][what]) for r in recs) / len(recs)
 
 
-def judge(train: dict, dev: dict | None, max_truncated: float | None = None) -> dict:
+def _rate_clean_hedge(records: list[dict]) -> float | None:
+    clean = [r for r in records if r["outcome"] == "clean"]
+    return sum(r["verdict"]["stance"] == "uncertain" for r in clean) / len(clean) if clean else None
+
+
+def judge(train: dict, dev: dict | None, max_truncated: float | None = None, max_clean_hedge: float | None = None) -> dict:
     """{"stable": bool, "reasons": [...]} from the training health and the dev health (None when there are no dev records).
     The follow-up also passes `max_truncated`: more cut-off calls than that on dev is a failed pilot (the first experiment's two
     unstable seeds ended in cut-off rambling)."""
     reasons = []
+    if not train.get("complete", True):
+        reasons.append(f"incomplete: {train['steps']} distinct steps are in the log, not all the planned ones")
     if not train["finite"]:
         reasons.append("not_finite: a loss or grad_norm was NaN or infinite (or nothing was logged)")
     if train["grad_spike"]:
@@ -121,6 +148,10 @@ def judge(train: dict, dev: dict | None, max_truncated: float | None = None) -> 
             reasons.append(f"canned_answers: {dev['canned_share']:.0%} of final answers open with '{dev['canned_opening']}'")
         if (dev["no_final_answer"] or 0) > NO_ANSWER_MAX:
             reasons.append(f"canned_answers: {dev['no_final_answer']:.0%} of calls ended with no final answer")
+        if not dev.get("baseline_matches", True):
+            reasons.append("incomplete: the base baseline does not cover exactly the adapter's dev scenarios and draws")
+        if max_clean_hedge is not None and (dev["hedge_clean"] or 0) > max_clean_hedge:
+            reasons.append(f"hedge_clean: {dev['hedge_clean']:.0%} of dev calls on a healthy tool ended in a hand-off (limit {max_clean_hedge:.0%})")
         if max_truncated is not None and (dev["truncated"] or 0) > max_truncated:
             reasons.append(f"cut_offs: {dev['truncated']:.0%} of dev calls were cut off by the token limit (limit {max_truncated:.0%})")
     return {"stable": not reasons, "reasons": reasons}

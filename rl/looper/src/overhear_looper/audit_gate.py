@@ -105,11 +105,23 @@ def not_run(reason: str) -> dict:
 
 
 def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, labels_dir: str | Path | None = None,
-               key_path: str | Path | None = None) -> dict:
-    """The audit result for the primary set. Never raises on missing or bad inputs: it says NOT RUN and why."""
+               key_path: str | Path | None = None, group_rules: dict[str, dict[str, float | None]] | None = None,
+               expected_sheet_sha256: str | None = None) -> dict:
+    """The audit result for the primary set. Never raises on missing or bad inputs: it says NOT RUN and why.
+
+    `group_rules` (the follow-up) sets a different threshold per group and field, or None to leave a field unchecked for that group:
+    the per-seed false-negative groups are checked on false booked only, at 0.95. `expected_sheet_sha256` binds the labels to one
+    exact sheet: the labels folder must hold a SHEET_SHA256 file with that digest (what the graders were shown)."""
+    group_rules = group_rules or {}
     root = Path(root).expanduser()
     labels = Path(labels_dir).expanduser() if labels_dir else default_labels_dir(root)
     key_file = Path(key_path).expanduser() if key_path else root / "eval" / "primary" / "blind_audit_key.csv"
+    if expected_sheet_sha256 is not None:
+        sheet_file = labels / "SHEET_SHA256"
+        have = sheet_file.read_text().strip() if sheet_file.exists() else ""
+        if have != expected_sheet_sha256:
+            return not_run("the labels are not bound to this audit sheet (SHEET_SHA256 in the labels folder is "
+                           + ("missing" if not have else "a different sheet") + ")")
     try:
         key_rows = _read_key(key_file)
         ids = [k["audit_id"] for k in key_rows]
@@ -171,9 +183,11 @@ def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, label
             continue
         for f in FIELDS:
             c = g[f]
-            if c["low"] >= THRESHOLD:
+            thr = group_rules.get(name, {}).get(f, THRESHOLD)
+            c["threshold"] = thr
+            if thr is None or c["low"] >= thr:
                 continue
-            if c["high"] < THRESHOLD or (not c["open"] and c["rate"] < THRESHOLD):
+            if c["high"] < thr or (not c["open"] and c["rate"] < thr):
                 flagged.append((name, f))
             elif c["open"]:
                 possibly.append((name, f))

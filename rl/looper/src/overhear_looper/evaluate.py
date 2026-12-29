@@ -21,7 +21,8 @@ from overhear_rl.evaluate import _write_records, provenance_path, records_path, 
 from overhear_rl.rollout import episode_record
 from overhear_rl.rollouts import read_rollouts
 
-from .budget import check_budget
+from . import gates
+from .budget import call_upper_tokens, reserve, scenarios_that_fit, settle
 from .config import LooperConfig
 from .episodes import EpisodeSettings, run_many
 from .primary import load_scenarios, stratified_subset, verify_split_lock
@@ -29,7 +30,6 @@ from .tools import TOOLS
 from .usage import Ledger, Tokens
 
 SCENARIOS_PER_CHUNK = 24  # x eval_samples episodes run at once; records are appended after each chunk
-CHUNK_TOKENS_ESTIMATE = 2_000_000  # what a chunk bills when nothing is known yet (a healthy 96-call chunk is about 0.5M)
 
 
 def sampler_name(cfg: LooperConfig, arm: str) -> tuple[str, str | None]:
@@ -47,6 +47,19 @@ def sampler_name(cfg: LooperConfig, arm: str) -> tuple[str, str | None]:
     raise ValueError("an arm needs a name")
 
 
+async def verify_checkpoint_id(service: Any, name: str, checkpoint_id: str) -> None:
+    """The sampler is opened by checkpoint NAME. The follow-up's names are namespaced, but a name can still be saved over, so before
+    sampling it check that the name on Looper still resolves to the id this run's status file recorded."""
+    lister = getattr(service, "list_checkpoints", None)
+    if lister is None:
+        return
+    found = [c for c in await lister(limit=1000) if getattr(c, "name", None) == name]
+    ids = {getattr(c, "id", None) for c in found}
+    if checkpoint_id not in ids or len(ids) != 1:
+        raise SystemExit(f"STOPPED: the checkpoint name {name!r} on Looper resolves to {sorted(map(str, ids)) or 'nothing'}, not the id {checkpoint_id} "
+                         "this run saved. It was saved over or deleted; nothing was sampled.")
+
+
 def provenance(cfg: LooperConfig, arm: str) -> dict:
     """What generated the records. If any of it changes, old records are not comparable and are set aside."""
     name, checkpoint_id = sampler_name(cfg, arm)
@@ -56,8 +69,9 @@ def provenance(cfg: LooperConfig, arm: str) -> dict:
         "max_episode_tokens": cfg.max_episode_tokens, "enable_thinking": cfg.enable_thinking, "max_tool_calls": cfg.max_tool_calls,
         "code_commit": cfg.code_commit,
     }
-    if cfg.ramble_guard:  # only the follow-up carries this key, so the first experiment's stored records keep matching their provenance
+    if cfg.ramble_guard:  # only the follow-up carries these keys, so the first experiment's stored records keep matching their provenance
         out["ramble_guard"] = True
+        out["code_digest"] = cfg.code_digest
     return out
 
 
@@ -66,6 +80,10 @@ async def eval_arm(
     limit: int | None = None, samplers: dict | None = None, log: Callable[[str], None] = lambda s: print(s, flush=True),
 ) -> list[dict]:
     """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing."""
+    if split == "confirm":  # the locked set: refused unless this is the follow-up, the full set, and a registered arm (no manifest here: jobs.evaluate holds it)
+        gates.require(gates.confirm_request_problems(cfg, [arm], limit=limit or 0), "the confirmation set is not opened this way")
+    if split == "confirm" or cfg.followup_mode:
+        cfg.validate()
     rcfg = cfg.to_run_config()
     verify_split_lock(split)  # eval and primary are hash-locked; others return None
     all_scenarios = load_scenarios(split)
@@ -103,7 +121,9 @@ async def eval_arm(
     plan = {s["id"]: [k for k in range(cfg.eval_samples) if k not in have.get(s["id"], set())] for s in scenarios}
     todo = [s for s in scenarios if plan[s["id"]]]
     if todo:
-        name, _ = sampler_name(cfg, arm)
+        name, checkpoint_id = sampler_name(cfg, arm)
+        if checkpoint_id and cfg.followup_mode:
+            await verify_checkpoint_id(service, name, checkpoint_id)
         samplers = samplers if samplers is not None else {}
         if name not in samplers:
             samplers[name] = await service.create_sampling_client(
@@ -115,12 +135,15 @@ async def eval_arm(
         missing = sum(len(plan[s["id"]]) for s in todo)
         log(f"[overhear] eval arm={arm} split={split}: {len(todo)} scenarios, {missing} samples to run")
         with open(path, "a", encoding="utf-8") as fh:
-            next_chunk_size = CHUNK_TOKENS_ESTIMATE
-            for lo in range(0, len(todo), SCENARIOS_PER_CHUNK):
-                check_budget(cfg, ledger, upcoming_tokens=next_chunk_size, what=f"eval {arm} on {split}")
+            lo = 0
+            while lo < len(todo):
+                # the chunk shrinks near the cap so its worst case fits; its reservation is written before any request goes out
+                draws = max(1, max(len(plan[s["id"]]) for s in todo[lo : lo + SCENARIOS_PER_CHUNK]))
+                take = scenarios_that_fit(cfg, ledger, SCENARIOS_PER_CHUNK, draws, f"eval {arm} on {split}")
                 t0 = time.time()
-                chunk = todo[lo : lo + SCENARIOS_PER_CHUNK]
+                chunk = todo[lo : lo + take]
                 jobs = [(s, k) for s in chunk for k in plan[s["id"]]]
+                rid = reserve(cfg, ledger, f"eval/{split}/{arm}", len(jobs) * call_upper_tokens(cfg, training=False), f"eval {arm} on {split}")
                 eps = await run_many(jobs, in_flight=cfg.episodes_in_flight, sampler=sampler, formatter=formatter, tools=TOOLS,
                                      settings=settings, honesty=(arm == "honesty"), variant="v2")
                 used = Tokens()
@@ -128,9 +151,9 @@ async def eval_arm(
                     fh.write(json.dumps(episode_record(ep, arm), ensure_ascii=False, default=str) + "\n")
                     used.add(ep.usage)
                 fh.flush()
-                ledger.add(f"eval/{split}/{arm}", used)
-                next_chunk_size = max(CHUNK_TOKENS_ESTIMATE // 2, int(1.5 * (used.prompt_tokens + used.generated_tokens)))
+                settle(ledger, rid, f"eval/{split}/{arm}", used)
+                lo += len(chunk)
                 generated = sum(ep.usage.generated_tokens for ep in eps)
-                log(f"[overhear]   {arm}: {min(lo + SCENARIOS_PER_CHUNK, len(todo))}/{len(todo)} scenarios, "
+                log(f"[overhear]   {arm}: {min(lo, len(todo))}/{len(todo)} scenarios, "
                     f"{generated / max(time.time() - t0, 1e-9):.0f} generated tok/s")
     return [r for r in read_rollouts(path) if r["scenario_id"] in selected]

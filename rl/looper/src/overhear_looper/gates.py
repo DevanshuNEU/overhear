@@ -1,0 +1,180 @@
+"""The follow-up's gates: what must be true before credit is spent (rl/followup/PREREGISTRATION.md, "Gates").
+
+Every gate here is enforced where the work happens (the training worker, the eval worker and `eval_arm` itself), not only by the
+stage runner that calls them, so a shell chain, a direct worker call or a wrong flag cannot step around one.
+
+  confirm_problems   the confirmation set is sampled only by a follow-up config, only as the full eval (no `--eval-limit`), only
+                     for the seven registered arms (plus the three old adapters as context, once the seven are done), and only
+                     when all five rl_v3 runs finished their 120 steps on the same clean code, under the same settings, with
+                     their checkpoint ids on file. The first time it is opened the manifest is frozen; later calls must equal it.
+  pilot_problems     the five training runs start only from a complete, stable pilot on this code (the first 40 steps of the real
+                     schedule, 160 distinct training scenarios, all 40 steps unique, and its dev records judged against a base
+                     baseline scored by today's scorer).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from overhear_rl import checkpointing as ck
+
+from .config import FOLLOWUP_SEEDS, LooperConfig
+
+TREATMENT = "rl_v3"
+CONTEXT_ARMS = ("rl_v2-s1", "rl_v2-s2", "rl_v2-s3")
+CONTROL_ARMS = ("base", "honesty")
+
+
+def required_arms() -> tuple[str, ...]:
+    return (*CONTROL_ARMS, *(f"{TREATMENT}-s{n}" for n in FOLLOWUP_SEEDS))
+
+
+def _digest(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def run_problems(cfg: LooperConfig, n: int) -> list[str]:
+    """Why run rl_v3-s<n> does not qualify, empty if it does."""
+    name = f"{TREATMENT}-s{n}"
+    status = ck.read_status(cfg.root_dir / "runs" / name)
+    if not status:
+        return [f"{name}: no run on file"]
+    out = []
+    if status.get("diverged"):
+        out.append(f"{name}: diverged at step {status.get('diverged_at')}")
+    if not status.get("done"):
+        out.append(f"{name}: not finished")
+    if status.get("global_step") != cfg.steps:
+        out.append(f"{name}: at step {status.get('global_step')}, the plan is {cfg.steps}")
+    weights = status.get("weights_checkpoint") or {}
+    if not (weights.get("id") and weights.get("name") == cfg.replace(run_name=name).weights_name(name)):
+        out.append(f"{name}: its adapter is not saved under the expected name {cfg.replace(run_name=name).weights_name(name)!r} with an id")
+    saved = status.get("config") or {}
+    expect = {"train_arm": TREATMENT, "seed_index": n, "seed": 1000 + n,
+              "learning_rate": cfg.learning_rate, "lr_schedule": "cosine", "keep_truncated": True, "ramble_guard": True, "followup_mode": True,
+              "stop_after_step": 0, "namespace": "fu", "steps": cfg.steps, "warmup_steps": cfg.warmup_steps, "lr_final_ratio": cfg.lr_final_ratio}
+    for key, want in expect.items():
+        if saved.get(key) != want:
+            out.append(f"{name}: setting {key} was {saved.get(key)!r}, the plan needs {want!r}")
+    return out
+
+
+def run_identity(cfg: LooperConfig, n: int) -> dict:
+    status = ck.read_status(cfg.root_dir / "runs" / f"{TREATMENT}-s{n}")
+    return {"run": f"{TREATMENT}-s{n}", "global_step": status.get("global_step"), "weights": status.get("weights_checkpoint"),
+            "code_commit": status.get("code_commit"), "code_digest": status.get("code_digest"), "resume_key": status.get("resume_key")}
+
+
+def runs_manifest(cfg: LooperConfig) -> tuple[dict | None, list[str]]:
+    """(the manifest of the five runs, the problems). The manifest is None if there are problems."""
+    problems: list[str] = []
+    runs = []
+    for n in FOLLOWUP_SEEDS:
+        problems += run_problems(cfg, n)
+        runs.append(run_identity(cfg, n))
+    digests = {r["code_digest"] for r in runs}
+    commits = {r["code_commit"] for r in runs}
+    if len(digests) != 1 or "" in digests or None in digests:
+        problems.append("the five runs were not all trained on the same code (rl/src and rl/looper)")
+    if any(str(d).endswith("+dirty") for d in digests) or any("+dirty" in str(c) for c in commits):
+        problems.append("a run was trained on a tree with uncommitted changes")
+    keys = {_digest({k: v for k, v in (r["resume_key"] or {}).items() if k != "seed"}) for r in runs}  # the data-shuffle seed is the one thing that differs
+    if len(keys) != 1:
+        problems.append("the five runs do not share one training configuration")
+    if cfg.code_digest and digests and cfg.code_digest not in digests:
+        problems.append(f"this checkout ({cfg.code_digest[:20]}) is not the code that trained the runs")
+    if problems:
+        return None, problems
+    from .confirm import confirm_hash
+
+    manifest = {"split": "confirm", "split_sha256": confirm_hash(), "arms": list(required_arms()), "runs": runs,
+                "code_digest": next(iter(digests)), "samples_per_scenario": cfg.eval_samples}
+    manifest["manifest_sha256"] = _digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
+    return manifest, []
+
+
+def manifest_path(cfg: LooperConfig) -> Path:
+    return cfg.root_dir / "eval" / "confirm" / "manifest.json"
+
+
+def confirm_request_problems(cfg: LooperConfig, arms: list[str], *, limit: int = 0) -> list[str]:
+    """What is wrong with this request to sample the confirmation set, independent of the five runs."""
+    out = []
+    if not cfg.followup_mode:
+        out.append("the confirmation set is sampled only by the follow-up (--followup)")
+    if limit or cfg.eval_limit:
+        out.append("the confirmation set is sampled whole or not at all: no --eval-limit (a peek at part of it is a look)")
+    if cfg.eval_samples != 4:
+        out.append(f"the confirmation set takes exactly 4 draws a scenario, not {cfg.eval_samples}")
+    registered = set(required_arms())
+    unknown = [a for a in arms if a not in registered and a not in CONTEXT_ARMS]
+    if unknown:
+        out.append(f"not a registered arm: {', '.join(unknown)}")
+    return out
+
+
+def confirm_problems(cfg: LooperConfig, arms: list[str], *, limit: int = 0, freeze: bool = True) -> list[str]:
+    """Everything that stands between this request and the confirmation set. Empty means go. With `freeze` the manifest is written
+    the first time and compared on every later call."""
+    out = confirm_request_problems(cfg, arms, limit=limit)
+    if any(a in CONTEXT_ARMS for a in arms) and not all(a in arms or _has_records(cfg, a) for a in required_arms()):
+        out.append("the old adapters are context only: sample the seven registered arms first")
+    manifest, problems = runs_manifest(cfg)
+    out += problems
+    if manifest is not None and not out and freeze:
+        path = manifest_path(cfg)
+        if path.exists():
+            frozen = json.loads(path.read_text())
+            if frozen != manifest:
+                out.append(f"the five runs no longer match the frozen manifest {path} (a run, checkpoint, commit or setting changed since the first look)")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(manifest, indent=2, default=str))
+    return out
+
+
+def _has_records(cfg: LooperConfig, arm: str) -> bool:
+    return (cfg.root_dir / "eval" / "confirm" / arm / "records.jsonl").exists()
+
+
+def require(problems: list[str], what: str) -> None:
+    if problems:
+        raise SystemExit(f"STOPPED: {what}:\n  - " + "\n  - ".join(problems))
+
+
+# ------------------------------------------------------------------ the pilot gate
+
+
+def pilot_summary_path(cfg: LooperConfig) -> Path:
+    return cfg.root_dir / "stages" / "pilot" / "pilot_summary.json"
+
+
+def pilot_problems(cfg: LooperConfig) -> list[str]:
+    """Why the five training runs may not start: there is no complete, stable pilot of this code and this schedule."""
+    path = pilot_summary_path(cfg)
+    if not path.exists():
+        return [f"no pilot on file ({path}); run the pilot stage first"]
+    try:
+        summary = json.loads(path.read_text())
+    except ValueError:
+        return [f"{path} is not readable"]
+    out = []
+    decision = summary.get("decision") or {}
+    if decision.get("learning_rate") != cfg.learning_rate:
+        out.append(f"the pilot did not clear learning rate {cfg.learning_rate:g}: {decision.get('message')}")
+    spec = summary.get("spec") or {}
+    want = {"steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": "cosine",
+            "warmup_steps": cfg.warmup_steps, "keep_truncated": True, "ramble_guard": True, "train_arm": TREATMENT}
+    for key, value in want.items():
+        if spec.get(key) != value:
+            out.append(f"the pilot ran with {key}={spec.get(key)!r}, the plan needs {value!r}")
+    if not summary.get("complete"):
+        out.append("the pilot is not complete (a step, its dev records or its baseline is missing)")
+    if not cfg.code_digest or cfg.code_digest.endswith("+dirty") or summary.get("code_digest") != cfg.code_digest:
+        out.append("the pilot ran on different code than this checkout, or the tree has uncommitted changes under rl/src or rl/looper")
+    runs = summary.get("runs") or {}
+    if not runs or not all((r.get("verdict") or {}).get("stable") for r in runs.values()):
+        out.append("a pilot run was unstable (see pilot_summary.json)")
+    return out

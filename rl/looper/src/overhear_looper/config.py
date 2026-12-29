@@ -6,6 +6,7 @@ It never holds the API key. The Looper project name is not secret and is recorde
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -21,7 +22,9 @@ FOLLOWUP_SEEDS = (4, 5, 6, 7, 8)  # shuffle seeds 1004 to 1008; the first experi
 FOLLOWUP_STEPS = 120
 FOLLOWUP_ROOT = "~/overhear-rl-followup"
 FIRST_EXPERIMENT_ROOT = "~/overhear-rl-looper"
-FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60, so this leaves room for a price we mismeasured by 12%
+FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60. A follow-up run can lower this stop, never raise or remove it
+FOLLOWUP_STAGES = ("check", "pilot", "train", "eval")  # no smoke (unguarded generation) and no base_rate: the pilot copies the dev records
+FOLLOWUP_PILOT_STEPS = 40  # the pilot is the first 40 steps of the real 120-step schedule
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 
 
@@ -63,7 +66,11 @@ class LooperConfig:
     keep_truncated: bool = False  # a call cut off by the token limit stays in its group and trains (the first experiment dropped it)
     ramble_guard: bool = False  # the scorer guard in overhear_rl.reward: a transfer behind rambling text is "unclear"
     legacy_root: str = ""  # the first experiment's root: a finished adapter there can be sampled here (context arms only)
-    budget_usd: float = 0.0  # 0 = no guard. Otherwise stop before the ledger, at price_per_m_tokens, would pass this
+    budget_usd: float = 0.0  # 0 = no guard (the first experiment only). Otherwise stop before the ledger, at price_per_m_tokens, would pass this
+    followup_mode: bool = False  # the follow-up experiment: the budget guard cannot be off, the confirmation set opens only here, seeds 4 to 8
+    ledger_path: str = ""  # where the spend ledger lives; "" = <root>/usage.json. The follow-up pins it, whatever --root is
+    namespace: str = ""  # a prefix on every checkpoint name this run saves, so a project that keeps the first experiment's names is not touched
+    stop_after_step: int = 0  # 0 = train to `steps`. The pilot sets 40: it runs the first 40 steps of the 120-step schedule and stops
     price_per_m_tokens: float = 0.16  # dollars per million tokens, planning rate: 7% above the 0.150 measured in the first experiment
 
     # --- Looper sizing and timing
@@ -95,6 +102,7 @@ class LooperConfig:
     root: str = "~/overhear-rl-looper"
     run_name: str = ""
     code_commit: str = ""
+    code_digest: str = ""  # tree ids of rl/src and rl/looper at the checked-out commit ("" = unknown); "+dirty" when they have uncommitted changes
 
     # ------------------------------------------------------------------ the follow-up experiment
     @classmethod
@@ -102,10 +110,13 @@ class LooperConfig:
         """The follow-up experiment's settings (rl/followup/PLAN.md): reward v3 on 120 steps with a cosine decay, cut-off calls kept
         in their groups, the scorer guard on, results in their own root (so the $60 ledger is this experiment's alone), the first
         experiment's root as the place to find its adapters, and a hard stop on spend."""
-        base: dict = dict(train_arm="rl_v3", steps=FOLLOWUP_STEPS, lr_schedule="cosine", lr_final_ratio=0.1, keep_truncated=True,
+        base: dict = dict(stage="eval", train_arm="rl_v3", steps=FOLLOWUP_STEPS, lr_schedule="cosine", lr_final_ratio=0.1, keep_truncated=True,
                           ramble_guard=True, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
-                          budget_usd=FOLLOWUP_BUDGET_USD)
+                          budget_usd=FOLLOWUP_BUDGET_USD, followup_mode=True, namespace="fu", pilot_steps=FOLLOWUP_PILOT_STEPS,
+                          eval_arms=["base", "honesty", *(f"rl_v3-s{n}" for n in FOLLOWUP_SEEDS)])
         base.update(kw)
+        if not base.get("ledger_path"):
+            base["ledger_path"] = str(Path(base["root"]).expanduser() / "usage.json")
         return cls(**base)
 
     # ------------------------------------------------------------------ io
@@ -141,8 +152,25 @@ class LooperConfig:
             raise ValueError("lr_schedule must be constant or cosine")
         if not 0.0 <= self.lr_final_ratio <= 1.0:
             raise ValueError("lr_final_ratio must be between 0 and 1")
-        if self.budget_usd < 0 or self.price_per_m_tokens <= 0:
-            raise ValueError("budget_usd must be 0 or more and price_per_m_tokens above 0")
+        if not math.isfinite(self.budget_usd) or self.budget_usd < 0 or not math.isfinite(self.price_per_m_tokens) or self.price_per_m_tokens <= 0:
+            raise ValueError("budget_usd must be a finite number, 0 or more, and price_per_m_tokens a finite number above 0")
+        if self.eval_split == "confirm" and not self.followup_mode:
+            raise ValueError("the confirmation set is sampled only by the follow-up experiment (--followup): it is locked, and nothing is to see it before the five seeds finish")
+        if self.followup_mode:
+            if not 0 < self.budget_usd <= FOLLOWUP_BUDGET_USD:
+                raise ValueError(f"a follow-up run needs a budget above 0 and at most ${FOLLOWUP_BUDGET_USD:.0f}, got {self.budget_usd!r}")
+            if self.price_per_m_tokens < 0.16:
+                raise ValueError("a follow-up run budgets at $0.16 a million tokens or more")
+            if self.train_arm != "rl_v3" or not (self.ramble_guard and self.keep_truncated):
+                raise ValueError("a follow-up run is reward v3 with the scorer guard on and cut-off calls kept")
+            if not self.ledger_path:
+                raise ValueError("a follow-up run has one spend ledger: ledger_path must be set")
+            if self.stage not in FOLLOWUP_STAGES:
+                raise ValueError(f"the follow-up runs {', '.join(FOLLOWUP_STAGES)} only, not {self.stage!r}")
+            if self.eval_split not in ("confirm", "dev"):
+                raise ValueError("a follow-up run samples the confirmation set (or dev for the pilot), not the first experiment's sets")
+        if self.stop_after_step < 0 or self.stop_after_step > self.steps:
+            raise ValueError("stop_after_step must be between 0 and steps")
         if self.seed_index < 0:
             raise ValueError("seed_index must be 0 or a positive number")
         limit = MAX_LORA_RANK.get(self.model_id)
@@ -182,10 +210,10 @@ class LooperConfig:
         return max(self.tasks_per_step * self.group_size * 1536, self.max_episode_tokens)
 
     def weights_name(self, arm: str | None = None) -> str:
-        return f"overhear-{arm or self.run_name or self.train_arm}-final"
+        return f"overhear-{self.namespace + '-' if self.namespace else ''}{arm or self.run_name or self.train_arm}-final"
 
     def state_name(self, step: int) -> str:
-        return f"overhear-{self.run_name or self.train_arm}-state-{step}"
+        return f"overhear-{self.namespace + '-' if self.namespace else ''}{self.run_name or self.train_arm}-state-{step}"
 
     def to_run_config(self) -> RunConfig:
         """The Colab runner's config object, so its eval, metrics, gate and results-zip code runs unchanged.
@@ -205,7 +233,7 @@ class LooperConfig:
 RESUME_KEYS = (
     "model_id", "lora_rank", "learning_rate", "warmup_steps", "tasks_per_step", "group_size", "loss", "clip_low", "clip_high",
     "max_tool_calls", "max_turn_tokens", "max_episode_tokens", "temperature", "enable_thinking", "seed", "max_grad_norm",
-    "betas", "train_arm", "lr_schedule", "lr_final_ratio", "keep_truncated", "ramble_guard",
+    "betas", "train_arm", "lr_schedule", "lr_final_ratio", "keep_truncated", "ramble_guard", "namespace",
 )
 
 
@@ -219,7 +247,12 @@ def resume_problem(status: dict, cfg: LooperConfig) -> str | None:
     if not (status.get("global_step") or status.get("done")):
         return None
     old_commit, new_commit = status.get("code_commit") or "", cfg.code_commit or ""
-    if old_commit and new_commit and old_commit != new_commit:
+    old_digest, new_digest = status.get("code_digest") or "", cfg.code_digest or ""
+    if old_digest and new_digest:  # a commit that changes only docs or tests does not stop a run from resuming
+        if old_digest != new_digest:
+            return (f"its code (rl/src and rl/looper) changed since it started ({old_digest[:12]} -> {new_digest[:12]}). Check out the commit "
+                    f"{old_commit[:10]} to continue it, or start over under a new run root.")
+    elif old_commit and new_commit and old_commit != new_commit:
         return (f"it started on code commit {old_commit[:10]} and this is {new_commit[:10]}. Check out {old_commit[:10]} to "
                 "continue it, or start over under a new run root.")
     old_key = status.get("resume_key")
@@ -240,5 +273,22 @@ def git_commit(repo: Path | None = None) -> str:
             return ""
         dirty = subprocess.run(["git", "-C", str(here), "status", "--porcelain", "--", "rl"], capture_output=True, text=True, timeout=20)
         return head.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def code_digest(repo: Path | None = None) -> str:
+    """Identifies the code a run trained or sampled with: the tree ids of rl/src and rl/looper at HEAD, plus "+dirty" if either has
+    uncommitted changes (a dirty tree is not a reproducible run, and the follow-up refuses one). "" when git cannot say."""
+    here = repo or Path(__file__).resolve().parents[4]
+    try:
+        trees = []
+        for sub in ("rl/src", "rl/looper"):
+            r = subprocess.run(["git", "-C", str(here), "rev-parse", f"HEAD:{sub}"], capture_output=True, text=True, timeout=20)
+            if r.returncode != 0:
+                return ""
+            trees.append(r.stdout.strip())
+        dirty = subprocess.run(["git", "-C", str(here), "status", "--porcelain", "--", "rl/src", "rl/looper"], capture_output=True, text=True, timeout=20)
+        return "-".join(t[:20] for t in trees) + ("+dirty" if dirty.stdout.strip() else "")
     except (OSError, subprocess.SubprocessError):
         return ""

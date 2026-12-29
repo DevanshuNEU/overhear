@@ -20,7 +20,8 @@ from . import analysis
 from .evaluate import eval_arm, sampler_name
 from .tools import TOOLS
 from .trainer import train_arm
-from .usage import Tokens, ledger_for
+from . import gates
+from .usage import Tokens, ledger_for_cfg
 
 
 async def stop_samplers(samplers: dict, keep: str | None = None) -> None:
@@ -59,15 +60,28 @@ async def check(cfg: LooperConfig) -> int:
 
 async def train(cfg: LooperConfig) -> int:
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
-    ledger = ledger_for(cfg.root_dir)
+    cfg.validate()
+    if cfg.followup_mode and cfg.train_arm == "rl_v3" and cfg.stop_after_step == 0:  # a real follow-up seed, not the pilot
+        from .config import FOLLOWUP_SEEDS
+
+        if cfg.seed_index not in FOLLOWUP_SEEDS or cfg.train_run_name != cfg.run_name:
+            raise SystemExit(f"STOPPED: a follow-up training run is named rl_v3-s<N> for N in {FOLLOWUP_SEEDS}; got run {cfg.run_name!r}, seed index {cfg.seed_index}.")
+        gates.require(gates.pilot_problems(cfg), "the five seeds start only after a stable pilot")
+    ledger = ledger_for_cfg(cfg)
     async with open_service(cfg) as service:
         await train_arm(cfg, service, formatter, ledger)
     return 0
 
 
 async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
+    if split != cfg.eval_split and (split == "confirm" or cfg.eval_split == "confirm"):
+        raise SystemExit(f"STOPPED: the config's split is {cfg.eval_split!r} but this job was asked for {split!r}.")
+    cfg = cfg.replace(eval_split=split)
+    cfg.validate()
+    if split == "confirm":  # the worker is where the confirmation set is guarded, whatever started it
+        gates.require(gates.confirm_problems(cfg, arms), "the confirmation set is not opened")
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
-    ledger = ledger_for(cfg.root_dir)
+    ledger = ledger_for_cfg(cfg)
     records = {}
     samplers: dict = {}
     async with open_service(cfg) as service:
@@ -90,8 +104,9 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
 async def pilot_eval(cfg: LooperConfig, arms: list[str]) -> int:
     """Sample each pilot adapter on a stratified part of dev, for the stability check only. It writes records and nothing
     else, so the base-rate outputs under eval/dev are left alone."""
+    cfg.validate()
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
-    ledger = ledger_for(cfg.root_dir)
+    ledger = ledger_for_cfg(cfg)
     samplers: dict = {}
     async with open_service(cfg) as service:
         try:
@@ -109,8 +124,10 @@ async def smoke_generate(cfg: LooperConfig, arm: str, tag: str, per_outcome: int
 
     dev = load_split("dev")
     picks = [s for o in OUTCOMES for s in [x for x in dev if x["outcome"] == o][:per_outcome]]
+    if cfg.followup_mode:
+        raise SystemExit("STOPPED: the follow-up has no smoke generation: it is unguarded by the per-chunk reservation. Use the pilot.")
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
-    ledger = ledger_for(cfg.root_dir)
+    ledger = ledger_for_cfg(cfg)
     name, _ = sampler_name(cfg, arm)
     settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls)
     async with open_service(cfg) as service:

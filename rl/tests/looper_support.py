@@ -130,6 +130,8 @@ class FakeTraining:
 
     async def forward_backward(self, data, loss):
         check_batch(data, loss)  # the real validation: columns, groups whole, group sizes, weights
+        if getattr(self.service, "fail_forward_at", None) == len(self.calls) + 1:
+            raise RuntimeError("the connection dropped")
         self.calls.append(list(data))
         self.service.losses.append(loss)
         self.pending = True
@@ -140,7 +142,7 @@ class FakeTraining:
         self.pending = False
         self.step += 1
         self.lrs.append(learning_rate)
-        return _Op(SimpleNamespace(step=self.step, loss_sum=0.25, grad_norm=1.5, lr=learning_rate, metrics={"reward_mean": 0.1}))
+        return _Op(SimpleNamespace(step=self.step, loss_sum=getattr(self.service, "loss_value", 0.25), grad_norm=1.5, lr=learning_rate, metrics={"reward_mean": 0.1}))
 
     async def save_state(self, name):
         assert not self.pending, "a save with gradients pending"
@@ -210,3 +212,43 @@ def mixed_policy():
         return policy_honest_readback(conv, env)
 
     return policy
+
+
+
+def inprocess_run_sub(service, fmt, *, setter=setattr):
+    """A stand-in for `stages.run_sub` that runs each worker command (train, eval, pilot-eval) in THIS process on a fake Looper, so a
+    whole stage (the pilot, a seed, the eval) can be tested through its own orchestration with no subprocess and no network.
+    Returns (run_sub, record): `record` lists the commands it ran."""
+    import asyncio
+
+    from overhear_looper import jobs
+    from overhear_looper.config import LooperConfig
+
+    class Ctx:
+        async def __aenter__(self):
+            return service
+
+        async def __aexit__(self, *exc):
+            return False
+
+    setter(jobs, "open_service", lambda cfg: Ctx())
+    setter(jobs, "build_formatter", lambda *a, **k: fmt)
+    ran: list[list[str]] = []
+
+    def run_sub(args: list[str]) -> int:
+        ran.append(list(args))
+        opts = dict(zip(args[1::2], args[2::2]))
+        cfg = LooperConfig.from_json(opts["--config"])
+        try:
+            if args[0] == "train":
+                return asyncio.run(jobs.train(cfg))
+            if args[0] == "eval":
+                return asyncio.run(jobs.evaluate(cfg, opts["--split"], [a for a in opts["--arms"].split(",") if a]))
+            if args[0] == "pilot-eval":
+                return asyncio.run(jobs.pilot_eval(cfg, [a for a in opts["--arms"].split(",") if a]))
+            raise AssertionError(f"unexpected worker command {args[0]}")
+        except SystemExit as exc:
+            print(exc if isinstance(exc.code, str) else f"(exit {exc.code})")
+            return exc.code if isinstance(exc.code, int) else 1
+
+    return run_sub, ran

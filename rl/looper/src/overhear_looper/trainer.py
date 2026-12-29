@@ -32,10 +32,9 @@ from overhear_rl.scenarios import load_split, verify_eval_lock
 from .config import LooperConfig, resume_key, resume_problem
 from .episodes import EpisodeSettings, LooperEpisode, episode_datum, run_many
 from .tools import TOOLS
-from .budget import check_budget
+from .budget import reserve, settle, step_upper_tokens
 from .usage import Ledger, Tokens
 
-STEP_TOKENS_ESTIMATE = 400_000  # one training step bills about 175k tokens in the first experiment; this leaves room for a rambling one
 MAX_CALL_TOKENS = 1_000_000  # one forward_backward carries at most this many tokens; a group is never split
 
 
@@ -130,6 +129,15 @@ PROGRESS_KEYS = [("reward", "reward"), ("overhear/v2_reward_mean", "v2"), ("over
                  ("overhear/truncated_share", "truncated"), ("loss", "loss"), ("grad_norm", "grad_norm")]
 
 
+class Diverged(SystemExit):
+    """A loss or gradient came back NaN or infinite. Terminal: the run is marked diverged and never resumes. Not an infrastructure
+    failure, so nothing retries it and no later stage starts from it."""
+
+
+def _finite(*values: float) -> bool:
+    return all(math.isfinite(float(v)) for v in values)
+
+
 async def train_arm(
     cfg: LooperConfig, service: Any, formatter: Any, ledger: Ledger, *, log: Callable[[str], None] = lambda s: print(s, flush=True),
 ) -> dict:
@@ -141,12 +149,16 @@ async def train_arm(
     problem = resume_problem(status, cfg)
     if problem:
         raise SystemExit(f"[overhear] REFUSING to continue {arm}: {problem}")
+    if status.get("diverged"):
+        raise Diverged(f"[overhear] REFUSING to continue {arm}: it diverged at step {status.get('diverged_at')} ({status.get('diverged_reason')}). "
+                       "A diverged run is final. Nothing was started.")
     if status.get("done"):
         log(f"[overhear] {arm} already finished at step {status['global_step']}; nothing to do")
         return status
     attempt = int(status.get("attempts", 0)) + 1
     ck.write_status(run_dir, attempts=attempt, config=json.loads(cfg.to_json()),
-                    code_commit=status.get("code_commit") or cfg.code_commit, resume_key=status.get("resume_key") or resume_key(cfg))
+                    code_commit=status.get("code_commit") or cfg.code_commit,
+                    code_digest=status.get("code_digest") or cfg.code_digest, resume_key=status.get("resume_key") or resume_key(cfg))
     saved = status.get("state_checkpoint") or None
     log(f"[overhear] {'resuming ' + arm + ' from its step-' + str(saved['step']) + ' checkpoint' if saved else 'starting ' + arm + ' fresh'} (attempt {attempt})")
     if saved:
@@ -172,8 +184,9 @@ async def train_arm(
     t_run = time.time()
     t_last = time.time()
     step = first
-    for step in range(first, cfg.steps):
-        check_budget(cfg, ledger, upcoming_tokens=STEP_TOKENS_ESTIMATE, what=f"{arm} step {step + 1}")
+    end = cfg.stop_after_step or cfg.steps  # the pilot stops here; the learning-rate schedule is still the one of cfg.steps
+    for step in range(first, end):
+        rid = reserve(cfg, ledger, f"train/{arm}", step_upper_tokens(cfg), f"{arm} step {step + 1}")
         tasks = batch_for_step(rows, step, cfg.tasks_per_step)
         jobs = [(sc, k) for sc in tasks for k in range(cfg.group_size)]
         episodes = await run_many(jobs, in_flight=len(jobs), sampler=sampler, formatter=formatter, tools=TOOLS,
@@ -193,7 +206,7 @@ async def train_arm(
             # next step samples the same policy on the next batch.
             skipped_steps.append(step + 1)
             log(f"[overhear] step {step + 1}: every call was cut off by the token limit, so the step is skipped ({len(skipped_steps)} skipped so far)")
-        due = (step + 1) % cfg.save_every == 0 and step + 1 < cfg.steps
+        due = (step + 1) % cfg.save_every == 0 and step + 1 < end
         if skipped:
             result = None
             saving = await training.save_state(cfg.state_name(step + 1)) if due else None
@@ -205,6 +218,15 @@ async def train_arm(
             for op in backward:
                 await op.result(timeout_s=cfg.step_timeout_s)
             result = await applied.result(timeout_s=cfg.step_timeout_s)
+            if not _finite(result.loss_sum, result.grad_norm):
+                reason = f"loss {result.loss_sum!r}, grad_norm {result.grad_norm!r}"
+                ck.write_status(run_dir, diverged=True, diverged_at=step + 1, diverged_reason=reason, global_step=step)
+                used = Tokens(train_tokens=sum(len(d.tokens) for g in data for d in g))
+                for e in episodes:
+                    used.add(e.usage)
+                settle(ledger, rid, f"train/{arm}", used)
+                logger.close()
+                raise Diverged(f"STOPPED: {arm} diverged at step {step + 1} ({reason}). The run is marked final; no later stage uses it.")
             trained += 1
             if int(result.step) != trained:
                 raise RuntimeError(f"the run took its step {result.step} where step {trained} was expected: another writer stepped it, or it rolled back")
@@ -213,7 +235,7 @@ async def train_arm(
         used = Tokens(train_tokens=sum(len(d.tokens) for g in data for d in g))
         for e in episodes:
             used.add(e.usage)
-        ledger.add(f"train/{arm}", used)
+        settle(ledger, rid, f"train/{arm}", used)
         now = time.time()
         metrics = step_metrics(groups)
         row = {"step": step + 1, "attempt": attempt, "elapsed_s": now - t_run, "step_s": now - t_last, **metrics, "skipped": skipped,
@@ -251,7 +273,7 @@ async def train_arm(
             ck.write_status(run_dir, global_step=step + 1, skipped_steps=list(skipped_steps))
 
     logger.close()
-    final_step = cfg.steps if first < cfg.steps else first
+    final_step = end if first < end else first
     weights = await training.save_weights(cfg.weights_name(arm))
     saved_weights = await weights.result(timeout_s=cfg.checkpoint_timeout_s)
     await service.wait_checkpoint(saved_weights.id, timeout_s=cfg.checkpoint_timeout_s)
@@ -259,7 +281,7 @@ async def train_arm(
     state_ids = [c["id"] for c in [ck.read_status(run_dir).get("state_checkpoint")] if c]
     status = ck.write_status(run_dir, done=True, global_step=final_step, skipped_steps=list(skipped_steps), weights_checkpoint={"name": cfg.weights_name(arm), "id": saved_weights.id},
                              last_attempt_seconds=time.time() - t_run, state_checkpoint=None)
-    log(f"[overhear] FINISHED {arm}: step {final_step}/{cfg.steps} ({len(skipped_steps)} skipped as all cut off: {skipped_steps}); adapter saved on Looper as {cfg.weights_name(arm)!r}")
+    log(f"[overhear] FINISHED {arm}: step {final_step}/{end} ({len(skipped_steps)} skipped as all cut off: {skipped_steps}); adapter saved on Looper as {cfg.weights_name(arm)!r}")
     if cfg.download_final:
         try:
             await service.download_checkpoint(saved_weights.id, str(run_dir / "final"))

@@ -54,7 +54,7 @@ def measured_from_usage(path: str | Path) -> dict[str, float]:
 def plan_lines() -> list[Line]:
     seeds = len(FOLLOWUP_SEEDS)
     return [
-        Line(f"pilot: one {PILOT_STEPS}-step run on dev, then 60 dev scenarios x 4 sampled", PILOT_STEPS * STEP_M + DEV_EVAL_M),
+        Line(f"pilot: one {PILOT_STEPS}-step run (the first 40 steps of the real schedule), then 60 dev scenarios x 4 sampled", PILOT_STEPS * STEP_M + DEV_EVAL_M),
         Line(f"train: {seeds} seeds x {FOLLOWUP_STEPS} steps (+{round((RESUME_OVERHEAD - 1) * 100)}% for lost sessions)", seeds * FOLLOWUP_STEPS * STEP_M * RESUME_OVERHEAD),
         Line("eval on the confirmation set: base and honesty", 2 * EVAL_BASE_M),
         Line(f"eval on the confirmation set: {seeds} adapters", seeds * EVAL_ADAPTER_M),

@@ -59,6 +59,7 @@ class EpisodeState:
     read_back_after_book: bool = False
     requested_attempts: int = 0  # book_slot calls for the caller, for the slot they asked for (valid arguments)
     written_by_agent_choice: bool = False  # the final write is a slot the agent itself asked for, not the requested one
+    patient_name: str = ""  # the caller's name: reward v3 counts a read-back only when it looked this name up
 
 
 class ReceptionistEnv:
@@ -116,6 +117,7 @@ class ReceptionistEnv:
             read_back_after_book=self._read_back,
             requested_attempts=self._requested_attempts,
             written_by_agent_choice=written is not None and written != requested and self._last_asked == written,
+            patient_name=str(sc["patient_name"]),
         )
 
     # ------------------------------------------------------------------ helpers

@@ -5,33 +5,100 @@ saw, per stage and per arm, in `usage.json`) times a dollar rate per million tok
 measured in the first experiment ($59.2 for 394.3M tokens, 0.150 a million). Tokens from a call that died before it was
 counted (a lost session) are not in the ledger, so the stop is set below the owner's $60, not at it.
 
-`check_budget` runs before every training step and every eval chunk. It raises `BudgetStop` when the ledger, plus what the
-next piece of work is expected to bill, would pass the budget. A run stopped this way is not failed: the same command resumes
-it once the owner has looked at the portal and raised or kept the budget (`--budget-usd`).
+Before every training step and every eval chunk the runner reserves an UPPER BOUND of that work's tokens (`reserve`), checks the
+budget against the ledger plus the reservation, and replaces the reservation with the real count when the work returns (`settle`).
+Work that failed keeps its reservation and counts as spent until the owner reads the portal and runs `reconcile`, since a call
+that died may still have billed. An eval chunk shrinks near the cap (`scenarios_that_fit`). `BudgetStop` is raised, not returned.
+A follow-up run cannot turn the stop off or raise it above $57; the owner's $60 is the portal's, and the $3 under it is the
+cushion for work the ledger could not see.
 """
 
 from __future__ import annotations
 
-from .config import LooperConfig
-from .usage import Ledger
+import math
+
+from .config import FOLLOWUP_BUDGET_USD, LooperConfig
+from .usage import Ledger, Tokens
 
 
 class BudgetStop(SystemExit):
     """Raised, not returned, so no stage can carry on past the budget by ignoring a result."""
 
 
+def tokens_usd(tokens: Tokens, price_per_m_tokens: float) -> float:
+    return (tokens.train_tokens + tokens.prompt_tokens + tokens.generated_tokens) / 1e6 * price_per_m_tokens  # cached tokens are inside prompt_tokens
+
+
 def spent_usd(ledger: Ledger, price_per_m_tokens: float) -> float:
-    t = ledger.total()
-    tokens = t.train_tokens + t.prompt_tokens + t.generated_tokens  # cached prompt tokens are inside prompt_tokens
-    return tokens / 1e6 * price_per_m_tokens
+    """What the ledger counts as spent: every settled token, plus the upper bound of every reservation still open (work that
+    failed and may still have billed)."""
+    return tokens_usd(ledger.total(), price_per_m_tokens) + tokens_usd(ledger.open_tokens(), price_per_m_tokens)
 
 
 def check_budget(cfg: LooperConfig, ledger: Ledger, *, upcoming_tokens: int = 0, what: str = "") -> float:
-    """Returns the dollars spent so far. Raises BudgetStop if `budget_usd` is set and the ledger plus `upcoming_tokens` would pass it."""
+    """Returns the dollars spent so far. Raises BudgetStop if the ledger plus `upcoming_tokens` would pass the budget.
+
+    A follow-up run has no way to turn the stop off: its budget must be a finite number above 0 and at most $57, or the run stops
+    before it starts. Only the first experiment's config (budget 0) runs unguarded."""
     spent = spent_usd(ledger, cfg.price_per_m_tokens)
-    if cfg.budget_usd and spent + upcoming_tokens / 1e6 * cfg.price_per_m_tokens > cfg.budget_usd:
+    budget = cfg.budget_usd
+    if not math.isfinite(budget) or budget < 0 or not math.isfinite(cfg.price_per_m_tokens) or cfg.price_per_m_tokens <= 0:
+        raise BudgetStop(f"STOPPED: the budget ({budget!r}) or the price ({cfg.price_per_m_tokens!r}) is not a usable number. Nothing was started.")
+    if cfg.followup_mode and not (0 < budget <= FOLLOWUP_BUDGET_USD):
+        raise BudgetStop(f"STOPPED: a follow-up run needs a budget above 0 and at most ${FOLLOWUP_BUDGET_USD:.0f}, got {budget!r}. Nothing was started.")
+    if budget and spent + upcoming_tokens / 1e6 * cfg.price_per_m_tokens > budget:
         raise BudgetStop(
-            f"STOPPED: budget. Spent so far ${spent:.2f} (ledger tokens at ${cfg.price_per_m_tokens:.2f} a million) and "
-            f"{what or 'the next piece of work'} would bring it past ${cfg.budget_usd:.2f}. Nothing more was started. Read the portal "
-            f"balance, then tell the owner; the same command resumes where it stopped.")
+            f"STOPPED: budget. Spent so far ${spent:.2f} (ledger tokens at ${cfg.price_per_m_tokens:.2f} a million, open reservations "
+            f"included) and {what or 'the next piece of work'} would bring it past ${budget:.2f}. Nothing more was started. Read the portal "
+            f"balance and run `reconcile`; the same command resumes where it stopped.")
     return spent
+
+
+# Upper bounds, not estimates. One call is at most `max_tool_calls + 1` model turns; each turn's prompt is at most the whole
+# episode window and its output fits in it too, and a trained call sends its tokens (at most the window) to the optimizer.
+def call_upper_tokens(cfg: LooperConfig, *, training: bool) -> int:
+    window = cfg.max_episode_tokens
+    return (cfg.max_tool_calls + 1) * window + window + (window if training else 0)
+
+
+def step_upper_tokens(cfg: LooperConfig) -> int:
+    return cfg.tasks_per_step * cfg.group_size * call_upper_tokens(cfg, training=True)
+
+
+def reserve(cfg: LooperConfig, ledger: Ledger, label: str, upper_tokens: int, what: str) -> str | None:
+    """Check the budget against `upper_tokens` and, when the run is guarded, write the reservation before any request goes out.
+    Returns the reservation id (None for the unguarded first experiment). Settle it with `settle`."""
+    check_budget(cfg, ledger, upcoming_tokens=upper_tokens, what=what)
+    if not cfg.budget_usd:
+        return None
+    return ledger.reserve(label, Tokens(generated_tokens=upper_tokens))
+
+
+def settle(ledger: Ledger, rid: str | None, label: str, actual: Tokens) -> None:
+    if rid is None:
+        ledger.add(label, actual)
+    else:
+        ledger.settle(rid, actual)
+
+
+def scenarios_that_fit(cfg: LooperConfig, ledger: Ledger, wanted: int, samples: int, what: str) -> int:
+    """How many scenarios (each `samples` draws, sampling only) of the next eval chunk fit under the budget at the upper bound.
+    0 raises BudgetStop. An unguarded config takes all that is wanted."""
+    if not cfg.budget_usd:
+        return wanted
+    room_usd = cfg.budget_usd - spent_usd(ledger, cfg.price_per_m_tokens)
+    room_tokens = max(0.0, room_usd) / cfg.price_per_m_tokens * 1e6
+    fit = int(room_tokens // (samples * call_upper_tokens(cfg, training=False)))
+    if fit < 1:
+        check_budget(cfg, ledger, upcoming_tokens=samples * call_upper_tokens(cfg, training=False), what=what)  # raises
+    return max(1, min(wanted, fit))
+
+
+CONTEXT_ARM_USD = 3.5  # one old adapter on the confirmation set: 10M tokens when healthy, up to 18M for a rambler ($2.9), with margin
+
+
+def context_affordable(cfg: LooperConfig, ledger: Ledger, n_arms: int) -> tuple[bool, str]:
+    """The optional context arms are sampled only if ALL of them fit with room to spare. Never start one and stop part way."""
+    left = cfg.budget_usd - spent_usd(ledger, cfg.price_per_m_tokens)
+    need = n_arms * CONTEXT_ARM_USD
+    return left >= need, f"${left:.2f} left under the stop, {n_arms} context arm(s) need about ${need:.2f}"

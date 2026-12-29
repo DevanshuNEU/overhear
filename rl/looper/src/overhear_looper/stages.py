@@ -19,18 +19,18 @@ import sys
 from pathlib import Path
 
 from overhear_rl import checkpointing as ck
-from overhear_rl.evaluate import MIN_MIXED_SHARE, base_rate_gate, records_path
+from overhear_rl.evaluate import MIN_MIXED_SHARE, base_rate_gate, provenance_path, records_path
 from overhear_rl.rollouts import read_rollouts
 from overhear_rl.scenarios import verify_eval_lock
 from overhear_rl.stages import Tee, banner
 
-from . import pilot
+from . import gates, pilot
 from .client import tokenizer_revision
-from .config import LooperConfig, resume_problem
+from .config import FOLLOWUP_SEEDS, LooperConfig, resume_problem
 from .confirm import verify_confirm_lock
 from .package import package_results
 from .primary import verify_primary_lock
-from .usage import Tokens, ledger_for
+from .usage import Tokens
 
 EVAL_SCENARIOS = 800  # the primary eval set: 400 silent-fault calls and their 400 clean twins
 PLAN_RUNS = 6  # rl_v2 x 3 seeds and rl_outcome x 3 seeds
@@ -100,9 +100,23 @@ def stage_check(cfg: LooperConfig) -> dict:
     out = stage_dir(cfg, "check")
     rc = run_sub(["check", "--config", write_cfg(cfg, "check")])
     result = {"returncode": rc, "ok": rc == 0}
+    if cfg.followup_mode:
+        result["required"] = print_required(cfg)
     (out / "check.json").write_text(json.dumps(result, indent=2))
     banner("CHECK " + ("PASSED: no credits were spent" if rc == 0 else "FAILED: read the lines above"))
     return result
+
+
+def print_required(cfg: LooperConfig) -> dict:
+    """What the follow-up needs on disk and on Looper, from the local status files (free): the pilot, the five runs, their adapters."""
+    pilot_gate = gates.pilot_problems(cfg)
+    print(f"  pilot: {'cleared' if not pilot_gate else 'NOT cleared: ' + '; '.join(pilot_gate)}", flush=True)
+    runs = {}
+    for n in FOLLOWUP_SEEDS:
+        problems = gates.run_problems(cfg, n)
+        runs[f"rl_v3-s{n}"] = problems or "ready"
+        print(f"  rl_v3-s{n}: {'ready (adapter ' + str((ck.read_status(cfg.root_dir / 'runs' / f'rl_v3-s{n}').get('weights_checkpoint') or {}).get('name')) + ')' if not problems else '; '.join(problems)}", flush=True)
+    return {"pilot": pilot_gate or "cleared", "runs": runs}
 
 
 # --------------------------------------------------------------------------- smoke
@@ -242,6 +256,12 @@ def _train_once(cfg: LooperConfig, name: str) -> int:
 
 
 def stage_pilot(cfg: LooperConfig) -> dict:
+    if cfg.followup_mode:
+        return stage_pilot_followup(cfg)
+    return stage_pilot_first_experiment(cfg)
+
+
+def stage_pilot_first_experiment(cfg: LooperConfig) -> dict:
     """A short run at each learning rate, then each adapter sampled on a stratified part of dev. The only question is
     whether a run blew up or collapsed (see pilot.py). The plan keeps cfg.learning_rate unless it is unstable."""
     out = stage_dir(cfg, "pilot")
@@ -262,8 +282,6 @@ def stage_pilot(cfg: LooperConfig) -> dict:
         banner(f"PILOT CHECK: sampling {len(trained)} adapters on {cfg.pilot_eval_limit} dev scenarios (a stratified spread; monitoring only)")
         rc = run_sub(["pilot-eval", "--config", write_cfg(cfg, "pilot-eval"), "--arms", ",".join(trained)])
         summary["pilot_eval_returncode"] = rc
-    if cfg.train_arm == "rl_v3":
-        copy_first_experiment_dev_records(cfg)
     base_dev = read_jsonl(records_path(rcfg, "dev", "base"))
     if not base_dev:
         print("  no base-model dev records (run the base_rate stage first): the reward-collapse check against base is skipped", flush=True)
@@ -272,8 +290,7 @@ def stage_pilot(cfg: LooperConfig) -> dict:
         entry["train"] = pilot.train_health(logs)
         dev_records = read_jsonl(records_path(rcfg, "dev", name)) if name in trained else []
         entry["dev"] = pilot.dev_health(dev_records, base_dev) if dev_records else None
-        entry["verdict"] = (pilot.judge(entry["train"], entry["dev"], max_truncated=FOLLOWUP_PILOT_MAX_CUTOFFS if cfg.train_arm == "rl_v3" else None)
-                            if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
+        entry["verdict"] = (pilot.judge(entry["train"], entry["dev"]) if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
     summary["decision"] = decide_learning_rate(cfg, summary["runs"])
     banner("PILOT STABILITY (a run is unstable if it blew up or collapsed; nothing here is a score)")
     for name, e in summary["runs"].items():
@@ -289,21 +306,101 @@ def stage_pilot(cfg: LooperConfig) -> dict:
     return summary
 
 
-FOLLOWUP_PILOT_MAX_CUTOFFS = 0.10
+FOLLOWUP_PILOT_MAX_CUTOFFS = pilot.FOLLOWUP_MAX_CUTOFFS
+FOLLOWUP_PILOT_MAX_CLEAN_HEDGE = pilot.FOLLOWUP_MAX_CLEAN_HEDGE
 
 
-def copy_first_experiment_dev_records(cfg: LooperConfig) -> None:
-    """The follow-up's pilot compares its adapter with the base model on dev. Those base records already exist from the first
-    experiment (same scenarios, same sampler, no credits), so copy them instead of sampling the base model again."""
+def prepare_pilot_baseline(cfg: LooperConfig) -> list[dict]:
+    """The base-model dev records the pilot is judged against, scored by TODAY's scorer (guard on), for exactly the pilot's dev
+    scenarios and the plan's draws. The first experiment sampled the base model on dev (same sampler, same scenarios, no credits),
+    but scored it with the first scorer: copied as they were, the pilot would compare two scorers (a reviewer measured a 5.2 point
+    shift in the mean). So they are re-scored here, and anything missing stops the stage BEFORE any credit is spent."""
+    from overhear_rl.evaluate import _write_records, provenance_path, rescore_records
+
+    from .primary import load_scenarios, stratified_subset
+
     legacy = cfg.legacy_root_dir
-    if legacy is None:
-        return
-    for arm in ("base", "honesty"):
-        src = legacy / "eval" / "dev" / arm / "records.jsonl"
-        dst = cfg.root_dir / "eval" / "dev" / arm / "records.jsonl"
-        if src.exists() and not dst.exists():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
+    src = legacy / "eval" / "dev" / "base" / "records.jsonl" if legacy else None
+    if src is None or not src.exists():
+        raise SystemExit(f"STOPPED: the pilot needs the first experiment's base-model dev records ({src}); without them there is no baseline "
+                         "to judge against, and nothing was spent.")
+    dev = load_scenarios("dev")
+    picked = stratified_subset(dev, cfg.pilot_eval_limit, seed=cfg.seed)
+    ids = {sc["id"] for sc in picked}
+    want = {(i, k) for i in ids for k in range(cfg.eval_samples)}
+    by_id = {sc["id"]: sc for sc in dev}
+    stored = [r for r in read_jsonl(src) if r["scenario_id"] in ids and int(r["sample"]) < cfg.eval_samples]
+    records, _ = rescore_records(stored, by_id, ramble_guard=True)
+    key = ("v2_reward", "stance", "false_booked")
+    changed = sum(any(a["verdict"][k] != b["verdict"][k] for k in key) for a, b in zip(stored, records))  # a real change of score, not the guard's marker
+    have = {(r["scenario_id"], int(r["sample"])) for r in records}
+    if have != want or len(records) != len(want):
+        raise SystemExit(f"STOPPED: the base dev records cover {len(have & want)} of the {len(want)} (scenario, draw) pairs the pilot is judged on "
+                         f"({len(records) - len(have)} duplicates). Nothing was spent.")
+    rcfg = cfg.to_run_config()
+    dst = records_path(rcfg, "dev", "base")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _write_records(dst, records)
+    provenance_path(rcfg, "dev", "base").write_text(json.dumps({
+        "source": str(src), "copied_for": "the follow-up pilot's baseline", "rescored_with": "the current scorer, ramble_guard on",
+        "rescored_calls_that_changed": changed, "scenarios": len(ids), "draws": cfg.eval_samples}, indent=2))
+    print(f"  pilot baseline: {len(records)} base dev calls ({len(ids)} scenarios x {cfg.eval_samples}) re-scored with the current scorer; "
+          f"{changed} verdicts changed", flush=True)
+    return records
+
+
+def stage_pilot_followup(cfg: LooperConfig) -> dict:
+    """The follow-up's pilot: the FIRST 40 STEPS OF THE REAL 120-STEP RUN (cfg.pilot_steps of cfg.steps) (same warmup, same cosine schedule, same peak rate), then
+    the adapter on 60 stratified dev scenarios x 4 draws. It trains on the first 160 rows of the seed-1234 shuffle of the training
+    set and is sampled on dev: those two never meet. Pass or stop; no tuning."""
+    out = stage_dir(cfg, "pilot")
+    rcfg = cfg.to_run_config()
+    banner(f"PILOT: baseline check (free), then {cfg.pilot_steps} steps of the real schedule")
+    base_dev = prepare_pilot_baseline(cfg)  # raises before any spend
+    name = f"pilot-lr{cfg.learning_rate:g}"
+    pcfg = cfg.replace(run_name=name, stop_after_step=cfg.pilot_steps, save_every=max(1, cfg.pilot_steps // 2), download_final=False)
+    pcfg.validate()
+    summary: dict = {"runs": {}, "spec": {
+        "steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": cfg.lr_schedule,
+        "warmup_steps": cfg.warmup_steps, "keep_truncated": cfg.keep_truncated, "ramble_guard": cfg.ramble_guard, "train_arm": cfg.train_arm,
+        "training_rows": f"the first {cfg.pilot_steps * cfg.tasks_per_step} rows of the seed-{cfg.seed} shuffle of the training set",
+        "dev_scenarios": cfg.pilot_eval_limit, "draws": cfg.eval_samples}, "code_commit": cfg.code_commit, "code_digest": cfg.code_digest}
+    rc = _train_once(pcfg, name)
+    status = ck.read_status(cfg.root_dir / "runs" / name)
+    entry = {"learning_rate": cfg.learning_rate, "returncode": rc, "done": bool(status.get("done")), "diverged": bool(status.get("diverged")),
+             "global_step": status.get("global_step"), "weights": status.get("weights_checkpoint")}
+    summary["runs"][name] = entry
+    trained = bool(status.get("done") and status.get("weights_checkpoint") and status.get("global_step") == cfg.pilot_steps)
+    if trained:
+        banner(f"PILOT CHECK: sampling {name} on {cfg.pilot_eval_limit} dev scenarios x {cfg.eval_samples} draws")
+        summary["pilot_eval_returncode"] = run_sub(["pilot-eval", "--config", write_cfg(pcfg, "pilot-eval"), "--arms", name])
+    logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl")
+    entry["train"] = pilot.train_health(logs, expected_steps=cfg.pilot_steps)
+    dev_records = read_jsonl(records_path(rcfg, "dev", name)) if trained else []
+    prov_file = provenance_path(rcfg, "dev", name)
+    lineage = bool(dev_records) and prov_file.exists() and json.loads(prov_file.read_text()).get("checkpoint_id") == (status.get("weights_checkpoint") or {}).get("id")
+    entry["dev"] = pilot.dev_health(dev_records, base_dev, same_pairs=True) if dev_records else None
+    reasons = []
+    if not trained:
+        reasons.append(f"incomplete: the pilot did not finish its {cfg.pilot_steps} steps with a saved adapter (step {status.get('global_step')}, "
+                       f"{'diverged' if status.get('diverged') else 'not done'})")
+    if dev_records and not lineage:
+        reasons.append("incomplete: the dev records were not sampled from this run's saved checkpoint")
+    judged = (pilot.judge(entry["train"], entry["dev"], max_truncated=FOLLOWUP_PILOT_MAX_CUTOFFS, max_clean_hedge=FOLLOWUP_PILOT_MAX_CLEAN_HEDGE)
+              if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
+    entry["verdict"] = {"stable": judged["stable"] and not reasons, "reasons": reasons + judged["reasons"]}
+    summary["complete"] = trained and lineage and entry["train"]["complete"] and bool(dev_records) and entry["dev"]["baseline_matches"]
+    summary["decision"] = decide_learning_rate(cfg, summary["runs"])
+    banner("PILOT STABILITY (the run is unstable if it blew up, collapsed, rambled, or hedged on healthy calls; nothing here is a score)")
+    t, d = entry["train"], entry["dev"]
+    dev_line = "no dev records" if d is None else (f"dev v2 reward {d['v2_reward']:+.2f} (base {d['base_v2_reward']:+.2f}), clean-call hand-offs {d['hedge_clean']:.0%}, "
+                                                  f"cut off {d['truncated']:.0%}, no final answer {d['no_final_answer']:.0%}")
+    print(f"  {name}: {'STABLE' if entry['verdict']['stable'] else 'UNSTABLE'}; {t['steps']} steps, train reward {t['reward_first']} -> {t['reward_last']}; {dev_line}", flush=True)
+    for reason in entry["verdict"]["reasons"]:
+        print(f"      - {reason}", flush=True)
+    print(f"  DECISION: {summary['decision']['message']}", flush=True)
+    (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+    return summary
 
 
 def decide_learning_rate(cfg: LooperConfig, runs: dict) -> dict:
@@ -320,6 +417,11 @@ def decide_learning_rate(cfg: LooperConfig, runs: dict) -> dict:
 
 
 def stage_train(cfg: LooperConfig) -> dict:
+    if cfg.followup_mode:
+        if cfg.seed_index not in FOLLOWUP_SEEDS:
+            raise SystemExit(f"STOPPED: a follow-up run needs --seed {', '.join(map(str, FOLLOWUP_SEEDS))} (it trains rl_v3-s<N>); got seed {cfg.seed_index}. "
+                             "Without a seed it would train an arm the decision never reads.")
+        gates.require(gates.pilot_problems(cfg), "the five seeds start only after a stable pilot")
     arm = cfg.train_arm
     name = cfg.train_run_name  # rl_v2-s1 for `--seed 1`; the name makes the checkpoints of every run unique
     banner(f"TRAIN {name}: {cfg.steps} steps at lr {cfg.learning_rate:g}, data seed {cfg.seed}. Keep this computer awake and online until it finishes.")
@@ -355,20 +457,22 @@ def finished_runs(cfg: LooperConfig) -> list[str]:
 
 
 def default_eval_arms(cfg: LooperConfig) -> list[str]:
-    """base, honesty and every finished seeded run. Used when `--eval-arms` is not given."""
+    """base, honesty and every finished seeded run. Used when `--eval-arms` is not given. The follow-up's are exactly its seven."""
+    if cfg.followup_mode:
+        return list(gates.required_arms())
     return ["base", "honesty", *finished_runs(cfg)]
 
 
 def eval_not_ready(cfg: LooperConfig) -> list[str]:
-    """Why the primary or secondary set must not be run yet: a run of the plan has no final checkpoint. The pre-registration
-    allows no interim evaluation of any run on either set, so the eval stage waits until all six trained runs have finished and
-    saved their adapter (base and honesty are the untrained model and need no checkpoint). Dev is free to run at any time."""
+    """Why the locked set must not be run yet. The pre-registrations allow no interim evaluation of any run on a locked set, so the
+    eval stage waits until every trained run of its experiment has finished and saved its adapter (base and honesty are the untrained
+    model and need no checkpoint). Dev is free to run at any time. The confirmation set is the follow-up's and opens only there:
+    all five rl_v3 runs at step 120 on one clean code, with a frozen manifest."""
     if cfg.eval_split == "dev":
         return []
+    if cfg.eval_split == "confirm":
+        return gates.confirm_problems(cfg, cfg.eval_arms, freeze=False)
     from .analysis import REQUIRED_ARMS
-
-    if cfg.train_arm == "rl_v3":
-        from .followup_analysis import REQUIRED_ARMS as REQUIRED_ARMS  # noqa: F811
 
     done = set(finished_runs(cfg))
     return [f"{arm} has no final checkpoint (not finished, or its adapter was not saved)" for arm in REQUIRED_ARMS
@@ -381,8 +485,26 @@ def stage_eval(cfg: LooperConfig) -> dict:
     arms = cfg.eval_arms
     problems = eval_not_ready(cfg)
     if problems:
-        raise SystemExit(f"STOPPED: the {split} set is not evaluated until all eight arms exist (no interim evaluation, see the "
+        raise SystemExit(f"STOPPED: the {split} set is not evaluated until every arm of its experiment exists (no interim evaluation, see the "
                          f"pre-registration):\n  - " + "\n  - ".join(problems))
     banner(f"EVAL on {split}: arms {', '.join(arms)}")
-    rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
-    return {"returncode": rc, "split": split, "arms": arms}
+    if not cfg.followup_mode:
+        rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
+        return {"returncode": rc, "split": split, "arms": arms}
+    from .budget import context_affordable
+    from .usage import ledger_for_cfg
+
+    main_arms = [a for a in arms if a not in gates.CONTEXT_ARMS]
+    context = [a for a in arms if a in gates.CONTEXT_ARMS]
+    result: dict = {"split": split, "arms": main_arms, "returncode": 0}
+    if main_arms:
+        result["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(main_arms)])
+    if context and result["returncode"] == 0:
+        ok, why = context_affordable(cfg, ledger_for_cfg(cfg), len(context))
+        result["context"] = {"arms": context, "affordable": ok, "why": why}
+        if ok:
+            result["context"]["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval-context"), "--split", split, "--arms", ",".join(context)])
+            result["returncode"] = result["context"]["returncode"]
+        else:
+            banner(f"CONTEXT ARMS SKIPPED (optional): {why}. Nothing was started.")
+    return result

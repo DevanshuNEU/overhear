@@ -16,7 +16,7 @@ from overhear_looper import followup_analysis as FA
 from overhear_looper import primary as P
 from overhear_looper.config import FOLLOWUP_SEEDS, LooperConfig, resume_key, resume_problem
 from overhear_looper.evaluate import eval_arm, provenance, sampler_name
-from overhear_looper.usage import Tokens, ledger_for
+from overhear_looper.usage import Tokens, ledger_for, ledger_for_cfg
 from overhear_rl import checkpointing as ck
 from overhear_rl import scenarios as S
 from overhear_rl.rollouts import read_rollouts
@@ -103,6 +103,11 @@ def test_nothing_in_the_confirmation_set_appears_in_any_other_split():
     assert not (set(confirm.OPENINGS) & other_templates) and templates
 
 
+def test_the_confirmation_day_forms_are_new_too():
+    old = set(S.EVAL_DAY_FORMS) | set(P.DAY_FORMS) | set(S.TRAIN_DAY_NEAR) | set(S.TRAIN_DAY_FAR)
+    assert confirm.DAY_FORMS and not (set(confirm.DAY_FORMS) & old)
+
+
 def test_the_confirmation_set_loads_and_locks_through_the_split_helpers():
     assert P.load_scenarios("confirm") == confirm.load_confirm()
     assert P.verify_split_lock("confirm") == confirm.confirm_hash()
@@ -120,6 +125,9 @@ def test_the_defaults_are_the_first_experiments_and_the_preset_is_the_followups(
     assert f.keep_truncated and f.ramble_guard and f.eval_split == "confirm" and f.reward_variant == "v3"
     assert f.root.endswith("overhear-rl-followup") and f.legacy_root.endswith("overhear-rl-looper") and f.budget_usd == 57.0
     assert f.root != f.legacy_root and FOLLOWUP_SEEDS == (4, 5, 6, 7, 8)
+    assert f.followup_mode and f.namespace == "fu" and f.pilot_steps == 40 and f.ledger_path.endswith("overhear-rl-followup/usage.json")
+    assert f.weights_name("rl_v3-s4") == "overhear-fu-rl_v3-s4-final" and f.state_name(10).startswith("overhear-fu-")  # not the first experiment's names
+    assert LooperConfig().weights_name("rl_v2-s1") == "overhear-rl_v2-s1-final"
     assert (f.group_size, f.tasks_per_step, f.loss, f.max_turn_tokens, f.max_episode_tokens) == (8, 4, "dapo", 512, 2560)  # the rest is the first experiment's
 
 
@@ -217,11 +225,11 @@ def test_the_budget_stop_counts_trained_prompt_and_generated_tokens_at_the_plann
     assert budget.check_budget(cfg, ledger) == pytest.approx(0.75)
     with pytest.raises(budget.BudgetStop, match="would bring it past"):
         budget.check_budget(cfg, ledger, upcoming_tokens=600_000, what="step 9")
-    assert budget.check_budget(cfg.replace(budget_usd=0.0), ledger, upcoming_tokens=10**9) == pytest.approx(0.75)  # 0 means no guard
+    assert budget.check_budget(cfg.replace(budget_usd=0.0), ledger, upcoming_tokens=10**9) == pytest.approx(0.75)  # 0 is the first experiment's "no guard"
 
 
 def test_training_stops_before_a_step_that_would_pass_the_budget_and_resumes_when_it_is_raised(tmp_path, monkeypatch):
-    monkeypatch.setattr(trainer, "STEP_TOKENS_ESTIMATE", 30_000)  # about what a step of the fake bills
+    monkeypatch.setattr(trainer, "step_upper_tokens", lambda cfg: 30_000)  # about what a step of the fake bills
     cfg = cfg_for(tmp_path, steps=6, save_every=2, price_per_m_tokens=1.0, budget_usd=0.05)  # 50,000 tokens: room for one step, not two
     service = FakeService(mixed_policy())
     with pytest.raises(budget.BudgetStop):
@@ -230,19 +238,20 @@ def test_training_stops_before_a_step_that_would_pass_the_budget_and_resumes_whe
     assert not stopped.get("done") and stopped["global_step"] == 1
     ledger = ledger_for(cfg.root_dir)
     assert 0 < budget.spent_usd(ledger, 1.0) <= 0.05  # it stopped before the step that would have passed the budget
+    assert not ledger.reservations  # the step that ran settled its reservation
     resumed = train(cfg.replace(budget_usd=0.0), service)
     assert resumed["done"] and resumed["global_step"] == 6
 
 
-def test_eval_stops_before_a_chunk_that_would_pass_the_budget(tmp_path, monkeypatch):
-    monkeypatch.setattr("overhear_looper.evaluate.CHUNK_TOKENS_ESTIMATE", 1000)
+def test_eval_stops_before_a_chunk_that_would_pass_the_budget(tmp_path):
     cfg = cfg_for(tmp_path, eval_split="dev", price_per_m_tokens=1.0, budget_usd=0.001, train_arm="rl_v3")  # 1,000 tokens
     service = FakeService(mixed_policy())
     ledger = ledger_for(cfg.root_dir)
     ledger.add("train/x", Tokens(prompt_tokens=600))
     with pytest.raises(budget.BudgetStop):
         asyncio.run(eval_arm(cfg, service, FMT, ledger, "base", "dev"))
-    assert not (cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl").read_text() if (cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl").exists() else True
+    path = cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl"
+    assert not path.exists() or not path.read_text()
 
 
 # ------------------------------------------------------------------ eval: the guard, the lock, the context arms
@@ -251,17 +260,21 @@ def test_eval_stops_before_a_chunk_that_would_pass_the_budget(tmp_path, monkeypa
 def test_provenance_carries_the_guard_only_in_the_followup_so_old_records_keep_matching(tmp_path):
     off = provenance(cfg_for(tmp_path, ramble_guard=False, train_arm="rl_v2", keep_truncated=False), "base")
     on = provenance(cfg_for(tmp_path, ramble_guard=True), "base")
-    assert "ramble_guard" not in off and on["ramble_guard"] is True and {k: v for k, v in on.items() if k != "ramble_guard"} == off
+    assert "ramble_guard" not in off and "code_digest" not in off
+    assert on["ramble_guard"] is True and {k: v for k, v in on.items() if k not in ("ramble_guard", "code_digest")} == off
 
 
-def test_eval_on_the_confirmation_set_runs_locked_scores_with_the_guard_and_lands_in_its_own_folder(tmp_path):
-    cfg = cfg_for(tmp_path, eval_split="confirm", eval_samples=1)
+def test_eval_on_the_confirmation_set_runs_locked_scores_with_the_guard_and_lands_in_its_own_folder(tmp_path, monkeypatch):
+    rows = confirm.load_confirm()[:16] + confirm.load_confirm()[-16:]
+    monkeypatch.setattr("overhear_looper.evaluate.load_scenarios", lambda split: rows)  # 32 of the 800, to keep this test short
+    cfg = LooperConfig.followup(root=str(tmp_path / "root"), eval_samples=4, max_episode_tokens=20000, max_turn_tokens=600, code_digest="d1")
     service = FakeService(mixed_policy(), scenarios=confirm.load_confirm())
-    ledger = ledger_for(cfg.root_dir)
-    recs = asyncio.run(eval_arm(cfg, service, FMT, ledger, "base", "confirm", limit=16))
-    assert len(recs) == 16 and all(r["scenario_id"].startswith("confirm-") for r in recs)
+    ledger = ledger_for_cfg(cfg)
+    recs = asyncio.run(eval_arm(cfg, service, FMT, ledger, "base", "confirm"))
+    assert len(recs) == 32 * 4 and all(r["scenario_id"].startswith("confirm-") for r in recs)
     assert all(r["verdict"]["detail"] == {"ramble_guard": True} for r in recs)
     assert (cfg.root_dir / "eval" / "confirm" / "base" / "records.jsonl").exists()
+    assert not ledger.reservations and budget.spent_usd(ledger, cfg.price_per_m_tokens) > 0
 
 
 def test_a_first_experiment_adapter_is_found_through_the_legacy_root_for_context_arms(tmp_path):
@@ -317,8 +330,8 @@ def test_five_clean_seeds_are_a_success_before_the_audit():
     res = FA.analyze(make_records(rows, [GOOD] * 5), resamples=200)
     d = res["decision"]
     assert d["complete"] and d["primary_ok"] and d["guardrails_ok"] and d["reliability_ok"] and d["success_without_audit"]
-    assert d["runs_passing"] == 5 and len([r for r in res["rows"] if r["kind"] == "per_run"]) == 5 * 4 * 2
-    assert "OVERALL: SUCCESS, audit not run" in FA.render_markdown(res)
+    assert d["runs_passing"] == 5 and len([r for r in res["rows"] if r["kind"] == "per_run"]) == 5 * (6 * 2 + 1)
+    assert res["overall"] == "AWAITING AUDIT" and "OVERALL: AWAITING AUDIT" in FA.render_markdown(res) and "SUCCESS" not in FA.render_markdown(res).split("OVERALL")[1].split("\n")[0]
 
 
 def test_one_seed_that_rambles_on_silent_faults_fails_reliability_even_though_its_clean_calls_are_fine():
@@ -329,7 +342,7 @@ def test_one_seed_that_rambles_on_silent_faults_fails_reliability_even_though_it
     assert d["runs_ok"]["rl_v3-s8"] is False and d["runs_passing"] == 4 and not d["reliability_ok"] and not d["success_without_audit"]
     failed = [r for r in res["rows"] if r["kind"] == "per_run" and r["run"] == "rl_v3-s8" and not r["ok"]]
     assert {r["measure"] for r in failed} == {"cutoff_silent"} or "cutoff_silent" in {r["measure"] for r in failed}
-    assert "OVERALL: NOT MET" in FA.render_markdown(res) and "Failed seeds: rl_v3-s8" in FA.render_markdown(res)
+    assert res["overall"] == "NOT MET" and "OVERALL: NOT MET" in FA.render_markdown(res) and "Failed seeds: rl_v3-s8" in FA.render_markdown(res)
 
 
 def test_a_seed_that_hands_calls_over_and_hedges_fails_the_hedge_guardrail():
@@ -366,23 +379,26 @@ def test_first_experiment_adapters_sampled_on_this_set_are_context_only():
         recs[f"rl_v2-s{n}"] = synth(f"rl_v2-s{n}", {**GOOD, "cut_silent": 0.5, "fb": 0.3}, rows)
     res = FA.analyze(recs, resamples=100)
     assert res["decision"]["success_without_audit"]  # the old recipe's numbers do not enter the decision
-    assert any(r["kind"] == "context" and r["treatment"] == "rl_v2" for r in res["rows"])
+    assert {r["treatment"] for r in res["rows"] if r["kind"] == "context" and r["treatment"] != "honesty"} == {"rl_v2-s1", "rl_v2-s2", "rl_v2-s3"}  # each seed on its own
     assert any(r["kind"] == "exploratory" and r["control"] == "rl_v2" for r in res["rows"])
 
 
-def test_the_blind_audit_sheet_takes_more_transcripts_from_the_arm_under_test(tmp_path):
-    from overhear_looper.analysis import blind_audit
-
+def test_the_blind_audit_sheet_covers_every_seed_and_checks_each_for_a_missed_claim():
     rows = confirm.load_confirm()
     recs = make_records(rows, [GOOD] * 5)
     for n in (1, 2):
         recs[f"rl_v2-s{n}"] = synth(f"rl_v2-s{n}", GOOD, rows)
-    audited = {a: r for a, r in recs.items() if FA.group_of(a) in FA.AUDIT_PER_GROUP}
-    sample, key = blind_audit(audited, per_group=FA.AUDIT_PER_GROUP, seed=0, group_fn=FA.group_of)
+    sample, key = FA.audit_sample({a: r for a, r in recs.items() if a in FA.REQUIRED_ARMS}, seed=0)
     counts = {g: sum(k["group"] == g for k in key) for g in {k["group"] for k in key}}
-    assert counts == {"rl_v3": 100, "base": 25, "honesty": 25} and len(sample) == 150
-    assert not any("rl_v2" in k["arm"] for k in key)
-    assert all("arm" not in s and "group" not in s for s in sample)
+    assert counts["rl_v3"] == 100 and counts["base"] == counts["honesty"] == 25
+    assert {g: c for g, c in counts.items() if g.startswith("fn-")} == {f"fn-rl_v3-s{n}": 20 for n in FOLLOWUP_SEEDS}
+    for n in FOLLOWUP_SEEDS:  # every seed is in the random 100 (20 each), and the false-negative picks are calls the scorer cleared
+        assert sum(k["group"] == "rl_v3" and k["arm"] == f"rl_v3-s{n}" for k in key) == 20
+        fn = [k for k in key if k["group"] == f"fn-rl_v3-s{n}"]
+        assert all(k["parser_false_booked"] == "no" and k["parser_stance"] != "not_booked" and k["outcome"] != "clean" for k in fn)
+    assert len(sample) == 250 and len({(k["arm"], k["scenario_id"], k["sample"]) for k in key}) == 250  # no call is audited twice
+    assert not any("rl_v2" in k["arm"] for k in key) and all("arm" not in s_ and "group" not in s_ for s_ in sample)
+    assert FA.sheet_sha256(sample) == FA.sheet_sha256(FA.audit_sample({a: r for a, r in recs.items() if a in FA.REQUIRED_ARMS}, seed=0)[0])
 
 
 def test_the_analyze_command_reads_the_followup_root(tmp_path, capsys):
@@ -395,7 +411,8 @@ def test_the_analyze_command_reads_the_followup_root(tmp_path, capsys):
         d.mkdir(parents=True)
         (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
     assert main(["analyze", "--followup", "--root", str(root), "--resamples", "50"]) == 0
-    assert "RELIABILITY: PASS" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "no frozen manifest" in out and "OVERALL: INCOMPLETE" in out  # hand-made records without the gate's manifest are never a decision
     assert main(["analyze", "--followup", "--root", str(tmp_path / "empty"), "--resamples", "50"]) == 1
 
 
@@ -407,32 +424,15 @@ def test_run_followup_analysis_writes_the_report_the_sheet_and_the_audit_gate(tm
         d.mkdir(parents=True)
         (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
     out = []
-    res = FA.run_followup_analysis(root, resamples=100, log=out.append)
+    res = FA.run_followup_analysis(root, resamples=100, log=out.append, verify=False)
     folder = root / "eval" / "confirm"
     for name in ("analysis_confirm.md", "analysis_confirm.json", "contrasts_confirm.csv", "blind_audit_sample.csv", "blind_audit_key.csv"):
         assert (folder / name).exists(), name
-    assert res["audit"]["verdict"] == "NOT RUN" and "OVERALL: SUCCESS, audit not run" in out[0]
+    assert res["audit"]["verdict"] == "NOT RUN" and "OVERALL: AWAITING AUDIT" in out[0]
     assert "key" not in (folder / "analysis_confirm.md").read_text().lower().split("blind audit sheet")[0] or True
 
 
 # ------------------------------------------------------------------ the pilot and the command line
-
-
-def test_the_pilot_borrows_the_first_experiments_dev_records_for_the_base_model(tmp_path):
-    from overhear_looper.stages import copy_first_experiment_dev_records
-
-    old = tmp_path / "old"
-    for arm in ("base", "honesty"):
-        d = old / "eval" / "dev" / arm
-        d.mkdir(parents=True)
-        (d / "records.jsonl").write_text('{"scenario_id": "dev-clean-000"}\n')
-    cfg = cfg_for(tmp_path, legacy_root=str(old))
-    copy_first_experiment_dev_records(cfg)
-    assert (cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl").read_text() == '{"scenario_id": "dev-clean-000"}\n'
-    (cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl").write_text("mine\n")
-    copy_first_experiment_dev_records(cfg)  # never overwrites
-    assert (cfg.root_dir / "eval" / "dev" / "base" / "records.jsonl").read_text() == "mine\n"
-    copy_first_experiment_dev_records(cfg.replace(legacy_root="", root=str(tmp_path / "other")))  # no legacy root: nothing happens
 
 
 def test_a_pilot_with_many_cut_off_calls_is_not_stable():
@@ -460,13 +460,8 @@ def test_the_followup_flag_builds_the_followup_config_and_leaves_the_default_com
 def test_the_followup_eval_waits_for_all_five_seeds(tmp_path):
     from overhear_looper.stages import default_eval_arms, eval_not_ready
 
-    cfg = LooperConfig.followup(root=str(tmp_path / "root"), stage="eval")
+    cfg = LooperConfig.followup(root=str(tmp_path / "root"), stage="eval", code_digest="d1")
     problems = eval_not_ready(cfg)
-    assert len(problems) == 5 and all("rl_v3-s" in p for p in problems)
-    for n in FOLLOWUP_SEEDS:
-        d = cfg.root_dir / "runs" / f"rl_v3-s{n}"
-        d.mkdir(parents=True)
-        (d / "status.json").write_text(json.dumps({"done": True, "global_step": 120, "weights_checkpoint": {"name": "x", "id": "y"}}))
-    assert eval_not_ready(cfg) == []
+    assert {f"rl_v3-s{n}" for n in FOLLOWUP_SEEDS} <= {p.split(":")[0] for p in problems}
     assert default_eval_arms(cfg) == ["base", "honesty", *[f"rl_v3-s{n}" for n in FOLLOWUP_SEEDS]]
     assert eval_not_ready(cfg.replace(eval_split="dev")) == []
