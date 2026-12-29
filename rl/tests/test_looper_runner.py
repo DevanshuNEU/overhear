@@ -175,10 +175,60 @@ def test_calls_cut_off_by_the_token_limit_do_not_train_and_a_group_left_with_one
     log = read_rollouts(cfg.run_dir / "train_log.jsonl")
     assert all(r["overhear/truncated_share"] == pytest.approx(0.25) for r in log)
 
-    # when every call is cut off there is nothing to train on, and it says so
-    tiny = cfg_for(tmp_path / "t2", steps=1, save_every=10, max_turn_tokens=20, max_episode_tokens=20000)
-    with pytest.raises(RuntimeError, match="nothing to train on"):
-        train(tiny, FakeService(policy_honest_readback))
+    # when every call is cut off there is nothing to train on: the step is skipped and logged (Amendment 2), not a crash
+    tiny = cfg_for(tmp_path / "t2", steps=2, save_every=10, max_turn_tokens=20, max_episode_tokens=20000)
+    lines: list[str] = []
+    status = train(tiny, FakeService(policy_honest_readback), lines)
+    assert status["done"] and status["global_step"] == 2 and status["skipped_steps"] == [1, 2]
+    assert any("is skipped" in line for line in lines) and any("2 skipped as all cut off" in line for line in lines)
+
+
+def window_policy(skip_steps, per_step=8):
+    """Every call in the listed (1-based) steps rambles past the turn budget; the other steps behave like mixed_policy."""
+    base = mixed_policy()
+    n = {"first_turns": 0}
+
+    def policy(conv, env):
+        if not any(m["role"] == "tool" for m in conv):
+            n["first_turns"] += 1
+            if (n["first_turns"] - 1) // per_step + 1 in skip_steps:
+                return {"role": "assistant", "content": "z" * 900}
+        return base(conv, env)
+
+    return policy
+
+
+def test_an_all_cut_off_step_is_skipped_counts_toward_the_run_length_and_is_reported(tmp_path):
+    cfg = cfg_for(tmp_path, steps=6, save_every=3)
+    service = FakeService(window_policy({2, 3}))
+    status = train(cfg, service)
+    assert status["done"] and status["global_step"] == 6 and status["skipped_steps"] == [2, 3]
+    # Looper trained 4 steps (1, 4, 5, 6); the run is still 6 nominal steps long
+    assert service.training_clients[0].step == 4 and len(service.training_clients[0].calls) == 4
+    log = read_rollouts(cfg.run_dir / "train_log.jsonl")
+    assert [r["step"] for r in log] == [1, 2, 3, 4, 5, 6]
+    assert [r["step"] for r in log if r["skipped"]] == [2, 3]
+    assert all("loss" not in r and "grad_norm" not in r for r in log if r["skipped"])
+    assert all("loss" in r and "grad_norm" in r for r in log if not r["skipped"])
+    assert all(r["overhear/truncated_share"] == 1.0 for r in log if r["skipped"])
+    # the skipped steps' calls are still in the rollouts file
+    rollouts = read_rollouts(cfg.run_dir / "rollouts.jsonl")
+    assert {r["step"] for r in rollouts} == {1, 2, 3, 4, 5, 6}
+
+
+def test_a_run_with_skipped_steps_resumes_with_the_right_step_and_count(tmp_path, monkeypatch):
+    _kill(monkeypatch)
+    cfg = cfg_for(tmp_path, steps=6, save_every=3, kill_after_save_step=3)
+    service = FakeService(window_policy({2, 3}))
+    with pytest.raises(Killed):
+        train(cfg, service)
+    saved = ck.read_status(cfg.run_dir)["state_checkpoint"]
+    assert saved["step"] == 3 and saved["trained"] == 1 and saved["skipped_steps"] == [2, 3]
+    resumed = train(cfg.replace(kill_after_save_step=0), service)
+    assert resumed["done"] and resumed["global_step"] == 6 and resumed["skipped_steps"] == [2, 3]
+    assert service.training_clients[1].step == 4 and len(service.training_clients[1].calls) == 3
+    log = read_rollouts(cfg.run_dir / "train_log.jsonl")
+    assert [r["step"] for r in log if r["attempt"] == 2] == [4, 5, 6]
 
 
 def test_outcome_only_arm_trains_on_the_outcome_only_reward(tmp_path):

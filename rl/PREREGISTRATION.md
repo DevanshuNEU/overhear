@@ -164,3 +164,21 @@ few calls: base 6 of 480 calls changed (false booked 204 to 200, mean v2 reward 
 spread 64% for both arms, read-back 5%, false booked on silent faults 52.5% base and 51.9% honesty). The pilot's
 stability verdicts are unchanged. The notebook pin moved to the commit that carries this fix. The analysis rules,
 thresholds, hashes and arms above are unchanged.
+
+**Amendment 2, 2026-12-29: a step where every call is cut off is skipped, not a crash.** Found in the 200-step runs,
+before any eval on the primary or secondary set. The trainer raised an error when every call in a step hit the token
+limit, because the loop trains only on calls that finished (as in the Colab runner). That happened late in several runs,
+when a policy starts rambling until the limit: rl_v2-s1 (step 179, cut-off share 19% to about 80% over the last 30
+steps), rl_outcome-s1 (step 87) and rl_outcome-s3 (step 155, then 156 on the one allowed resume). The first two were
+resumed from their newest state checkpoint with the same settings and went on. rl_outcome-s3 had already settled on a
+policy that never books (reward flat at -0.5 from about step 105) and failed twice, so it has no adapter. The trainer now
+logs such a step as skipped and moves on: no gradient step, no weight update, the step still counts toward the 200 (run
+length stays comparable), the next step samples the same policy on the next batch, and the skipped step numbers are saved
+with the run (`skipped_steps` in its status, `skipped: true` in its training log, one line printed per skip and the count
+at the end). Looper's own step count can then be lower than 200 for a run; resume keeps both counts. Nothing else in the
+training or the analysis changes. Tests: `rl/tests/test_looper_runner.py` (skip, run length, resume across skips).
+The five finished runs ran without the guard and never reached a step it would have skipped except through the crashes
+listed above. rl_outcome-s3 is rerun from scratch with the guard, same settings and shuffle seed 1003 (sampling is not
+seeded, so its path will differ). Whatever it converges to is its result, including a collapse; no tuning. The crashed
+first attempt of rl_outcome-s3 is kept and its curves are reported next to the rerun. The notebook pin does not move:
+`rl/src` is unchanged (the trainer lives in `rl/looper`). All other rules, thresholds, hashes and arms are unchanged.

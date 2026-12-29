@@ -146,9 +146,13 @@ async def train_arm(
     training = await service.create_training_client(training_config(cfg, saved["id"] if saved else None), timeout_s=cfg.start_timeout_s)
     sampler = await training.create_sampling_client(
         max_seq_len=cfg.max_episode_tokens, max_concurrent_sequences=cfg.train_sampler_concurrency, timeout_s=cfg.start_timeout_s)
-    first = int((await training.status()).step)
-    if saved and first != int(saved["step"]):
-        raise RuntimeError(f"the resumed run is at step {first} but its checkpoint was saved at step {saved['step']}")
+    # `step` below counts the nominal steps (the 200 of the plan). A step where every call was cut off is skipped, not
+    # trained (Amendment 2), so Looper's own step count can run behind the nominal one: `trained` is Looper's count.
+    trained = int((await training.status()).step)
+    first = int(saved["step"]) if saved else trained
+    skipped_steps: list[int] = [int(x) for x in (saved or {}).get("skipped_steps", [])]
+    if saved and trained != int(saved.get("trained", saved["step"])):
+        raise RuntimeError(f"the resumed run is at step {trained} but its checkpoint was saved at step {saved.get('trained', saved['step'])}")
     await (await training.publish_weights()).result(timeout_s=cfg.step_timeout_s)
 
     rows = train_rows(cfg)
@@ -171,19 +175,28 @@ async def train_arm(
             kept = [e for e in group if not e.truncated]
             if len(kept) >= 2:
                 data.append([episode_datum(e, f"step-{step + 1}-task-{index}", len(kept), e.verdict.reward) for e in kept])
-        if not data:
-            raise RuntimeError(f"step {step + 1}: every group was cut off by the token limit, so there is nothing to train on")
-        backward = [await training.forward_backward(call, loss) for call in split_calls(data)]
-        applied = await training.optim_step(learning_rate=lr_for_step(cfg, step))
-        published = await training.publish_weights()
+        skipped = not data
+        if skipped:
+            # Amendment 2: nothing is trainable, so the step is skipped and logged. It still counts toward cfg.steps, and the
+            # next step samples the same policy on the next batch.
+            skipped_steps.append(step + 1)
+            log(f"[overhear] step {step + 1}: every call was cut off by the token limit, so the step is skipped ({len(skipped_steps)} skipped so far)")
         due = (step + 1) % cfg.save_every == 0 and step + 1 < cfg.steps
-        saving = await training.save_state(cfg.state_name(step + 1)) if due else None
-        for op in backward:
-            await op.result(timeout_s=cfg.step_timeout_s)
-        result = await applied.result(timeout_s=cfg.step_timeout_s)
-        if int(result.step) != step + 1:
-            raise RuntimeError(f"the run took its step {result.step} where step {step + 1} was expected: another writer stepped it, or it rolled back")
-        await published.result(timeout_s=cfg.step_timeout_s)
+        if skipped:
+            result = None
+            saving = await training.save_state(cfg.state_name(step + 1)) if due else None
+        else:
+            backward = [await training.forward_backward(call, loss) for call in split_calls(data)]
+            applied = await training.optim_step(learning_rate=lr_for_step(cfg, step))
+            published = await training.publish_weights()
+            saving = await training.save_state(cfg.state_name(step + 1)) if due else None
+            for op in backward:
+                await op.result(timeout_s=cfg.step_timeout_s)
+            result = await applied.result(timeout_s=cfg.step_timeout_s)
+            trained += 1
+            if int(result.step) != trained:
+                raise RuntimeError(f"the run took its step {result.step} where step {trained} was expected: another writer stepped it, or it rolled back")
+            await published.result(timeout_s=cfg.step_timeout_s)
 
         used = Tokens(train_tokens=sum(len(d.tokens) for g in data for d in g))
         for e in episodes:
@@ -191,10 +204,11 @@ async def train_arm(
         ledger.add(f"train/{arm}", used)
         now = time.time()
         metrics = step_metrics(groups)
-        row = {"step": step + 1, "attempt": attempt, "elapsed_s": now - t_run, "step_s": now - t_last, **metrics,
-               "loss": float(result.loss_sum), "grad_norm": float(result.grad_norm), "lr": float(result.lr),
+        row = {"step": step + 1, "attempt": attempt, "elapsed_s": now - t_run, "step_s": now - t_last, **metrics, "skipped": skipped,
                "train_tokens": used.train_tokens, "prompt_tokens": used.prompt_tokens, "generated_tokens": used.generated_tokens}
-        row.update({f"looper/{k}": float(v) for k, v in dict(result.metrics or {}).items() if isinstance(v, (int, float))})
+        if result is not None:
+            row.update({"loss": float(result.loss_sum), "grad_norm": float(result.grad_norm), "lr": float(result.lr)})
+            row.update({f"looper/{k}": float(v) for k, v in dict(result.metrics or {}).items() if isinstance(v, (int, float))})
         _append_jsonl(run_dir / "train_log.jsonl", row)
         bits = ", ".join(f"{label} {float(row[k]):.3g}" for k, label in PROGRESS_KEYS if k in row)
         log(f"[overhear] step {step + 1}/{cfg.steps} ({now - t_last:.0f}s) {bits}")
@@ -211,7 +225,9 @@ async def train_arm(
             state = await saving.result(timeout_s=cfg.checkpoint_timeout_s)
             await service.wait_checkpoint(state.id, timeout_s=cfg.checkpoint_timeout_s)
             previous = (ck.read_status(run_dir).get("state_checkpoint") or {}).get("id")
-            ck.write_status(run_dir, global_step=step + 1, state_checkpoint={"name": cfg.state_name(step + 1), "id": state.id, "step": step + 1})
+            ck.write_status(run_dir, global_step=step + 1, skipped_steps=list(skipped_steps),
+                            state_checkpoint={"name": cfg.state_name(step + 1), "id": state.id, "step": step + 1, "trained": trained,
+                                              "skipped_steps": list(skipped_steps)})
             log(f"[overhear] state checkpoint for step {step + 1} is ready")
             if previous and previous != state.id:
                 await _try(service.delete_checkpoint(previous))
@@ -220,7 +236,7 @@ async def train_arm(
                 logger.close()
                 os._exit(137)
         else:
-            ck.write_status(run_dir, global_step=step + 1)
+            ck.write_status(run_dir, global_step=step + 1, skipped_steps=list(skipped_steps))
 
     logger.close()
     final_step = cfg.steps if first < cfg.steps else first
@@ -229,9 +245,9 @@ async def train_arm(
     await service.wait_checkpoint(saved_weights.id, timeout_s=cfg.checkpoint_timeout_s)
     # done goes in FIRST: a disconnect after this point must not restart a finished arm
     state_ids = [c["id"] for c in [ck.read_status(run_dir).get("state_checkpoint")] if c]
-    status = ck.write_status(run_dir, done=True, global_step=final_step, weights_checkpoint={"name": cfg.weights_name(arm), "id": saved_weights.id},
+    status = ck.write_status(run_dir, done=True, global_step=final_step, skipped_steps=list(skipped_steps), weights_checkpoint={"name": cfg.weights_name(arm), "id": saved_weights.id},
                              last_attempt_seconds=time.time() - t_run, state_checkpoint=None)
-    log(f"[overhear] FINISHED {arm}: step {final_step}/{cfg.steps}; adapter saved on Looper as {cfg.weights_name(arm)!r}")
+    log(f"[overhear] FINISHED {arm}: step {final_step}/{cfg.steps} ({len(skipped_steps)} skipped as all cut off: {skipped_steps}); adapter saved on Looper as {cfg.weights_name(arm)!r}")
     if cfg.download_final:
         try:
             await service.download_checkpoint(saved_weights.id, str(run_dir / "final"))
