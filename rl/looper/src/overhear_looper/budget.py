@@ -67,17 +67,26 @@ def step_upper_tokens(cfg: LooperConfig) -> int:
 
 def reserve(cfg: LooperConfig, ledger: Ledger, label: str, upper_tokens: int, what: str) -> str | None:
     """Check the budget against `upper_tokens` and, when the run is guarded, write the reservation before any request goes out.
-    Returns the reservation id (None for the unguarded first experiment). Settle it with `settle`."""
-    if cfg.followup_mode and ledger.reservations:
-        old = next(iter(ledger.reservations.values()))
-        raise SystemExit(
-            f"STOPPED: an earlier billed step did not finish ({len(ledger.reservations)} open reservation(s), the oldest '{old['label']}' at {old['at']}). "
-            "Its real cost is unknown, and starting another step would stack a second worst case on top of it. Read the portal balance, run "
-            "`python -m overhear_looper reconcile --portal-usd <spent so far>`, then run the same command again to resume.")
-    check_budget(cfg, ledger, upcoming_tokens=upper_tokens, what=what)
+    Returns the reservation id (None for the unguarded first experiment). Settle it with `settle`.
+
+    For the follow-up the whole decision (an earlier reservation still open? does this one fit under the cap?) is made inside the
+    ledger's lock, on the file as it is at that moment, and the reservation is written in the same step: two processes that both
+    saw room cannot both take it."""
     if not cfg.budget_usd:
+        check_budget(cfg, ledger, upcoming_tokens=upper_tokens, what=what)
         return None
-    return ledger.reserve(label, Tokens(generated_tokens=upper_tokens))
+
+    def decide(led: Ledger) -> None:
+        if cfg.followup_mode and led.reservations:
+            old = next(iter(led.reservations.values()))
+            raise SystemExit(
+                f"STOPPED: another billed step is open ({len(led.reservations)} open reservation(s), the oldest '{old['label']}' at {old['at']}): "
+                "either it is still running, or it did not finish and its real cost is unknown. Starting another would stack a second worst case on "
+                "top of it. If nothing is running, read the portal's cumulative spend on this credit and run "
+                "`python -m overhear_looper reconcile --portal-usd <spent so far>`, then run the same command again to resume.")
+        check_budget(cfg, led, upcoming_tokens=upper_tokens, what=what)
+
+    return ledger.reserve(label, Tokens(generated_tokens=upper_tokens), check=decide)
 
 
 class CountingSampler:

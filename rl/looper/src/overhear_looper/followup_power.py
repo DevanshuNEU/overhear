@@ -1,5 +1,10 @@
 """What the follow-up's rules can and cannot detect (rl/followup/PLAN.md, "What five seeds can say"). Exact binomial arithmetic, no
-simulation, so every number in the plan can be reproduced:  python rl/followup/power.py"""
+simulation, so every number in the plan can be reproduced:  python rl/followup/power.py
+
+The table is an ILLUSTRATIVE scenario, not a guarantee. It treats every call's agreement as independent of every other's, and it also
+treats the stance field and the false-booked field of one call as independent (it squares the pooled probability). A single parser miss
+can break both fields of a call at once, so real agreement on the two fields is correlated and the table's pass probabilities are only a
+guide to the size of the audit, never a promise about what a real panel will say."""
 
 from __future__ import annotations
 

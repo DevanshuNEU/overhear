@@ -24,6 +24,9 @@ FOLLOWUP_ROOT = "~/overhear-rl-followup"
 FIRST_EXPERIMENT_ROOT = "~/overhear-rl-looper"
 FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60. A follow-up run can lower this stop, never raise or remove it
 FOLLOWUP_STAGES = ("check", "pilot", "train", "eval")  # no smoke (unguarded generation) and no base_rate: the pilot copies the dev records
+REGISTERED_FIELDS = ("steps", "learning_rate", "warmup_steps", "lr_schedule", "lr_final_ratio", "tasks_per_step", "group_size", "max_episode_tokens",
+                     "max_turn_tokens", "max_tool_calls", "eval_samples", "pilot_steps", "pilot_eval_limit", "temperature", "model_id", "lora_rank",
+                     "namespace", "train_arm", "keep_truncated", "ramble_guard")  # what a follow-up run may not change (budget can only go down)
 FOLLOWUP_PILOT_STEPS = 40  # the pilot is the first 40 steps of the real 120-step schedule
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 
@@ -71,6 +74,7 @@ class LooperConfig:
     ledger_path: str = ""  # where the spend ledger lives; "" = <root>/usage.json. The follow-up pins it, whatever --root is
     namespace: str = ""  # a prefix on every checkpoint name this run saves, so a project that keeps the first experiment's names is not touched
     stop_after_step: int = 0  # 0 = train to `steps`. The pilot sets 40: it runs the first 40 steps of the 120-step schedule and stops
+    registered_plan: bool = True  # follow-up only: the settings must be the registered ones. Only tests and the dry run (short runs) turn it off
     price_per_m_tokens: float = 0.16  # dollars per million tokens, planning rate: 7% above the 0.150 measured in the first experiment
 
     # --- Looper sizing and timing
@@ -169,6 +173,13 @@ class LooperConfig:
                 raise ValueError(f"the follow-up runs {', '.join(FOLLOWUP_STAGES)} only, not {self.stage!r}")
             if self.eval_split not in ("confirm", "dev"):
                 raise ValueError("a follow-up run samples the confirmation set (or dev for the pilot), not the first experiment's sets")
+            if self.registered_plan:
+                plan = LooperConfig.followup()
+                off = [f"{f}={getattr(self, f)!r} (registered: {getattr(plan, f)!r})" for f in REGISTERED_FIELDS if getattr(self, f) != getattr(plan, f)]
+                if off:
+                    raise ValueError("the follow-up runs only its registered plan; these settings differ: " + "; ".join(off))
+        elif self.train_arm == "rl_v3":
+            raise ValueError("rl_v3 is the follow-up's arm: it trains only under --followup (budget guard, pilot gate, registered settings)")
         if self.stop_after_step < 0 or self.stop_after_step > self.steps:
             raise ValueError("stop_after_step must be between 0 and steps")
         if self.seed_index < 0:

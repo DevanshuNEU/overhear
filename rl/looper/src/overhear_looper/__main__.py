@@ -41,9 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--resamples", type=int, default=4000)
     an.add_argument("--followup", action="store_true", help="the follow-up's analysis of the confirmation set (reads --root, default ~/overhear-rl-followup)")
     rec = sub.add_parser("reconcile", help="after reading the portal balance: bring the follow-up ledger up to the portal and close its open reservations (free)")
-    rec.add_argument("--portal-usd", type=float, required=True, help="the dollars the portal shows as spent on the follow-up's credit so far")
+    rec.add_argument("--portal-usd", type=float, required=True, help="the CUMULATIVE dollars the portal shows as spent on the follow-up's credit so far (not the remaining balance)")
     rec.add_argument("--root", help="default: the follow-up root")
     rec.add_argument("--create", action="store_true", help="make a new ledger when the file is missing (only after reading the portal)")
+    rec.add_argument("--recover", action="store_true", help="the ledger file is damaged: keep a copy of it and start a new ledger at the portal's figure")
     rec.add_argument("--note", default="")
     for name in ("check", "train", "smoke-generate", "eval", "pilot-eval"):
         p = sub.add_parser(name)
@@ -111,21 +112,46 @@ def followup_args_problem(args) -> str | None:
 
 
 def reconcile(args) -> int:
-    """The owner read the Looper portal. Closes every open reservation and raises the ledger to what the portal shows (never lowers it)."""
+    """The owner read the Looper portal's CUMULATIVE spend on this experiment's credit. Closes every open reservation and raises the
+    ledger to that figure (never lowers it). Refuses while a billed job is running, a damaged ledger (without --recover), a figure that is
+    not a number, and a figure below the previous reading."""
+    import math
     from pathlib import Path
 
     from .config import FOLLOWUP_ROOT, LooperConfig
-    from .usage import Ledger
+    from .usage import Ledger, LedgerError
 
+    if not isinstance(args.portal_usd, float) or not math.isfinite(args.portal_usd) or args.portal_usd < 0:
+        print(f"STOPPED: --portal-usd must be a finite number of dollars, zero or more (got {args.portal_usd!r}). Nothing was changed.", file=sys.stderr)
+        return 2
     root = Path(args.root or FOLLOWUP_ROOT).expanduser()
     path = root / "usage.json"
-    if not path.exists() and not args.create:
-        print(f"STOPPED: no ledger at {path}. Pass --create to start one from the portal figure.", file=sys.stderr)
-        return 2
     cfg = LooperConfig()
-    adj = Ledger(path).reconcile(args.portal_usd, cfg.price_per_m_tokens, args.note)
+    try:
+        if not path.exists():
+            if not args.create:
+                print(f"STOPPED: no ledger at {path}. Pass --create to start one from the portal figure.", file=sys.stderr)
+                return 2
+            with Ledger(path, strict=True, defer=True).worker():
+                adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note)
+        else:
+            try:
+                ledger = Ledger(path, strict=True)
+            except LedgerError:
+                if not args.recover:
+                    raise
+                with Ledger(path, strict=True, defer=True).worker():
+                    adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note)
+                ledger = None
+            if ledger is not None:
+                with ledger.worker():
+                    adj = ledger.reconcile(args.portal_usd, cfg.price_per_m_tokens, args.note)
+    except LedgerError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     print(f"reconciled {path}: the ledger counted ${adj['ledger_usd_before']:.2f}, the portal shows ${adj['portal_spent_usd']:.2f}; "
-          f"{adj['closed_reservations']} open reservation(s) closed, ${adj['added_usd']:.2f} added.")
+          f"{adj['closed_reservations']} open reservation(s) closed, ${adj['added_usd']:.2f} added. "
+          "The ledger keeps the larger of the two, so it can stay above the portal.")
     return 0
 
 
@@ -160,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
                 if problem:
                     print(f"STOPPED: {problem}.", file=sys.stderr)
                     return 2
+            elif args.arm == "rl_v3":
+                print("STOPPED: rl_v3 is the follow-up's arm. It trains only with --followup (budget guard, pilot gate, registered settings).", file=sys.stderr)
+                return 2
             elif args.eval_split == "confirm":
                 print("STOPPED: the confirmation set is sampled only by the follow-up (--followup).", file=sys.stderr)
                 return 2

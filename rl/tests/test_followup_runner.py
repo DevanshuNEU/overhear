@@ -268,12 +268,12 @@ def test_eval_on_the_confirmation_set_runs_locked_scores_with_the_guard_and_land
     rows = confirm.load_confirm()[:16] + confirm.load_confirm()[-16:]
     monkeypatch.setattr("overhear_looper.evaluate.load_scenarios", lambda split: rows)  # 32 of the 800, to keep this test short
     monkeypatch.setattr("overhear_looper.gates.confirm_problems", lambda *a, **k: [])  # the manifest gate has its own tests (test_followup_review_fixes)
-    cfg = LooperConfig.followup(root=str(tmp_path / "root"), eval_samples=4, max_episode_tokens=20000, max_turn_tokens=600, code_digest="d1")
+    cfg = LooperConfig.followup(root=str(tmp_path / "root"), eval_samples=4, max_episode_tokens=20000, max_turn_tokens=600, code_digest="d1", registered_plan=False)
     service = FakeService(mixed_policy(), scenarios=confirm.load_confirm())
     ledger = ledger_for_cfg(cfg)
     recs = asyncio.run(eval_arm(cfg, service, FMT, ledger, "base", "confirm"))
     assert len(recs) == 32 * 4 and all(r["scenario_id"].startswith("confirm-") for r in recs)
-    assert all(r["verdict"]["detail"] == {"ramble_guard": True} for r in recs)
+    assert all(r["verdict"]["detail"]["ramble_guard"] is True and "read_back_verified" in r["verdict"]["detail"] for r in recs)
     assert (cfg.root_dir / "eval" / "confirm" / "base" / "records.jsonl").exists()
     assert not ledger.reservations and budget.spent_usd(ledger, cfg.price_per_m_tokens) > 0
 

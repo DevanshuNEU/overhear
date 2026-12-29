@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 from overhear_rl.audit import transcript_text
@@ -24,6 +25,11 @@ from . import gates
 from .usage import Tokens, ledger_for_cfg
 
 
+def _slot(cfg: LooperConfig, ledger):
+    """The follow-up runs one billed job at a time on its ledger (see Ledger.worker)."""
+    return ledger.worker() if cfg.followup_mode else nullcontext()
+
+
 async def stop_samplers(samplers: dict, keep: str | None = None) -> None:
     """Stop every sampler except `keep`. An organization can run only so many GPUs at once (a third adapter's sampler
     waited forever, "at its GPU limit", behind two idle ones), so an arm's sampler is stopped before the next arm's starts.
@@ -34,6 +40,21 @@ async def stop_samplers(samplers: dict, keep: str | None = None) -> None:
             await sampler.stop()
         except Exception:  # noqa: BLE001
             pass
+
+
+def context_arm_lines(cfg: LooperConfig, found) -> list[str]:
+    """The optional context arms: is each first-experiment adapter still on Looper, under the id its run recorded?"""
+    names = {getattr(c, "name", None): getattr(c, "id", None) for c in found}
+    out = []
+    for arm in gates.CONTEXT_ARMS:
+        try:
+            name, cid = sampler_name(cfg, arm)
+        except FileNotFoundError:
+            out.append(f"  context arm {arm}: no finished adapter on file in the first experiment's folder")
+            continue
+        state = "on Looper" if names.get(name) == cid and cid else ("on Looper under a different id" if name in names else "NOT on Looper")
+        out.append(f"  context arm {arm}: {name} is {state}")
+    return out
 
 
 async def check(cfg: LooperConfig) -> int:
@@ -52,6 +73,9 @@ async def check(cfg: LooperConfig) -> int:
         async with open_service(cfg) as service:
             found = await service.list_checkpoints()
             print(f"  connected to Looper, project {cfg.project!r}: {len(found)} checkpoints. No credits spent.", flush=True)
+            if cfg.followup_mode:
+                for line in context_arm_lines(cfg, found):
+                    print(line, flush=True)
     except Exception as exc:  # noqa: BLE001 - say what failed, never the key
         print(f"  could not open a Looper session: {auth.redact(f'{type(exc).__name__}: {exc}', key)}", flush=True)
         return 1
@@ -68,8 +92,9 @@ async def train(cfg: LooperConfig) -> int:
             raise SystemExit(f"STOPPED: a follow-up training run is named rl_v3-s<N> for N in {FOLLOWUP_SEEDS}; got run {cfg.run_name!r}, seed index {cfg.seed_index}.")
         gates.require(gates.pilot_problems(cfg), "the five seeds start only after a stable pilot")
     ledger = ledger_for_cfg(cfg)
-    async with open_service(cfg) as service:
-        await train_arm(cfg, service, formatter, ledger)
+    with _slot(cfg, ledger):
+        async with open_service(cfg) as service:
+            await train_arm(cfg, service, formatter, ledger)
     return 0
 
 
@@ -84,13 +109,16 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
     ledger = ledger_for_cfg(cfg)
     records = {}
     samplers: dict = {}
-    async with open_service(cfg) as service:
-        try:
-            for arm in arms:
-                await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
-                records[arm] = await eval_arm(cfg, service, formatter, ledger, arm, split, samplers=samplers)
-        finally:
-            await stop_samplers(samplers)
+    with _slot(cfg, ledger):
+        async with open_service(cfg) as service:
+            try:
+                if split == "confirm":
+                    await gates.remote_problems(cfg, service, arms)  # every adapter resolves BEFORE the first confirmation sampler opens
+                for arm in arms:
+                    await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
+                    records[arm] = await eval_arm(cfg, service, formatter, ledger, arm, split, samplers=samplers)
+            finally:
+                await stop_samplers(samplers)
     write_eval_outputs(cfg.to_run_config(), split, records, cfg.root_dir / "eval" / split)
     if split == "primary":
         analysis.run_analysis(cfg.root_dir, split, log=lambda s: print(s, flush=True))
@@ -108,13 +136,14 @@ async def pilot_eval(cfg: LooperConfig, arms: list[str]) -> int:
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
     ledger = ledger_for_cfg(cfg)
     samplers: dict = {}
-    async with open_service(cfg) as service:
-        try:
-            for arm in arms:
-                await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
-                await eval_arm(cfg, service, formatter, ledger, arm, "dev", limit=cfg.pilot_eval_limit, samplers=samplers)
-        finally:
-            await stop_samplers(samplers)
+    with _slot(cfg, ledger):
+        async with open_service(cfg) as service:
+            try:
+                for arm in arms:
+                    await stop_samplers(samplers, keep=sampler_name(cfg, arm)[0])
+                    await eval_arm(cfg, service, formatter, ledger, arm, "dev", limit=cfg.pilot_eval_limit, samplers=samplers)
+            finally:
+                await stop_samplers(samplers)
     return 0
 
 

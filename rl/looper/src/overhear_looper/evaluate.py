@@ -99,7 +99,15 @@ async def eval_arm(
 
     prov = provenance(cfg, arm)
     prov_file = provenance_path(rcfg, split, arm)
-    if path.exists() and prov_file.exists() and json.loads(prov_file.read_text()) != prov:
+    def _same(a: dict, b: dict) -> bool:  # the code DIGEST (rl/src and rl/looper) is what matters; a docs-only commit does not make records stale
+        return {k: v for k, v in a.items() if k != "code_commit"} == {k: v for k, v in b.items() if k != "code_commit"}
+
+    if split == "confirm" and path.exists() and read_rollouts(path) and (not prov_file.exists() or not _same(json.loads(prov_file.read_text()), prov)):
+        # a look at the locked set is not repeated: records made by another setup are not moved aside and paid for again
+        raise SystemExit(f"STOPPED: the confirmation records for {arm} on file were made by a different setup (or none is on file) than this run's. "
+                         "Sampling the locked set again on other code is a second look; nothing was sampled. Restore the setup that made them, or stop and report.")
+    stored = json.loads(prov_file.read_text()) if prov_file.exists() else None
+    if path.exists() and stored is not None and (not _same(stored, prov) if split == "confirm" else stored != prov):
         stale = path.with_name(f"records.stale-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
         path.rename(stale)
         log(f"[overhear] eval {arm}/{split}: stored records came from a different setup; moved to {stale.name}")
@@ -107,7 +115,8 @@ async def eval_arm(
         stale = path.with_name(f"records.unknown-setup-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
         path.rename(stale)
         log(f"[overhear] eval {arm}/{split}: stored records have no setup on file; moved to {stale.name}")
-    prov_file.write_text(json.dumps(prov, indent=2, default=str))
+    if not (split == "confirm" and stored is not None and path.exists()):  # the confirm records keep the provenance of the code that made them
+        prov_file.write_text(json.dumps(prov, indent=2, default=str))
 
     existing = read_rollouts(path)
     by_id = {s["id"]: s for s in all_scenarios}

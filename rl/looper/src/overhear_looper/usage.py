@@ -12,6 +12,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import shutil
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -66,30 +67,75 @@ class Ledger:
     and counted as spent until the owner reconciles with the portal (`reconcile`), because a failed call may still have billed.
     """
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, strict: bool = False, defer: bool = False):
         self.path = path
+        self.strict = strict  # the follow-up ledger: every key must be present and the totals must add up
         self.totals: dict[str, Tokens] = {}
         self.reservations: dict[str, dict] = {}
         self.adjustments: list[dict] = []
-        self._load()
+        if not defer:
+            self._load()
 
     # -- io
+    @staticmethod
+    def _count(value, what: str) -> int:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")) \
+                or value < 0 or int(value) != value:
+            raise ValueError(f"{what} is not a whole, non-negative number ({value!r})")
+        return int(value)
+
+    @classmethod
+    def _tokens(cls, row, what: str, *, exact: bool = True) -> Tokens:
+        if not isinstance(row, dict):
+            raise ValueError(f"{what} is not an object")
+        if exact and (set(row) - set(FIELDS) or any(f not in row for f in FIELDS)):
+            raise ValueError(f"{what} does not hold exactly {', '.join(FIELDS)}")
+        return Tokens(**{f: cls._count(row.get(f, 0), f"{what}.{f}") for f in FIELDS})
+
+    def _parse(self, body) -> tuple[dict, dict, list]:
+        """The ledger document checked field by field. Anything that does not add up raises ValueError: a structurally broken ledger is
+        not read as empty."""
+        if not isinstance(body, dict):
+            raise ValueError("the document is not an object")
+        if "labels" not in body or not isinstance(body["labels"], dict):
+            raise ValueError("no 'labels' object")
+        if "total" not in body:
+            raise ValueError("no 'total' object")
+        totals = {str(k): self._tokens(v, f"labels[{k!r}]", exact=self.strict) for k, v in body["labels"].items()}
+        want = Tokens()
+        for t in totals.values():
+            want.add(t)
+        if self._tokens(body["total"], "total", exact=self.strict) != want:
+            raise ValueError("'total' is not the sum of the labels")
+        if self.strict and ("reservations" not in body or "adjustments" not in body):
+            raise ValueError("no 'reservations' or 'adjustments'")
+        reservations = {}
+        raw = body.get("reservations", {})
+        if not isinstance(raw, dict):
+            raise ValueError("'reservations' is not an object")
+        for k, v in raw.items():
+            if not isinstance(v, dict) or not isinstance(v.get("label"), str) or not isinstance(v.get("at", ""), str):
+                raise ValueError(f"reservation {k!r} is malformed")
+            reservations[str(k)] = {"label": v["label"], "tokens": self._tokens(v.get("tokens"), f"reservation {k!r} tokens").asdict(), "at": v.get("at", "")}
+        adjustments = body.get("adjustments", [])
+        if not isinstance(adjustments, list):
+            raise ValueError("'adjustments' is not a list")
+        for a in adjustments:
+            if not isinstance(a, dict) or not _valid_usd(a.get("portal_spent_usd")):
+                raise ValueError("an adjustment has no valid portal_spent_usd")
+        return totals, reservations, [dict(a) for a in adjustments]
+
     def _load(self) -> None:
         self.totals, self.reservations, self.adjustments = {}, {}, []
         if not self.path.exists():
             return
         try:
-            body = json.loads(self.path.read_text())
-            if not isinstance(body, dict) or not isinstance(body.get("labels", {}), dict):
-                raise ValueError("not a ledger")
-            for label, row in body.get("labels", {}).items():
-                self.totals[label] = Tokens(**{f: int(row.get(f, 0)) for f in FIELDS})
-            self.reservations = {str(k): dict(v) for k, v in (body.get("reservations") or {}).items()}
-            self.adjustments = [dict(a) for a in (body.get("adjustments") or [])]
+            self.totals, self.reservations, self.adjustments = self._parse(json.loads(self.path.read_text()))
         except (OSError, ValueError, TypeError, AttributeError) as exc:
-            raise LedgerError(f"STOPPED: the usage ledger {self.path} exists but cannot be read ({type(exc).__name__}). Spend since the "
+            raise LedgerError(f"STOPPED: the usage ledger {self.path} exists but cannot be trusted ({type(exc).__name__}: {exc}). Spend since the "
                               f"last good save is unknown, so nothing more is started. Restore it from {self.path.name}.bak, or read the "
-                              "portal balance and run `reconcile --portal-usd <spent>`.") from exc
+                              "portal's CUMULATIVE spend on this experiment's credit (not the remaining balance) and run "
+                              "`python -m overhear_looper reconcile --portal-usd <spent> --recover`.") from exc
 
     @contextmanager
     def _locked(self):
@@ -103,17 +149,35 @@ class Ledger:
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def _save(self) -> None:
-        body = {"labels": {k: v.asdict() for k, v in sorted(self.totals.items())}, "total": self.total().asdict(),
-                "reservations": self.reservations, "adjustments": self.adjustments}
-        tmp = self.path.with_name(self.path.name + ".tmp")
-        tmp.write_text(json.dumps(body, indent=2))
-        if self.path.exists():
+    @contextmanager
+    def worker(self):
+        """One billed worker at a time on this ledger: held for the life of a training, eval or pilot-eval job. A second worker, or a
+        `reconcile` while one runs, is refused instead of reading the ledger at a moment the first is about to change it."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_name(self.path.name + ".worker"), "w") as fh:
             try:
-                os.replace(self.path, self.path.with_name(self.path.name + ".bak"))
-            except OSError:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise LedgerError(f"STOPPED: another job is running against the ledger {self.path} (or `reconcile` is). One billed job at a time.") from exc
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def _document(self) -> dict:
+        return {"labels": {k: v.asdict() for k, v in sorted(self.totals.items())}, "total": self.total().asdict(),
+                "reservations": self.reservations, "adjustments": self.adjustments}
+
+    def _save(self) -> None:
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(self._document(), indent=2))
+        if self.path.exists():  # keep the last GOOD file as .bak, by copying: the live file never leaves its place before the replace
+            try:
+                self._parse(json.loads(self.path.read_text()))
+                shutil.copy2(self.path, self.path.with_name(self.path.name + ".bak"))
+            except (OSError, ValueError, TypeError, AttributeError):
                 pass
-        tmp.replace(self.path)
+        os.replace(tmp, self.path)
 
     def save(self) -> None:
         with self._locked():
@@ -131,8 +195,12 @@ class Ledger:
         return out
 
     # -- reservations
-    def reserve(self, label: str, tokens: Tokens) -> str:
+    def reserve(self, label: str, tokens: Tokens, check=None) -> str:
+        """Writes a reservation. `check(ledger)` runs inside the lock, on the file as it is NOW, and may raise: the cap test and the
+        insertion are one step, so two readers that both saw room cannot both take it."""
         with self._locked():
+            if check is not None:
+                check(self)
             rid = f"r{int(time.time() * 1000)}-{len(self.reservations)}-{os.getpid()}"
             self.reservations[rid] = {"label": label, "tokens": tokens.asdict(), "at": time.strftime("%Y-%m-%d %H:%M:%S")}
             return rid
@@ -151,19 +219,56 @@ class Ledger:
         return out
 
     def reconcile(self, portal_spent_usd: float, price_per_m_tokens: float, note: str = "") -> dict:
-        """The owner read the portal. Close every open reservation, and if the portal shows more spend than the ledger counts, add
-        the difference as an adjustment. Spend is never lowered: the ledger and the portal can only be brought up to the larger."""
+        """The owner read the portal's CUMULATIVE spend on this experiment's credit. Close every open reservation, and if the portal shows
+        more than the ledger counts, add the difference as an adjustment. The ledger keeps the larger of its own settled count (at the
+        planning price) and the portal figure: it is never lowered, so after a reconcile the two can differ when the planning price is
+        above the real one. Invalid or decreasing readings are refused before anything changes."""
+        if not _valid_usd(portal_spent_usd):
+            raise LedgerError(f"STOPPED: the portal figure {portal_spent_usd!r} is not a number between 0 and {MAX_PORTAL_USD:.0f}. Nothing was changed.")
         with self._locked():
+            previous = max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0)
+            if portal_spent_usd + 1e-9 < previous:
+                raise LedgerError(f"STOPPED: the portal reading ${portal_spent_usd:.2f} is below the earlier reading ${previous:.2f}. Spend only goes up: "
+                                  "enter the cumulative spend, not the remaining balance. Nothing was changed.")
             counted = self.total().train_tokens + self.total().prompt_tokens + self.total().generated_tokens
             counted_usd = counted / 1e6 * price_per_m_tokens
             extra = max(0.0, portal_spent_usd - counted_usd)
-            adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": portal_spent_usd, "ledger_usd_before": counted_usd,
+            adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": counted_usd,
                    "closed_reservations": len(self.reservations), "added_usd": extra, "note": note}
             self.reservations = {}
             if extra > 0:
                 self.totals.setdefault("reconcile/portal", Tokens()).add(Tokens(generated_tokens=int(round(extra / price_per_m_tokens * 1e6))))
             self.adjustments.append(adj)
             return adj
+
+    @classmethod
+    def recover(cls, path: Path, portal_spent_usd: float, price_per_m_tokens: float, note: str = "") -> dict:
+        """The ledger file is damaged or gone. Keep a copy of whatever is there, then start a new ledger whose spend is the portal's
+        cumulative figure. Spend before this point is only known through the portal."""
+        if not _valid_usd(portal_spent_usd):
+            raise LedgerError(f"STOPPED: the portal figure {portal_spent_usd!r} is not a number between 0 and {MAX_PORTAL_USD:.0f}. Nothing was changed.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path.with_name(path.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                if path.exists():
+                    shutil.copy2(path, path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"))
+                ledger = cls(path, strict=True, defer=True)
+                adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": 0.0,
+                       "closed_reservations": 0, "added_usd": float(portal_spent_usd), "note": f"recovered: {note}".strip()}
+                ledger.totals["reconcile/portal"] = Tokens(generated_tokens=int(round(portal_spent_usd / price_per_m_tokens * 1e6)))
+                ledger.adjustments.append(adj)
+                ledger._save()
+                return adj
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+MAX_PORTAL_USD = 1000.0
+
+
+def _valid_usd(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and 0.0 <= float(x) <= MAX_PORTAL_USD
 
 
 def ledger_for(root: Path) -> Ledger:
@@ -180,4 +285,4 @@ def ledger_for_cfg(cfg) -> Ledger:
         if progress:
             raise LedgerError(f"STOPPED: {path} is missing but {cfg.root_dir} already has results ({', '.join(progress)}). Spend so far is "
                               "unknown. Restore the ledger, or read the portal and run `reconcile --portal-usd <spent> --create`.")
-    return Ledger(path)
+    return Ledger(path, strict=bool(cfg.followup_mode))

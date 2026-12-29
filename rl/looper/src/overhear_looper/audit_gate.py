@@ -106,12 +106,16 @@ def not_run(reason: str) -> dict:
 
 def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, labels_dir: str | Path | None = None,
                key_path: str | Path | None = None, group_rules: dict[str, dict[str, float | None]] | None = None,
-               expected_sheet_sha256: str | None = None) -> dict:
+               expected_sheet_sha256: str | None = None, expected_guide_sha256: str | None = None,
+               expected_sizes: dict[str, int] | None = None, pending_if_open: bool = False) -> dict:
     """The audit result for the primary set. Never raises on missing or bad inputs: it says NOT RUN and why.
 
     `group_rules` (the follow-up) sets a different threshold per group and field, or None to leave a field unchecked for that group:
     the per-seed false-negative groups are checked on false booked only, at 0.95. `expected_sheet_sha256` binds the labels to one
-    exact sheet: the labels folder must hold a SHEET_SHA256 file with that digest (what the graders were shown)."""
+    exact sheet: the labels folder must hold a SHEET_SHA256 file with that digest (what the graders were shown), and with
+    `expected_guide_sha256` a LABELS_SHA256 file with the digest of the label guide they were given. `expected_sizes` is the number of
+    calls each group must hold (a short or missing group is NOT RUN, never CONFIRMED). With `pending_if_open` any label still open
+    after adjudication keeps the verdict at PENDING even when agreement already clears the bar."""
     group_rules = group_rules or {}
     root = Path(root).expanduser()
     labels = Path(labels_dir).expanduser() if labels_dir else default_labels_dir(root)
@@ -122,8 +126,20 @@ def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, label
         if have != expected_sheet_sha256:
             return not_run("the labels are not bound to this audit sheet (SHEET_SHA256 in the labels folder is "
                            + ("missing" if not have else "a different sheet") + ")")
+    if expected_guide_sha256 is not None:
+        guide_file = labels / "LABELS_SHA256"
+        have = guide_file.read_text().strip() if guide_file.exists() else ""
+        if have != expected_guide_sha256:
+            return not_run("the labels are not bound to the frozen label guide (LABELS_SHA256 in the labels folder is "
+                           + ("missing" if not have else "a different guide") + ")")
     try:
         key_rows = _read_key(key_file)
+        if expected_sizes is not None:
+            counts = Counter(k["group"] for k in key_rows)
+            wrong = [f"{g}: {counts.get(g, 0)} of {n}" for g, n in sorted(expected_sizes.items()) if counts.get(g, 0) != n]
+            wrong += [f"{g}: {c} (not a registered group)" for g, c in sorted(counts.items()) if g not in expected_sizes]
+            if wrong:
+                return not_run("the audit sheet does not hold the registered group sizes (" + "; ".join(wrong) + ")")
         ids = [k["audit_id"] for k in key_rows]
         panel = load_panel(labels, set(ids))
         parser = _parser_labels(key_rows, records_by_arm)
@@ -191,7 +207,8 @@ def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, label
                 flagged.append((name, f))
             elif c["open"]:
                 possibly.append((name, f))
-    verdict = "UNCONFIRMED" if flagged else ("PENDING" if possibly else "CONFIRMED")
+    open_labels = pending_if_open and bool(unresolved)
+    verdict = "UNCONFIRMED" if flagged else ("PENDING" if possibly or open_labels else "CONFIRMED")
     return {"verdict": verdict, "threshold": THRESHOLD, "graders": graders, "n": len(ids), "majority_needed": majority_needed,
             "fleiss": fleiss, "pairwise_kappa": kappa_pairs, "splits": splits, "unresolved": len(unresolved), "groups": groups,
             "flagged": flagged, "possibly": possibly}

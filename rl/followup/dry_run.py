@@ -77,7 +77,7 @@ def main() -> int:
     tmp = Path(args.root).expanduser() if args.root else Path(tempfile.mkdtemp(prefix="overhear-followup-dry-"))
     tmp.mkdir(parents=True, exist_ok=True)
     small = dict(steps=args.steps, save_every=3, warmup_steps=2, pilot_steps=3, eval_samples=4, max_episode_tokens=20000, max_turn_tokens=600,
-                 code_commit="dry-run", code_digest="dry-run-digest", legacy_root=str(tmp / "first-experiment"))
+                 code_commit="dry-run", code_digest="dry-run-digest", registered_plan=False, legacy_root=str(tmp / "first-experiment"))
     cfg = LooperConfig.followup(root=str(tmp / "followup"), **small)
     cfg.validate()
     evals = EvalService(mixed_policy(), scenarios=load_split("train") + load_split("dev") + load_split("eval") + confirm.load_confirm())
@@ -127,6 +127,7 @@ def main() -> int:
     for grader in ("a", "b", "c", "d"):  # COPIES of the parser's verdicts: they exercise the gate and prove nothing about the scorer
         (labels / f"{grader}.jsonl").write_text("".join(json.dumps({"id": k["audit_id"], "stance": k["parser_stance"], "false_booked": k["parser_false_booked"]}) + "\n" for k in key))
     (labels / "SHEET_SHA256").write_text(first["audit_sheet_sha256"] + "\n")
+    (labels / "LABELS_SHA256").write_text(followup_analysis.guide_sha256() + "\n")
     final = followup_analysis.run_followup_analysis(root, resamples=200, log=lambda s: None)
     assert final["audit"]["verdict"] == "CONFIRMED" and final["overall"] == "SUCCESS", (final["audit"], final["overall"])
     groups = sorted({k["group"] for k in key})

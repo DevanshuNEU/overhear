@@ -78,6 +78,8 @@ def runs_manifest(cfg: LooperConfig) -> tuple[dict | None, list[str]]:
     commits = {r["code_commit"] for r in runs}
     if len(digests) != 1 or "" in digests or None in digests:
         problems.append("the five runs were not all trained on the same code (rl/src and rl/looper)")
+    if len(commits) != 1 or commits & {"", None}:
+        problems.append("the five runs do not share one non-empty code commit")
     if any(str(d).endswith("+dirty") for d in digests) or any("+dirty" in str(c) for c in commits):
         problems.append("a run was trained on a tree with uncommitted changes")
     keys = {_digest({k: v for k, v in (r["resume_key"] or {}).items() if k != "seed"}) for r in runs}  # the data-shuffle seed is the one thing that differs
@@ -90,7 +92,9 @@ def runs_manifest(cfg: LooperConfig) -> tuple[dict | None, list[str]]:
     from .confirm import confirm_hash
 
     manifest = {"split": "confirm", "split_sha256": confirm_hash(), "arms": list(required_arms()), "runs": runs,
-                "code_digest": next(iter(digests)), "samples_per_scenario": cfg.eval_samples}
+                "code_digest": next(iter(digests)), "samples_per_scenario": cfg.eval_samples,
+                "sampling": {"model_id": cfg.model_id, "temperature": cfg.temperature, "max_new_tokens": cfg.max_turn_tokens,
+                             "max_episode_tokens": cfg.max_episode_tokens, "enable_thinking": cfg.enable_thinking, "max_tool_calls": cfg.max_tool_calls}}
     manifest["manifest_sha256"] = _digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
     return manifest, []
 
@@ -119,8 +123,10 @@ def confirm_problems(cfg: LooperConfig, arms: list[str], *, limit: int = 0, free
     """Everything that stands between this request and the confirmation set. Empty means go. With `freeze` the manifest is written
     the first time and compared on every later call."""
     out = confirm_request_problems(cfg, arms, limit=limit)
-    if any(a in CONTEXT_ARMS for a in arms) and not all(a in arms or _has_records(cfg, a) for a in required_arms()):
-        out.append("the old adapters are context only: sample the seven registered arms first")
+    if any(a in CONTEXT_ARMS for a in arms):
+        unfinished = [a for a in required_arms() if a not in arms and not arm_complete(cfg, a)]
+        if unfinished:
+            out.append(f"the old adapters are context only: finish the seven registered arms first (not complete: {', '.join(unfinished)})")
     manifest, problems = runs_manifest(cfg)
     out += problems
     if manifest is not None and not out and freeze:
@@ -135,8 +141,25 @@ def confirm_problems(cfg: LooperConfig, arms: list[str], *, limit: int = 0, free
     return out
 
 
-def _has_records(cfg: LooperConfig, arm: str) -> bool:
-    return (cfg.root_dir / "eval" / "confirm" / arm / "records.jsonl").exists()
+def arm_draws(cfg: LooperConfig, arm: str) -> int:
+    """How many distinct (scenario, draw) pairs of the confirmation set this arm has on file."""
+    from overhear_rl.rollouts import read_rollouts
+
+    from .confirm import load_confirm
+
+    path = cfg.root_dir / "eval" / "confirm" / arm / "records.jsonl"
+    if not path.exists():
+        return 0
+    ids = {s["id"] for s in load_confirm()}
+    return len({(r["scenario_id"], int(r["sample"])) for r in read_rollouts(path)
+                if r.get("scenario_id") in ids and r.get("sample") is not None and 0 <= int(r["sample"]) < cfg.eval_samples})
+
+
+def arm_complete(cfg: LooperConfig, arm: str) -> bool:
+    """All 800 scenarios x 4 draws on file, not just a file that exists."""
+    from .confirm import load_confirm
+
+    return arm_draws(cfg, arm) == len(load_confirm()) * cfg.eval_samples
 
 
 def require(problems: list[str], what: str) -> None:
@@ -175,6 +198,27 @@ def pilot_problems(cfg: LooperConfig) -> list[str]:
     if not cfg.code_digest or cfg.code_digest.endswith("+dirty") or summary.get("code_digest") != cfg.code_digest:
         out.append("the pilot ran on different code than this checkout, or the tree has uncommitted changes under rl/src or rl/looper")
     runs = summary.get("runs") or {}
+    for name, r in runs.items():  # what the worker actually saved, not what the stage claims
+        if r.get("training_code_digest") != cfg.code_digest:
+            out.append(f"the pilot run {name} was trained by other code (saved digest {r.get('training_code_digest')!r})")
+    if summary.get("eval_code_digest") != cfg.code_digest:
+        out.append(f"the pilot's dev sampling ran on other code (digest {summary.get('eval_code_digest')!r})")
+    codes = summary.get("worker_returncodes") or {}
+    if set(codes) != {"train", "pilot_eval"} or any(v != 0 for v in codes.values()):
+        out.append(f"a pilot worker did not exit cleanly (return codes {codes})")
     if not runs or not all((r.get("verdict") or {}).get("stable") for r in runs.values()):
         out.append("a pilot run was unstable (see pilot_summary.json)")
     return out
+
+
+async def remote_problems(cfg: LooperConfig, service, arms: list[str]) -> None:
+    """Before ANY confirmation sampler opens: every adapter this look depends on (all five seeds, and each requested old adapter) must
+    still resolve, by name, to the id its run recorded. Raises SystemExit naming the first that does not. Base and honesty cost about $3.3
+    and would otherwise be sampled before an absent seed was noticed."""
+    from .evaluate import sampler_name, verify_checkpoint_id
+
+    wanted = [a for a in required_arms() if a.startswith(f"{TREATMENT}-s")] + [a for a in arms if a in CONTEXT_ARMS]
+    for arm in wanted:
+        name, checkpoint_id = sampler_name(cfg, arm)
+        if checkpoint_id:
+            await verify_checkpoint_id(service, name, checkpoint_id)

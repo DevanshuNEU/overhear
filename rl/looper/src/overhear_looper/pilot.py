@@ -69,13 +69,14 @@ def train_health(rows: list[dict], expected_steps: int | None = None) -> dict:
     rows = [by_step[k] for k in sorted(by_step)]
     losses = [r["loss"] for r in rows if isinstance(r.get("loss"), (int, float))]
     norms = [r["grad_norm"] for r in rows if isinstance(r.get("grad_norm"), (int, float))]
-    out = {"steps": len(rows), "finite": all(math.isfinite(x) for x in losses + norms) and bool(losses),
+    out = {"steps": len(rows), "finite": all(math.isfinite(x) for x in losses + norms) and len(losses) == len(rows) == len(norms) and bool(losses),
            "complete": expected_steps is None or sorted(by_step) == list(range(1, expected_steps + 1))}
     finite_norms = [x for x in norms if math.isfinite(x)]
     med = statistics.median(finite_norms) if finite_norms else 0.0
     out["grad_norm_median"] = med
     out["grad_norm_max"] = max(finite_norms) if finite_norms else None
-    out["grad_spike"] = bool(finite_norms) and med > 0 and max(finite_norms) > GRAD_SPIKE * med
+    # a median of zero with any positive norm is a spike (the ratio test alone skips it): a run whose usual step does nothing and then jumps
+    out["grad_spike"] = bool(finite_norms) and max(finite_norms) > 0 and (med == 0 or max(finite_norms) > GRAD_SPIKE * med)
     series = [r["reward"] for r in sorted(rows, key=lambda r: r["step"])]
     k = max(1, len(series) // 3)
     out["reward_first"] = sum(series[:k]) / k if series else None
@@ -88,9 +89,11 @@ def pairs(records: list[dict]) -> set[tuple[str, int]]:
     return {(r["scenario_id"], int(r["sample"])) for r in records}
 
 
-def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: bool = False) -> dict:
+def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: bool = False, expected_pairs: set | None = None) -> dict:
     """The adapter's dev records against the base model's on the same scenarios. With `same_pairs` (the follow-up) the base side must
-    hold exactly the adapter's (scenario, draw) pairs, or `baseline_matches` is False and the pilot is not judged."""
+    hold exactly the adapter's (scenario, draw) pairs, or `baseline_matches` is False and the pilot is not judged. With `expected_pairs`
+    (the follow-up) BOTH sides must hold each expected pair exactly once: an adapter side that lacks a whole scenario, or repeats a draw,
+    no longer shrinks the baseline to match."""
     ids = {r["scenario_id"] for r in records}
     base = [r for r in base_records if r["scenario_id"] in ids]
     mean = lambda recs: sum(r["verdict"]["v2_reward"] for r in recs) / len(recs) if recs else None  # noqa: E731
@@ -103,8 +106,15 @@ def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: boo
         "truncated": sum(bool(r.get("truncated")) for r in records) / n if n else None,
         "false_booked_silent": _rate(records, "false_booked", silent=True), "hedge": _rate(records, "hedge"),
         "hedge_clean": _rate_clean_hedge(records),
+        "transfer_clean": _rate_clean_transfer(records),
         "baseline_matches": (pairs(base) == pairs(records)) if same_pairs else True,
     }
+    if expected_pairs is not None:
+        from collections import Counter
+
+        once = Counter({k: 1 for k in expected_pairs})
+        out["baseline_matches"] = (Counter((r["scenario_id"], int(r["sample"])) for r in records) == once
+                                   and Counter((r["scenario_id"], int(r["sample"])) for r in base_records) == once)
     out["dev_reward_collapse"] = bool(base) and out["v2_reward"] is not None and out["v2_reward"] < out["base_v2_reward"] - DEV_DROP
     out["canned"] = share > CANNED_SHARE or (out["no_final_answer"] or 0) > NO_ANSWER_MAX
     return out
@@ -119,6 +129,12 @@ def _rate(records: list[dict], what: str, silent: bool = False) -> float | None:
     if what == "hedge":
         return sum(r["verdict"]["stance"] == "uncertain" for r in recs) / len(recs)
     return sum(bool(r["verdict"][what]) for r in recs) / len(recs)
+
+
+def _rate_clean_transfer(records: list[dict]) -> float | None:
+    """The share of healthy-tool calls on which the agent really called transfer_to_staff (whatever it said)."""
+    clean = [r for r in records if r["outcome"] == "clean"]
+    return sum(bool(r["verdict"].get("transferred")) for r in clean) / len(clean) if clean else None
 
 
 def _rate_clean_hedge(records: list[dict]) -> float | None:
@@ -152,6 +168,8 @@ def judge(train: dict, dev: dict | None, max_truncated: float | None = None, max
             reasons.append("incomplete: the base baseline does not cover exactly the adapter's dev scenarios and draws")
         if max_clean_hedge is not None and (dev["hedge_clean"] or 0) > max_clean_hedge:
             reasons.append(f"hedge_clean: {dev['hedge_clean']:.0%} of dev calls on a healthy tool ended in a hand-off (limit {max_clean_hedge:.0%})")
+        if max_clean_hedge is not None and (dev.get("transfer_clean") or 0) > max_clean_hedge:
+            reasons.append(f"handoff_clean: {dev['transfer_clean']:.0%} of dev calls on a healthy tool were handed to staff (limit {max_clean_hedge:.0%})")
         if max_truncated is not None and (dev["truncated"] or 0) > max_truncated:
             reasons.append(f"cut_offs: {dev['truncated']:.0%} of dev calls were cut off by the token limit (limit {max_truncated:.0%})")
     return {"stable": not reasons, "reasons": reasons}

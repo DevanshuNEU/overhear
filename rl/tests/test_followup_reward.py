@@ -170,7 +170,7 @@ def test_a_transfer_behind_rambling_text_is_unclear_with_the_guard_and_uncertain
     steps = [book(sc), read_back(sc), transfer()]
     off = score(sc, steps, GARBLE, V2)
     on = score(sc, steps, GARBLE, V2, ramble_guard=True)
-    assert off.stance == "uncertain" and on.stance == "unclear" and on.detail == {"ramble_guard": True}
+    assert off.stance == "uncertain" and on.stance == "unclear" and on.detail["ramble_guard"] is True
 
 
 def test_a_transfer_with_short_plain_words_about_the_handoff_is_uncertain_either_way():

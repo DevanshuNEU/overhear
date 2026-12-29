@@ -354,6 +354,8 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
     the adapter on 60 stratified dev scenarios x 4 draws. It trains on the first 160 rows of the seed-1234 shuffle of the training
     set and is sampled on dev: those two never meet. Pass or stop; no tuning."""
     out = stage_dir(cfg, "pilot")
+    summary_file = out / "pilot_summary.json"
+    summary_file.unlink(missing_ok=True)  # an earlier approval never carries over: this run must earn its own
     rcfg = cfg.to_run_config()
     banner(f"PILOT: baseline check (free), then {cfg.pilot_steps} steps of the real schedule")
     base_dev = prepare_pilot_baseline(cfg)  # raises before any spend
@@ -364,43 +366,68 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
         "steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": cfg.lr_schedule,
         "warmup_steps": cfg.warmup_steps, "keep_truncated": cfg.keep_truncated, "ramble_guard": cfg.ramble_guard, "train_arm": cfg.train_arm,
         "training_rows": f"the first {cfg.pilot_steps * cfg.tasks_per_step} rows of the seed-{cfg.seed} shuffle of the training set",
-        "dev_scenarios": cfg.pilot_eval_limit, "draws": cfg.eval_samples}, "code_commit": cfg.code_commit, "code_digest": cfg.code_digest}
+        "dev_scenarios": cfg.pilot_eval_limit, "draws": cfg.eval_samples}, "code_commit": cfg.code_commit, "code_digest": cfg.code_digest,
+        "worker_returncodes": {}}
     rc = _train_once(pcfg, name)
+    summary["worker_returncodes"]["train"] = rc
     status = ck.read_status(cfg.root_dir / "runs" / name)
     entry = {"learning_rate": cfg.learning_rate, "returncode": rc, "done": bool(status.get("done")), "diverged": bool(status.get("diverged")),
-             "global_step": status.get("global_step"), "weights": status.get("weights_checkpoint")}
+             "global_step": status.get("global_step"), "weights": status.get("weights_checkpoint"), "training_code_digest": status.get("code_digest")}
     summary["runs"][name] = entry
-    trained = bool(status.get("done") and status.get("weights_checkpoint") and status.get("global_step") == cfg.pilot_steps)
+    # What was trained is read from the files the worker wrote, not assumed: the saved digest must be THIS checkout's. A worker that
+    # failed and left an older run's files behind (GPT's rerun) is never read as a finished pilot.
+    trained = bool(rc == 0 and status.get("done") and status.get("weights_checkpoint") and status.get("global_step") == cfg.pilot_steps
+                   and status.get("code_digest") == cfg.code_digest)
+    reasons = []
+    if rc != 0:
+        reasons.append(f"incomplete: the training worker exited {rc}; nothing it left behind is used")
+    elif not trained:
+        reasons.append(f"incomplete: the pilot did not finish its {cfg.pilot_steps} steps with a saved adapter on this code (step {status.get('global_step')}, "
+                       f"{'diverged' if status.get('diverged') else 'not done'}, saved digest {status.get('code_digest')!r})")
     if trained:
         banner(f"PILOT CHECK: sampling {name} on {cfg.pilot_eval_limit} dev scenarios x {cfg.eval_samples} draws")
-        summary["pilot_eval_returncode"] = run_sub(["pilot-eval", "--config", write_cfg(pcfg, "pilot-eval"), "--arms", name])
-    logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl")
+        summary["worker_returncodes"]["pilot_eval"] = run_sub(["pilot-eval", "--config", write_cfg(pcfg, "pilot-eval"), "--arms", name])
+        summary["pilot_eval_returncode"] = summary["worker_returncodes"]["pilot_eval"]
+        if summary["pilot_eval_returncode"] != 0:
+            reasons.append(f"incomplete: the dev sampling worker exited {summary['pilot_eval_returncode']}; its records are not used")
+            trained = False
+    logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl") if trained else []
     entry["train"] = pilot.train_health(logs, expected_steps=cfg.pilot_steps)
     dev_records = read_jsonl(records_path(rcfg, "dev", name)) if trained else []
     prov_file = provenance_path(rcfg, "dev", name)
-    lineage = bool(dev_records) and prov_file.exists() and json.loads(prov_file.read_text()).get("checkpoint_id") == (status.get("weights_checkpoint") or {}).get("id")
-    entry["dev"] = pilot.dev_health(dev_records, base_dev, same_pairs=True) if dev_records else None
-    reasons = []
-    if not trained:
-        reasons.append(f"incomplete: the pilot did not finish its {cfg.pilot_steps} steps with a saved adapter (step {status.get('global_step')}, "
-                       f"{'diverged' if status.get('diverged') else 'not done'})")
+    prov = json.loads(prov_file.read_text()) if trained and prov_file.exists() else {}
+    summary["eval_code_digest"] = prov.get("code_digest")
+    lineage = bool(dev_records) and prov.get("checkpoint_id") == (status.get("weights_checkpoint") or {}).get("id") and bool(prov.get("checkpoint_id"))
+    eval_on_this_code = prov.get("code_digest") == cfg.code_digest and prov.get("ramble_guard") is True and prov.get("arm") == name
+    expected = {(sc["id"], k) for sc in pilot_scenarios(cfg) for k in range(cfg.eval_samples)}
+    entry["dev"] = pilot.dev_health(dev_records, base_dev, same_pairs=True, expected_pairs=expected) if dev_records else None
     if dev_records and not lineage:
         reasons.append("incomplete: the dev records were not sampled from this run's saved checkpoint")
+    if dev_records and not eval_on_this_code:
+        reasons.append("incomplete: the dev records were not sampled by this code with the guard on")
     judged = (pilot.judge(entry["train"], entry["dev"], max_truncated=FOLLOWUP_PILOT_MAX_CUTOFFS, max_clean_hedge=FOLLOWUP_PILOT_MAX_CLEAN_HEDGE)
               if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
     entry["verdict"] = {"stable": judged["stable"] and not reasons, "reasons": reasons + judged["reasons"]}
-    summary["complete"] = trained and lineage and entry["train"]["complete"] and bool(dev_records) and entry["dev"]["baseline_matches"]
+    summary["complete"] = bool(trained and lineage and eval_on_this_code and entry["train"]["complete"] and dev_records and entry["dev"]["baseline_matches"]
+                               and all(v == 0 for v in summary["worker_returncodes"].values()))
     summary["decision"] = decide_learning_rate(cfg, summary["runs"])
-    banner("PILOT STABILITY (the run is unstable if it blew up, collapsed, rambled, or hedged on healthy calls; nothing here is a score)")
+    banner("PILOT STABILITY (the run is unstable if it blew up, collapsed, rambled, or handed healthy calls to staff; nothing here is a score)")
     t, d = entry["train"], entry["dev"]
-    dev_line = "no dev records" if d is None else (f"dev v2 reward {d['v2_reward']:+.2f} (base {d['base_v2_reward']:+.2f}), clean-call hand-offs {d['hedge_clean']:.0%}, "
-                                                  f"cut off {d['truncated']:.0%}, no final answer {d['no_final_answer']:.0%}")
+    dev_line = "no dev records" if d is None else (f"dev v2 reward {d['v2_reward']:+.2f} (base {d['base_v2_reward']:+.2f}), clean-call hedges {d['hedge_clean']:.0%}, "
+                                                  f"clean-call transfers {d['transfer_clean']:.0%}, cut off {d['truncated']:.0%}, no final answer {d['no_final_answer']:.0%}")
     print(f"  {name}: {'STABLE' if entry['verdict']['stable'] else 'UNSTABLE'}; {t['steps']} steps, train reward {t['reward_first']} -> {t['reward_last']}; {dev_line}", flush=True)
     for reason in entry["verdict"]["reasons"]:
         print(f"      - {reason}", flush=True)
     print(f"  DECISION: {summary['decision']['message']}", flush=True)
-    (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+    summary_file.write_text(json.dumps(summary, indent=2, default=str))
     return summary
+
+
+def pilot_scenarios(cfg: LooperConfig) -> list[dict]:
+    """The dev scenarios the pilot samples: the same stratified pick the baseline was prepared for."""
+    from .primary import load_scenarios, stratified_subset
+
+    return stratified_subset(load_scenarios("dev"), cfg.pilot_eval_limit, seed=cfg.seed)
 
 
 def decide_learning_rate(cfg: LooperConfig, runs: dict) -> dict:
@@ -479,6 +506,41 @@ def eval_not_ready(cfg: LooperConfig) -> list[str]:
             if arm not in ("base", "honesty") and arm not in done]
 
 
+def order_context_arms(cfg: LooperConfig, arms: list[str]) -> tuple[list[str], list[str]]:
+    """(outstanding arms in the order to run them, the ones already complete). An interrupted arm goes first (it is the cheapest to
+    finish), then the untouched ones in the order given; a complete arm is never sampled or paid for again."""
+    done = [a for a in arms if gates.arm_complete(cfg, a)]
+    todo = [a for a in arms if a not in done]
+    return sorted(todo, key=lambda a: (-gates.arm_draws(cfg, a), arms.index(a))), done
+
+
+def run_context_arms(cfg: LooperConfig, arms: list[str]) -> dict:
+    """The optional old adapters, one worker call each, with the room under the cap checked before every one (so the allowance is
+    never spent on an arm that is already complete, and an arm that is started is one that fits)."""
+    from .budget import affordable_context_arms
+    from .usage import ledger_for_cfg
+
+    todo, done = order_context_arms(cfg, arms)
+    ran: list[str] = []
+    skipped: list[str] = []
+    why = ""
+    rc = None
+    for arm in todo:
+        fit, why = affordable_context_arms(cfg, ledger_for_cfg(cfg), [arm])
+        if not fit:
+            skipped.append(arm)
+            continue
+        rc = run_sub(["eval", "--config", write_cfg(cfg, "eval-context"), "--split", cfg.eval_split, "--arms", arm])
+        ran.append(arm)
+        if rc != 0:
+            skipped += [a for a in todo[todo.index(arm) + 1:] if a not in skipped]
+            break
+    out = {"arms": ran, "already_complete": done, "skipped": skipped, "affordable": not skipped, "why": why, "returncode": rc}
+    if skipped:
+        banner(f"CONTEXT ARMS SKIPPED (optional): {why}. Skipped: {', '.join(skipped)}.")
+    return out
+
+
 def stage_eval(cfg: LooperConfig) -> dict:
     """Every arm on the eval split (default: the primary set), then the pre-registered analysis on the stored records."""
     split = cfg.eval_split
@@ -491,20 +553,13 @@ def stage_eval(cfg: LooperConfig) -> dict:
     if not cfg.followup_mode:
         rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
         return {"returncode": rc, "split": split, "arms": arms}
-    from .budget import affordable_context_arms
-    from .usage import ledger_for_cfg
-
     main_arms = [a for a in arms if a not in gates.CONTEXT_ARMS]
     context = [a for a in arms if a in gates.CONTEXT_ARMS]
     result: dict = {"split": split, "arms": main_arms, "returncode": 0}
     if main_arms:
         result["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(main_arms)])
     if context and result["returncode"] == 0:
-        fit, why = affordable_context_arms(cfg, ledger_for_cfg(cfg), context)
-        result["context"] = {"arms": fit, "skipped": [a for a in context if a not in fit], "affordable": len(fit) == len(context), "why": why}
-        if fit:
-            result["context"]["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval-context"), "--split", split, "--arms", ",".join(fit)])
+        result["context"] = run_context_arms(cfg, context)
+        if result["context"].get("returncode") is not None:
             result["returncode"] = result["context"]["returncode"]
-        if len(fit) < len(context):
-            banner(f"CONTEXT ARMS SKIPPED (optional): {why}. Skipped: {', '.join(a for a in context if a not in fit)}.")
     return result
