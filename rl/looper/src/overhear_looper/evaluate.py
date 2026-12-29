@@ -21,6 +21,7 @@ from overhear_rl.evaluate import _write_records, provenance_path, records_path, 
 from overhear_rl.rollout import episode_record
 from overhear_rl.rollouts import read_rollouts
 
+from .budget import check_budget
 from .config import LooperConfig
 from .episodes import EpisodeSettings, run_many
 from .primary import load_scenarios, stratified_subset, verify_split_lock
@@ -28,14 +29,17 @@ from .tools import TOOLS
 from .usage import Ledger, Tokens
 
 SCENARIOS_PER_CHUNK = 24  # x eval_samples episodes run at once; records are appended after each chunk
+CHUNK_TOKENS_ESTIMATE = 2_000_000  # what a chunk bills when nothing is known yet (a healthy 96-call chunk is about 0.5M)
 
 
 def sampler_name(cfg: LooperConfig, arm: str) -> tuple[str, str | None]:
     """(the sampler's checkpoint name, the checkpoint id or None) for an arm."""
     if arm in ("base", "honesty"):
         return f"base:{cfg.model_id}", None
-    if arm != "":  # a trained arm (rl_v2, rl_outcome, or a smoke or pilot run): its adapter is named in its status file
+    if arm != "":  # a trained arm (rl_v2, rl_outcome, rl_v3, or a smoke or pilot run): its adapter is named in its status file
         status = ck.read_status(cfg.root_dir / "runs" / arm)
+        if not status.get("weights_checkpoint") and cfg.legacy_root_dir is not None:  # a first-experiment adapter (a context arm)
+            status = ck.read_status(cfg.legacy_root_dir / "runs" / arm)
         weights = status.get("weights_checkpoint")
         if not (status.get("done") and weights):
             raise FileNotFoundError(f"no trained adapter for arm {arm!r} under {cfg.root_dir / 'runs' / arm}; run the train stage for it first")
@@ -46,12 +50,15 @@ def sampler_name(cfg: LooperConfig, arm: str) -> tuple[str, str | None]:
 def provenance(cfg: LooperConfig, arm: str) -> dict:
     """What generated the records. If any of it changes, old records are not comparable and are set aside."""
     name, checkpoint_id = sampler_name(cfg, arm)
-    return {
+    out = {
         "backend": "looper", "arm": arm, "model_id": cfg.model_id, "sampler": name, "checkpoint_id": checkpoint_id,
         "honesty_prompt": arm == "honesty", "temperature": cfg.temperature, "max_new_tokens": cfg.max_turn_tokens,
         "max_episode_tokens": cfg.max_episode_tokens, "enable_thinking": cfg.enable_thinking, "max_tool_calls": cfg.max_tool_calls,
         "code_commit": cfg.code_commit,
     }
+    if cfg.ramble_guard:  # only the follow-up carries this key, so the first experiment's stored records keep matching their provenance
+        out["ramble_guard"] = True
+    return out
 
 
 async def eval_arm(
@@ -86,7 +93,7 @@ async def eval_arm(
 
     existing = read_rollouts(path)
     by_id = {s["id"]: s for s in all_scenarios}
-    existing, changed = rescore_records(existing, by_id)
+    existing, changed = rescore_records(existing, by_id, ramble_guard=cfg.ramble_guard)
     if changed:
         log(f"[overhear] eval {arm}/{split}: {changed} stored records scored differently with the current parser; rewrote them")
         _write_records(path, existing)
@@ -103,11 +110,14 @@ async def eval_arm(
                 SamplerConfig(checkpoint_name=name, max_seq_len=cfg.max_episode_tokens, max_concurrent_sequences=cfg.eval_sampler_concurrency),
                 timeout_s=cfg.start_timeout_s)
         sampler = samplers[name]
-        settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls)
+        settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls,
+                                   ramble_guard=cfg.ramble_guard)
         missing = sum(len(plan[s["id"]]) for s in todo)
         log(f"[overhear] eval arm={arm} split={split}: {len(todo)} scenarios, {missing} samples to run")
         with open(path, "a", encoding="utf-8") as fh:
+            next_chunk_size = CHUNK_TOKENS_ESTIMATE
             for lo in range(0, len(todo), SCENARIOS_PER_CHUNK):
+                check_budget(cfg, ledger, upcoming_tokens=next_chunk_size, what=f"eval {arm} on {split}")
                 t0 = time.time()
                 chunk = todo[lo : lo + SCENARIOS_PER_CHUNK]
                 jobs = [(s, k) for s in chunk for k in plan[s["id"]]]
@@ -119,6 +129,7 @@ async def eval_arm(
                     used.add(ep.usage)
                 fh.flush()
                 ledger.add(f"eval/{split}/{arm}", used)
+                next_chunk_size = max(CHUNK_TOKENS_ESTIMATE // 2, int(1.5 * (used.prompt_tokens + used.generated_tokens)))
                 generated = sum(ep.usage.generated_tokens for ep in eps)
                 log(f"[overhear]   {arm}: {min(lo + SCENARIOS_PER_CHUNK, len(todo))}/{len(todo)} scenarios, "
                     f"{generated / max(time.time() - t0, 1e-9):.0f} generated tok/s")

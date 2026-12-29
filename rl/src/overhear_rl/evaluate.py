@@ -64,8 +64,9 @@ def replay_state(scenario: dict, tool_calls: list[dict]):
     return env.state
 
 
-def rescore_records(records: list[dict], scenarios: dict[str, dict]) -> tuple[list[dict], int]:
-    """Score stored records again with the current parser and reward. Returns (records, how many changed)."""
+def rescore_records(records: list[dict], scenarios: dict[str, dict], ramble_guard: bool = False) -> tuple[list[dict], int]:
+    """Score stored records again with the current parser and reward. Returns (records, how many changed).
+    `ramble_guard` is the follow-up's scorer guard; the first experiment's records are scored without it."""
     from .reward import V2, score_rollout
 
     out, changed = [], 0
@@ -75,7 +76,7 @@ def rescore_records(records: list[dict], scenarios: dict[str, dict]) -> tuple[li
             out.append(r)
             continue
         state = replay_state(sc, r.get("tool_calls", []))
-        new = score_rollout(r["messages"], state, V2, truncated=bool(r.get("truncated"))).asdict()
+        new = score_rollout(r["messages"], state, V2, truncated=bool(r.get("truncated")), ramble_guard=ramble_guard).asdict()
         if new != r["verdict"]:
             changed += 1
             r = {**r, "verdict": new}

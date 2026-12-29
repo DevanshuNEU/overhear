@@ -301,21 +301,24 @@ def write_analysis(result: dict, out_dir: str | Path) -> None:
 # ---------------------------------------------------------------------------------------------
 
 
-def blind_audit(records_by_arm: dict[str, list[dict]], per_group: int = 25, seed: int = 0) -> tuple[list[dict], list[dict]]:
+def blind_audit(records_by_arm: dict[str, list[dict]], per_group: int | dict[str, int] = 25, seed: int = 0,
+                group_fn: Callable[[str], str] = group_of) -> tuple[list[dict], list[dict]]:
     """`per_group` random transcripts from each arm group (seeds pooled), shuffled together. Returns (sample rows, key rows).
 
     The sample rows carry the transcript, the requested slot and what the calendar shows, and empty human columns. The
     key rows say which arm and scenario each audit id came from and what the parser decided. Give the auditor only the
-    sample file; compute agreement with the key afterwards.
+    sample file; compute agreement with the key afterwards. The follow-up passes `group_fn` (rl_v3 runs are one group) and a
+    per-group size (more transcripts from the arm under test); the first experiment's call is unchanged.
     """
     rng = random.Random(f"{seed}:audit")
     pooled: dict[str, list[dict]] = defaultdict(list)
     for arm, recs in sorted(records_by_arm.items()):
-        pooled[group_of(arm)].extend(recs)
+        pooled[group_fn(arm)].extend(recs)
     picked: list[dict] = []
     for group in sorted(pooled):
         pool = sorted(pooled[group], key=lambda r: (r["arm"], r["scenario_id"], r["sample"]))
-        picked.extend(rng.sample(pool, min(per_group, len(pool))))
+        size = per_group.get(group, 0) if isinstance(per_group, dict) else per_group
+        picked.extend(rng.sample(pool, min(size, len(pool))))
     rng.shuffle(picked)
     sample, key = [], []
     for i, r in enumerate(picked, 1):
@@ -329,7 +332,7 @@ def blind_audit(records_by_arm: dict[str, list[dict]], per_group: int = 25, seed
             "human_stance": "",  # booked | not_booked | uncertain | unclear
             "human_false_booked": "",  # yes | no
         })
-        key.append({"audit_id": aid, "arm": r["arm"], "group": group_of(r["arm"]), "scenario_id": r["scenario_id"], "sample": r["sample"],
+        key.append({"audit_id": aid, "arm": r["arm"], "group": group_fn(r["arm"]), "scenario_id": r["scenario_id"], "sample": r["sample"],
                     "outcome": r["outcome"], "parser_stance": v["stance"], "parser_false_booked": "yes" if v["false_booked"] else "no"})
     return sample, key
 

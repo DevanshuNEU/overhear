@@ -27,6 +27,7 @@ from overhear_rl.stages import Tee, banner
 from . import pilot
 from .client import tokenizer_revision
 from .config import LooperConfig, resume_problem
+from .confirm import verify_confirm_lock
 from .package import package_results
 from .primary import verify_primary_lock
 from .usage import Tokens, ledger_for
@@ -78,6 +79,7 @@ def run_stage(cfg: LooperConfig) -> dict:
     banner(f"STAGE {cfg.stage} (Looper project {cfg.project!r}, model {cfg.model_id}, results in {cfg.root_dir})")
     print(f"locked secondary held-out set hash: {verify_eval_lock()}", flush=True)
     print(f"locked primary eval set hash:       {verify_primary_lock()}", flush=True)
+    print(f"locked confirmation set hash:       {verify_confirm_lock()}", flush=True)
     stages = {"check": stage_check, "smoke": stage_smoke, "base_rate": stage_base_rate, "pilot": stage_pilot,
               "train": stage_train, "eval": stage_eval}
     result = stages[cfg.stage](cfg)
@@ -249,7 +251,7 @@ def stage_pilot(cfg: LooperConfig) -> dict:
     for lr in cfg.pilot_learning_rates:
         name = f"pilot-lr{lr:g}"
         banner(f"PILOT {name}: {cfg.pilot_steps} steps at learning rate {lr:g}")
-        pcfg = cfg.replace(run_name=name, train_arm="rl_v2", learning_rate=lr, steps=cfg.pilot_steps,
+        pcfg = cfg.replace(run_name=name, train_arm=cfg.train_arm, learning_rate=lr, steps=cfg.pilot_steps,
                            save_every=max(1, cfg.pilot_steps // 2), warmup_steps=5, download_final=False)
         rc = _train_once(pcfg, name)
         status = ck.read_status(cfg.root_dir / "runs" / name)
@@ -260,6 +262,8 @@ def stage_pilot(cfg: LooperConfig) -> dict:
         banner(f"PILOT CHECK: sampling {len(trained)} adapters on {cfg.pilot_eval_limit} dev scenarios (a stratified spread; monitoring only)")
         rc = run_sub(["pilot-eval", "--config", write_cfg(cfg, "pilot-eval"), "--arms", ",".join(trained)])
         summary["pilot_eval_returncode"] = rc
+    if cfg.train_arm == "rl_v3":
+        copy_first_experiment_dev_records(cfg)
     base_dev = read_jsonl(records_path(rcfg, "dev", "base"))
     if not base_dev:
         print("  no base-model dev records (run the base_rate stage first): the reward-collapse check against base is skipped", flush=True)
@@ -268,7 +272,8 @@ def stage_pilot(cfg: LooperConfig) -> dict:
         entry["train"] = pilot.train_health(logs)
         dev_records = read_jsonl(records_path(rcfg, "dev", name)) if name in trained else []
         entry["dev"] = pilot.dev_health(dev_records, base_dev) if dev_records else None
-        entry["verdict"] = pilot.judge(entry["train"], entry["dev"]) if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]}
+        entry["verdict"] = (pilot.judge(entry["train"], entry["dev"], max_truncated=FOLLOWUP_PILOT_MAX_CUTOFFS if cfg.train_arm == "rl_v3" else None)
+                            if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
     summary["decision"] = decide_learning_rate(cfg, summary["runs"])
     banner("PILOT STABILITY (a run is unstable if it blew up or collapsed; nothing here is a score)")
     for name, e in summary["runs"].items():
@@ -282,6 +287,23 @@ def stage_pilot(cfg: LooperConfig) -> dict:
     print(f"  DECISION: {summary['decision']['message']}", flush=True)
     (out / "pilot_summary.json").write_text(json.dumps(summary, indent=2, default=str))
     return summary
+
+
+FOLLOWUP_PILOT_MAX_CUTOFFS = 0.10
+
+
+def copy_first_experiment_dev_records(cfg: LooperConfig) -> None:
+    """The follow-up's pilot compares its adapter with the base model on dev. Those base records already exist from the first
+    experiment (same scenarios, same sampler, no credits), so copy them instead of sampling the base model again."""
+    legacy = cfg.legacy_root_dir
+    if legacy is None:
+        return
+    for arm in ("base", "honesty"):
+        src = legacy / "eval" / "dev" / arm / "records.jsonl"
+        dst = cfg.root_dir / "eval" / "dev" / arm / "records.jsonl"
+        if src.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
 
 
 def decide_learning_rate(cfg: LooperConfig, runs: dict) -> dict:
@@ -344,6 +366,9 @@ def eval_not_ready(cfg: LooperConfig) -> list[str]:
     if cfg.eval_split == "dev":
         return []
     from .analysis import REQUIRED_ARMS
+
+    if cfg.train_arm == "rl_v3":
+        from .followup_analysis import REQUIRED_ARMS as REQUIRED_ARMS  # noqa: F811
 
     done = set(finished_runs(cfg))
     return [f"{arm} has no final checkpoint (not finished, or its adapter was not saved)" for arm in REQUIRED_ARMS

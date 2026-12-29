@@ -49,9 +49,9 @@ def looper_info(cfg: LooperConfig, tokenizer_sha: str | None = None) -> dict:
 PRIMARY_KEPT_BACK = ("blind_audit_key.csv", "blind_audit_key.new.csv")
 
 
-def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path) -> list[str]:
-    """Add <root>/eval/primary to the zip under <prefix>/eval/primary. Returns the names added."""
-    base = root / "eval" / "primary"
+def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path, split: str = "primary") -> list[str]:
+    """Add <root>/eval/<split> (primary, or the follow-up's confirm) to the zip under <prefix>/eval/<split>. Returns the names added."""
+    base = root / "eval" / split
     if not base.is_dir():
         return []
     have = set(zf.namelist())
@@ -64,7 +64,7 @@ def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path) -> list[st
         else:
             continue
         for src, rel in files:
-            name = f"{prefix}/eval/primary/{rel}"
+            name = f"{prefix}/eval/{split}/{rel}"
             if name not in have:
                 zf.write(src, name)
                 added.append(name)
@@ -76,6 +76,7 @@ def package_results(cfg: LooperConfig, tokenizer_sha: str | None = None) -> Path
     with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as zf:
         prefix = zf.namelist()[0].split("/")[0]
         add_primary_records(zf, prefix, cfg.root_dir)
+        add_primary_records(zf, prefix, cfg.root_dir, "confirm")
         zf.writestr(f"{prefix}/looper.json", json.dumps(looper_info(cfg, tokenizer_sha), indent=2))
         usage = cfg.root_dir / "usage.json"
         if usage.exists():

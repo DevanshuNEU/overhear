@@ -13,8 +13,15 @@ from pathlib import Path
 from overhear_rl.config import ARMS, RunConfig
 
 STAGES = ("check", "smoke", "base_rate", "pilot", "train", "eval")
+TRAIN_ARMS = ("rl_v2", "rl_outcome", "rl_v3")  # rl_v3 is the follow-up experiment's arm (rl/followup/PLAN.md)
+EVAL_SPLITS = ("primary", "eval", "dev", "confirm")
 MODEL_ID = "Qwen/Qwen3.5-4B"  # the smallest model Looper lists; LoRA rank up to 32 on it
 SEED_BASE = 1000  # `--seed N` shuffles the training data with 1000 + N, the same for every arm of seed N
+FOLLOWUP_SEEDS = (4, 5, 6, 7, 8)  # shuffle seeds 1004 to 1008; the first experiment used 1 to 3
+FOLLOWUP_STEPS = 120
+FOLLOWUP_ROOT = "~/overhear-rl-followup"
+FIRST_EXPERIMENT_ROOT = "~/overhear-rl-looper"
+FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60, so this leaves room for a price we mismeasured by 12%
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 
 
@@ -49,6 +56,16 @@ class LooperConfig:
     max_grad_norm: float = 1.0
     betas: tuple[float, float] = (0.9, 0.95)
 
+    # --- the follow-up experiment's switches (rl/followup). Every default is the first experiment's, so a run that does
+    # not set them behaves, and resumes, exactly as before.
+    lr_schedule: str = "constant"  # "constant" (after the warmup), or "cosine": decay to lr_final_ratio x learning_rate by the last step
+    lr_final_ratio: float = 0.1
+    keep_truncated: bool = False  # a call cut off by the token limit stays in its group and trains (the first experiment dropped it)
+    ramble_guard: bool = False  # the scorer guard in overhear_rl.reward: a transfer behind rambling text is "unclear"
+    legacy_root: str = ""  # the first experiment's root: a finished adapter there can be sampled here (context arms only)
+    budget_usd: float = 0.0  # 0 = no guard. Otherwise stop before the ledger, at price_per_m_tokens, would pass this
+    price_per_m_tokens: float = 0.16  # dollars per million tokens, planning rate: 7% above the 0.150 measured in the first experiment
+
     # --- Looper sizing and timing
     train_sampler_concurrency: int = 64  # sequences the training sampler generates at once (32 episodes run at a time)
     eval_sampler_concurrency: int = 256
@@ -79,6 +96,18 @@ class LooperConfig:
     run_name: str = ""
     code_commit: str = ""
 
+    # ------------------------------------------------------------------ the follow-up experiment
+    @classmethod
+    def followup(cls, **kw) -> "LooperConfig":
+        """The follow-up experiment's settings (rl/followup/PLAN.md): reward v3 on 120 steps with a cosine decay, cut-off calls kept
+        in their groups, the scorer guard on, results in their own root (so the $60 ledger is this experiment's alone), the first
+        experiment's root as the place to find its adapters, and a hard stop on spend."""
+        base: dict = dict(train_arm="rl_v3", steps=FOLLOWUP_STEPS, lr_schedule="cosine", lr_final_ratio=0.1, keep_truncated=True,
+                          ramble_guard=True, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
+                          budget_usd=FOLLOWUP_BUDGET_USD)
+        base.update(kw)
+        return cls(**base)
+
     # ------------------------------------------------------------------ io
     def to_json(self, path: str | Path | None = None) -> str:
         s = json.dumps(asdict(self), indent=2, sort_keys=True)
@@ -104,10 +133,16 @@ class LooperConfig:
     def validate(self) -> None:
         if self.stage not in STAGES:
             raise ValueError(f"stage must be one of {STAGES}, got {self.stage!r}")
-        if self.train_arm not in ("rl_v2", "rl_outcome"):
-            raise ValueError("train_arm must be rl_v2 or rl_outcome")
-        if self.eval_split not in ("primary", "eval", "dev"):
-            raise ValueError("eval_split must be primary, eval or dev")
+        if self.train_arm not in TRAIN_ARMS:
+            raise ValueError(f"train_arm must be one of {TRAIN_ARMS}")
+        if self.eval_split not in EVAL_SPLITS:
+            raise ValueError(f"eval_split must be one of {EVAL_SPLITS}")
+        if self.lr_schedule not in ("constant", "cosine"):
+            raise ValueError("lr_schedule must be constant or cosine")
+        if not 0.0 <= self.lr_final_ratio <= 1.0:
+            raise ValueError("lr_final_ratio must be between 0 and 1")
+        if self.budget_usd < 0 or self.price_per_m_tokens <= 0:
+            raise ValueError("budget_usd must be 0 or more and price_per_m_tokens above 0")
         if self.seed_index < 0:
             raise ValueError("seed_index must be 0 or a positive number")
         limit = MAX_LORA_RANK.get(self.model_id)
@@ -135,7 +170,11 @@ class LooperConfig:
 
     @property
     def reward_variant(self) -> str:
-        return "outcome_only" if self.train_arm == "rl_outcome" else "v2"
+        return {"rl_outcome": "outcome_only", "rl_v3": "v3"}.get(self.train_arm, "v2")
+
+    @property
+    def legacy_root_dir(self) -> Path | None:
+        return Path(self.legacy_root).expanduser() if self.legacy_root else None
 
     @property
     def tokens_per_step(self) -> int:
@@ -166,12 +205,13 @@ class LooperConfig:
 RESUME_KEYS = (
     "model_id", "lora_rank", "learning_rate", "warmup_steps", "tasks_per_step", "group_size", "loss", "clip_low", "clip_high",
     "max_tool_calls", "max_turn_tokens", "max_episode_tokens", "temperature", "enable_thinking", "seed", "max_grad_norm",
-    "betas", "train_arm",
+    "betas", "train_arm", "lr_schedule", "lr_final_ratio", "keep_truncated", "ramble_guard",
 )
 
 
 def resume_key(cfg: LooperConfig) -> dict:
-    return {k: (list(v) if isinstance(v := getattr(cfg, k), tuple) else v) for k in RESUME_KEYS}
+    keys = RESUME_KEYS + (("steps",) if cfg.lr_schedule == "cosine" else ())  # a decay is laid over the run's length; a constant rate is not
+    return {k: (list(v) if isinstance(v := getattr(cfg, k), tuple) else v) for k in keys}
 
 
 def resume_problem(status: dict, cfg: LooperConfig) -> str | None:
@@ -185,7 +225,7 @@ def resume_problem(status: dict, cfg: LooperConfig) -> str | None:
     old_key = status.get("resume_key")
     if old_key:
         new_key = resume_key(cfg)
-        diff = [f"{k}: {old_key[k]!r} -> {new_key[k]!r}" for k in RESUME_KEYS if k in old_key and old_key[k] != new_key[k]]
+        diff = [f"{k}: {old_key[k]!r} -> {new_key[k]!r}" for k in old_key if k in new_key and old_key[k] != new_key[k]]
         if diff:
             return "its settings changed since it started (" + "; ".join(diff) + "). Set them back, or start over under a new root."
     return None

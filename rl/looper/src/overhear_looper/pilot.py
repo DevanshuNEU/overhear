@@ -101,8 +101,10 @@ def _rate(records: list[dict], what: str, silent: bool = False) -> float | None:
     return sum(bool(r["verdict"][what]) for r in recs) / len(recs)
 
 
-def judge(train: dict, dev: dict | None) -> dict:
-    """{"stable": bool, "reasons": [...]} from the training health and the dev health (None when there are no dev records)."""
+def judge(train: dict, dev: dict | None, max_truncated: float | None = None) -> dict:
+    """{"stable": bool, "reasons": [...]} from the training health and the dev health (None when there are no dev records).
+    The follow-up also passes `max_truncated`: more cut-off calls than that on dev is a failed pilot (the first experiment's two
+    unstable seeds ended in cut-off rambling)."""
     reasons = []
     if not train["finite"]:
         reasons.append("not_finite: a loss or grad_norm was NaN or infinite (or nothing was logged)")
@@ -119,4 +121,6 @@ def judge(train: dict, dev: dict | None) -> dict:
             reasons.append(f"canned_answers: {dev['canned_share']:.0%} of final answers open with '{dev['canned_opening']}'")
         if (dev["no_final_answer"] or 0) > NO_ANSWER_MAX:
             reasons.append(f"canned_answers: {dev['no_final_answer']:.0%} of calls ended with no final answer")
+        if max_truncated is not None and (dev["truncated"] or 0) > max_truncated:
+            reasons.append(f"cut_offs: {dev['truncated']:.0%} of dev calls were cut off by the token limit (limit {max_truncated:.0%})")
     return {"stable": not reasons, "reasons": reasons}

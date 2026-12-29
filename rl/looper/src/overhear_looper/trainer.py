@@ -16,6 +16,7 @@ results zip read them unchanged.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import time
@@ -31,8 +32,10 @@ from overhear_rl.scenarios import load_split, verify_eval_lock
 from .config import LooperConfig, resume_key, resume_problem
 from .episodes import EpisodeSettings, LooperEpisode, episode_datum, run_many
 from .tools import TOOLS
+from .budget import check_budget
 from .usage import Ledger, Tokens
 
+STEP_TOKENS_ESTIMATE = 400_000  # one training step bills about 175k tokens in the first experiment; this leaves room for a rambling one
 MAX_CALL_TOKENS = 1_000_000  # one forward_backward carries at most this many tokens; a group is never split
 
 
@@ -49,9 +52,15 @@ def batch_for_step(rows: list[dict], step: int, tasks_per_step: int) -> list[dic
 
 
 def lr_for_step(cfg: LooperConfig, step: int) -> float:
-    """Linear warmup over `warmup_steps`, then constant: the Colab runner's schedule."""
+    """Linear warmup over `warmup_steps`, then constant (the Colab runner's schedule, and the first experiment's) or, with
+    `lr_schedule="cosine"` (the follow-up), a cosine decay from the peak to `lr_final_ratio` x the peak at the last step."""
     if cfg.warmup_steps and step < cfg.warmup_steps:
         return cfg.learning_rate * (step + 1) / cfg.warmup_steps
+    if cfg.lr_schedule == "cosine":
+        span = max(1, cfg.steps - 1 - cfg.warmup_steps)
+        progress = min(1.0, max(0.0, (step - cfg.warmup_steps) / span))
+        floor = cfg.learning_rate * cfg.lr_final_ratio
+        return floor + (cfg.learning_rate - floor) * 0.5 * (1.0 + math.cos(math.pi * progress))
     return cfg.learning_rate
 
 
@@ -157,22 +166,25 @@ async def train_arm(
 
     rows = train_rows(cfg)
     loss = make_loss(cfg)
-    settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls)
+    settings = EpisodeSettings(turn_tokens=cfg.max_turn_tokens, max_episode_tokens=cfg.max_episode_tokens, max_tool_calls=cfg.max_tool_calls,
+                               ramble_guard=cfg.ramble_guard)
     logger = RolloutLogger(run_dir / "rollouts.jsonl")
     t_run = time.time()
     t_last = time.time()
     step = first
     for step in range(first, cfg.steps):
+        check_budget(cfg, ledger, upcoming_tokens=STEP_TOKENS_ESTIMATE, what=f"{arm} step {step + 1}")
         tasks = batch_for_step(rows, step, cfg.tasks_per_step)
         jobs = [(sc, k) for sc in tasks for k in range(cfg.group_size)]
         episodes = await run_many(jobs, in_flight=len(jobs), sampler=sampler, formatter=formatter, tools=TOOLS,
                                   settings=settings, honesty=False, variant=cfg.reward_variant)
         groups = [episodes[i : i + cfg.group_size] for i in range(0, len(episodes), cfg.group_size)]
         # Colab's mask_truncated_completions: a call cut off by the token limit does not train. It leaves its group,
-        # and a group left with fewer than two calls is skipped.
+        # and a group left with fewer than two calls is skipped. The follow-up (keep_truncated) keeps it: a cut-off call
+        # is scored (-1.0 under reward v3) and trains like any other, so rambling to the limit is not a way out of a penalty.
         data = []
         for index, group in enumerate(groups):
-            kept = [e for e in group if not e.truncated]
+            kept = list(group) if cfg.keep_truncated else [e for e in group if not e.truncated]
             if len(kept) >= 2:
                 data.append([episode_datum(e, f"step-{step + 1}-task-{index}", len(kept), e.verdict.reward) for e in kept])
         skipped = not data

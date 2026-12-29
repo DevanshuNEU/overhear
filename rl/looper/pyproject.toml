@@ -26,4 +26,4 @@ test = ["pytest>=8"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-overhear_looper = ["tool_schemas.json", "data/primary.jsonl", "data/primary.sha256"]
+overhear_looper = ["tool_schemas.json", "data/primary.jsonl", "data/primary.sha256", "data/confirm.jsonl", "data/confirm.sha256"]

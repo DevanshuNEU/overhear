@@ -19,20 +19,25 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run one stage")
     run.add_argument("stage", choices=STAGES)
-    run.add_argument("--arm", choices=("rl_v2", "rl_outcome"), help="which arm the train stage trains (default rl_v2)")
+    run.add_argument("--followup", action="store_true",
+                     help="the follow-up experiment (rl/followup/PLAN.md): reward v3, 120 steps with a cosine decay, cut-off calls kept, "
+                          "the confirmation set, its own results root and a hard budget. Seeds 4 to 8.")
+    run.add_argument("--budget-usd", type=float, help="stop before the ledger would pass this many dollars (the follow-up sets 57)")
+    run.add_argument("--arm", choices=("rl_v2", "rl_outcome", "rl_v3"), help="which arm the train stage trains (default rl_v2, or rl_v3 with --followup)")
     run.add_argument("--steps", type=int)
     run.add_argument("--lr", type=float)
     run.add_argument("--eval-samples", type=int)
     run.add_argument("--eval-limit", type=int, help="run only this many scenarios (a spread across outcomes), for a cheap trial")
     run.add_argument("--eval-arms", help="comma separated run names, e.g. base,honesty,rl_v2-s1 (default for eval: base, honesty and every finished seeded run)")
     run.add_argument("--seed", type=int, help="1, 2, 3: the data-shuffle seed index; the run is named <arm>-s<N>, and every arm of seed N sees the same data order")
-    run.add_argument("--eval-split", choices=("primary", "eval", "dev"), help="what the eval stage runs (default primary)")
+    run.add_argument("--eval-split", choices=("primary", "eval", "dev", "confirm"), help="what the eval stage runs (default primary, or confirm with --followup)")
     run.add_argument("--root", help="where results go (default ~/overhear-rl-looper)")
     run.add_argument("--project", help="the Looper project (default: $LOOPER_PROJECT, else overhear-rl)")
     an = sub.add_parser("analyze", help="the pre-registered analysis of stored eval records (free: no key, no network)")
     an.add_argument("--root", default="~/overhear-rl-looper")
     an.add_argument("--split", default="primary")
     an.add_argument("--resamples", type=int, default=4000)
+    an.add_argument("--followup", action="store_true", help="the follow-up's analysis of the confirmation set (reads --root, default ~/overhear-rl-followup)")
     for name in ("check", "train", "smoke-generate", "eval", "pilot-eval"):
         p = sub.add_parser(name)
         p.add_argument("--config", required=True)
@@ -63,9 +68,18 @@ def stage_exit_code(stage: str, result) -> int:
     return 0
 
 
+FOLLOWUP_PILOT_STEPS = 40  # one short run at the plan's learning rate, on dev only, to prove the new training code on the real service
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.cmd == "analyze":  # offline: no key, no Looper SDK
+        if args.followup:
+            from .config import FOLLOWUP_ROOT
+            from .followup_analysis import run_followup_analysis
+
+            root = FOLLOWUP_ROOT if args.root == "~/overhear-rl-looper" else args.root
+            return 0 if run_followup_analysis(root, resamples=args.resamples) else 1
         from .analysis import run_analysis
 
         return 0 if run_analysis(args.root, args.split, resamples=args.resamples) else 1
@@ -81,9 +95,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     try:
         if args.cmd == "run":
-            cfg = LooperConfig(stage=args.stage, project=auth.project_name(), code_commit=git_commit())
+            make = LooperConfig.followup if args.followup else LooperConfig
+            cfg = make(stage=args.stage, project=auth.project_name(), code_commit=git_commit())
+            if args.followup and args.stage == "pilot":
+                cfg = cfg.replace(pilot_steps=FOLLOWUP_PILOT_STEPS, pilot_learning_rates=[cfg.learning_rate])
             overrides = {
-                "train_arm": args.arm, "steps": args.steps, "learning_rate": args.lr, "eval_samples": args.eval_samples,
+                "budget_usd": args.budget_usd, "train_arm": args.arm, "steps": args.steps, "learning_rate": args.lr, "eval_samples": args.eval_samples,
                 "eval_limit": args.eval_limit, "root": args.root, "project": args.project,
                 "eval_arms": args.eval_arms.split(",") if args.eval_arms else None, "eval_split": args.eval_split,
             }

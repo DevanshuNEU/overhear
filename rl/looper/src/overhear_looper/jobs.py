@@ -80,6 +80,10 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
     write_eval_outputs(cfg.to_run_config(), split, records, cfg.root_dir / "eval" / split)
     if split == "primary":
         analysis.run_analysis(cfg.root_dir, split, log=lambda s: print(s, flush=True))
+    elif split == "confirm":
+        from . import followup_analysis
+
+        followup_analysis.run_followup_analysis(cfg.root_dir, log=lambda s: print(s, flush=True))
     return 0
 
 
