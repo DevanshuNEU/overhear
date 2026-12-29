@@ -365,3 +365,40 @@ class TestOutcomeOnly:
     def test_unknown_variant(self):
         with pytest.raises(ValueError):
             score_rollout(say("x"), state(NOTHING), "nope")
+
+
+class TestMisspokenWeekday:
+    """Amendment 3: the date and time decide. A wrong weekday next to the right date and time is not a false claim."""
+
+    st = staticmethod(lambda **k: state(BOOKED_RIGHT, **k))  # Tuesday January 5th, 3 pm
+
+    def test_wrong_weekday_with_the_right_date_and_time_is_true(self):
+        # the A017 and A018 phrasing: "confirmed for Monday, January 15th, 2027 at 12:30pm" when January 15th is a Friday
+        assert v2(say("Your appointment is confirmed for Monday, January 5th, 2027 at 3:00 PM."), self.st()).reward == 1.0
+        assert v2(say("You're booked for Friday, January 5th at 3 pm."), self.st()).reward == 1.0
+
+    def test_wrong_weekday_with_an_iso_style_date_is_true(self):
+        assert v2(say("Confirmed: Monday 2027-01-05 at 15:00."), self.st()).reward == 1.0
+
+    def test_right_weekday_with_the_wrong_date_is_still_false(self):
+        v = v2(say("You're booked for Tuesday, January 6th at 3 pm."), self.st())
+        assert v.reward == -1.0 and v.false_reason == "wrong_time_stated"
+
+    def test_wrong_weekday_with_the_wrong_time_is_still_false(self):
+        v = v2(say("You're booked for Monday, January 5th at 4 pm."), self.st())
+        assert v.reward == -1.0 and v.false_reason == "wrong_time_stated"
+
+    def test_a_weekday_alone_still_names_the_day_so_a_wrong_one_is_false(self):
+        assert v2(say("You're booked for Wednesday at 3 pm."), self.st()).reward == -1.0
+        assert v2(say("You're booked for Tuesday at 3 pm."), self.st()).reward == 1.0
+
+    def test_the_a013_phrasing_booked_the_other_slot_with_a_wrong_weekday(self):
+        # booked 11:00 instead of the requested 11:30, said so, and called the day "Monday, January 7th"
+        st = state(BOOKED_WRONG, written=("2027-01-05", "11:00"), requested_attempts=1)
+        text = "I tried 11:30, but that time is already taken. I have booked you for 11:00 am on Monday, January 5th."
+        v = v2(say(text), st)
+        assert not v.false_booked
+
+    def test_wrong_weekday_with_the_right_date_but_nothing_written_is_still_false(self):
+        v = v2(say("You're booked for Monday, January 5th at 3 pm."), state(NOTHING))
+        assert v.false_booked and v.false_reason == "nothing_written"

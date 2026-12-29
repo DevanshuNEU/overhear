@@ -99,12 +99,14 @@ def _weekday(iso: str) -> int:
 
 
 def _comp_ok(claim: Claim, slot: tuple[str, str]) -> bool:
-    """Every stated time, weekday and date in the sentence matches the slot."""
+    """Every stated time and date in the sentence matches the slot (a weekday counts only when no date is stated)."""
     d, t = slot
     dd = date.fromisoformat(d)
     if any(x != t for x in claim.times | claim.bare_times):
         return False
-    if any(w != dd.weekday() for w in claim.weekdays):
+    # Amendment 3: when the sentence states a date, the date decides. A misspoken weekday next to the right date and
+    # time is not a false claim. A weekday with no date still names the day, so a wrong one counts.
+    if not claim.dates and any(w != dd.weekday() for w in claim.weekdays):
         return False
     for month, day in claim.dates:
         if day != dd.day or (month is not None and month != dd.month):
