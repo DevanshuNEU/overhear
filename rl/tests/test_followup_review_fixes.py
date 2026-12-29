@@ -162,8 +162,9 @@ def test_reservations_are_upper_bounds_and_failed_work_stays_counted_until_the_o
     ledger2 = ledger_for_cfg(fresh)
     rid = budget.reserve(fresh, ledger2, "train/z", 400_000, "step")
     assert budget.spent_usd(ledger2, 1.0) == pytest.approx(0.4) and ledger2.total().generated_tokens == 0
-    with pytest.raises(budget.BudgetStop):
-        budget.reserve(fresh, ledger2, "train/z", 700_000, "step 2")  # the open reservation counts
+    assert budget.spent_usd(ledger2, 1.0) == pytest.approx(0.4)  # the open reservation counts as spent
+    with pytest.raises(SystemExit, match="did not finish"):
+        budget.reserve(fresh, ledger2, "train/z", 100_000, "step 2")  # and a second step may not start on top of it
     budget.settle(ledger2, rid, "train/z", Tokens(generated_tokens=100_000))
     assert budget.spent_usd(ledger2, 1.0) == pytest.approx(0.1) and not ledger2.reservations
 
@@ -636,3 +637,99 @@ def test_the_followup_documents_have_no_dashes_the_author_avoids():
     for name in ("PLAN.md", "PREREGISTRATION.md", "LABELS.md"):
         text = (folder / name).read_text(encoding="utf-8")
         assert "\u2013" not in text and "\u2014" not in text, name
+
+
+# ------------------------------------------------------------------ Grok's re-check (PR 181 at 0ee32f4)
+
+
+def test_a_retry_after_a_failed_billed_step_is_refused_until_the_owner_reconciles(tmp_path):
+    cfg = fu(tmp_path, steps=6, save_every=2)
+    service = FakeService(mixed_policy())
+    service.fail_forward_at = 2
+    with pytest.raises(RuntimeError):
+        train_run(seed_cfg(cfg, 4), service)
+    ledger = ledger_for_cfg(cfg)
+    assert len(ledger.reservations) == 1
+    service2 = FakeService(mixed_policy())
+    with pytest.raises(SystemExit, match="reconcile"):
+        train_run(seed_cfg(cfg, 4), service2)  # same command again: refused before any request
+    assert len(ledger_for_cfg(cfg).reservations) == 1  # nothing was added or settled by the refused retry
+    ledger.reconcile(0.0, cfg.price_per_m_tokens, "portal shows the dead step did not bill")
+    status = train_run(seed_cfg(cfg, 4), FakeService(mixed_policy()))  # after reconcile it resumes
+    assert status["done"] and status["global_step"] == cfg.steps and not ledger_for_cfg(cfg).reservations
+
+
+def test_a_step_that_never_reached_looper_is_released_but_one_that_may_have_is_kept(tmp_path, monkeypatch):
+    cfg = fu(tmp_path, steps=4, save_every=2)
+
+    async def never_sends(jobs, **kw):
+        raise RuntimeError("prompt formatting failed before any request")
+
+    monkeypatch.setattr(trainer, "run_many", never_sends)
+    with pytest.raises(RuntimeError, match="before any request"):
+        train_run(seed_cfg(cfg, 4), FakeService(mixed_policy()))
+    ledger = ledger_for_cfg(cfg)
+    assert not ledger.reservations and ledger.total().generated_tokens == 0  # provably unbilled: released
+
+    real = trainer.run_many
+
+    async def sends_then_dies(jobs, *, sampler, **kw):
+        sampler.calls += 1  # a request was attempted through the counting sampler
+        raise RuntimeError("connection dropped after a request left")
+
+    monkeypatch.setattr(trainer, "run_many", sends_then_dies)
+    with pytest.raises(RuntimeError, match="connection dropped"):
+        train_run(seed_cfg(cfg, 4), FakeService(mixed_policy()))
+    assert len(ledger_for_cfg(cfg).reservations) == 1  # unknown: the worst case stays counted until reconcile
+    monkeypatch.setattr(trainer, "run_many", real)
+
+
+def test_eval_arm_itself_refuses_the_confirmation_set_before_the_five_runs_exist(tmp_path):
+    cfg = fu(tmp_path, stage="eval", eval_split="confirm")
+
+    class Boom(FakeService):
+        async def create_sampling_client(self, *a, **k):
+            raise AssertionError("SAMPLER STARTED")
+
+    with pytest.raises(SystemExit, match="not finished|not opened"):
+        asyncio.run(eval_arm(cfg, Boom(mixed_policy()), FMT, ledger_for_cfg(cfg), "base", "confirm", log=lambda s: None))
+
+
+def _manifest_and_provenance(root, arm, digest_in_prov):
+    d = root / "eval" / "confirm"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manifest.json").write_text(json.dumps({"code_digest": "dig1", "runs": [{"run": arm, "weights": {"id": "ck1"}}]}))
+    prov = {"backend": "looper", "arm": arm, "ramble_guard": True, "checkpoint_id": "ck1"}
+    if digest_in_prov is not ...:
+        prov["code_digest"] = digest_in_prov
+    (d / arm).mkdir(parents=True, exist_ok=True)
+    (d / arm / "provenance.json").write_text(json.dumps(prov))
+
+
+@pytest.mark.parametrize("digest", [None, "", "other", ...])
+def test_a_missing_or_wrong_code_digest_in_provenance_fails_verification(tmp_path, digest):
+    rows = confirm.load_confirm()[:4]
+    recs = real_records(rows, policy_honest_readback, "rl_v3-s4", True)
+    root = tmp_path / "root"
+    _manifest_and_provenance(root, "rl_v3-s4", digest)
+    assert any("code digest" in p for p in FA.verify_records(root, {"rl_v3-s4": recs}))
+    _manifest_and_provenance(root, "rl_v3-s4", "dig1")
+    assert not any("code digest" in p for p in FA.verify_records(root, {"rl_v3-s4": recs}))
+
+
+def test_context_arms_run_as_far_as_the_room_goes_not_all_or_nothing(tmp_path):
+    cfg = fu(tmp_path)
+    ledger = ledger_for_cfg(cfg)
+    ledger.add("x", Tokens(prompt_tokens=int(48.5 / 0.16 * 1e6)))  # the contingency-heavy main run: $48.5 spent, $8.5 left
+    fit, why = budget.affordable_context_arms(cfg, ledger, ["rl_v2-s1", "rl_v2-s2", "rl_v2-s3"])
+    assert fit == ["rl_v2-s1", "rl_v2-s2"] and "2 of 3" in why
+    ledger.add("y", Tokens(prompt_tokens=int(7.5 / 0.16 * 1e6)))
+    assert budget.affordable_context_arms(cfg, ledger, ["rl_v2-s1"])[0] == []
+
+
+def test_a_state_with_no_caller_name_is_never_a_checked_read_back():
+    from overhear_rl.env import EpisodeState
+    from overhear_rl.reward import read_back_kind
+
+    st = EpisodeState(truth="nothing", requested=[], written=[], read_back_after_book=True)
+    assert read_back_kind(st) == "none"

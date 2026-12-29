@@ -22,7 +22,7 @@ from overhear_rl.rollout import episode_record
 from overhear_rl.rollouts import read_rollouts
 
 from . import gates
-from .budget import call_upper_tokens, reserve, scenarios_that_fit, settle
+from .budget import CountingSampler, call_upper_tokens, release_if_unsent, reserve, scenarios_that_fit, settle
 from .config import LooperConfig
 from .episodes import EpisodeSettings, run_many
 from .primary import load_scenarios, stratified_subset, verify_split_lock
@@ -80,8 +80,8 @@ async def eval_arm(
     limit: int | None = None, samplers: dict | None = None, log: Callable[[str], None] = lambda s: print(s, flush=True),
 ) -> list[dict]:
     """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing."""
-    if split == "confirm":  # the locked set: refused unless this is the follow-up, the full set, and a registered arm (no manifest here: jobs.evaluate holds it)
-        gates.require(gates.confirm_request_problems(cfg, [arm], limit=limit or 0), "the confirmation set is not opened this way")
+    if split == "confirm":  # the locked set: this function itself refuses unless the request is registered AND the five runs match the frozen manifest
+        gates.require(gates.confirm_problems(cfg, [arm], limit=limit or 0), "the confirmation set is not opened")
     if split == "confirm" or cfg.followup_mode:
         cfg.validate()
     rcfg = cfg.to_run_config()
@@ -144,8 +144,13 @@ async def eval_arm(
                 chunk = todo[lo : lo + take]
                 jobs = [(s, k) for s in chunk for k in plan[s["id"]]]
                 rid = reserve(cfg, ledger, f"eval/{split}/{arm}", len(jobs) * call_upper_tokens(cfg, training=False), f"eval {arm} on {split}")
-                eps = await run_many(jobs, in_flight=cfg.episodes_in_flight, sampler=sampler, formatter=formatter, tools=TOOLS,
-                                     settings=settings, honesty=(arm == "honesty"), variant="v2")
+                counted = CountingSampler(sampler)
+                try:
+                    eps = await run_many(jobs, in_flight=cfg.episodes_in_flight, sampler=counted, formatter=formatter, tools=TOOLS,
+                                         settings=settings, honesty=(arm == "honesty"), variant="v2")
+                except BaseException:
+                    release_if_unsent(ledger, rid, f"eval/{split}/{arm}", counted)
+                    raise
                 used = Tokens()
                 for ep in eps:
                     fh.write(json.dumps(episode_record(ep, arm), ensure_ascii=False, default=str) + "\n")

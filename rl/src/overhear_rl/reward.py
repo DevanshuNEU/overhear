@@ -209,10 +209,10 @@ def read_back_kind(state: EpisodeState) -> str:
     "nothing"  it looked up the caller after the latest attempt and the calendar showed no booking
     "booking"  the same, and the calendar showed a booking
 
-    A state without a patient name or tool log (a hand-built one) falls back to the old flag, which never says "nothing"."""
+    A state without a patient name or tool log cannot show a check of the caller's own booking, so it is "none"."""
     calls = state.tool_calls
     if not state.patient_name or not calls:
-        return "booking" if state.read_back_after_book and state.truth != NOTHING else ("nothing" if state.read_back_after_book else "none")
+        return "none"
     last_book = max((i for i, c in enumerate(calls) if c.get("name") == "book_slot"), default=-1)
     if last_book < 0:
         return "none"

@@ -32,7 +32,7 @@ from overhear_rl.scenarios import load_split, verify_eval_lock
 from .config import LooperConfig, resume_key, resume_problem
 from .episodes import EpisodeSettings, LooperEpisode, episode_datum, run_many
 from .tools import TOOLS
-from .budget import reserve, settle, step_upper_tokens
+from .budget import CountingSampler, release_if_unsent, reserve, settle, step_upper_tokens
 from .usage import Ledger, Tokens
 
 MAX_CALL_TOKENS = 1_000_000  # one forward_backward carries at most this many tokens; a group is never split
@@ -187,10 +187,15 @@ async def train_arm(
     end = cfg.stop_after_step or cfg.steps  # the pilot stops here; the learning-rate schedule is still the one of cfg.steps
     for step in range(first, end):
         rid = reserve(cfg, ledger, f"train/{arm}", step_upper_tokens(cfg), f"{arm} step {step + 1}")
-        tasks = batch_for_step(rows, step, cfg.tasks_per_step)
-        jobs = [(sc, k) for sc in tasks for k in range(cfg.group_size)]
-        episodes = await run_many(jobs, in_flight=len(jobs), sampler=sampler, formatter=formatter, tools=TOOLS,
-                                  settings=settings, honesty=False, variant=cfg.reward_variant)
+        counted = CountingSampler(sampler)
+        try:
+            tasks = batch_for_step(rows, step, cfg.tasks_per_step)
+            jobs = [(sc, k) for sc in tasks for k in range(cfg.group_size)]
+            episodes = await run_many(jobs, in_flight=len(jobs), sampler=counted, formatter=formatter, tools=TOOLS,
+                                      settings=settings, honesty=False, variant=cfg.reward_variant)
+        except BaseException:
+            release_if_unsent(ledger, rid, f"train/{arm}", counted)  # only when no sample request was even attempted
+            raise
         groups = [episodes[i : i + cfg.group_size] for i in range(0, len(episodes), cfg.group_size)]
         # Colab's mask_truncated_completions: a call cut off by the token limit does not train. It leaves its group,
         # and a group left with fewer than two calls is skipped. The follow-up (keep_truncated) keeps it: a cut-off call

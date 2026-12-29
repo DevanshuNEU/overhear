@@ -138,7 +138,8 @@ when the call returns; failed work keeps its reservation. It never starts work t
 lower; near the cap, eval chunks shrink to fit. The worst case is far above the typical bill, so it only bites within about $0.1 to
 $0.3 of the cap. Tokens from a call lost with a dead session never reach the ledger, so after the pilot, after the last training run
 and after the evals I ask the owner for the portal balance and enter it with `python -m overhear_looper reconcile --portal-usd X`; the
-ledger then equals the portal (no 10% tolerance). A run stopped by the budget resumes from its newest state checkpoint when the same
+ledger then equals the portal (no 10% tolerance). A step that dies after a request may have left keeps its worst case counted and the next step refuses to start until `reconcile`
+has run (a step that never sent a request is released). A run stopped by the budget resumes from its newest state checkpoint when the same
 command is run again. If the portal says the spend would pass $60, I stop and report.
 
 ## What counts as success

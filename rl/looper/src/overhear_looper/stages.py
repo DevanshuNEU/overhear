@@ -491,7 +491,7 @@ def stage_eval(cfg: LooperConfig) -> dict:
     if not cfg.followup_mode:
         rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
         return {"returncode": rc, "split": split, "arms": arms}
-    from .budget import context_affordable
+    from .budget import affordable_context_arms
     from .usage import ledger_for_cfg
 
     main_arms = [a for a in arms if a not in gates.CONTEXT_ARMS]
@@ -500,11 +500,11 @@ def stage_eval(cfg: LooperConfig) -> dict:
     if main_arms:
         result["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(main_arms)])
     if context and result["returncode"] == 0:
-        ok, why = context_affordable(cfg, ledger_for_cfg(cfg), len(context))
-        result["context"] = {"arms": context, "affordable": ok, "why": why}
-        if ok:
-            result["context"]["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval-context"), "--split", split, "--arms", ",".join(context)])
+        fit, why = affordable_context_arms(cfg, ledger_for_cfg(cfg), context)
+        result["context"] = {"arms": fit, "skipped": [a for a in context if a not in fit], "affordable": len(fit) == len(context), "why": why}
+        if fit:
+            result["context"]["returncode"] = run_sub(["eval", "--config", write_cfg(cfg, "eval-context"), "--split", split, "--arms", ",".join(fit)])
             result["returncode"] = result["context"]["returncode"]
-        else:
-            banner(f"CONTEXT ARMS SKIPPED (optional): {why}. Nothing was started.")
+        if len(fit) < len(context):
+            banner(f"CONTEXT ARMS SKIPPED (optional): {why}. Skipped: {', '.join(a for a in context if a not in fit)}.")
     return result

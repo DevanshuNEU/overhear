@@ -198,6 +198,12 @@ These are in code, with tests, so a slip cannot spend credit or open the set ear
 - **Confirmation set locked behind the manifest.** The confirmation set can be sampled only in follow-up mode, only by the gated
   stage, and only when the five rl_v3 runs are finished at step 120 with the same clean code commit, the same settings (seed
   aside) and checkpoint ids that resolve on the service. The first such look writes `manifest.json`; every later look must equal it.
+- **The sampling function holds the gate too.** `eval_arm` itself checks the confirmation request and the frozen manifest, so no
+  caller can open the set without the five finished runs. The analysis requires each arm's provenance code digest to equal the
+  manifest's (a missing digest fails).
+- **A failed billed step stops the retry.** If a training step or eval chunk dies after a request may have left, its worst-case
+  reservation stays counted and the next step refuses to start until the owner runs `reconcile`. A step that never attempted a
+  request is released with zero tokens.
 - **Namespaced checkpoints.** Follow-up adapters are named `overhear-fu-rl_v3-sN-final` so they cannot be confused with the first
   experiment's; before sampling, the name is resolved to the id the training run recorded.
 - **Divergence is terminal.** A non-finite loss or gradient marks the run diverged; it is never resumed.
@@ -215,7 +221,8 @@ These are in code, with tests, so a slip cannot spend credit or open the set ear
    pre-registration and a new set.
 6. **Go word.** No credit-spending command runs until the owner says so, after the reviews of this pre-registration and plan.
 7. **Context arms are optional and last.** The first experiment's three adapters on the confirmation set run only after the main
-   result, only if the ledger leaves room for each (about $3.5 an arm) under the cap, and carry no decision.
+   result, one arm for every $3.5 of room left under the cap (the first arms in order, never one that does not fit), and carry no
+   decision.
 
 ## Known limits
 
@@ -246,6 +253,12 @@ above are the amended ones). What changed, and why:
    compressed schedule with a stale baseline).
 8. The reliability sentence was wrong (0.4%); the power of the five-seed design and of the audit are now stated.
 9. A day-wording disjointness test for the confirmation set, and the eval-stores-v2-rewards note.
+
+A second round, the same day and still before any training or sampling, after the reviewers' re-check:
+
+10. `eval_arm` checks the confirmation manifest itself, not only the worker. Provenance must carry the manifest's code digest.
+11. A retry after a failed billed step is refused until `reconcile` has run; a step that never sent a request is released.
+12. Context arms run as far as the room goes (arm by arm) instead of all or none; a read-back check with no caller name is "none".
 
 ## Deviations
 

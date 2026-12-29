@@ -68,10 +68,41 @@ def step_upper_tokens(cfg: LooperConfig) -> int:
 def reserve(cfg: LooperConfig, ledger: Ledger, label: str, upper_tokens: int, what: str) -> str | None:
     """Check the budget against `upper_tokens` and, when the run is guarded, write the reservation before any request goes out.
     Returns the reservation id (None for the unguarded first experiment). Settle it with `settle`."""
+    if cfg.followup_mode and ledger.reservations:
+        old = next(iter(ledger.reservations.values()))
+        raise SystemExit(
+            f"STOPPED: an earlier billed step did not finish ({len(ledger.reservations)} open reservation(s), the oldest '{old['label']}' at {old['at']}). "
+            "Its real cost is unknown, and starting another step would stack a second worst case on top of it. Read the portal balance, run "
+            "`python -m overhear_looper reconcile --portal-usd <spent so far>`, then run the same command again to resume.")
     check_budget(cfg, ledger, upcoming_tokens=upper_tokens, what=what)
     if not cfg.budget_usd:
         return None
     return ledger.reserve(label, Tokens(generated_tokens=upper_tokens))
+
+
+class CountingSampler:
+    """Wraps a sampler and counts the `sample` requests it was asked to send. The count goes up BEFORE the request, so a count of zero
+    proves that no request left this machine."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.calls = 0
+
+    async def sample(self, *args, **kwargs):
+        self.calls += 1
+        return await self.inner.sample(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def release_if_unsent(ledger: Ledger, rid: str | None, label: str, counted: CountingSampler) -> bool:
+    """After a failure: close the reservation with zero tokens when the step provably never reached Looper (no sample request was
+    attempted). Any other failure keeps the worst case counted until `reconcile`."""
+    if rid is not None and counted.calls == 0:
+        ledger.settle(rid, Tokens())
+        return True
+    return False
 
 
 def settle(ledger: Ledger, rid: str | None, label: str, actual: Tokens) -> None:
@@ -102,3 +133,12 @@ def context_affordable(cfg: LooperConfig, ledger: Ledger, n_arms: int) -> tuple[
     left = cfg.budget_usd - spent_usd(ledger, cfg.price_per_m_tokens)
     need = n_arms * CONTEXT_ARM_USD
     return left >= need, f"${left:.2f} left under the stop, {n_arms} context arm(s) need about ${need:.2f}"
+
+
+def affordable_context_arms(cfg: LooperConfig, ledger: Ledger, arms: list[str]) -> tuple[list[str], str]:
+    """The optional context arms that fit, in the order given: one more arm for every CONTEXT_ARM_USD of room left under the stop. The
+    arms are independent (each is reported per old seed), so sampling the first few and skipping the rest is fine; an arm that is
+    started is always one that fits."""
+    left = cfg.budget_usd - spent_usd(ledger, cfg.price_per_m_tokens)
+    k = max(0, min(len(arms), int(left // CONTEXT_ARM_USD)))
+    return arms[:k], f"${left:.2f} left under the stop, about ${CONTEXT_ARM_USD:.2f} an arm: {k} of {len(arms)} context arm(s) fit"

@@ -267,6 +267,7 @@ def test_provenance_carries_the_guard_only_in_the_followup_so_old_records_keep_m
 def test_eval_on_the_confirmation_set_runs_locked_scores_with_the_guard_and_lands_in_its_own_folder(tmp_path, monkeypatch):
     rows = confirm.load_confirm()[:16] + confirm.load_confirm()[-16:]
     monkeypatch.setattr("overhear_looper.evaluate.load_scenarios", lambda split: rows)  # 32 of the 800, to keep this test short
+    monkeypatch.setattr("overhear_looper.gates.confirm_problems", lambda *a, **k: [])  # the manifest gate has its own tests (test_followup_review_fixes)
     cfg = LooperConfig.followup(root=str(tmp_path / "root"), eval_samples=4, max_episode_tokens=20000, max_turn_tokens=600, code_digest="d1")
     service = FakeService(mixed_policy(), scenarios=confirm.load_confirm())
     ledger = ledger_for_cfg(cfg)

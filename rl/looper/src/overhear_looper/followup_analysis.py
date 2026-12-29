@@ -412,8 +412,9 @@ def verify_records(root: str | Path, records: dict[str, list[dict]]) -> list[str
         if arm in runs:
             if prov.get("checkpoint_id") != (runs[arm].get("weights") or {}).get("id"):
                 problems.append(f"{arm}: sampled from a checkpoint that is not the one in the frozen manifest")
-            if manifest and prov.get("code_digest") not in (manifest.get("code_digest"), None, ""):
-                problems.append(f"{arm}: sampled with different code than the five runs were trained on")
+            frozen_digest = (manifest or {}).get("code_digest")
+            if not frozen_digest or prov.get("code_digest") != frozen_digest:  # a missing digest on either side is a failure, not a pass
+                problems.append(f"{arm}: its provenance code digest {prov.get('code_digest')!r} is not the frozen manifest's {frozen_digest!r}")
     return problems
 
 
