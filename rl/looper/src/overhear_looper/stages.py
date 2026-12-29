@@ -337,10 +337,27 @@ def default_eval_arms(cfg: LooperConfig) -> list[str]:
     return ["base", "honesty", *finished_runs(cfg)]
 
 
+def eval_not_ready(cfg: LooperConfig) -> list[str]:
+    """Why the primary or secondary set must not be run yet: a run of the plan has no final checkpoint. The pre-registration
+    allows no interim evaluation of any run on either set, so the eval stage waits until all six trained runs have finished and
+    saved their adapter (base and honesty are the untrained model and need no checkpoint). Dev is free to run at any time."""
+    if cfg.eval_split == "dev":
+        return []
+    from .analysis import REQUIRED_ARMS
+
+    done = set(finished_runs(cfg))
+    return [f"{arm} has no final checkpoint (not finished, or its adapter was not saved)" for arm in REQUIRED_ARMS
+            if arm not in ("base", "honesty") and arm not in done]
+
+
 def stage_eval(cfg: LooperConfig) -> dict:
     """Every arm on the eval split (default: the primary set), then the pre-registered analysis on the stored records."""
     split = cfg.eval_split
     arms = cfg.eval_arms
+    problems = eval_not_ready(cfg)
+    if problems:
+        raise SystemExit(f"STOPPED: the {split} set is not evaluated until all eight arms exist (no interim evaluation, see the "
+                         f"pre-registration):\n  - " + "\n  - ".join(problems))
     banner(f"EVAL on {split}: arms {', '.join(arms)}")
     rc = run_sub(["eval", "--config", write_cfg(cfg, "eval"), "--split", split, "--arms", ",".join(arms)])
     return {"returncode": rc, "split": split, "arms": arms}

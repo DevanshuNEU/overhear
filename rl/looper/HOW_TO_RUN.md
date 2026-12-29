@@ -26,7 +26,8 @@ Run from the repository root. The first run builds a virtual environment (Python
 | `rl/looper/run.sh train --arm rl_outcome --seed 1` | 200 steps of the outcome-only reward, run name `rl_outcome-s1`; exploratory | yes |
 | `rl/looper/run.sh eval` | the primary set (400 silent-fault calls and 400 clean twins) x 4 samples for base, honesty and every finished seeded run, then the pre-registered analysis | yes |
 | `rl/looper/run.sh eval --eval-split eval` | the same arms on the secondary locked 240 | yes |
-| `python -m overhear_looper analyze` | redo the analysis from the stored records: contrasts, guardrails, per-run sensitivity, blind-audit sheet | no |
+| `python -m overhear_looper analyze` | redo the analysis from the stored records: contrasts, guardrails, per-run sensitivity, blind-audit sheet, and the audit verdict (CONFIRMED or UNCONFIRMED) when the grader files are in `<root>/audit/labels` | no |
+| `python -m overhear_looper analyze --split eval` | the secondary report (240 calls): standard tables, no decision | no |
 
 The plan, the decision rules and the stopping rules are in `rl/PREREGISTRATION.md`. It was committed before the pilot.
 

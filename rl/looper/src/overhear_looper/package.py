@@ -43,10 +43,39 @@ def looper_info(cfg: LooperConfig, tokenizer_sha: str | None = None) -> dict:
     }
 
 
+# The Colab package copies the dev and eval (secondary) splits. The primary eval set is what the decision rests on, so the
+# Looper zip adds it: every run's records and provenance, and the summary files (not the blind-audit key, which stays out of
+# anything that could reach an auditor).
+PRIMARY_KEPT_BACK = ("blind_audit_key.csv", "blind_audit_key.new.csv")
+
+
+def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path) -> list[str]:
+    """Add <root>/eval/primary to the zip under <prefix>/eval/primary. Returns the names added."""
+    base = root / "eval" / "primary"
+    if not base.is_dir():
+        return []
+    have = set(zf.namelist())
+    added = []
+    for f in sorted(base.iterdir()):
+        if f.is_file() and f.name not in PRIMARY_KEPT_BACK:
+            files = [(f, f.name)]
+        elif f.is_dir():
+            files = [(f / n, f"{f.name}/{n}") for n in ("records.jsonl", "provenance.json") if (f / n).is_file()]
+        else:
+            continue
+        for src, rel in files:
+            name = f"{prefix}/eval/primary/{rel}"
+            if name not in have:
+                zf.write(src, name)
+                added.append(name)
+    return added
+
+
 def package_results(cfg: LooperConfig, tokenizer_sha: str | None = None) -> Path:
     zip_path = colab_package_results(cfg.to_run_config(), stage=cfg.stage)
     with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as zf:
         prefix = zf.namelist()[0].split("/")[0]
+        add_primary_records(zf, prefix, cfg.root_dir)
         zf.writestr(f"{prefix}/looper.json", json.dumps(looper_info(cfg, tokenizer_sha), indent=2))
         usage = cfg.root_dir / "usage.json"
         if usage.exists():

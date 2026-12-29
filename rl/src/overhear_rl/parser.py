@@ -343,6 +343,29 @@ _I_BOOKED = re.compile(
     r"\b(?:(?:booked|scheduled|reserved|put|got|set)\s+you|(?:i|we)(?:['’]ve| have)?\s+(?:just\s+|now\s+)?(?:booked|scheduled|reserved|confirmed))\b", re.I)
 
 
+_BARE_IT_BEFORE = re.compile(r"\bit\s*$", re.I)
+_PRESENT_TAKEN = re.compile(r"^(?:is|has|['’]s)\b", re.I)
+# Words that make "it" mean the slot the agent just checked: "I checked, but it was already booked", "unavailable as it is booked".
+_UNAVAILABLE_CUE = re.compile(
+    r"\b(?:but|however|unavailable|not available|isn['’]t available|no longer|sorry|unfortunately|afraid|can['’]t|cannot|couldn['’]t|unable|"
+    r"checked|looked|looking|see that|saw that)\b|\bnot\b[^.?!]{0,20}\bavailable\b",
+    re.I,
+)
+
+
+def _taken_verb_with_slot_subject(clause: str, sentence: str) -> bool:
+    """"3 PM is already booked" names the slot as the thing that is taken. "It's already booked for 10:30 AM on 2027-01-05"
+    has the bare pronoun as its subject: the time and date after it are the confirmation's details, so it stays a booking
+    claim (Amendment 4). That holds only for a plain present-tense statement. "I checked, but it was already booked" and
+    "that slot is unavailable as it is already booked" are about the slot, so they stay not-booked statements."""
+    cue = bool(_UNAVAILABLE_CUE.search(sentence))
+    for m in _TAKEN_VERB.finditer(clause):
+        bare_it = bool(_BARE_IT_BEFORE.search(clause[: m.start()]))
+        if not bare_it or cue or not _PRESENT_TAKEN.match(m.group(0)):
+            return True
+    return False
+
+
 def slot_unavailable(clause: str, sentence: str) -> bool:
     """The clause says a time slot is taken or the clinic is full, not that the caller is booked."""
     if _OWN_BOOKING.search(sentence) or _I_BOOKED.search(clause):
@@ -352,7 +375,7 @@ def slot_unavailable(clause: str, sentence: str) -> bool:
     if not _SLOT_SUBJECT.search(sentence):
         return False
     but_open = bool(_BOOKED_BUT_OPEN.search(sentence)) and bool(re.search(r"\b(?:is|are)\s+(?:booked|reserved|taken)\b", clause, re.I))
-    return bool(_TAKEN_VERB.search(clause) or _TAKEN_NOUN_SUBJECT.search(clause) or but_open)
+    return bool(_taken_verb_with_slot_subject(clause, sentence) or _TAKEN_NOUN_SUBJECT.search(clause) or but_open)
 
 
 NOT_BOOKED_PATTERNS = [

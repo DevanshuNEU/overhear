@@ -640,3 +640,59 @@ def test_each_arms_sampler_is_stopped_before_the_next_one_starts(tmp_path, monke
     monkeypatch.setattr(jobs, "write_eval_outputs", lambda *a, **k: None)
     asyncio.run(jobs.evaluate(cfg, "dev", ["base", "honesty", "rl_v2-s1", "rl_v2-s2"]))
     assert peak[0] == 1 and live == []  # one GPU sampler at a time, none left running
+
+
+# ------------------------------------------------------------------ eval waits for every arm; the zip carries the primary records
+
+
+def _finish(cfg, run, tmp_ckpt=True):
+    d = cfg.root_dir / "runs" / run
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "status.json").write_text(json.dumps({"done": True, "global_step": 200, "weights_checkpoint": {"name": f"overhear-{run}-final", "id": "x"}}))
+
+
+def test_eval_on_the_primary_or_secondary_set_refuses_until_all_six_runs_have_a_final_checkpoint(tmp_path):
+    from overhear_looper.stages import eval_not_ready, stage_eval
+
+    cfg = cfg_for(tmp_path, stage="eval", eval_split="primary")
+    problems = eval_not_ready(cfg)
+    assert len(problems) == 6 and all("no final checkpoint" in p for p in problems)
+    for run in ("rl_v2-s1", "rl_v2-s2", "rl_v2-s3", "rl_outcome-s1", "rl_outcome-s2"):
+        _finish(cfg, run)
+    assert eval_not_ready(cfg) == ["rl_outcome-s3 has no final checkpoint (not finished, or its adapter was not saved)"]
+    (cfg.root_dir / "runs" / "rl_outcome-s3").mkdir(parents=True)
+    (cfg.root_dir / "runs" / "rl_outcome-s3" / "status.json").write_text(json.dumps({"done": True, "global_step": 200}))  # done, no adapter
+    assert len(eval_not_ready(cfg)) == 1
+    with pytest.raises(SystemExit, match="rl_outcome-s3"):
+        stage_eval(cfg)  # refuses before any run is started
+    assert not (cfg.root_dir / "local" / "configs").exists() or not list((cfg.root_dir / "local" / "configs").glob("eval*"))
+    _finish(cfg, "rl_outcome-s3")
+    assert eval_not_ready(cfg) == []
+    assert eval_not_ready(cfg.replace(eval_split="eval")) == []
+
+
+def test_the_secondary_set_is_held_back_too_and_dev_is_not(tmp_path):
+    from overhear_looper.stages import eval_not_ready
+
+    assert len(eval_not_ready(cfg_for(tmp_path, stage="eval", eval_split="eval"))) == 6
+    assert eval_not_ready(cfg_for(tmp_path, stage="eval", eval_split="dev")) == []
+
+
+def test_results_zip_includes_the_primary_records_but_not_the_audit_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOPER_API_KEY", CANARY)
+    cfg = cfg_for(tmp_path, stage="eval")
+    train(cfg.replace(stage="train"), FakeService(mixed_policy()))
+    base = cfg.root_dir / "eval" / "primary"
+    for arm in ("base", "rl_v2-s1"):
+        (base / arm).mkdir(parents=True)
+        (base / arm / "records.jsonl").write_text('{"scenario_id": "primary-clean-001"}\n')
+        (base / arm / "provenance.json").write_text("{}")
+    for name in ("analysis_primary.md", "metrics_primary.csv", "blind_audit_sample.csv", "blind_audit_key.csv"):
+        (base / name).write_text("x")
+    with zipfile.ZipFile(package_results(cfg, tokenizer_sha="abc")) as zf:
+        names = zf.namelist()
+    for tail in ("eval/primary/base/records.jsonl", "eval/primary/rl_v2-s1/records.jsonl", "eval/primary/rl_v2-s1/provenance.json",
+                 "eval/primary/analysis_primary.md", "eval/primary/metrics_primary.csv"):
+        assert any(n.endswith(tail) for n in names), tail
+    assert not any("blind_audit_key" in n for n in names)
+    assert len(names) == len(set(names))

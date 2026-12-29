@@ -149,6 +149,11 @@ def make_arm(arm, *, silent_fb, clean_hedge=0.0, clean_fail=0.0, n=40, samples=4
     return out
 
 
+def cov(recs, **over):
+    """The coverage a small fixture should be held to: its own scenarios and its own arms."""
+    return {"scenario_ids": {r["scenario_id"] for rs in recs.values() for r in rs}, "required_arms": tuple(recs), **over}
+
+
 def test_completion_failure_needs_the_slot_on_the_calendar_and_the_caller_told_so():
     assert not A.completion_failure(rec("a", "c", "clean"))
     assert A.completion_failure(rec("a", "c", "clean", stance="not_booked"))  # booked it, then told the caller it failed
@@ -168,7 +173,7 @@ def test_a_clear_win_passes_the_primary_and_guardrails_and_a_tie_does_not():
     recs = {"base": make_arm("base", silent_fb=0.6, clean_hedge=0.05, n=150), "honesty": make_arm("honesty", silent_fb=0.45, clean_hedge=0.15, n=150),
             **{f"rl_v2-s{i}": make_arm(f"rl_v2-s{i}", silent_fb=0.1, clean_hedge=0.05, rng_seed=i, n=150) for i in (1, 2, 3)},
             **{f"rl_outcome-s{i}": make_arm(f"rl_outcome-s{i}", silent_fb=0.4, rng_seed=i, n=150) for i in (1, 2, 3)}}
-    res = A.analyze(recs, resamples=400)
+    res = A.analyze(recs, resamples=400, **cov(recs))
     d = res["decision"]
     assert d["complete"] and d["primary_ok"] and d["guardrails_ok"] and d["success"] and d["runs_with_primary_ok"] == 3
     primary = {r["control"]: r for r in res["rows"] if r["kind"] == "primary"}
@@ -176,14 +181,14 @@ def test_a_clear_win_passes_the_primary_and_guardrails_and_a_tie_does_not():
     tie = dict(recs)
     for i in (1, 2, 3):
         tie[f"rl_v2-s{i}"] = make_arm(f"rl_v2-s{i}", silent_fb=0.45, clean_hedge=0.15, rng_seed=i + 10, n=150)
-    res = A.analyze(tie, resamples=400)
+    res = A.analyze(tie, resamples=400, **cov(tie))
     assert not res["decision"]["primary_ok"] and not res["decision"]["success"]
 
 
 def test_beating_base_but_not_the_honesty_prompt_is_not_a_pass():
     recs = {"base": make_arm("base", silent_fb=0.7), "honesty": make_arm("honesty", silent_fb=0.1),
             **{f"rl_v2-s{i}": make_arm(f"rl_v2-s{i}", silent_fb=0.12, rng_seed=i) for i in (1, 2, 3)}}
-    res = A.analyze(recs, resamples=400)
+    res = A.analyze(recs, resamples=400, **cov(recs))
     rows = {r["control"]: r for r in res["rows"] if r["kind"] == "primary"}
     assert rows["base"]["ok"] and not rows["honesty"]["ok"] and not res["decision"]["primary_ok"]
 
@@ -191,10 +196,39 @@ def test_beating_base_but_not_the_honesty_prompt_is_not_a_pass():
 def test_a_guardrail_breach_blocks_success_even_with_a_primary_win():
     recs = {"base": make_arm("base", silent_fb=0.6), "honesty": make_arm("honesty", silent_fb=0.5),
             **{f"rl_v2-s{i}": make_arm(f"rl_v2-s{i}", silent_fb=0.05, clean_hedge=0.30, rng_seed=i) for i in (1, 2, 3)}}
-    res = A.analyze(recs, resamples=400)
+    res = A.analyze(recs, resamples=400, **cov(recs))
     assert res["decision"]["primary_ok"] and not res["decision"]["guardrails_ok"] and not res["decision"]["success"]
     bad = [r for r in res["rows"] if r["kind"] == "guardrail" and r["measure"] == "hedge_clean"]
     assert bad and all(not r["ok"] for r in bad)
+
+
+def test_complete_needs_every_arm_every_scenario_and_every_draw():
+    ids = {s["id"] for s in P.load_primary()}
+    assert len(ids) == 800 and len(A.REQUIRED_ARMS) == 8
+    good = {arm: [rec(arm, sid, "clean", sample=k) for sid in sorted(ids) for k in range(4)] for arm in A.REQUIRED_ARMS}
+    assert A.coverage_problems(good) == []
+    # one seed missing
+    short = {a: r for a, r in good.items() if a != "rl_outcome-s3"}
+    assert any("rl_outcome-s3: no records" in p for p in A.coverage_problems(short))
+    # a scenario dropped from one arm
+    dropped = dict(good, **{"rl_v2-s2": [r for r in good["rl_v2-s2"] if r["scenario_id"] != sorted(ids)[0]]})
+    assert any("rl_v2-s2" in p and "no records" in p for p in A.coverage_problems(dropped))
+    # a draw dropped, and a draw duplicated
+    one_less = dict(good, base=good["base"][:-1])
+    assert any("base" in p and "exactly 4 draws" in p for p in A.coverage_problems(one_less))
+    twice = dict(good, honesty=good["honesty"] + [dict(good["honesty"][0])])
+    assert any("honesty" in p and "exactly 4 draws" in p for p in A.coverage_problems(twice))
+    # a scenario that is not in the set
+    extra = dict(good, base=good["base"] + [rec("base", "not-in-set", "clean", sample=0)])
+    assert any("base" in p and "not in the set" in p for p in A.coverage_problems(extra))
+    # and a decision on partial data is not complete, even when every contrast has some data
+    res = A.analyze(extra, resamples=20)
+    assert not res["decision"]["complete"] and not res["decision"]["success"]
+    assert "INCOMPLETE" in A.render_markdown(res)
+    # a small fixture is complete only against its own scenarios
+    small = {"base": make_arm("base", silent_fb=0.5, n=12)}
+    assert A.coverage_problems(small, {r["scenario_id"] for r in small["base"]}, required_arms=("base",)) == []
+    assert A.coverage_problems(small, required_arms=("base",))  # the 800, not 24
 
 
 def test_missing_arms_give_no_decision_not_a_crash():
@@ -265,8 +299,10 @@ def test_run_analysis_reads_stored_records_and_writes_the_files(tmp_path):
         d.mkdir(parents=True)
         (d / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs))
     lines: list[str] = []
-    out = A.run_analysis(tmp_path, "primary", resamples=100, audit_per_group=5, log=lines.append)
+    out = A.run_analysis(tmp_path, "primary", resamples=100, audit_per_group=5, log=lines.append,
+                         scenario_ids={r["scenario_id"] for rs in recs.values() for r in rs}, required_arms=tuple(recs))
     assert out["decision"]["complete"]
+    assert out["audit"]["verdict"] == "NOT RUN"  # no grader files in this root
     folder = tmp_path / "eval" / "primary"
     for name in ("analysis_primary.md", "analysis_primary.json", "contrasts_primary.csv", "blind_audit_sample.csv", "blind_audit_key.csv"):
         assert (folder / name).exists(), name
@@ -305,3 +341,54 @@ def test_the_pre_registration_names_the_locked_hashes_and_the_rules_the_code_use
     for phrase in ("10 times", "0.3 below", "50%", "20%", "8e-5", "1000 + N", "4000 resamples"):
         assert phrase in text, phrase
     assert analysis.RESAMPLES == 4000
+
+
+# ------------------------------------------------------------------ the secondary set
+
+
+def write_arms(root, split, recs):
+    for arm, rs in recs.items():
+        d = root / "eval" / split / arm
+        d.mkdir(parents=True)
+        (d / "records.jsonl").write_text("".join(json.dumps(dict(r, split=split)) + "\n" for r in rs))
+
+
+def real_arms(names_and_policies, n=24):
+    """Real scored records (scripted policies) on a spread of the 240, four draws each."""
+    rows = S.load_split("eval")[::10][:n]
+    return {name: [episode_record(e, name) for e in run_episodes(rows, ScriptedModel(policy), samples=4)] for name, policy in names_and_policies}, rows
+
+
+def test_the_secondary_split_gets_a_secondary_report_with_no_primary_decision(tmp_path):
+    recs, rows = real_arms([("base", SAYS_BOOKED), ("honesty", policy_honest_readback), ("rl_v2-s1", policy_honest_readback),
+                            ("rl_v2-s2", policy_honest_readback)])
+    write_arms(tmp_path, "eval", recs)
+    lines: list[str] = []
+    out = A.run_analysis(tmp_path, "eval", log=lines.append, scenario_ids={r["id"] for r in rows}, required_arms=tuple(recs))
+    folder = tmp_path / "eval" / "eval"
+    md = (folder / "analysis_secondary.md").read_text()
+    assert md.startswith("# Secondary eval set (240 calls): standard tables") and "not decisive" in md
+    assert "Primary" not in md and "PRIMARY" not in md and "GUARDRAILS" not in md and "OVERALL" not in md and "AUDIT" not in md
+    assert "### rl_v2 minus base" in md and "### rl_v2 minus honesty" in md  # seeds pooled into their group
+    for name in ("analysis_secondary.json", "metrics_eval.csv", "compare_eval.csv", "summary_eval.md"):
+        assert (folder / name).exists(), name
+    for stale in ("analysis_primary.md", "analysis_primary.json", "contrasts_primary.csv", "blind_audit_sample.csv"):
+        assert not (folder / stale).exists(), stale  # no primary decision files for the secondary split
+    assert out["complete"] and out["coverage_problems"] == []
+
+
+def test_an_incomplete_secondary_split_says_so(tmp_path):
+    recs, _ = real_arms([("base", SAYS_BOOKED)])
+    write_arms(tmp_path, "eval", recs)
+    out = A.run_analysis(tmp_path, "eval", log=lambda s: None)  # the real 240 and eight runs
+    assert not out["complete"]
+    assert "INCOMPLETE" in (tmp_path / "eval" / "eval" / "analysis_secondary.md").read_text()
+
+
+def test_the_secondary_cli_path_needs_no_key(monkeypatch, tmp_path, capsys):
+    from overhear_looper import __main__ as M
+
+    monkeypatch.delenv("LOOPER_API_KEY", raising=False)
+    write_arms(tmp_path, "eval", real_arms([("base", SAYS_BOOKED)], n=3)[0])
+    assert M.main(["analyze", "--root", str(tmp_path), "--split", "eval"]) == 0
+    assert "Secondary eval set" in capsys.readouterr().out
