@@ -53,7 +53,7 @@ def run_problems(cfg: LooperConfig, n: int) -> list[str]:
         out.append(f"{name}: its adapter is not saved under the expected name {cfg.replace(run_name=name).weights_name(name)!r} with an id")
     saved = status.get("config") or {}
     expect = {"train_arm": TREATMENT, "seed_index": n, "seed": 1000 + n,
-              "learning_rate": cfg.learning_rate, "lr_schedule": "cosine", "keep_truncated": True, "ramble_guard": True, "followup_mode": True,
+              "learning_rate": cfg.learning_rate, "lr_schedule": "cosine", "keep_truncated": True, "ramble_guard": True, "train_demos": True, "followup_mode": True,
               "stop_after_step": 0, "namespace": "fu", "steps": cfg.steps, "warmup_steps": cfg.warmup_steps, "lr_final_ratio": cfg.lr_final_ratio}
     for key, want in expect.items():
         if saved.get(key) != want:
@@ -245,7 +245,7 @@ def pilot_problems(cfg: LooperConfig) -> list[str]:
         out.append(f"the pilot did not clear learning rate {cfg.learning_rate:g}: {decision.get('message')}")
     spec = summary.get("spec") or {}
     want = {"steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": "cosine",
-            "warmup_steps": cfg.warmup_steps, "keep_truncated": True, "ramble_guard": True, "train_arm": TREATMENT}
+            "warmup_steps": cfg.warmup_steps, "keep_truncated": True, "ramble_guard": True, "train_demos": True, "train_arm": TREATMENT}
     for key, value in want.items():
         if spec.get(key) != value:
             out.append(f"the pilot ran with {key}={spec.get(key)!r}, the plan needs {value!r}")
@@ -262,6 +262,8 @@ def pilot_problems(cfg: LooperConfig) -> list[str]:
     codes = summary.get("worker_returncodes") or {}
     if set(codes) != {"train", "pilot_eval"} or any(v != 0 for v in codes.values()):
         out.append(f"a pilot worker did not exit cleanly (return codes {codes})")
+    if not runs or not all((r.get("gates") and all(x.get("ok") for x in r["gates"])) for r in runs.values()):
+        out.append("a pilot run did not pass every pass gate (amendment 61), or its summary has none (see pilot_summary.json)")
     if not runs or not all((r.get("verdict") or {}).get("stable") for r in runs.values()):
         out.append("a pilot run was unstable (see pilot_summary.json)")
     return out

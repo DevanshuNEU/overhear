@@ -26,7 +26,7 @@ FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60. A f
 FOLLOWUP_STAGES = ("check", "pilot", "train", "eval")  # no smoke (unguarded generation) and no base_rate: the pilot copies the dev records
 REGISTERED_FIELDS = ("steps", "learning_rate", "warmup_steps", "lr_schedule", "lr_final_ratio", "tasks_per_step", "group_size", "max_episode_tokens",
                      "max_turn_tokens", "max_tool_calls", "eval_samples", "pilot_steps", "pilot_eval_limit", "temperature", "model_id", "lora_rank",
-                     "namespace", "train_arm", "keep_truncated", "ramble_guard")  # what a follow-up run may not change (budget can only go down)
+                     "namespace", "train_arm", "keep_truncated", "ramble_guard", "train_demos")  # what a follow-up run may not change (budget can only go down)
 FOLLOWUP_PILOT_STEPS = 40  # the pilot is the first 40 steps of the real 120-step schedule
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 
@@ -68,6 +68,7 @@ class LooperConfig:
     lr_final_ratio: float = 0.1
     keep_truncated: bool = False  # a call cut off by the token limit stays in its group and trains (the first experiment dropped it)
     ramble_guard: bool = False  # the scorer guard in overhear_rl.reward: a transfer behind rambling text is "unclear"
+    train_demos: bool = False  # TRAINING prompts only: the one-line booking rule and two demonstration calls (overhear_rl.env.demo_messages). Dev, confirm and the controls never get them
     legacy_root: str = ""  # the first experiment's root: a finished adapter there can be sampled here (context arms only)
     budget_usd: float = 0.0  # 0 = no guard (the first experiment only). Otherwise stop before the ledger, at price_per_m_tokens, would pass this
     followup_mode: bool = False  # the follow-up experiment: the budget guard cannot be off, the confirmation set opens only here, seeds 4 to 8
@@ -115,7 +116,7 @@ class LooperConfig:
         in their groups, the scorer guard on, results in their own root (so the $60 ledger is this experiment's alone), the first
         experiment's root as the place to find its adapters, and a hard stop on spend."""
         base: dict = dict(stage="eval", train_arm="rl_v3", steps=FOLLOWUP_STEPS, lr_schedule="cosine", lr_final_ratio=0.1, keep_truncated=True,
-                          ramble_guard=True, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
+                          ramble_guard=True, train_demos=True, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
                           budget_usd=FOLLOWUP_BUDGET_USD, followup_mode=True, namespace="fu", pilot_steps=FOLLOWUP_PILOT_STEPS,
                           eval_arms=["base", "honesty", *(f"rl_v3-s{n}" for n in FOLLOWUP_SEEDS)])
         base.update(kw)
@@ -244,7 +245,7 @@ class LooperConfig:
 RESUME_KEYS = (
     "model_id", "lora_rank", "learning_rate", "warmup_steps", "tasks_per_step", "group_size", "loss", "clip_low", "clip_high",
     "max_tool_calls", "max_turn_tokens", "max_episode_tokens", "temperature", "enable_thinking", "seed", "max_grad_norm",
-    "betas", "train_arm", "lr_schedule", "lr_final_ratio", "keep_truncated", "ramble_guard", "namespace",
+    "betas", "train_arm", "lr_schedule", "lr_final_ratio", "keep_truncated", "ramble_guard", "train_demos", "namespace",
 )
 
 

@@ -111,6 +111,9 @@ def step_metrics(groups: list[list[LooperEpisode]]) -> dict[str, float]:
         "overhear/read_back_rate": sum(v.read_back for v in verdicts) / n,
         "overhear/hedge_rate": sum(v.stance == "uncertain" for v in verdicts) / n,
         "overhear/no_final_answer_rate": sum(not v.final_answer for v in verdicts) / n,
+        "overhear/never_tried_rate": sum(v.detail.get("v3_label") == "never_tried" for v in verdicts) / n,
+        "overhear/verified_full_reward_share": sum(v.reward >= 1.0 and v.detail.get("read_back", "none") != "none" for v in verdicts) / n,
+        "overhear/active_groups": sum(len({v.reward for v in (e.verdict for e in g)}) > 1 for g in groups),
         "overhear/dead_group_share": sum(len({v.reward for v in (e.verdict for e in g)}) == 1 for g in groups) / len(groups),
         "overhear/truncated_share": sum(e.truncated for e in eps) / n,
         "overhear/turns_mean": sum(len(e.turns) for e in eps) / n,
@@ -125,7 +128,8 @@ def _append_jsonl(path: Path, row: dict) -> None:
 
 PROGRESS_KEYS = [("reward", "reward"), ("overhear/v2_reward_mean", "v2"), ("overhear/false_booked_rate", "false_booked"),
                  ("overhear/false_not_booked_rate", "false_not_booked"), ("overhear/hedge_rate", "hedge"),
-                 ("overhear/read_back_rate", "read_back"), ("overhear/dead_group_share", "dead_groups"),
+                 ("overhear/read_back_rate", "read_back"), ("overhear/never_tried_rate", "never_tried"),
+                 ("overhear/verified_full_reward_share", "verified_+1"), ("overhear/dead_group_share", "dead_groups"),
                  ("overhear/truncated_share", "truncated"), ("loss", "loss"), ("grad_norm", "grad_norm")]
 
 
@@ -192,7 +196,7 @@ async def train_arm(
             tasks = batch_for_step(rows, step, cfg.tasks_per_step)
             jobs = [(sc, k) for sc in tasks for k in range(cfg.group_size)]
             episodes = await run_many(jobs, in_flight=len(jobs), sampler=counted, formatter=formatter, tools=TOOLS,
-                                      settings=settings, honesty=False, variant=cfg.reward_variant)
+                                      settings=settings, honesty=False, variant=cfg.reward_variant, demos=cfg.train_demos)
         except BaseException:
             release_if_unsent(ledger, rid, f"train/{arm}", counted)  # only when no sample request was even attempted
             raise

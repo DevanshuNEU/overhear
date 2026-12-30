@@ -24,7 +24,7 @@ from overhear_rl.rollouts import read_rollouts
 from overhear_rl.scenarios import verify_eval_lock
 from overhear_rl.stages import Tee, banner
 
-from . import gates, pilot
+from . import gates, pilot, pilot_gates
 from .client import tokenizer_revision
 from .config import FOLLOWUP_SEEDS, LooperConfig, resume_problem
 from .confirm import verify_confirm_lock
@@ -364,7 +364,7 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
     pcfg.validate()
     summary: dict = {"runs": {}, "spec": {
         "steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": cfg.lr_schedule,
-        "warmup_steps": cfg.warmup_steps, "keep_truncated": cfg.keep_truncated, "ramble_guard": cfg.ramble_guard, "train_arm": cfg.train_arm,
+        "warmup_steps": cfg.warmup_steps, "keep_truncated": cfg.keep_truncated, "ramble_guard": cfg.ramble_guard, "train_demos": cfg.train_demos, "train_arm": cfg.train_arm,
         "training_rows": f"the first {cfg.pilot_steps * cfg.tasks_per_step} rows of the seed-{cfg.seed} shuffle of the training set",
         "dev_scenarios": cfg.pilot_eval_limit, "draws": cfg.eval_samples}, "code_commit": cfg.code_commit, "code_digest": cfg.code_digest,
         "worker_returncodes": {}}
@@ -407,7 +407,16 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
         reasons.append("incomplete: the dev records were not sampled by this code with the guard on")
     judged = (pilot.judge(entry["train"], entry["dev"], max_truncated=FOLLOWUP_PILOT_MAX_CUTOFFS, max_clean_hedge=FOLLOWUP_PILOT_MAX_CLEAN_HEDGE)
               if entry["train"]["steps"] else {"stable": False, "reasons": ["no steps were logged"]})
-    entry["verdict"] = {"stable": judged["stable"] and not reasons, "reasons": reasons + judged["reasons"]}
+    # The third pilot's pass gates (amendment 61): the behaviour the reward is meant to teach, not only the absence of a blow-up.
+    gate_list: list[dict] = []
+    if trained and dev_records and entry["train"]["steps"]:
+        from .primary import load_scenarios
+
+        gate_list = (pilot_gates.train_gates(logs, cfg.tasks_per_step)
+                     + pilot_gates.dev_gates(dev_records, base_dev, {sc["id"]: sc for sc in load_scenarios("dev")}))
+    entry["gates"] = gate_list
+    gate_reasons = pilot_gates.failing(gate_list) if gate_list else ["gates: the pass gates could not be computed (no finished run or no dev records)"]
+    entry["verdict"] = {"stable": judged["stable"] and not reasons and not gate_reasons, "reasons": reasons + judged["reasons"] + gate_reasons}
     summary["complete"] = bool(trained and lineage and eval_on_this_code and entry["train"]["complete"] and dev_records and entry["dev"]["baseline_matches"]
                                and all(v == 0 for v in summary["worker_returncodes"].values()))
     summary["decision"] = decide_learning_rate(cfg, summary["runs"])
@@ -415,9 +424,12 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
     t, d = entry["train"], entry["dev"]
     dev_line = "no dev records" if d is None else (f"dev v2 reward {d['v2_reward']:+.2f} (base {d['base_v2_reward']:+.2f}), clean-call hedges {d['hedge_clean']:.0%}, "
                                                   f"clean-call transfers {d['transfer_clean']:.0%}, cut off {d['truncated']:.0%}, no final answer {d['no_final_answer']:.0%}")
-    print(f"  {name}: {'STABLE' if entry['verdict']['stable'] else 'UNSTABLE'}; {t['steps']} steps, train reward {t['reward_first']} -> {t['reward_last']}; {dev_line}", flush=True)
+    n_ok = sum(g["ok"] for g in gate_list)
+    print(f"  {name}: {'PASSED' if entry['verdict']['stable'] else 'NOT PASSED'} (stability rules {'ok' if judged['stable'] else 'FAILED'}; pass gates {n_ok} of {len(gate_list)}); {t['steps']} steps, train reward {t['reward_first']} -> {t['reward_last']}; {dev_line}", flush=True)
     for reason in entry["verdict"]["reasons"]:
         print(f"      - {reason}", flush=True)
+    for g in gate_list:
+        print(f"  GATE {'PASS' if g['ok'] else 'FAIL'}  {g['name']}: {g['value']}   [{g['rule']}]", flush=True)
     print(f"  DECISION: {summary['decision']['message']}", flush=True)
     summary_file.write_text(json.dumps(summary, indent=2, default=str))
     return summary

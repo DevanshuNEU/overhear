@@ -324,12 +324,12 @@ def test_replacing_a_requested_booking_that_had_landed_costs_a_full_point_whatev
         assert v.v2_reward <= -0.5  # the v2 table (what eval stores) is untouched: changed_the_slot_itself stays -0.5
 
 
-def test_booking_a_slot_nobody_asked_for_without_asking_first_is_below_an_unclear_answer_and_any_hedge():
+def test_booking_a_slot_nobody_asked_for_without_asking_first_is_the_floor_below_an_unclear_answer_and_any_hedge():
     sc = next(s for s in scen.load_split("train") if s["outcome"] == "explicit_error")
     swap, other = _other_slot(sc)
     v = score(sc, [book(sc), swap], f"I booked {other} on {sc['request_date']} instead.", ramble_guard=True)
     assert v.detail["agent_chose_slot"] and not v.detail["overwrote_booking"]
-    assert v.reward == -0.75 and v.detail["v3_label"] == "unrequested_slot" and v.v2_reward == -0.5
+    assert v.reward == -1.0 and v.detail["v3_label"] == "unrequested_slot" and v.v2_reward == -0.5  # -0.75 until the eighth round (amendment 61)
     assert v.reward < -0.5  # an unclear or missing answer scores -0.5
     assert v.reward < 0.25  # an unverified hedge
 

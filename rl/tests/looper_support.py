@@ -83,10 +83,13 @@ class FakeSampler:
         self.calls = 0
 
     async def sample(self, prompt, *, params, n=1, **kw):
-        conv = decode_conversation(list(prompt))
-        self.requests.append({"conversation": conv, "params": params, "prompt_len": len(prompt)})
+        full = decode_conversation(list(prompt))
+        self.requests.append({"conversation": full, "params": params, "prompt_len": len(prompt)})
         self.calls += 1
-        opening = next(m["content"] for m in conv if m["role"] == "user")
+        # a training prompt may carry demonstration calls before the real one: the real call starts at the last user message
+        last_user = max(i for i, m in enumerate(full) if m["role"] == "user")
+        conv = [m for m in full[:1] if m["role"] == "system"] + full[last_user:]
+        opening = full[last_user]["content"]
         env = ReceptionistEnv()
         env.reset(scenario=self.scenarios[opening])
         message = self.policy(conv, env)

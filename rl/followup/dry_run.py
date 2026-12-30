@@ -85,6 +85,9 @@ def main() -> int:
     evals = EvalService(mixed_policy(), scenarios=load_split("train") + load_split("dev") + load_split("eval") + confirm.load_confirm())
     run_sub, ran = inprocess_run_sub(evals, FMT)
     stages.run_sub = run_sub
+    # The pilot's pass gates (amendment 63) read behaviour a scripted fake cannot show: they have their own tests. The dry run proves the plumbing.
+    stages.pilot_gates.train_gates = lambda rows, tasks: [{"name": "train", "ok": True, "value": "dry run", "rule": "not judged here"}]
+    stages.pilot_gates.dev_gates = lambda recs, base, scs: [{"name": "dev", "ok": True, "value": "dry run", "rule": "not judged here"}]
 
     step("1. the three eval sets are locked")
     print(f"  primary   {verify_primary_lock()[:16]}...\n  secondary {verify_eval_lock()[:16]}...\n  confirm   {confirm.verify_confirm_lock()}")

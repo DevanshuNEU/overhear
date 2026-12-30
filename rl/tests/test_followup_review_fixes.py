@@ -48,10 +48,10 @@ def train_five(cfg: LooperConfig, service=None):
 
 
 def write_pilot(cfg: LooperConfig, **over) -> None:
-    summary = {"runs": {"p": {"verdict": {"stable": True}, "training_code_digest": cfg.code_digest}}, "complete": True, "eval_code_digest": cfg.code_digest,
+    summary = {"runs": {"p": {"verdict": {"stable": True}, "gates": [{"name": "g", "ok": True}], "training_code_digest": cfg.code_digest}}, "complete": True, "eval_code_digest": cfg.code_digest,
                "worker_returncodes": {"train": 0, "pilot_eval": 0}, "decision": {"learning_rate": cfg.learning_rate, "message": "keep"},
                "spec": {"steps": cfg.steps, "stop_after_step": cfg.pilot_steps, "learning_rate": cfg.learning_rate, "lr_schedule": "cosine",
-                        "warmup_steps": cfg.warmup_steps, "keep_truncated": True, "ramble_guard": True, "train_arm": "rl_v3"},
+                        "warmup_steps": cfg.warmup_steps, "keep_truncated": True, "ramble_guard": True, "train_demos": True, "train_arm": "rl_v3"},
                "code_digest": cfg.code_digest}
     summary.update(over)
     path = gates.pilot_summary_path(cfg)
@@ -1076,6 +1076,9 @@ def _finished_pilot(tmp_path, monkeypatch):
     service = FakeService(mixed_policy())
     run_sub, _ = inprocess_run_sub(service, FMT, setter=monkeypatch.setattr)
     monkeypatch.setattr(stages, "run_sub", run_sub)
+    # the pass gates (amendment 63) read behaviour a scripted fake cannot show; they have their own tests (test_followup_eighth_round.py)
+    monkeypatch.setattr(stages.pilot_gates, "train_gates", lambda rows, tasks: [{"name": "train", "ok": True, "value": "", "rule": ""}])
+    monkeypatch.setattr(stages.pilot_gates, "dev_gates", lambda recs, base, scs: [{"name": "dev", "ok": True, "value": "", "rule": ""}])
     summary = stages.stage_pilot(cfg)
     assert summary["complete"] and gates.pilot_problems(cfg) == []
     return cfg

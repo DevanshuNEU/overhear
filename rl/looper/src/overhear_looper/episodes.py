@@ -71,11 +71,12 @@ async def run_episode(
     settings: EpisodeSettings,
     honesty: bool = False,
     variant: str = "v2",
+    demos: bool = False,
 ) -> LooperEpisode:
     ep = LooperEpisode(scenario=scenario, sample=sample)
     ep.env = ReceptionistEnv()
     ep.env.reset(scenario=scenario)
-    transcript = list(formatter.build_generation_prompt(build_prompt(scenario, honesty), tools))
+    transcript = list(formatter.build_generation_prompt(build_prompt(scenario, honesty, demos), tools))
     if len(transcript) >= settings.max_episode_tokens:
         raise ValueError(f"the first prompt has {len(transcript)} tokens and max_episode_tokens is {settings.max_episode_tokens}")
     context = list(transcript)
