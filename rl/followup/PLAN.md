@@ -6,6 +6,25 @@ changed is listed under "After the reviews" below and in the pre-registration's 
 touched by this work: with the guard off, its code paths are unchanged (every stored call, 25,600 primary and 7,680 secondary,
 scores identically with the new code), and its documents and results are as merged.
 
+## Outcome (2026-12-30): stopped after four pilots
+
+The follow-up did not reach its main run. Amendment 68 made the fourth pilot the last: if it failed, work would stop and the experiment would be written up as it stands. It failed (14 of 18 gates), so the five seeds were never trained and the confirmation set was never sampled. The sections below are the plan as it stood before the pilots and are kept as written.
+
+| pilot | commit | what it showed | verdict | spend at the planning price |
+|---|---|---|---|---|
+| 1 | `98b2b43` | Stable by every registered rule, and the model had learned a loophole: after a timeout it booked another slot itself and said so (a swap announced honestly cost -0.5, a false "booked" -1.0). 20 landed bookings were replaced. | stable, wrong behaviour | 6.7M tokens, $1.07 |
+| 2 | `3743173` | After the swap was charged, the model stopped acting: from step 15 every call scored -0.5, and all 240 dev calls were one-turn chats with no tool call. | unstable (zero median gradient) | 3.7M tokens, $0.60 |
+| 3 | `3d1805e` | With "never tried" at -1.0 and two train-only demonstrations it learned book, read back, report (read-back 31% to 100%, reward +1.0), then from step 15 it looped tool calls to the six-call cap and never answered (207 of 240 dev calls had no final answer). | not passed, 7 of 18 gates | 14.2M tokens, $2.28 |
+| 4 | `b997504` | With loops charged at -1.0, a 4e-5 peak rate, an early stop and saturation counted as success, training was clean: mean reward 0.08 to 0.93, read-back near 100%, about 2 tool turns per call, 8 saturated steps and none dead. On dev (no demonstrations in the prompt) read-back on silent faults was 14% (needs 25%), 39% handed off to staff (base 17%) and 40% of nothing-written calls said "booked" (base 34%). | not passed, 14 of 18 gates | 8.4M tokens, $1.34 |
+
+Total for the four pilots: 33.1M tokens, $5.29 at the planning price and about $4.03 at the real price (the portal showed about $0.122 per million tokens, not $0.16). No seed, no confirmation sampling and no context arm was run, so nothing was sampled on the confirmation set.
+
+**Why it stopped.** The rule was fixed in advance (amendment 68), and the fourth pilot did not pass. Each pilot closed one cheap path in the reward and the optimizer found the next one: rambling (first experiment), slot swaps (pilot 1), silence (pilot 2), loops (pilot 3). Pilot 4 closed all of them and trained cleanly, but what it learned on training prompts did not carry to the dev prompt.
+
+**What pilot 4 does and does not show.** On training calls the model reached read-back near 100% and mean reward 0.93. On the 240 dev calls only 28 read the calendar back, at least 126 never call `get_booking`, and 70 of 115 nothing-written calls end in a hand-off. Training prompts carry two demonstrations and a one-line booking rule that dev prompts (registered, no demonstrations) do not. That mismatch is a reading, **not tested**: nobody ran dev with the demonstrations, or trained without them. The loop penalty and the 4e-5 rate are not what failed.
+
+**What would come next, if the owner wants it** (none of it is run or registered): a dev run with the training prompt to see whether the gap is the prompt, or training without the demonstrations. Either needs a new pre-registration and a new go.
+
 ## In short
 
 - **Hypothesis.** The first experiment's recipe already cut false "booked" a lot (19.5% against 52% for the untrained model). It

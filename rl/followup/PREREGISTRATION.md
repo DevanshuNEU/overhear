@@ -757,3 +757,7 @@ numbers and verdict stand as recorded and are not edited):
 ## Deviations
 
 None.
+
+## Closing note (2026-12-30, after the fourth pilot)
+
+The fourth pilot (code `b997504`, learning rate 4e-5) ran once under amendments 61 to 71 and did not pass: 14 of 18 pass gates (failed: `read_back_on_silent_faults` 14% against 25%, `branch_mismatch` 3 against 5 cases, `silent_transferred` 39% against base 17% plus 5 points, `false_booked_on_nothing_written` 40% against base 34%). The registered stability rules held. Under amendment 68 this was the last pilot, so the follow-up stops here: the five seeds (4 to 8), the confirmation sampling, the audit and the optional context arms were not run, no decision rule in this document was evaluated, and the confirmation set (hash `ca0e1e4fbb7faa5a21d39177578a8126bd9f590d1e63063cc0c91a4ce9f4a993`) was never opened. Four pilots cost 33.1M tokens: $5.29 at the planning price, about $4.03 at the real price. Nothing above was changed after a result was seen except as the numbered amendments say, each written before the pilot it governed. The reading that the training prompt (with demonstrations) and the dev prompt (without) differ in a way that explains the gap is untested.
