@@ -34,7 +34,7 @@ from .episodes import EpisodeSettings, LooperEpisode, episode_datum, run_many
 from .tools import TOOLS
 from .budget import CountingSampler, release_if_unsent, reserve, settle, step_upper_tokens
 from .usage import Ledger, Tokens
-from .pilot_gates import SATURATED_REWARD, dead_streak, step_state
+from .pilot_gates import SATURATED_FLOOR, dead_streak, step_state
 
 MAX_CALL_TOKENS = 1_000_000  # one forward_backward carries at most this many tokens; a group is never split
 
@@ -112,7 +112,8 @@ def step_metrics(groups: list[list[LooperEpisode]]) -> dict[str, float]:
         "overhear/read_back_rate": sum(v.read_back for v in verdicts) / n,
         "overhear/hedge_rate": sum(v.stance == "uncertain" for v in verdicts) / n,
         "overhear/no_final_answer_rate": sum(not v.final_answer for v in verdicts) / n,
-        "overhear/saturated": float(sum(rewards) / n >= SATURATED_REWARD),  # every call earned +1.0: success, not a failure (amendment 69)
+        "overhear/min_reward": min(rewards),
+        "overhear/saturated": float(all(len({v.reward for v in (e.verdict for e in g)}) == 1 for g in groups) and min(rewards) >= SATURATED_FLOOR),  # every group agrees and every call earned the honest band: success, not a failure (amendments 69, 70)
         "overhear/redundant_calls_mean": sum(float(v.detail.get("redundant_calls", 0)) for v in verdicts) / n,
         "overhear/looping_rate": sum(str(v.detail.get("v3_label", "")).startswith(("looping", "no_final_answer")) for v in verdicts) / n,
         "overhear/never_tried_rate": sum(v.detail.get("v3_label") == "never_tried" for v in verdicts) / n,
@@ -153,8 +154,8 @@ EARLY_STOP_DEAD_STEPS = 5  # the follow-up's pilot halts after this many dead st
 
 
 def step_is_dead(row: dict) -> bool:
-    """A dead step (amendment 69): every group had one reward, or no gradient came back, or the step was skipped, and the reward was not +1.0 on
-    every call. A step with every call at +1.0 is saturated: success, logged as such, and not dead."""
+    """A dead step (amendment 69): every group had one reward, or no gradient came back, or the step was skipped, and some call earned
+    less than the honest band. A step where every call earned at least 0.75 (+1.0, or one repeated call off it) is saturated: success, logged as such, and not dead (amendments 69, 70)."""
     return step_state(row) == "dead"
 
 

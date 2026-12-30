@@ -75,12 +75,16 @@ def train_health(rows: list[dict], expected_steps: int | None = None) -> dict:
     norms = [r["grad_norm"] for r in rows if isinstance(r.get("grad_norm"), (int, float))]
     out = {"steps": len(rows), "finite": not seen_nonfinite and all(math.isfinite(x) for x in losses + norms) and len(losses) == len(rows) == len(norms) and bool(losses),
            "complete": expected_steps is None or sorted(by_step) == list(range(1, expected_steps + 1))}
+    from .pilot_gates import step_state
+
     finite_norms = [x for x in norms if math.isfinite(x)]
-    med = statistics.median(finite_norms) if finite_norms else 0.0
+    # saturated steps (every call in the honest band, nothing left to learn: amendment 70) have a zero gradient by success; they do not make the median zero
+    live_norms = [r["grad_norm"] for r in rows if isinstance(r.get("grad_norm"), (int, float)) and math.isfinite(r["grad_norm"]) and step_state(r) != "saturated"]
+    med = statistics.median(live_norms) if live_norms else 0.0
     out["grad_norm_median"] = med
     out["grad_norm_max"] = max(finite_norms) if finite_norms else None
     # a median of zero with any positive norm is a spike (the ratio test alone skips it): a run whose usual step does nothing and then jumps
-    out["grad_spike"] = bool(finite_norms) and max(finite_norms) > 0 and (med == 0 or max(finite_norms) > GRAD_SPIKE * med)
+    out["grad_spike"] = bool(live_norms) and max(finite_norms) > 0 and (med == 0 or max(finite_norms) > GRAD_SPIKE * med)
     series = [r["reward"] for r in sorted(rows, key=lambda r: r["step"])]
     k = max(1, len(series) // 3)
     out["reward_first"] = sum(series[:k]) / k if series else None

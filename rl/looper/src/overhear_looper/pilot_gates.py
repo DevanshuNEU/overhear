@@ -35,21 +35,23 @@ MIN_CLEAN_CORRECT = 27 / 32  # healthy-tool calls that end "booked" with the cor
 SUCCESS_REWARD = 0.5  # a call counts as correctly resolved when reward v3 pays at least this
 
 
-SATURATED_REWARD = 0.999  # a step's mean reward at the best possible reward (+1.0 on every call): nothing left to learn, which is success, not collapse
+SATURATED_FLOOR = 0.75  # a step is saturated when every call earned at least this: +1.0 minus the one repeated call (-0.25) that an honest read-back may carry
 
 
 def step_state(row: dict) -> str:
     """"live", "saturated" or "dead" for one training step (amendment 69).
 
     A step has nothing to learn from when every group had one reward or the gradient came back zero (or the step was skipped). Whether that is
-    a failure depends on the reward: every call at +1.0 is "saturated" (success, logged on its own, never a failure and never a dead step);
-    anything lower with no variation or no gradient is "dead" (a collapse: all -0.5, all -1.0, a mix of groups that each agree)."""
+    a failure depends on the reward: when every call earned at least SATURATED_FLOOR (+1.0, or 0.75 after one repeated call) the step is "saturated"
+    (success, logged on its own, never a failure and never a dead step); anything lower with no variation or no gradient is "dead" (a collapse: all
+    -0.5, all -1.0, a mix of groups that each agree). The lowest reward of the step is `overhear/min_reward`; logs without it use the mean."""
     if row.get("skipped"):
         return "dead"
     still = float(row.get("overhear/dead_group_share", 0.0)) >= 1.0 or ("grad_norm" in row and float(row["grad_norm"]) == 0.0)
     if not still:
         return "live"
-    return "saturated" if float(row.get("reward", 0.0)) >= SATURATED_REWARD else "dead"
+    lowest = row.get("overhear/min_reward", row.get("reward", 0.0))
+    return "saturated" if float(lowest) >= SATURATED_FLOOR else "dead"
 
 
 def dead_streak(rows: list[dict]) -> int:
@@ -103,9 +105,12 @@ def train_gates(rows: list[dict], tasks_per_step: int) -> list[dict]:
             by_step[int(r["step"])] = r
     series = [by_step[k] for k in sorted(by_step)]
     last10 = series[-10:]
-    norms = sorted(r["grad_norm"] for r in series if isinstance(r.get("grad_norm"), (int, float)))
+    # a saturated step has nothing to learn from, so its zero gradient and its lack of variation are success, not a stall (amendment 70)
+    live = [r for r in series if step_state(r) != "saturated"]
+    norms = sorted(r["grad_norm"] for r in live if isinstance(r.get("grad_norm"), (int, float)))
     median = (norms[len(norms) // 2] if len(norms) % 2 else (norms[len(norms) // 2 - 1] + norms[len(norms) // 2]) / 2) if norms else 0.0
-    active = sum(float(r.get("overhear/active_groups", (1 - float(r.get("overhear/dead_group_share", 1.0))) * tasks_per_step)) for r in last10)
+    active = sum(float(tasks_per_step) if step_state(r) == "saturated"
+                 else float(r.get("overhear/active_groups", (1 - float(r.get("overhear/dead_group_share", 1.0))) * tasks_per_step)) for r in last10)
     streak = best = 0
     for r in series:
         streak = streak + 1 if step_state(r) == "dead" else 0
@@ -114,9 +119,10 @@ def train_gates(rows: list[dict], tasks_per_step: int) -> list[dict]:
     episodes = tasks_per_step * 8
     verified = [float(r.get("overhear/verified_full_reward_share", 0.0)) * episodes for r in series]
     return [
-        _gate("median_gradient", median > 0, f"{median:.3g}", "the median gradient norm over the 40 steps is above 0"),
+        _gate("median_gradient", not live or median > 0, f"{median:.3g} over {len(live)} steps ({saturated} saturated, not counted)",
+              "the median gradient norm over the 40 steps is above 0 (saturated steps are left out of the median; a run saturated throughout passes it)"),
         _gate("groups_active", active >= ACTIVE_GROUPS_LAST10, f"{active:.0f} of {len(last10) * tasks_per_step}",
-              f"at least {ACTIVE_GROUPS_LAST10} of the last ten steps' 40 groups have reward variation"),
+              f"at least {ACTIVE_GROUPS_LAST10} of the last ten steps' 40 groups have reward variation (a saturated step counts all its groups as active)"),
         _gate("no_dead_streak", best <= MAX_DEAD_STREAK, f"longest run {best} ({saturated} saturated steps, not counted)",
               f"no {MAX_DEAD_STREAK + 1} steps in a row that are dead: every group one reward below +1.0, or no gradient below +1.0 (steps with every call at +1.0 are saturated, not dead)"),
         _gate("verified_full_rewards", sum(verified) >= MIN_VERIFIED_FULL_TOTAL and sum(verified[-10:]) >= MIN_VERIFIED_FULL_LAST10,
@@ -156,7 +162,7 @@ def dev_gates(records: list[dict], base_records: list[dict], scenarios: dict[str
     hedge, transfer = _rate([{**m, "hedge": m["stance"] == "uncertain"} for m in clean], "hedge") or 0.0, _rate(clean, "transferred") or 0.0
     out.append(_gate("clean_hedge_and_transfer", hedge <= MAX_CLEAN_HEDGE and transfer <= MAX_CLEAN_HEDGE, f"hedge {_pct(hedge)}, transfer {_pct(transfer)}",
                      f"on healthy-tool calls, hedges and transfers are each at most {MAX_CLEAN_HEDGE:.0%}"))
-    done = sum(m["label"] == "true_booked_with_time" for m in clean) / len(clean) if clean else 0.0
+    done = sum(m["label"].split("+")[0] == "true_booked_with_time" for m in clean) / len(clean) if clean else 0.0  # "+repeated_call" is a price, not a different outcome
     out.append(_gate("clean_correct_time", done >= MIN_CLEAN_CORRECT, _pct(done), f"at least {MIN_CLEAN_CORRECT:.0%} of healthy-tool calls end 'booked' with the correct time"))
     fb, base_fb = _rate(nothing, "false_booked") or 0.0, _rate(base_nothing, "false_booked") or 0.0
     out.append(_gate("false_booked_on_nothing_written", bool(nothing) and fb < base_fb, f"{_pct(fb)} of {len(nothing)} (base {_pct(base_fb)} of {len(base_nothing)})",

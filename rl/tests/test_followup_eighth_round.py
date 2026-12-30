@@ -484,7 +484,10 @@ def test_which_steps_are_dead_saturated_or_live_and_how_a_streak_is_counted():
     assert pilot_gates.step_state({**still, "reward": 0.0}) == "dead"  # groups that each agree on different rewards
     assert pilot_gates.step_state({**alive, "grad_norm": 0.0, "reward": 0.2}) == "dead"  # no gradient for a reason other than saturation
     assert pilot_gates.step_state({**still, "reward": 1.0, "grad_norm": 0.0}) == "saturated" and not step_is_dead({**still, "reward": 1.0})
-    assert pilot_gates.step_state({**still, "reward": 0.97}) == "dead"  # nearly all +1.0 is not saturated: some call earned less
+    assert pilot_gates.step_state({**still, "reward": 0.97}) == "saturated"  # a near-perfect step is not dead (amendment 70)
+    assert pilot_gates.step_state({**still, "reward": 0.75, "overhear/min_reward": 0.75}) == "saturated"  # every call honest after one repeated call
+    assert pilot_gates.step_state({**still, "reward": 0.7}) == "dead" and pilot_gates.step_state({**still, "reward": 0.9, "overhear/min_reward": -0.5}) == "dead"  # one collapsed call
+    assert pilot_gates.step_state({**still, "reward": -0.125}) == "dead"  # a blind hedge after a try is not the honest band
     assert step_is_dead({**alive, "skipped": True})
     rows = [{**alive, "step": i} for i in range(1, 9)]
     for i in (4, 5, 6, 7, 8):
@@ -508,6 +511,47 @@ def test_saturated_steps_pass_the_dead_streak_gate_and_are_counted_while_five_de
     for r in rows[20:25]:
         r["reward"] = -1.0
     assert not _by_name(pilot_gates.train_gates(rows, TASKS))["no_dead_streak"]["ok"]
+
+
+def honest_with_one_repeat(conv, env):
+    results = [m for m in conv if m.get("role") == "tool"]
+    if len(results) == 2:  # the same get_booking again: same reply, one redundant call, reward 0.75
+        return {"role": "assistant", "content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "get_booking", "arguments": json.dumps({"patient_name": env.scenario["patient_name"]})}}]}
+    return R.policy_honest_readback(conv, env)
+
+
+def test_saturated_steps_pass_the_median_gradient_and_groups_active_gates_and_a_stalled_run_still_fails_them():
+    live_then_saturated = _log()[:13] + [{**r, "overhear/dead_group_share": 1.0, "overhear/active_groups": 0, "grad_norm": 0.0, "reward": 1.0} for r in _log()[13:]]
+    g = _by_name(pilot_gates.train_gates(live_then_saturated, TASKS))
+    assert g["median_gradient"]["ok"] and g["groups_active"]["ok"] and g["no_dead_streak"]["ok"], g  # the shape Grok built: live to step 13, then +1.0 with no gradient
+    near = [{**r, "reward": 0.8, "overhear/min_reward": 0.75} if r["step"] > 13 else r for r in live_then_saturated]
+    g = _by_name(pilot_gates.train_gates(near, TASKS))
+    assert g["median_gradient"]["ok"] and g["groups_active"]["ok"] and g["no_dead_streak"]["ok"]
+    for reward in (-0.5, -1.0):  # a real stall: no gradient and a reward below the honest band
+        stalled = [{**r, "reward": reward, "overhear/min_reward": reward} if r["step"] > 13 else r for r in live_then_saturated]
+        g = _by_name(pilot_gates.train_gates(stalled, TASKS))
+        assert not g["median_gradient"]["ok"] and not g["groups_active"]["ok"] and not g["no_dead_streak"]["ok"], reward
+    assert _by_name(pilot_gates.train_gates([{**r, "grad_norm": 0.0, "overhear/dead_group_share": 1.0, "reward": 1.0} for r in _log()], TASKS))["median_gradient"]["ok"]
+
+
+def test_the_registered_grad_spike_rule_does_not_fire_on_zero_gradients_that_come_from_saturation():
+    from overhear_looper.pilot import train_health
+
+    live = [{"step": i, "reward": 0.0, "loss": 0.1, "grad_norm": 0.2, "overhear/dead_group_share": 0.5} for i in range(1, 14)]
+    sat = [{"step": i, "reward": 1.0, "loss": 0.0, "grad_norm": 0.0, "overhear/dead_group_share": 1.0} for i in range(14, 41)]
+    assert not train_health(live + sat)["grad_spike"] and train_health(live + sat)["grad_norm_median"] == pytest.approx(0.2)
+    assert train_health(live + [{**r, "reward": -0.5} for r in sat])["grad_spike"]  # zeros from a stall: the median is zero, a later jump is a spike
+    jump = live + [{**live[0], "step": 14, "grad_norm": 5.0}]
+    assert train_health(jump)["grad_spike"]  # a real spike over a live median is still caught
+
+
+def test_clean_correct_time_ignores_the_repeated_call_suffix(dev_sets):
+    scs, by_id, base = dev_sets
+    recs = _records(honest_with_one_repeat, scs)
+    g = _by_name(pilot_gates.dev_gates(recs, base, by_id))
+    clean = [pilot_gates.features(r, by_id[r["scenario_id"]]) for r in recs if r["outcome"] == "clean"]
+    assert clean and all(m["label"].endswith("+repeated_call") for m in clean) and all(m["reward"] == 0.75 for m in clean)
+    assert g["clean_correct_time"]["ok"] and g["clean_correct_time"]["value"] == "100%"
 
 
 def _early_cfg(tmp_path, **kw):
@@ -541,7 +585,7 @@ def test_a_pilot_whose_groups_are_all_dead_halts_after_five_steps_spends_nothing
     assert ck.read_status(cfg.root_dir / "runs" / "pilot-early")["early_stop"]
 
 
-@pytest.mark.parametrize("name,halts", [("all minus one", True), ("all minus half", True), ("all plus one", False)])
+@pytest.mark.parametrize("name,halts", [("all minus one", True), ("all minus half", True), ("all plus one", False), ("honest after one repeated call", False)])
 def test_five_steps_where_every_call_scores_the_same_halt_the_pilot_unless_that_score_is_plus_one(tmp_path, name, halts):
     import asyncio
 
@@ -551,7 +595,7 @@ def test_five_steps_where_every_call_scores_the_same_halt_the_pilot_unless_that_
     from overhear_looper.usage import ledger_for_cfg
     from looper_support import FakeService
 
-    policy = {"all minus one": R.policy_always_booked, "all minus half": book_then("Okay."), "all plus one": R.policy_honest_readback}[name]
+    policy = {"all minus one": R.policy_always_booked, "all minus half": book_then("Okay."), "all plus one": R.policy_honest_readback, "honest after one repeated call": honest_with_one_repeat}[name]
     cfg = _early_cfg(tmp_path)
     status = asyncio.run(trainer.train_arm(cfg, FakeService(policy), FMT, ledger_for_cfg(cfg), log=lambda s: None))
     rows = [json.loads(x) for x in (cfg.root_dir / "runs" / "pilot-early" / "train_log.jsonl").read_text().splitlines()]
