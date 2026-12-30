@@ -194,6 +194,9 @@ def worker_problems(cfg: LooperConfig) -> list[str]:
     return out
 
 
+PILOT_SHUFFLE_SEED = 1234  # the registered pilot's shuffle of the training set
+
+
 def pilot_run_name(cfg: LooperConfig) -> str:
     return f"pilot-lr{cfg.learning_rate:g}"
 
@@ -207,6 +210,9 @@ def train_problems(cfg: LooperConfig) -> list[str]:
     if cfg.train_arm != TREATMENT:
         out.append(f"a follow-up trains {TREATMENT} only, not {cfg.train_arm!r}")
     is_pilot = cfg.run_name == pilot_run_name(cfg) and cfg.stop_after_step == cfg.pilot_steps and cfg.seed_index == 0
+    if is_pilot and cfg.registered_plan and (cfg.seed != PILOT_SHUFFLE_SEED or cfg.enable_thinking):
+        out.append(f"the registered pilot shuffles the training set with seed {PILOT_SHUFFLE_SEED} and runs without thinking mode; this config has seed {cfg.seed}, "
+                   f"enable_thinking={cfg.enable_thinking}")
     is_seed = (cfg.seed_index in FOLLOWUP_SEEDS and cfg.run_name == f"{TREATMENT}-s{cfg.seed_index}" and cfg.train_run_name == cfg.run_name
                and cfg.stop_after_step == 0 and cfg.seed == 1000 + cfg.seed_index)
     if is_seed:

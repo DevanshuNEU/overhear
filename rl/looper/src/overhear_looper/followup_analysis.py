@@ -514,17 +514,40 @@ def _slots_differ(r: dict, scenario: dict) -> bool:
             or not r.get("messages"))
 
 
+def _executed_requests(messages: list[dict]) -> list[dict]:
+    """The assistant tool requests that were actually run, in order, taken from the transcript itself: each assistant message's
+    calls, up to the number of `tool` replies that follow it. Calls after a cap or a cut-off have no reply and were never run."""
+    out: list[dict] = []
+    i = 0
+    while i < len(messages):
+        m = messages[i]
+        i += 1
+        if m.get("role") != "assistant" or not m.get("tool_calls"):
+            continue
+        j = i
+        while j < len(messages) and messages[j].get("role") == "tool":
+            j += 1
+        out.extend(list(m["tool_calls"])[: j - i])
+        i = j
+    return out
+
+
 def _transcript_differs(r: dict, scenario: dict) -> bool:
-    """The tool replies a reader of the transcript sees (the `tool` messages) against replaying the logged tool calls on a fresh
-    environment. The slots check replays the log; the audit sheet shows the messages, so the two histories must be the same one."""
+    """Replay the requests the transcript shows the model made (malformed ones included, as the eval ran them) on a fresh
+    environment and compare the tool replies, the environment's own call log and the final slots with what the record holds.
+    A model's malformed call (missing arguments, an unknown tool, bad JSON) is behaviour, not an integrity failure: it has a
+    reply in the transcript and no entry in the log, and both are reproduced here. A changed request or reply is a difference."""
     from overhear_rl.env import ReceptionistEnv
     from overhear_rl.rollout import call_tool
 
+    messages = r.get("messages", [])
     env = ReceptionistEnv()
     env.reset(scenario=scenario)
-    replayed = [call_tool(env, {"name": c["name"], "arguments": c.get("args", {})}) for c in r.get("tool_calls", [])]
-    shown = [(m.get("name"), m.get("content")) for m in r.get("messages", []) if m.get("role") == "tool"]
-    return [(n, c) for n, c in replayed] != [(n, c) for n, c in shown]
+    replayed = [call_tool(env, call) for call in _executed_requests(messages)]
+    shown = [(m.get("name"), m.get("content")) for m in messages if m.get("role") == "tool"]
+    if [(n, c) for n, c in replayed] != [(n, c) for n, c in shown]:
+        return True
+    return json.loads(json.dumps(env.state.tool_calls)) != json.loads(json.dumps(r.get("tool_calls", [])))
 
 
 def verify_records(root: str | Path, records: dict[str, list[dict]]) -> list[str]:

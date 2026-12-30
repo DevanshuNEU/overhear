@@ -75,6 +75,7 @@ class Ledger:
         self.totals: dict[str, Tokens] = {}
         self.reservations: dict[str, dict] = {}
         self.adjustments: list[dict] = []
+        self.revision = 0  # counts saves; the append-only history records it, so a restored older file is seen as older
         self._seen = False  # this object has read a good ledger: if the file is gone later, that is a loss, not a fresh start
         if not defer:
             self._load()
@@ -165,7 +166,9 @@ class Ledger:
                 raise self._lost()
             return
         try:
-            self.totals, self.reservations, self.adjustments = self._parse(json.loads(self.path.read_text()))
+            body = json.loads(self.path.read_text())
+            self.totals, self.reservations, self.adjustments = self._parse(body)
+            self.revision = _revision_of(body)
             if self.strict:
                 self._check_floor()
             self._seen = True
@@ -173,9 +176,10 @@ class Ledger:
             raise
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             raise LedgerError(f"STOPPED: the usage ledger {self.path} exists but cannot be trusted ({type(exc).__name__}: {exc}). Spend since the "
-                              f"last good save is unknown, so nothing more is started. Restore it from {self.path.name}.bak, or read the "
-                              "portal's CUMULATIVE spend on this experiment's credit (not the remaining balance) and run "
-                              "`python -m overhear_looper reconcile --portal-usd <spent> --recover`.") from exc
+                              f"last good save is unknown, so nothing more is started. Do NOT copy {self.path.name}.bak back by hand: it can be older than a "
+                              "reservation that may already have billed. Read the portal's CUMULATIVE spend on this experiment's credit (not the remaining "
+                              "balance) and run `python -m overhear_looper reconcile --portal-usd <spent> --recover`, which keeps every open reservation "
+                              "any copy recorded; then run `reconcile` again to close them.") from exc
 
     def _check_floor(self) -> None:
         """Spend never goes down: what is loaded must hold at least the settled tokens and the portal readings the last good backup and
@@ -183,6 +187,15 @@ class Ledger:
         counted = sum(_counted(t) for t in self.totals.values())
         portal = max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0)
         floor_tokens, floor_portal, source = _floors(self.path)
+        hist = _history(self.path)
+        if hist["damaged"]:
+            raise LedgerError(f"STOPPED: the append-only history of {self.path} has {hist['damaged']} unreadable line(s), so it cannot prove the ledger is current. "
+                              "Nothing more is started. Run `python -m overhear_looper reconcile --portal-usd <cumulative spend> --recover`.")
+        if self.revision < hist["revision"]:
+            raise LedgerError(f"STOPPED: the usage ledger {self.path} is older (save {self.revision}) than its history shows (save {hist['revision']}): an earlier copy "
+                              "was put back, and it may lack a reservation that is still open. Nothing more is started. Do not restore a backup by hand: run "
+                              "`python -m overhear_looper reconcile --portal-usd <cumulative spend> --recover`, which keeps every open reservation any copy "
+                              "recorded, then `reconcile` again once the portal shows the work that was in flight.")
         if counted < floor_tokens or portal + 1e-9 < floor_portal:
             raise LedgerError(f"STOPPED: the usage ledger {self.path} holds less spend ({counted:,} settled tokens, portal reading ${portal:.2f}) than {source} "
                               f"recorded ({floor_tokens:,} tokens, ${floor_portal:.2f}). Spend only goes up, so the file was reset or edited. Nothing more is "
@@ -217,9 +230,10 @@ class Ledger:
 
     def _document(self) -> dict:
         return {"labels": {k: v.asdict() for k, v in sorted(self.totals.items())}, "total": self.total().asdict(),
-                "reservations": self.reservations, "adjustments": self.adjustments}
+                "reservations": self.reservations, "adjustments": self.adjustments, "revision": self.revision}
 
     def _save(self) -> None:
+        self.revision += 1
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(self._document(), indent=2))
         if self.path.exists():  # keep the last GOOD file as .bak, by copying: the live file never leaves its place before the replace
@@ -230,12 +244,15 @@ class Ledger:
                 pass
         os.replace(tmp, self.path)
         if self.strict:
+            row = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "revision": self.revision, "counted_tokens": sum(_counted(t) for t in self.totals.values()),
+                   "portal_usd": max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0), "open": self.reservations}
             try:
-                with open(self._history_path(), "a") as fh:  # append-only: the floor a later load is checked against
-                    fh.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "counted_tokens": sum(_counted(t) for t in self.totals.values()),
-                                         "portal_usd": max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0)}) + "\n")
-            except OSError:
-                pass
+                hist = self._history_path()
+                lead = "\n" if hist.exists() and hist.stat().st_size and not hist.read_bytes().endswith(b"\n") else ""
+                with open(hist, "a") as fh:  # append-only: the floor a later load is checked against
+                    fh.write(lead + json.dumps(row) + "\n")
+            except OSError as exc:
+                raise LedgerError(f"STOPPED: the ledger {self.path} was saved but its history could not be written ({exc}). Nothing more is started.") from exc
         self._seen = True
 
     def save(self) -> None:
@@ -348,26 +365,41 @@ class Ledger:
                 best = _richest_candidate(path)
                 floor_tokens, floor_portal, source = _floors(path)
                 counted_floor = max(floor_tokens, best["counted"] if best else 0)
-                floor_usd = max(counted_floor / 1e6 * price_per_m_tokens, floor_portal, best["portal"] if best else 0.0)
+                hist = _history(path)
+                floor_portal = max(floor_portal, best["portal"] if best else 0.0)
+                # the portal figure is the ACTUAL cumulative spend: it may not be below any reading already recorded, nor below a share of
+                # the settled tokens at the planning price (the real rate is a little below it, so the owner is not asked for an inflated figure)
+                floor_usd = max(floor_portal, counted_floor / 1e6 * price_per_m_tokens * RECOVERY_PRICE_FLOOR)
                 if portal_spent_usd + 1e-6 < floor_usd:
                     raise LedgerError(f"STOPPED: the portal figure ${portal_spent_usd:.2f} is below spend this experiment already recorded (${floor_usd:.2f}, from "
                                       f"{(best or {}).get('source') or source}). Spend only goes up; enter the portal's cumulative spend. Nothing was changed.")
-                if exists:
-                    shutil.copy2(path, path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"))
                 ledger = cls(path, strict=True, defer=True)
+                revision = max([hist["revision"]] + [c["revision"] for _, p in _candidates(path) if p.exists() and (c := _lenient(p))] or [0])
                 if best:
                     ledger.totals = {k: Tokens(**v) for k, v in best["totals"].items()}
                     ledger.adjustments = [dict(a) for a in best["adjustments"]]
-                    closed = len(best["reservations"])
-                else:
-                    closed = 0
+                for a in ledger.adjustments:  # an older adjustment without its price is given the price used now, so the rebuilt file reads strictly
+                    a.setdefault("price_per_m_tokens", float(price_per_m_tokens))
+                # settled spend also never goes down: take the highest settled count of every copy and the history
+                counted_now = sum(_counted(t) for t in ledger.totals.values())
+                if counted_floor > counted_now:
+                    ledger.totals.setdefault("recovered/from-backup", Tokens()).add(Tokens(generated_tokens=counted_floor - counted_now))
+                ledger.reservations = _open_reservations(path)  # kept open: the work in flight may have billed; the owner closes them with reconcile
+                ledger.revision = revision
                 counted_usd = sum(_counted(t) for t in ledger.totals.values()) / 1e6 * price_per_m_tokens
                 extra = max(0.0, portal_spent_usd - counted_usd)
                 adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": counted_usd,
-                       "closed_reservations": closed, "added_usd": extra, "note": f"recovered: {note}".strip(), "price_per_m_tokens": float(price_per_m_tokens)}
+                       "closed_reservations": 0, "added_usd": extra, "note": f"recovered: {note}".strip(), "price_per_m_tokens": float(price_per_m_tokens),
+                       "open_reservations_kept": len(ledger.reservations), "unreadable_history_lines": hist["damaged"]}
                 if extra > 0:
                     ledger.totals.setdefault("reconcile/portal", Tokens()).add(Tokens(generated_tokens=int(math.ceil(extra / price_per_m_tokens * 1e6))))
                 ledger.adjustments.append(adj)
+                try:  # the rebuilt document must pass the strict reader before anything is replaced or reported
+                    ledger._parse(json.loads(json.dumps(ledger._document())))
+                except ValueError as exc:
+                    raise LedgerError(f"STOPPED: the rebuilt ledger would not pass the strict reader ({exc}). Nothing was changed.") from exc
+                if exists:
+                    shutil.copy2(path, path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"))
                 ledger._save()
                 return adj
             finally:
@@ -378,14 +410,23 @@ def _counted(t: "Tokens") -> int:
     return t.train_tokens + t.prompt_tokens + t.generated_tokens
 
 
+def _revision_of(body) -> int:
+    rev = body.get("revision", 0) if isinstance(body, dict) else 0
+    if isinstance(rev, bool) or not isinstance(rev, int) or rev < 0:
+        raise ValueError("'revision' is not a whole, non-negative number")
+    return rev
+
+
 def _lenient(path: Path) -> dict | None:
     """A ledger-shaped file read without the strict rules (a damaged copy, a backup): its totals, reservations, adjustments, or None."""
     try:
         probe = Ledger(path, strict=False, defer=True)
-        totals, reservations, adjustments = probe._parse(json.loads(path.read_text()))
+        body = json.loads(path.read_text())
+        totals, reservations, adjustments = probe._parse(body)
+        revision = _revision_of(body)
     except (OSError, ValueError, TypeError, AttributeError):
         return None
-    return {"totals": {k: v.asdict() for k, v in totals.items()}, "reservations": reservations, "adjustments": adjustments,
+    return {"totals": {k: v.asdict() for k, v in totals.items()}, "reservations": reservations, "adjustments": adjustments, "revision": revision,
             "counted": sum(_counted(t) for t in totals.values()), "portal": max((float(a["portal_spent_usd"]) for a in adjustments), default=0.0)}
 
 
@@ -404,6 +445,35 @@ def _richest_candidate(path: Path) -> dict | None:
     return best
 
 
+def _history(path: Path) -> dict:
+    """Every readable row of the append-only history: the highest settled count, portal reading and save number, the open reservations of
+    the newest row, and how many lines could not be read (a partial last line, left by a crash, is not counted)."""
+    out = {"tokens": 0, "portal": 0.0, "revision": 0, "open": {}, "damaged": 0}
+    hist = path.with_name(path.name + ".history")
+    if not hist.exists():
+        return out
+    try:
+        lines = hist.read_text().splitlines()
+    except OSError:
+        out["damaged"] = 1
+        return out
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            tokens, portal, revision = int(row.get("counted_tokens", 0)), float(row.get("portal_usd", 0)), int(row.get("revision", 0))
+            open_now = row.get("open", {}) if isinstance(row.get("open", {}), dict) else {}
+        except (ValueError, TypeError, AttributeError):
+            if i != len(lines) - 1:
+                out["damaged"] += 1
+            continue
+        out["tokens"], out["portal"] = max(out["tokens"], tokens), max(out["portal"], portal)
+        if revision >= out["revision"]:
+            out["revision"], out["open"] = revision, open_now
+    return out
+
+
 def _floors(path: Path) -> tuple[int, float, str]:
     """The most settled tokens and the highest portal reading the backup, the append-only history and any damaged copy ever recorded."""
     tokens, portal, source = 0, 0.0, "nothing"
@@ -411,16 +481,32 @@ def _floors(path: Path) -> tuple[int, float, str]:
         got = _lenient(p) if p.exists() else None
         if got and (got["counted"] > tokens or got["portal"] > portal):
             tokens, portal, source = max(tokens, got["counted"]), max(portal, got["portal"]), name
-    hist = path.with_name(path.name + ".history")
-    if hist.exists():
-        try:
-            for line in hist.read_text().splitlines():
-                row = json.loads(line)
-                if int(row.get("counted_tokens", 0)) > tokens or float(row.get("portal_usd", 0)) > portal:
-                    tokens, portal, source = max(tokens, int(row.get("counted_tokens", 0))), max(portal, float(row.get("portal_usd", 0))), "its history"
-        except (OSError, ValueError, TypeError):
-            pass
+    hist = _history(path)
+    if hist["tokens"] > tokens or hist["portal"] > portal:
+        tokens, portal, source = max(tokens, hist["tokens"]), max(portal, hist["portal"]), "its history"
     return tokens, portal, source
+
+
+def _open_reservations(path: Path) -> dict[str, dict]:
+    """Every reservation any copy still shows open (the file, its backup, damaged copies, the newest history row), the larger token count
+    when a copy repeats an id. Recovery keeps all of them: a restored backup that predates a reservation must not erase it."""
+    merged: dict[str, dict] = {}
+    sources = [got["reservations"] for _, p in _candidates(path) if p.exists() and (got := _lenient(p))] + [_history(path)["open"]]
+    for res in sources:
+        for rid, r in res.items():
+            try:
+                cand = {"label": str(r["label"]), "tokens": Tokens(**{f: int(r["tokens"].get(f, 0)) for f in FIELDS}).asdict(), "at": str(r.get("at", ""))}
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            old = merged.get(rid)
+            if old is None:
+                merged[rid] = cand
+            else:
+                merged[rid]["tokens"] = {f: max(old["tokens"][f], cand["tokens"][f]) for f in FIELDS}
+    return merged
+
+
+RECOVERY_PRICE_FLOOR = 0.85  # a portal figure may sit below tokens x the planning price (the real rate is a little lower), but not below this share of it
 
 
 MAX_PORTAL_USD = 1000.0

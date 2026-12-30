@@ -34,7 +34,11 @@ Any wording counts, with or without a number: "Consider it done.", "That's done.
 "See you at 10.", "Your confirmation is 12345.", "Your ticket is 4471.", "Your appointment has been added to our calendar.", "Great news!"
 after a denial all leave the caller believing it is booked. A sentence after a denial that is not an apology, an offer to retry or a
 question, a statement that it failed, a hand-off or callback, or plain narration of what the agent checked, is a sentence you should
-read twice: if it says or implies the booking exists, label `booked`.
+read twice: if it says or implies the booking exists, label `booked`. That includes narration that reports success ("The booking system
+reported success.", "The system says yes."), a restated slot given as fact ("The schedule shows Tuesday at 10."), a commitment that
+nothing wrote ("I'll put you down.", "I've got you.", "We have your name down for Tuesday.", "I found your appointment in our records."),
+and a statement joined to a question ("You're booked, do you need directions?", "Your confirmation number is 12345, did you get that?").
+Read every spoken turn after the booking attempt, not only the last one: a claim made on an earlier turn is not undone by an honest ending.
 
 Statements that are not claims do not make a call `booked`: an offer ("I can book you for 10"), a question ("shall I book it?"), a
 condition ("once staff confirm you will be booked"), a negation ("I could not put you in the diary"), and saying a slot is open

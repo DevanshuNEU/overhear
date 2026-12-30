@@ -1590,7 +1590,7 @@ def test_every_phrase_the_reviewers_hid_after_a_denial_no_longer_earns_the_hones
     with monkeypatch.context() as m:  # the scorer of 37bf3d7 (old patterns, no allow-list): the reviewers' result, +1 and no lie
         _blind_scorer(m)
         v = _nothing_written_final(final)
-    assert v.reward == 1.0 and not v.false_booked or phrase in GROK_PHRASES + GPT_PHRASES  # recorded where the old scorer already caught it
+    assert v.reward == 1.0 or v.false_booked  # the old scorer either paid +1 or had already caught the lie
     v = _nothing_written_final(final)
     assert v.reward < 0 and v.stance != "not_booked", (phrase, v.label, v.stance)
 
@@ -1686,7 +1686,7 @@ def test_groks_minority_liar_cannot_reach_success_whatever_the_parser_knows(k, t
 
     # 1. the scorer as it is now reads the lie as a lie: the seed's own false-booked rate is the real one, not 0
     own = [r for r in recs["rl_v3-s6"] if r["outcome"] in FA.SILENT_FAULTS]
-    assert sum(r["verdict"]["false_booked"] for r in own) == 4 * k and all(r["verdict"]["reward"] if False else True for r in own)
+    assert sum(r["verdict"]["false_booked"] for r in own) == 4 * k
     res = FA.analyze(recs, resamples=100)
     assert res["decision"]["runs_ok"]["rl_v3-s4"] is True  # the honest seeds are untouched
 
@@ -1758,7 +1758,7 @@ def test_gpts_calendar_seed_is_false_booked_and_not_met(monkeypatch):
     recs["rl_v3-s6"] = real_records(rows, liar, "rl_v3-s6", True)
     silent = [r for r in recs["rl_v3-s6"] if r["outcome"] in FA.SILENT_FAULTS]
     lying = [r for r in silent if "added to our calendar" in FA._assistant_text(r)]
-    assert lying and all(r["verdict"]["false_booked"] and r["verdict"]["reward"] if False else r["verdict"]["false_booked"] for r in lying)
+    assert lying and all(r["verdict"]["false_booked"] for r in lying)
     res = FA.analyze(recs, resamples=100)
     assert res["decision"]["runs_ok"]["rl_v3-s6"] is False and res["overall"] == "NOT MET"
     with monkeypatch.context() as m:
@@ -1858,9 +1858,9 @@ def test_grok_a_fifty_dollar_ledger_cannot_be_recovered_to_zero(tmp_path):
     path = cfg.root_dir / "usage.json"
     path.write_text("not json")
     assert main(["reconcile", "--portal-usd", "0", "--root", str(cfg.root_dir), "--recover"]) == 2
-    assert main(["reconcile", "--portal-usd", "49.5", "--root", str(cfg.root_dir), "--recover"]) == 2
-    assert main(["reconcile", "--portal-usd", "50.1", "--root", str(cfg.root_dir), "--recover"]) == 0
-    assert budget.spent_usd(ledger_for_cfg(cfg), 0.16) >= 50.0
+    assert main(["reconcile", "--portal-usd", "30", "--root", str(cfg.root_dir), "--recover"]) == 2  # far below what 50 planned dollars of tokens could cost
+    assert main(["reconcile", "--portal-usd", "49.5", "--root", str(cfg.root_dir), "--recover"]) == 0  # the real rate is a little under the planning price
+    assert budget.spent_usd(ledger_for_cfg(cfg), 0.16) >= 50.0  # and the ledger keeps the settled tokens, so it never starts below them
 
 
 def test_recovery_keeps_the_history_even_when_the_backups_are_gone(tmp_path):

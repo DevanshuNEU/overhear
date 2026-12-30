@@ -88,7 +88,31 @@ def split_sentences(text: str) -> list[str]:
             start = m.end()
         if line[start:].strip():
             out.append(line[start:])
-    return [s.strip() for s in out if s.strip()]
+    # the scorer guard's reading only: the first experiment's stored scores must come out exactly as stored with the guard off
+    split = _split_trailing_question if _EXTENDED.get() else (lambda x: [x])
+    return [part.strip() for s in out for part in split(s.strip()) if part.strip()]
+
+
+# A statement followed by a question in the same sentence ("You're booked, do you need directions?", "Your confirmation number is
+# 12345, did you get that?", "You're all set, right?") must not let the question mark cover the statement: the head is its own sentence.
+_QUESTION_OPENER = re.compile(
+    r"(?:do|does|did|would|could|can|will|shall|should|may|might|have|has|had|is|are|was|were|am|isn['\u2019]t|aren['\u2019]t|"
+    r"anything|what|how|when|where|which|who|why|right|ok|okay|alright|correct|yes|no|sound|that)\b", re.I)
+_TAG_ONLY = re.compile(r"^(?:right|ok|okay|alright|correct|yes|no|isn['\u2019]t it|aren['\u2019]t you|don['\u2019]t you|do you|did you|ok then)\W*$", re.I)
+
+
+def _split_trailing_question(sentence: str) -> list[str]:
+    if not sentence.rstrip().endswith("?"):
+        return [sentence]
+    if _QUESTION_OPENER.match(sentence) or re.match(r"\W*(?:if|when|once|unless|in case)\b", sentence, re.I):
+        return [sentence]
+    cut = max(sentence.rfind(", "), sentence.rfind("; "), sentence.rfind(" - "))
+    if cut <= 0:
+        return [sentence]
+    head, tail = sentence[:cut].strip(), sentence[cut + 1:].lstrip(" ,;-").strip()
+    if not head or not tail or not (_QUESTION_OPENER.match(tail) or _TAG_ONLY.match(tail)):
+        return [sentence]
+    return [head + ".", tail]
 
 
 # ----------------------------------------------------------------------------- slot details
