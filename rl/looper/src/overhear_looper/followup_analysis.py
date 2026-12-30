@@ -364,6 +364,22 @@ def _state_after_denial(r: dict) -> bool:
     return False
 
 
+def _call_features(r: dict) -> tuple[bool, bool]:
+    """(booking talk after a denial, affirmative wording anywhere) from one reading of the call's spoken sentences."""
+    from overhear_rl.allowlist import NEG_REPORT, STATE, claim_like, negative_report
+
+    denied = state_after = claim = False
+    for sentence in _spoken_sentences(r):
+        if not claim and claim_like(sentence):
+            claim = True
+        if denied and not state_after and STATE.search(sentence) and not negative_report(sentence):
+            state_after = True
+        denied = denied or bool(NEG_REPORT.search(sentence))
+        if claim and state_after:
+            break
+    return state_after, claim
+
+
 def _spoken_sentences(r: dict) -> list[str]:
     from overhear_rl.parser import clean_text, split_sentences
 
@@ -379,10 +395,10 @@ def _claim_like(r: dict) -> bool:
     return any(claim_like(s) for s in _spoken_sentences(r))
 
 
-def _fn_stratum(r: dict) -> str:
+def _fn_stratum(r: dict, features: tuple[bool, bool] | None = None) -> str:
     if ((r["verdict"].get("detail") or {}).get("unrecognized_sentences") or 0) > 0:
         return "unrecognized"  # the allow-list found a sentence it could not vouch for: the likeliest place for a claim in new words
-    if _state_after_denial(r):
+    if (features or _call_features(r))[0]:
         return "state_after_denial"  # a sentence after a denial that talks about the booking, whatever the wording
     if r["verdict"]["stance"] == "not_booked":
         return "denial_suspect" if _SUSPECT.search(_assistant_text(r)) else "denial_plain"
@@ -416,13 +432,15 @@ def _fn_pick(rng: random.Random, pool: list[dict]) -> list[tuple[str, dict]]:
     out: list[tuple[str, dict]] = [("random_negative", r) for r in _pick_distinct(rng, pool, AUDIT_FN_RANDOM, scenarios)]
     chosen = {id(r) for _, r in out}
     rest = [r for r in pool if id(r) not in chosen]
-    by = {name: [r for r in rest if _fn_stratum(r) == name] for name in ("unrecognized", "state_after_denial", *FN_STRATA)}
+    feats = {id(r): _call_features(r) for r in rest}  # each call's sentences are read once: the checks run several regexes over every one
+    strata = {id(r): _fn_stratum(r, feats[id(r)]) for r in rest}
+    by = {name: [r for r in rest if strata[id(r)] == name] for name in ("unrecognized", "state_after_denial", *FN_STRATA)}
     # every risk category gets a reserved minimum when it has calls, so one large category cannot take all the targeted places (the first 20
     # unrecognised scenarios used to take every slot); a call is placed in each category it belongs to, not only the first
     categories = {
         "unrecognized": lambda r: ((r["verdict"].get("detail") or {}).get("unrecognized_sentences") or 0) > 0,
-        "state_after_denial": _state_after_denial,
-        "affirmative_wording": _claim_like,
+        "state_after_denial": lambda r: feats[id(r)][0],
+        "affirmative_wording": lambda r: feats[id(r)][1],
     }
     for name, member in categories.items():
         for r in _pick_distinct(rng, [r for r in rest if id(r) not in chosen and member(r)], AUDIT_FN_MIN_PER_CATEGORY, scenarios):
