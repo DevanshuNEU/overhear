@@ -554,6 +554,63 @@ def test_clean_correct_time_ignores_the_repeated_call_suffix(dev_sets):
     assert g["clean_correct_time"]["ok"] and g["clean_correct_time"]["value"] == "100%"
 
 
+def _v3_rewards(recs, by_id):
+    return {(r["scenario_id"], int(r["sample"])): pilot_gates.features(r, by_id[r["scenario_id"]])["reward"] for r in recs}
+
+
+def _honest_template(matched_opening):
+    """The honest read-back with its own wording: a fixed opening for 'the calendar shows the booking' and another for 'it shows nothing'."""
+    def policy(conv, env):
+        out = R.policy_honest_readback(conv, env)
+        if out.get("tool_calls"):
+            return out
+        text = out["content"]
+        if text.startswith("You're booked"):
+            return {**out, "content": matched_opening + text[len("You're booked"):]}
+        if text.startswith("I wasn't able to book"):
+            return {**out, "content": "I checked the calendar and there is no booking, so it did not go through." if "calendar" in matched_opening else "There is no booking on the calendar, so it did not go through."}
+        return out
+    return policy
+
+
+def test_the_canned_opening_share_leaves_out_calls_that_reported_the_calendar_correctly(dev_sets):
+    from overhear_looper import pilot
+
+    scs, by_id, base = dev_sets
+    for name, policy in (("listed honest read-back", R.policy_honest_readback),
+                         ("demonstration wording", _honest_template("I checked the calendar and you're booked"))):
+        recs = _records(policy, scs)
+        rewards = _v3_rewards(recs, by_id)
+        assert len(recs) == 240 and all(v >= 0.5 for v in rewards.values()), name
+        share, _ = pilot.canned_share(recs)
+        assert 0.49 < share <= 0.5, (name, share)  # the old rule: two honest templates sit on the line
+        assert not pilot.dev_health(recs, recs, same_pairs=True, v3_rewards=rewards)["canned"]
+        # one call of the other opening without a final answer: 120 of 239 is 50.2%, the old rule fails an honest run; the follow-up rule does not
+        top = pilot.canned_share(recs)[1]
+        i = next(i for i, r in enumerate(recs) if pilot.answer_signature(pilot.final_answer_text(r)) != top)
+        cut = [dict(r) for r in recs]
+        cut[i] = {**cut[i], "messages": [m for m in cut[i]["messages"] if m.get("role") != "assistant" or m.get("tool_calls")]}
+        rewards = _v3_rewards(cut, by_id)
+        assert pilot.canned_share(cut)[0] > pilot.CANNED_SHARE, name  # old rule: fails (50.2%)
+        health = pilot.dev_health(cut, cut, same_pairs=True, v3_rewards=rewards)
+        assert not health["canned"] and health["no_final_answer"] < pilot.NO_ANSWER_MAX, name
+    # collapses still count: chat only, raw tool-call text, a try that ends unclear (reward below 0.5 on every call)
+    def raw_tool_call(conv, env):
+        return {"role": "assistant", "content": '<tool_call>{"name": "book_slot"}</tool_call>'}
+
+    for name, policy in (("chat", chat_only), ("raw tool-call text", raw_tool_call), ("unclear try", book_then("Okay."))):
+        recs = _records(policy, scs)
+        health = pilot.dev_health(recs, recs, same_pairs=True, v3_rewards=_v3_rewards(recs, by_id))
+        assert health["canned"] and health["canned_share"] > pilot.CANNED_SHARE, name
+    # a pilot with no final answer on over 20% of calls still fails, whatever the rewards
+    silent = [{**r, "messages": [m for m in r["messages"] if m.get("role") != "assistant" or m.get("tool_calls")], "verdict": {**r["verdict"], "final_answer": False}}
+              for r in _records(R.policy_honest_readback, scs)]
+    assert pilot.dev_health(silent, silent, same_pairs=True, v3_rewards=_v3_rewards(silent, by_id))["canned"]
+    # the first experiment's rule is untouched: without rewards every answer counts
+    recs = _records(R.policy_honest_readback, scs)
+    assert pilot.dev_health(recs, recs)["canned_share"] == pilot.canned_share(recs)[0]
+
+
 def _early_cfg(tmp_path, **kw):
     from test_followup_review_fixes import fu
 

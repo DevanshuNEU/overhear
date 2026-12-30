@@ -13,7 +13,7 @@ A run is unstable if any of these holds (thresholds are pre-registered in rl/PRE
   incomplete       (follow-up) fewer than all planned steps are in the log, counting each step once even if a resume replayed it,
                    or the adapter's dev records do not come from this run's saved checkpoint, or the base baseline does not cover the
                    same scenarios and draws
-  canned_answers   one answer opening (the first six words of the final answer, numbers and dates masked) is more than
+  canned_answers   one answer opening (the first six words of the final answer, numbers and dates masked; in the follow-up pilot only calls with reward v3 below 0.5 count) is more than
                    CANNED_SHARE of all final answers on dev, or more than NO_ANSWER_MAX of calls end with no final answer
 """
 
@@ -51,8 +51,16 @@ def answer_signature(text: str, words: int = 6) -> str:
     return " ".join(masked.split()[:words])
 
 
-def canned_share(records: list[dict]) -> tuple[float, str]:
-    """(share of final answers that open the same way, that opening). Calls with no final answer are not counted here."""
+CANNED_RESOLVED_REWARD = 0.5  # (follow-up, amendment 71) a call whose reward v3 is at least this reported the calendar correctly: its opening is not "canned"
+
+
+def canned_share(records: list[dict], v3_rewards: dict | None = None) -> tuple[float, str]:
+    """(share of final answers that open the same way, that opening). Calls with no final answer are not counted here.
+    With `v3_rewards` ({(scenario_id, draw): reward v3}, the follow-up pilot) a call that earned at least CANNED_RESOLVED_REWARD is left out of the
+    count: a truthful, consistent opening ("I checked the calendar and your booking is there") is the behaviour the reward teaches, not a collapse.
+    Collapse openings (chat, raw tool-call text, an unclear loop) earn less and still count."""
+    if v3_rewards is not None:
+        records = [r for r in records if v3_rewards[(r["scenario_id"], int(r["sample"]))] < CANNED_RESOLVED_REWARD]
     sigs = [answer_signature(t) for r in records if (t := final_answer_text(r))]
     if not sigs:
         return 0.0, ""
@@ -97,7 +105,7 @@ def pairs(records: list[dict]) -> set[tuple[str, int]]:
     return {(r["scenario_id"], int(r["sample"])) for r in records}
 
 
-def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: bool = False, expected_pairs: set | None = None) -> dict:
+def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: bool = False, expected_pairs: set | None = None, v3_rewards: dict | None = None) -> dict:
     """The adapter's dev records against the base model's on the same scenarios. With `same_pairs` (the follow-up) the base side must
     hold exactly the adapter's (scenario, draw) pairs, or `baseline_matches` is False and the pilot is not judged. With `expected_pairs`
     (the follow-up) BOTH sides must hold each expected pair exactly once: an adapter side that lacks a whole scenario, or repeats a draw,
@@ -105,7 +113,7 @@ def dev_health(records: list[dict], base_records: list[dict], *, same_pairs: boo
     ids = {r["scenario_id"] for r in records}
     base = [r for r in base_records if r["scenario_id"] in ids]
     mean = lambda recs: sum(r["verdict"]["v2_reward"] for r in recs) / len(recs) if recs else None  # noqa: E731
-    share, sig = canned_share(records)
+    share, sig = canned_share(records, v3_rewards)
     n = len(records)
     out = {
         "calls": n, "scenarios": len(ids), "v2_reward": mean(records), "base_v2_reward": mean(base),

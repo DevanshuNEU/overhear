@@ -1079,6 +1079,8 @@ def _finished_pilot(tmp_path, monkeypatch):
     # the pass gates (amendment 63) read behaviour a scripted fake cannot show; they have their own tests (test_followup_eighth_round.py)
     monkeypatch.setattr(stages.pilot_gates, "train_gates", lambda rows, tasks: [{"name": "train", "ok": True, "value": "", "rule": ""}])
     monkeypatch.setattr(stages.pilot_gates, "dev_gates", lambda recs, base, scs: [{"name": "dev", "ok": True, "value": "", "rule": ""}])
+    # and a scripted fake's answers all open alike with a low reward; the canned-opening share (amendment 71) has its own test
+    monkeypatch.setattr(stages.pilot_gates, "features", lambda record, scenario: {"reward": 1.0})
     summary = stages.stage_pilot(cfg)
     assert summary["complete"] and gates.pilot_problems(cfg) == []
     return cfg

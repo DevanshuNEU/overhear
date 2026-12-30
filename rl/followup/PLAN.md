@@ -434,7 +434,7 @@ written up.
 | no final answer was -0.5, the same as a try that ends unclear, so looping to the cap cost almost nothing | no final answer or hitting the cap is **-1.0** |
 | nothing charged repeating the same call | two or more redundant calls (same tool, same arguments, same reply as before) is **-1.0** whatever the agent then says; one is -0.25; one try, one lookup and an answer is free |
 | both pilots 2 and 3 fell off a cliff between steps 15 and 19, just after the warmup peaked | peak rate **4e-5** (same warmup and cosine); not shown to be the cause |
-| a dead pilot kept spending (about $1.5 after step 19) | the pilot halts after **5 dead steps in a row**, saves nothing, samples nothing, and is marked failed. A step where every call earns at least 0.75 (+1.0 or one repeated call off it) is **saturated**, logged separately, never dead, and a pass for the gradient gates (amendments 69, 70) |
+| a dead pilot kept spending (about $1.5 after step 19) | the pilot halts after **5 dead steps in a row**, saves nothing, samples nothing, and is marked failed. A step where every call earns at least 0.75 (+1.0 or one repeated call off it) is **saturated**, logged separately, never dead, and a pass for the gradient gates (amendments 69, 70; amendment 71 leaves correct calls out of the canned-opening share) |
 
 The 18 gates stand. Scripted loops (book six times, book and look up three times, look up six times) score -1.0 on all 120 dev scenarios, with
 or without an answer at the end; the honest read-back is still the only +1.0.

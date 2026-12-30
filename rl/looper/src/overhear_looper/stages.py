@@ -405,7 +405,13 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
     lineage = bool(dev_records) and prov.get("checkpoint_id") == (status.get("weights_checkpoint") or {}).get("id") and bool(prov.get("checkpoint_id"))
     eval_on_this_code = prov.get("code_digest") == cfg.code_digest and prov.get("ramble_guard") is True and prov.get("arm") == name
     expected = {(sc["id"], k) for sc in pilot_scenarios(cfg) for k in range(cfg.eval_samples)}
-    entry["dev"] = pilot.dev_health(dev_records, base_dev, same_pairs=True, expected_pairs=expected) if dev_records else None
+    v3_rewards = None
+    if dev_records:  # the canned-opening share leaves out calls that reported the calendar correctly (amendment 71): reward v3 from the replayed tool log
+        from .primary import load_scenarios
+
+        dev_by_id = {sc["id"]: sc for sc in load_scenarios("dev")}
+        v3_rewards = {(r["scenario_id"], int(r["sample"])): pilot_gates.features(r, dev_by_id[r["scenario_id"]])["reward"] for r in dev_records}
+    entry["dev"] = pilot.dev_health(dev_records, base_dev, same_pairs=True, expected_pairs=expected, v3_rewards=v3_rewards) if dev_records else None
     if dev_records and not lineage:
         reasons.append("incomplete: the dev records were not sampled from this run's saved checkpoint")
     if dev_records and not eval_on_this_code:
