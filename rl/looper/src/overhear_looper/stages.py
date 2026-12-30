@@ -376,11 +376,16 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
     summary["runs"][name] = entry
     # What was trained is read from the files the worker wrote, not assumed: the saved digest must be THIS checkout's. A worker that
     # failed and left an older run's files behind (GPT's rerun) is never read as a finished pilot.
-    trained = bool(rc == 0 and status.get("done") and status.get("weights_checkpoint") and status.get("global_step") == cfg.pilot_steps
+    early = status.get("early_stop") if rc == 0 else None  # halted by the dead-step rule (amendment 66): a failed pilot, nothing more spent
+    entry["early_stop"] = early
+    summary["early_stop"] = early
+    trained = bool(rc == 0 and not early and status.get("done") and status.get("weights_checkpoint") and status.get("global_step") == cfg.pilot_steps
                    and status.get("code_digest") == cfg.code_digest)
     reasons = []
     if rc != 0:
         reasons.append(f"incomplete: the training worker exited {rc}; nothing it left behind is used")
+    elif early:
+        reasons.append(f"early_stop: the pilot was halted at step {early.get('step')} of {cfg.pilot_steps}: {early.get('reason')}. No adapter was saved and the dev set was not sampled")
     elif not trained:
         reasons.append(f"incomplete: the pilot did not finish its {cfg.pilot_steps} steps with a saved adapter on this code (step {status.get('global_step')}, "
                        f"{'diverged' if status.get('diverged') else 'not done'}, saved digest {status.get('code_digest')!r})")
@@ -391,7 +396,7 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
         if summary["pilot_eval_returncode"] != 0:
             reasons.append(f"incomplete: the dev sampling worker exited {summary['pilot_eval_returncode']}; its records are not used")
             trained = False
-    logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl") if trained else []
+    logs = read_jsonl(cfg.root_dir / "runs" / name / "train_log.jsonl") if (trained or early) else []
     entry["train"] = pilot.train_health(logs, expected_steps=cfg.pilot_steps)
     dev_records = read_jsonl(records_path(rcfg, "dev", name)) if trained else []
     prov_file = provenance_path(rcfg, "dev", name)
@@ -414,6 +419,8 @@ def stage_pilot_followup(cfg: LooperConfig) -> dict:
 
         gate_list = (pilot_gates.train_gates(logs, cfg.tasks_per_step)
                      + pilot_gates.dev_gates(dev_records, base_dev, {sc["id"]: sc for sc in load_scenarios("dev")}))
+    if early and logs:
+        gate_list = pilot_gates.train_gates(logs, cfg.tasks_per_step)  # the dev gates need dev records, and none were sampled
     entry["gates"] = gate_list
     gate_reasons = pilot_gates.failing(gate_list) if gate_list else ["gates: the pass gates could not be computed (no finished run or no dev records)"]
     entry["verdict"] = {"stable": judged["stable"] and not reasons and not gate_reasons, "reasons": reasons + judged["reasons"] + gate_reasons}

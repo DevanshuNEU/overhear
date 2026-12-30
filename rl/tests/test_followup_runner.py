@@ -121,7 +121,7 @@ def test_the_defaults_are_the_first_experiments_and_the_preset_is_the_followups(
     assert (d.lr_schedule, d.keep_truncated, d.ramble_guard, d.budget_usd, d.legacy_root) == ("constant", False, False, 0.0, "")
     f = LooperConfig.followup()
     f.validate()
-    assert (f.train_arm, f.steps, f.learning_rate, f.warmup_steps, f.lr_schedule, f.lr_final_ratio) == ("rl_v3", 120, 8e-5, 10, "cosine", 0.1)
+    assert (f.train_arm, f.steps, f.learning_rate, f.warmup_steps, f.lr_schedule, f.lr_final_ratio) == ("rl_v3", 120, 4e-5, 10, "cosine", 0.1)
     assert f.keep_truncated and f.ramble_guard and f.eval_split == "confirm" and f.reward_variant == "v3"
     assert f.root.endswith("overhear-rl-followup") and f.legacy_root.endswith("overhear-rl-looper") and f.budget_usd == 57.0
     assert f.root != f.legacy_root and FOLLOWUP_SEEDS == (4, 5, 6, 7, 8)
@@ -134,9 +134,9 @@ def test_the_defaults_are_the_first_experiments_and_the_preset_is_the_followups(
 def test_the_decay_warms_up_then_falls_to_a_tenth_by_the_last_step_and_a_constant_rate_stays_constant():
     cfg = LooperConfig.followup()
     lrs = [trainer.lr_for_step(cfg, s) for s in range(cfg.steps)]
-    assert lrs[0] == pytest.approx(8e-6) and lrs[9] == pytest.approx(8e-5) and lrs[10] == pytest.approx(8e-5)
-    assert lrs[-1] == pytest.approx(8e-6) and all(a >= b - 1e-15 for a, b in zip(lrs[10:], lrs[11:]))
-    assert lrs[65] == pytest.approx((8e-5 + 8e-6) / 2, rel=0.05)  # about halfway down at the middle
+    assert lrs[0] == pytest.approx(4e-6) and lrs[9] == pytest.approx(4e-5) and lrs[10] == pytest.approx(4e-5)  # the follow-up's peak is 4e-5 (amendment 65)
+    assert lrs[-1] == pytest.approx(4e-6) and all(a >= b - 1e-15 for a, b in zip(lrs[10:], lrs[11:]))
+    assert lrs[65] == pytest.approx((4e-5 + 4e-6) / 2, rel=0.05)  # about halfway down at the middle
     const = LooperConfig(steps=120)
     assert [trainer.lr_for_step(const, s) for s in (0, 9, 10, 119)] == pytest.approx([8e-6, 8e-5, 8e-5, 8e-5])
 

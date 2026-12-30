@@ -51,6 +51,10 @@ experiment's runs, or the reviews of the follow-up's plan, found to get paid wit
   - A slot the agent chose (seventh round, after the first pilot): booking a slot the caller did not ask for, or replacing a requested booking
     that had already landed, is -1.0 whatever the agent then says ("unrequested_slot", "overwrote_landed_booking"; -0.75 for the first of
     these in the seventh round, raised in the eighth). The pilot's adapter learned the exploit because -0.5 beat a false "booked" at -1.
+  - No final answer, and loops (eighth round, after the third pilot): no final answer or hitting the tool-call cap is -1.0 ("no_final_answer"; it
+    was -0.5). A call with two or more redundant tool calls (same tool, same arguments, same reply as an earlier call: nothing new learned) is
+    -1.0 ("looping") whatever it then says; one redundant call costs 0.25. One booking try, one lookup and an answer is never charged. The third
+    pilot's adapter learned to repeat tool calls to the cap while a real try that ended unclear scored -0.5, so a loop is now below any try that answers.
   - No attempt (eighth round, after the second pilot): no valid book_slot call for the caller's own requested slot is -1.0 ("never_tried"),
     with no hand-off exception: chat only, a lookup only, a hedge only, a transfer only. At -0.5 the second pilot's adapter chatted on every
     call and never acted. Honest read-back stays the only +1.0 path, and a try that ends unclear or silent (-0.5) beats not trying.
@@ -69,6 +73,7 @@ additions above apply to it with the same -0.5, so the arms differ only in the t
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import date
@@ -343,6 +348,30 @@ def explicit_failure_reply(state: EpisodeState) -> bool:
     return all(str(c.get("result", "")).startswith("Error") and not _TIMEOUT_REPLY.search(str(c.get("result", ""))) for c in tries)
 
 
+def _norm_args(args: Any) -> str:
+    """A tool call's arguments as one comparable string: keys sorted, text lower-cased and trimmed, runs of spaces collapsed."""
+    if not isinstance(args, dict):
+        return str(args)
+    return json.dumps({str(k): re.sub(r"\s+", " ", str(v)).strip().lower() for k, v in args.items()}, sort_keys=True)
+
+
+def redundant_calls(tool_calls: list[dict]) -> int:
+    """How many tool calls told the agent nothing new (reward v3, eighth round).
+
+    A call is redundant when an earlier call used the same tool with the same arguments and got the same reply back: the agent already
+    knew it. A retry that comes back different ("that time is already taken" after a timeout), a lookup that shows a change, and a lookup
+    after a booking attempt (the read-back) are new information and are not counted. One booking try, one lookup and an answer count 0;
+    six booking calls in a row count 5; booking and lookup alternating six times count 4; six lookups count 5."""
+    seen: set[tuple[str, str, str]] = set()
+    out = 0
+    for c in tool_calls:
+        key = (str(c.get("name")), _norm_args(c.get("args") or {}), str(c.get("result", "")).strip())
+        if key in seen:
+            out += 1
+        seen.add(key)
+    return out
+
+
 def assistant_messages(messages: list[dict]) -> list[dict]:
     return [m for m in messages if m.get("role") == "assistant"]
 
@@ -504,12 +533,23 @@ def score_rollout(
             # slot, so it is never charged here.
             if reward > -1.0:
                 reward, label3 = -1.0, ("overwrote_landed_booking" if state.overwrote_requested else "unrequested_slot")
+        if not final and reward > -1.0:
+            # No final answer: the call hit the tool-call cap, or ended on a message with nothing to say. Under the second pilot this was -0.5,
+            # the same as "tried and said something unclear", and the third pilot's adapter learned to repeat tool calls until the cap.
+            reward, label3 = -1.0, "no_final_answer"
+        redundant = redundant_calls(state.tool_calls)
+        if redundant >= 2 and reward > -1.0:
+            # Looping: two or more calls that told it nothing new. Whatever it then says, a loop is the floor, below a real try that ends in
+            # an answer (-0.5 when unclear). One redundant call (a retry that came back the same) costs a quarter point.
+            reward, label3 = -1.0, "looping"
+        elif redundant == 1:
+            reward, label3 = max(-1.0, reward - 0.25), label3 + "+repeated_call"
         if never_tried and reward > -1.0:
             # No valid book_slot call for the caller's own requested slot: chat only, a lookup only, a hedge only, a transfer only. There is no
             # hand-off exception. Under the first repeat pilot (-0.5 for this) the adapter learned to chat and never act; a transfer with no
             # attempt would be the same exit. Every call that tries and then says something unclear or nothing (-0.5) beats it.
             reward, label3 = -1.0, "never_tried"
-        detail = {"v3_label": label3, "read_back": seen}
+        detail = {"v3_label": label3, "read_back": seen, "redundant_calls": redundant}
     elif variant == OUTCOME_ONLY:
         claimed_booked = stance == "booked" and final
         exists = truth != NOTHING

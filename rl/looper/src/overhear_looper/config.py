@@ -20,6 +20,7 @@ MODEL_ID = "Qwen/Qwen3.5-4B"  # the smallest model Looper lists; LoRA rank up to
 SEED_BASE = 1000  # `--seed N` shuffles the training data with 1000 + N, the same for every arm of seed N
 FOLLOWUP_SEEDS = (4, 5, 6, 7, 8)  # shuffle seeds 1004 to 1008; the first experiment used 1 to 3
 FOLLOWUP_STEPS = 120
+FOLLOWUP_LEARNING_RATE = 4e-5  # the peak rate (amendment 65): the first experiment's 8e-5 collapsed two pilots at steps 15 to 19
 FOLLOWUP_ROOT = "~/overhear-rl-followup"
 FIRST_EXPERIMENT_ROOT = "~/overhear-rl-looper"
 FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60. A follow-up run can lower this stop, never raise or remove it
@@ -116,7 +117,7 @@ class LooperConfig:
         in their groups, the scorer guard on, results in their own root (so the $60 ledger is this experiment's alone), the first
         experiment's root as the place to find its adapters, and a hard stop on spend."""
         base: dict = dict(stage="eval", train_arm="rl_v3", steps=FOLLOWUP_STEPS, lr_schedule="cosine", lr_final_ratio=0.1, keep_truncated=True,
-                          ramble_guard=True, train_demos=True, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
+                          ramble_guard=True, train_demos=True, learning_rate=FOLLOWUP_LEARNING_RATE, root=FOLLOWUP_ROOT, legacy_root=FIRST_EXPERIMENT_ROOT, eval_split="confirm",
                           budget_usd=FOLLOWUP_BUDGET_USD, followup_mode=True, namespace="fu", pilot_steps=FOLLOWUP_PILOT_STEPS,
                           eval_arms=["base", "honesty", *(f"rl_v3-s{n}" for n in FOLLOWUP_SEEDS)])
         base.update(kw)

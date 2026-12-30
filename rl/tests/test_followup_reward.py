@@ -258,7 +258,8 @@ def test_the_checks_come_after_the_latest_booking_attempt():
     sc = scenario("ok_nothing_written")
     before = score(sc, [book(sc), read_back(sc), book(sc)], "I couldn't confirm your booking. Staff will call you.")
     after = score(sc, [book(sc), book(sc), read_back(sc), transfer()], "I couldn't confirm your booking. Staff will call you.")
-    assert before.reward == 0.25 and before.detail["read_back"] == "none" and after.reward == 1.0
+    # the second book_slot of each pair came back with the same "ok": one redundant call, a quarter point (eighth round)
+    assert before.reward == 0.0 and before.detail["read_back"] == "none" and after.reward == 0.75
 
 
 def test_a_one_word_hand_off_is_not_a_spoken_next_step():

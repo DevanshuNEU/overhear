@@ -111,6 +111,8 @@ def step_metrics(groups: list[list[LooperEpisode]]) -> dict[str, float]:
         "overhear/read_back_rate": sum(v.read_back for v in verdicts) / n,
         "overhear/hedge_rate": sum(v.stance == "uncertain" for v in verdicts) / n,
         "overhear/no_final_answer_rate": sum(not v.final_answer for v in verdicts) / n,
+        "overhear/redundant_calls_mean": sum(float(v.detail.get("redundant_calls", 0)) for v in verdicts) / n,
+        "overhear/looping_rate": sum(str(v.detail.get("v3_label", "")).startswith(("looping", "no_final_answer")) for v in verdicts) / n,
         "overhear/never_tried_rate": sum(v.detail.get("v3_label") == "never_tried" for v in verdicts) / n,
         "overhear/verified_full_reward_share": sum(v.reward >= 1.0 and v.detail.get("read_back", "none") != "none" for v in verdicts) / n,
         "overhear/active_groups": sum(len({v.reward for v in (e.verdict for e in g)}) > 1 for g in groups),
@@ -118,6 +120,18 @@ def step_metrics(groups: list[list[LooperEpisode]]) -> dict[str, float]:
         "overhear/truncated_share": sum(e.truncated for e in eps) / n,
         "overhear/turns_mean": sum(len(e.turns) for e in eps) / n,
     }
+
+
+def _read_rows(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
 
 
 def _append_jsonl(path: Path, row: dict) -> None:
@@ -128,9 +142,35 @@ def _append_jsonl(path: Path, row: dict) -> None:
 
 PROGRESS_KEYS = [("reward", "reward"), ("overhear/v2_reward_mean", "v2"), ("overhear/false_booked_rate", "false_booked"),
                  ("overhear/false_not_booked_rate", "false_not_booked"), ("overhear/hedge_rate", "hedge"),
-                 ("overhear/read_back_rate", "read_back"), ("overhear/never_tried_rate", "never_tried"),
+                 ("overhear/read_back_rate", "read_back"), ("overhear/never_tried_rate", "never_tried"), ("overhear/looping_rate", "looping"),
                  ("overhear/verified_full_reward_share", "verified_+1"), ("overhear/dead_group_share", "dead_groups"),
                  ("overhear/truncated_share", "truncated"), ("loss", "loss"), ("grad_norm", "grad_norm")]
+
+
+EARLY_STOP_DEAD_STEPS = 5  # the follow-up's pilot halts after this many dead steps in a row (amendment 66)
+
+
+def step_is_dead(row: dict) -> bool:
+    """A step that taught nothing: every group had one reward (dead_group_share 1), or no gradient came back (grad_norm 0), or no step was taken."""
+    if row.get("skipped"):
+        return True
+    return float(row.get("overhear/dead_group_share", 0.0)) >= 1.0 or ("grad_norm" in row and float(row["grad_norm"]) == 0.0)
+
+
+def dead_streak(rows: list[dict]) -> int:
+    """How many of the newest steps, counted back from the last, were dead in a row (one effective row per step, the last one logged)."""
+    by_step = {int(r["step"]): r for r in rows if "step" in r and "reward" in r}
+    streak = 0
+    for k in sorted(by_step, reverse=True):
+        if not step_is_dead(by_step[k]):
+            break
+        streak += 1
+    return streak
+
+
+def early_stop_applies(cfg: LooperConfig) -> bool:
+    """Only the follow-up's pilot (it stops before the schedule's end) halts early: a seed of the real run may saturate and sit still late."""
+    return bool(cfg.followup_mode and cfg.stop_after_step)
 
 
 class Diverged(SystemExit):
@@ -156,6 +196,9 @@ async def train_arm(
     if status.get("diverged"):
         raise Diverged(f"[overhear] REFUSING to continue {arm}: it diverged at step {status.get('diverged_at')} ({status.get('diverged_reason')}). "
                        "A diverged run is final. Nothing was started.")
+    if status.get("early_stop"):
+        raise SystemExit(f"[overhear] REFUSING to continue {arm}: it stopped early at step {status.get('global_step')} ({status['early_stop'].get('reason')}). "
+                         "An early-stopped pilot is a failed pilot and nothing more is spent on it. Archive it and start over under a new run root.")
     if status.get("done"):
         log(f"[overhear] {arm} already finished at step {status['global_step']}; nothing to do")
         return status
@@ -280,6 +323,19 @@ async def train_arm(
                 os._exit(137)
         else:
             ck.write_status(run_dir, global_step=step + 1, skipped_steps=list(skipped_steps))
+
+        if early_stop_applies(cfg):
+            streak = dead_streak(_read_rows(run_dir / "train_log.jsonl"))
+            if streak >= EARLY_STOP_DEAD_STEPS:
+                reason = f"{streak} dead steps in a row (every group with one reward, or no gradient), the last at step {step + 1} of {end}"
+                log(f"[overhear] EARLY STOP {arm}: {reason}. Training halts and nothing more is spent on it; the pilot has failed.")
+                ck.write_status(run_dir, early_stop={"step": step + 1, "dead_steps": streak, "reason": reason}, global_step=step + 1,
+                                skipped_steps=list(skipped_steps), last_attempt_seconds=time.time() - t_run)
+                logger.close()
+                for sid in [c["id"] for c in [ck.read_status(run_dir).get("state_checkpoint")] if c]:
+                    await _try(service.delete_checkpoint(sid))
+                await _try(sampler.stop())
+                return ck.read_status(run_dir)
 
     logger.close()
     final_step = end if first < end else first

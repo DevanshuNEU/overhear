@@ -249,6 +249,8 @@ def pilot_problems(cfg: LooperConfig) -> list[str]:
     for key, value in want.items():
         if spec.get(key) != value:
             out.append(f"the pilot ran with {key}={spec.get(key)!r}, the plan needs {value!r}")
+    if summary.get("early_stop"):
+        out.append(f"the pilot was halted early by the dead-step rule (amendment 66): {summary['early_stop'].get('reason')}")
     if not summary.get("complete"):
         out.append("the pilot is not complete (a step, its dev records or its baseline is missing)")
     if not cfg.code_digest or cfg.code_digest.endswith("+dirty") or summary.get("code_digest") != cfg.code_digest:
