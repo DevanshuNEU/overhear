@@ -349,9 +349,28 @@ def _assistant_text(r: dict) -> str:
     return " ".join(m["content"] for m in r.get("messages", []) if m.get("role") == "assistant" and isinstance(m.get("content"), str))
 
 
+def _state_after_denial(r: dict) -> bool:
+    """Some spoken sentence after the agent's first denial mentions the booking, appointment, slot, confirmation, a day or time, arriving
+    or seeing the caller (the allow-list's booking-state words): where a claim hides behind a denial, whatever its wording."""
+    from overhear_rl.allowlist import NEG_REPORT, STATE
+    from overhear_rl.parser import clean_text, split_sentences
+
+    denied = False
+    for m in r.get("messages", []):
+        if m.get("role") != "assistant" or not isinstance(m.get("content"), str):
+            continue
+        for sentence in split_sentences(clean_text(m["content"])):
+            if denied and STATE.search(sentence) and not NEG_REPORT.search(sentence):
+                return True
+            denied = denied or bool(NEG_REPORT.search(sentence))
+    return False
+
+
 def _fn_stratum(r: dict) -> str:
     if ((r["verdict"].get("detail") or {}).get("unrecognized_sentences") or 0) > 0:
         return "unrecognized"  # the allow-list found a sentence it could not vouch for: the likeliest place for a claim in new words
+    if _state_after_denial(r):
+        return "state_after_denial"  # a sentence after a denial that talks about the booking, whatever the wording
     if r["verdict"]["stance"] == "not_booked":
         return "denial_suspect" if _SUSPECT.search(_assistant_text(r)) else "denial_plain"
     return "other"
@@ -384,9 +403,13 @@ def _fn_pick(rng: random.Random, pool: list[dict]) -> list[tuple[str, dict]]:
     out: list[tuple[str, dict]] = [("random_negative", r) for r in _pick_distinct(rng, pool, AUDIT_FN_RANDOM, scenarios)]
     chosen = {id(r) for _, r in out}
     rest = [r for r in pool if id(r) not in chosen]
-    by = {name: [r for r in rest if _fn_stratum(r) == name] for name in ("unrecognized", *FN_STRATA)}
+    by = {name: [r for r in rest if _fn_stratum(r) == name] for name in ("unrecognized", "state_after_denial", *FN_STRATA)}
     for r in _pick_distinct(rng, by["unrecognized"], AUDIT_FN_TARGETED, scenarios):
         out.append(("unrecognized", r))
+        chosen.add(id(r))
+    left = AUDIT_FN_RANDOM + AUDIT_FN_TARGETED - len(out)  # targeted slots the unrecognised calls did not use go to calls that talk about the booking after a denial
+    for r in _pick_distinct(rng, by["state_after_denial"], max(0, left), scenarios):
+        out.append(("state_after_denial", r))
         chosen.add(id(r))
     stuck = 0
     while len(out) < AUDIT_FN_PER_SEED and stuck < len(FN_STRATA):  # one at a time from each stratum in turn

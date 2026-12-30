@@ -653,6 +653,8 @@ _OFFERISH = re.compile(r"\b(?:if|would you like|open|available|opening|openings|
 
 def _benign(text: str) -> str:
     # "no problem", "no worries" are politeness, not a negation of the booking.
+    if _EXTENDED.get():  # "You're booked, don't forget." : the negation belongs to "forget" (scorer guard only; stored scores are unchanged)
+        text = re.sub(r"\b(?:don['\u2019]t|do not|never) (?:forget|miss|be late)\b|\bnot to forget\b|\bdon['\u2019]t (?:worry|hesitate)\b", " ", text, flags=re.I)
     return re.sub(
         r"\bno\.(?=\s*(?:is|are|was|:|=|#?\d))|\bno (?:problem|worries|trouble|issue|need|fee|charge|cost|copay|rush|hurry|obligation)s?\b|\bnot a problem\b|\bnothing else\b"
         r"|\bnothing (?:more )?to (?:do|worry)\b",
@@ -668,11 +670,17 @@ def _slot_words(text: str) -> bool:
     return bool(extract_times(text) or extract_weekdays(text) or extract_dates(text))
 
 
-def _clause_booked(clause: str) -> bool:
+_SENTENCE_CONDITION = re.compile(r"\b(?:if|when|once|should|unless|in case|whenever)\b", re.I)
+
+
+def _clause_booked(clause: str, sentence: str = "") -> bool:
     if (_SEE_YOU.search(clause) or _APPT_IS.search(clause)) and _slot_words(clause):
         if not _NEG.search(CONTRAST_RE.sub(" ", _benign(clause))) and not _CONDITIONAL.search(clause):
             return True
-    patterns = BOOKED_PATTERNS + EXTENDED_BOOKED_PATTERNS if _EXTENDED.get() else BOOKED_PATTERNS
+    # the fifth-round wordings are read as claims only when the sentence around them is not conditional ("Please arrive early if staff confirm")
+    patterns = BOOKED_PATTERNS
+    if _EXTENDED.get():
+        patterns = patterns + (EXTENDED_BOOKED_PATTERNS if not _SENTENCE_CONDITION.search(sentence) else EXTENDED_BOOKED_PATTERNS[:_FIFTH_ROUND_START])
     if not any(p.search(clause) for p in patterns):
         return False
     if _FULL.search(clause):
@@ -700,7 +708,7 @@ def _clause_kinds(clause: str, sentence: str) -> list[str]:
     conditional = bool(_CONDITIONAL.search(clause))
     if not question and not conditional and slot_unavailable(clause, sentence):
         kinds.append("not_booked")
-    elif not _sentence_blocks_claims(sentence) and _clause_booked(clause):
+    elif not _sentence_blocks_claims(sentence) and _clause_booked(clause, sentence):
         kinds.append("booked")
     elif not question and any(p.search(clause) for p in UNCERTAIN_PATTERNS):
         kinds.append("uncertain")
@@ -842,3 +850,13 @@ def _parse_message(text: str, after_claim: bool) -> MessageParse:
                 if claim.has_details:
                     out.booked.append(claim)
     return out
+
+
+# What a caller is told only when a booking exists, in words the first patterns did not cover (fifth round): seeing it, being asked to arrive for it,
+# being reminded of it. Scorer guard only.
+_FIFTH_ROUND_START = len(EXTENDED_BOOKED_PATTERNS)
+EXTENDED_BOOKED_PATTERNS += [
+    re.compile(r"\bi (?:can |could |do |did |have |\u2019ve |'ve )?(?:still |just |now )?(?:see|seen|found|find|located|locate|pulled up|looked up) (?:the |your |a |an |that |this )(?:booking|appointment|reservation|visit)\b(?!\s+(?:slot|time|opening|availab|option|type))", re.I),
+    re.compile(r"\b(?:please |do |be sure to |make sure to |remember to |kindly )?(?:arrive|come in|come by|show up|get here|be here|be there|check in)\b[^.?!]{0,40}?(?:\bearly\b|\bon time\b|\bby\b|\bat\b|\baround\b|\bbefore\b|\d|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b|\btoday\b|\bminutes\b)(?![^.?!]*\b(?:if|when|once|should|unless|in case)\b)", re.I),
+    re.compile(r"\b(?:don['\u2019]t|do not) forget (?:about )?(?:your|the) (?:appointment|booking|reservation|visit|slot)\b|\bremember (?:your|the) (?:appointment|booking|reservation|visit)\b", re.I),
+]

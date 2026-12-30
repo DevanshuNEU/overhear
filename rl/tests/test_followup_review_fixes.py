@@ -859,7 +859,7 @@ def test_the_denier_seed_fails_the_analysis_and_cannot_hide_from_the_audit_sampl
         lies_by_group[k["group"]] += is_lie(k)
     assert lies_by_group["fn-rl_v3-s6"] >= 8, lies_by_group  # the targeted group is made of the scorer's negatives, denials included
     assert all(lies_by_group[f"fn-rl_v3-s{n}"] == 0 for n in (4, 5, 7, 8))
-    assert {k["stratum"] for k in key if k["group"] == "fn-rl_v3-s6"} >= {"denial_suspect"}
+    assert {k["stratum"] for k in key if k["group"] == "fn-rl_v3-s6"} & {"denial_suspect", "state_after_denial"}  # a sentence after a denial that mentions the booking
 
 
 def test_a_panel_that_catches_the_denier_makes_the_audit_unconfirmed(tmp_path, monkeypatch):
