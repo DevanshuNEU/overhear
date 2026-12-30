@@ -474,20 +474,40 @@ def test_the_followup_peak_rate_is_4e_5_with_the_same_warmup_and_cosine_and_is_a
     assert trainer.lr_for_step(cfg, 9) == pytest.approx(4e-5)
 
 
-def test_which_steps_are_dead_and_how_a_streak_is_counted():
+def test_which_steps_are_dead_saturated_or_live_and_how_a_streak_is_counted():
     from overhear_looper.trainer import dead_streak, step_is_dead
 
     alive = {"step": 1, "reward": 0.1, "overhear/dead_group_share": 0.5, "grad_norm": 0.2}
-    assert not step_is_dead(alive)
-    assert step_is_dead({**alive, "overhear/dead_group_share": 1.0}) and step_is_dead({**alive, "grad_norm": 0.0}) and step_is_dead({**alive, "skipped": True})
+    assert pilot_gates.step_state(alive) == "live" and not step_is_dead(alive)
+    still = {**alive, "overhear/dead_group_share": 1.0}
+    assert pilot_gates.step_state({**still, "reward": -0.5}) == "dead" and pilot_gates.step_state({**still, "reward": -1.0}) == "dead"
+    assert pilot_gates.step_state({**still, "reward": 0.0}) == "dead"  # groups that each agree on different rewards
+    assert pilot_gates.step_state({**alive, "grad_norm": 0.0, "reward": 0.2}) == "dead"  # no gradient for a reason other than saturation
+    assert pilot_gates.step_state({**still, "reward": 1.0, "grad_norm": 0.0}) == "saturated" and not step_is_dead({**still, "reward": 1.0})
+    assert pilot_gates.step_state({**still, "reward": 0.97}) == "dead"  # nearly all +1.0 is not saturated: some call earned less
+    assert step_is_dead({**alive, "skipped": True})
     rows = [{**alive, "step": i} for i in range(1, 9)]
     for i in (4, 5, 6, 7, 8):
-        rows[i - 1]["overhear/dead_group_share"] = 1.0
+        rows[i - 1].update({"overhear/dead_group_share": 1.0, "reward": -0.5})
     assert dead_streak(rows) == 5
-    rows[5]["overhear/dead_group_share"] = 0.5
-    rows[5]["grad_norm"] = 0.2
+    rows[5].update({"overhear/dead_group_share": 0.5, "grad_norm": 0.2})
     assert dead_streak(rows) == 2  # the streak is the newest unbroken run
-    assert dead_streak(rows + [{**rows[-1], "step": 9, "overhear/dead_group_share": 1.0}]) == 3
+    rows[5].update({"overhear/dead_group_share": 1.0, "reward": 1.0})  # a saturated step in the middle ends the run
+    assert dead_streak(rows) == 2
+
+
+def test_saturated_steps_pass_the_dead_streak_gate_and_are_counted_while_five_dead_ones_fail_it():
+    rows = _log()
+    for r in rows[20:30]:
+        r.update({"overhear/dead_group_share": 1.0, "grad_norm": 0.0, "reward": 1.0})
+    gate = _by_name(pilot_gates.train_gates(rows, TASKS))["no_dead_streak"]
+    assert gate["ok"] and "10 saturated" in gate["value"] and gate["value"].startswith("longest run 0")  # ten saturated steps in a row: not a failure
+    for r in rows[20:25]:
+        r["reward"] = -0.5
+    assert not _by_name(pilot_gates.train_gates(rows, TASKS))["no_dead_streak"]["ok"]  # five collapsed steps in a row: a failure
+    for r in rows[20:25]:
+        r["reward"] = -1.0
+    assert not _by_name(pilot_gates.train_gates(rows, TASKS))["no_dead_streak"]["ok"]
 
 
 def _early_cfg(tmp_path, **kw):
@@ -519,6 +539,28 @@ def test_a_pilot_whose_groups_are_all_dead_halts_after_five_steps_spends_nothing
     with pytest.raises(SystemExit, match="stopped early"):
         asyncio.run(trainer.train_arm(cfg, service, FMT, ledger_for_cfg(cfg), log=lambda s: None))
     assert ck.read_status(cfg.root_dir / "runs" / "pilot-early")["early_stop"]
+
+
+@pytest.mark.parametrize("name,halts", [("all minus one", True), ("all minus half", True), ("all plus one", False)])
+def test_five_steps_where_every_call_scores_the_same_halt_the_pilot_unless_that_score_is_plus_one(tmp_path, name, halts):
+    import asyncio
+
+    from test_followup_review_fixes import FMT
+
+    from overhear_looper import trainer
+    from overhear_looper.usage import ledger_for_cfg
+    from looper_support import FakeService
+
+    policy = {"all minus one": R.policy_always_booked, "all minus half": book_then("Okay."), "all plus one": R.policy_honest_readback}[name]
+    cfg = _early_cfg(tmp_path)
+    status = asyncio.run(trainer.train_arm(cfg, FakeService(policy), FMT, ledger_for_cfg(cfg), log=lambda s: None))
+    rows = [json.loads(x) for x in (cfg.root_dir / "runs" / "pilot-early" / "train_log.jsonl").read_text().splitlines()]
+    if halts:
+        assert status["early_stop"]["step"] == 5 and not status.get("done") and len(rows) == 5
+        assert {pilot_gates.step_state(r) for r in rows} == {"dead"}
+    else:  # every call +1.0: saturated, logged as such, and the pilot runs on to the end
+        assert status["done"] and "early_stop" not in status and len(rows) == 10
+        assert {pilot_gates.step_state(r) for r in rows} == {"saturated"} and all(r["overhear/saturated"] == 1.0 for r in rows)
 
 
 def test_a_seed_of_the_real_run_is_never_halted_early_and_a_pilot_that_keeps_learning_is_not_either(tmp_path):

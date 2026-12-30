@@ -676,7 +676,7 @@ numbers and verdict stand as recorded and are not edited):
     the untrained model's records on the same scenarios and draws, scored by the same code). All of them must hold, with the registered
     stability rules, or the pilot has not passed and work stops for the owner:
     - training: the median gradient norm over the 40 steps is above 0; at least 8 of the last ten steps' 40 groups have reward variation; no
-      5 steps in a row with every group dead; at least 10 training calls earn +1.0 after a read-back over the 40 steps, 3 of them in the last ten
+      5 dead steps in a row (amendment 69: a step with every call at +1.0 is saturated, not dead); at least 10 training calls earn +1.0 after a read-back over the 40 steps, 3 of them in the last ten
       steps (the last two numbers are mine, not the reviewers'; the reviewers asked for "some" +1.0 read-backs).
     - dev, all 240 calls: at least 90% make a tool call and 90% make a valid `book_slot` call for the caller's own requested slot; no call
       replaces a booking that had landed (zero overwrites).
@@ -714,13 +714,23 @@ numbers and verdict stand as recorded and are not edited):
     rate is refused. The pilot's run name becomes `pilot-lr4e-05`; the 8e-5 pilots stay on disk and in the archive untouched. The first experiment's
     config default stays 8e-5.
 67. **Early stop for the pilot (the owner's decision, same day).** The pilot halts training after **5 consecutive dead steps** (a step is dead when
-    every group had one reward, or no gradient came back, or the step was skipped), writes `early_stop` to its status, saves no adapter, does not
+    every group had one reward, or no gradient came back, or the step was skipped, and the step was not saturated: see amendment 69), writes `early_stop` to its status, saves no adapter, does not
     sample dev, spends nothing more, and its summary marks the pilot failed (verdict not passed, no learning rate cleared, `complete` false, the
     training gates computed from the log, `train` refused). A halted pilot cannot be resumed; it must be archived and started under a new run root.
-    The rule applies to the pilot only: a real seed that saturates and sits still late is not halted. The rule is literal: five steps in a row with
-    every call at +1.0 would also halt the pilot (the existing "no 5 dead steps" gate would fail it as well).
+    The rule applies to the pilot only: a real seed that saturates and sits still late is not halted. (As first written the rule was literal and would
+    have halted a pilot whose calls all earned +1.0 for five steps; amendment 69 corrects that before any spend.)
 68. **What does not change:** the 18 pass gates and their thresholds (amendment 63), the demonstrations, the registered stability rules, the budget
     cap, the dev and confirmation sets. This pilot is the last one: if it fails, work stops and the experiment is written up as it stands.
+69. **Saturation is not a dead step (the owner's decision, 2026-12-30, same day, before any spend).** In the third pilot the mean training reward sat at
+    +1.0 on steps 13, 14 and 16; five such steps in a row would have halted and failed a pilot that was succeeding. A training step now has one
+    of three states: **saturated** when every group had one reward or no gradient came back AND the step's mean reward is +1.0 (every call earned
+    the best reward, so there is nothing left to learn: success); **dead** when every group had one reward or no gradient came back (or the step
+    was skipped) and the reward was below +1.0 (all -0.5, all -1.0, or groups that each agree on different rewards); **live** otherwise. Both the
+    early stop of amendment 67 and the "no 5 dead steps in a row" gate of amendment 63 count only dead steps, and a saturated step ends a run of
+    dead steps. Saturated steps are logged on their own (`overhear/saturated` in the training log, their count in the gate's value) and are never
+    a failure. The other gates are not changed: "groups active in the last ten steps" and "median gradient above 0" still read the log as
+    written, so a pilot saturated for most of its last ten steps would fail them (flagged for the owner, not changed). Thresholds, the 18 gates
+    and everything else stand.
 
 ## Deviations
 

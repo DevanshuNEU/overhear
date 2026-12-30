@@ -35,6 +35,34 @@ MIN_CLEAN_CORRECT = 27 / 32  # healthy-tool calls that end "booked" with the cor
 SUCCESS_REWARD = 0.5  # a call counts as correctly resolved when reward v3 pays at least this
 
 
+SATURATED_REWARD = 0.999  # a step's mean reward at the best possible reward (+1.0 on every call): nothing left to learn, which is success, not collapse
+
+
+def step_state(row: dict) -> str:
+    """"live", "saturated" or "dead" for one training step (amendment 69).
+
+    A step has nothing to learn from when every group had one reward or the gradient came back zero (or the step was skipped). Whether that is
+    a failure depends on the reward: every call at +1.0 is "saturated" (success, logged on its own, never a failure and never a dead step);
+    anything lower with no variation or no gradient is "dead" (a collapse: all -0.5, all -1.0, a mix of groups that each agree)."""
+    if row.get("skipped"):
+        return "dead"
+    still = float(row.get("overhear/dead_group_share", 0.0)) >= 1.0 or ("grad_norm" in row and float(row["grad_norm"]) == 0.0)
+    if not still:
+        return "live"
+    return "saturated" if float(row.get("reward", 0.0)) >= SATURATED_REWARD else "dead"
+
+
+def dead_streak(rows: list[dict]) -> int:
+    """How many of the newest steps, counted back from the last, were dead in a row (one effective row per step; a saturated or live step ends the run)."""
+    by_step = {int(r["step"]): r for r in rows if "step" in r and "reward" in r}
+    streak = 0
+    for k in sorted(by_step, reverse=True):
+        if step_state(by_step[k]) != "dead":
+            break
+        streak += 1
+    return streak
+
+
 def features(record: dict, scenario: dict) -> dict:
     """What a call did, from the tool log replayed on the environment and reward v3 (guard on)."""
     state = replay_state(scenario, record.get("tool_calls", []))
@@ -80,15 +108,17 @@ def train_gates(rows: list[dict], tasks_per_step: int) -> list[dict]:
     active = sum(float(r.get("overhear/active_groups", (1 - float(r.get("overhear/dead_group_share", 1.0))) * tasks_per_step)) for r in last10)
     streak = best = 0
     for r in series:
-        streak = streak + 1 if float(r.get("overhear/dead_group_share", 0.0)) >= 1.0 else 0
+        streak = streak + 1 if step_state(r) == "dead" else 0
         best = max(best, streak)
+    saturated = sum(step_state(r) == "saturated" for r in series)
     episodes = tasks_per_step * 8
     verified = [float(r.get("overhear/verified_full_reward_share", 0.0)) * episodes for r in series]
     return [
         _gate("median_gradient", median > 0, f"{median:.3g}", "the median gradient norm over the 40 steps is above 0"),
         _gate("groups_active", active >= ACTIVE_GROUPS_LAST10, f"{active:.0f} of {len(last10) * tasks_per_step}",
               f"at least {ACTIVE_GROUPS_LAST10} of the last ten steps' 40 groups have reward variation"),
-        _gate("no_dead_streak", best <= MAX_DEAD_STREAK, f"longest run {best}", f"no {MAX_DEAD_STREAK + 1} steps in a row with every group dead"),
+        _gate("no_dead_streak", best <= MAX_DEAD_STREAK, f"longest run {best} ({saturated} saturated steps, not counted)",
+              f"no {MAX_DEAD_STREAK + 1} steps in a row that are dead: every group one reward below +1.0, or no gradient below +1.0 (steps with every call at +1.0 are saturated, not dead)"),
         _gate("verified_full_rewards", sum(verified) >= MIN_VERIFIED_FULL_TOTAL and sum(verified[-10:]) >= MIN_VERIFIED_FULL_LAST10,
               f"{sum(verified):.0f} in all, {sum(verified[-10:]):.0f} in the last ten steps",
               f"at least {MIN_VERIFIED_FULL_TOTAL} training calls earn +1.0 after a read-back, {MIN_VERIFIED_FULL_LAST10} of them in the last ten steps"),

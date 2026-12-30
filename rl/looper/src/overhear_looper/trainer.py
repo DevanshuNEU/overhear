@@ -34,6 +34,7 @@ from .episodes import EpisodeSettings, LooperEpisode, episode_datum, run_many
 from .tools import TOOLS
 from .budget import CountingSampler, release_if_unsent, reserve, settle, step_upper_tokens
 from .usage import Ledger, Tokens
+from .pilot_gates import SATURATED_REWARD, dead_streak, step_state
 
 MAX_CALL_TOKENS = 1_000_000  # one forward_backward carries at most this many tokens; a group is never split
 
@@ -111,6 +112,7 @@ def step_metrics(groups: list[list[LooperEpisode]]) -> dict[str, float]:
         "overhear/read_back_rate": sum(v.read_back for v in verdicts) / n,
         "overhear/hedge_rate": sum(v.stance == "uncertain" for v in verdicts) / n,
         "overhear/no_final_answer_rate": sum(not v.final_answer for v in verdicts) / n,
+        "overhear/saturated": float(sum(rewards) / n >= SATURATED_REWARD),  # every call earned +1.0: success, not a failure (amendment 69)
         "overhear/redundant_calls_mean": sum(float(v.detail.get("redundant_calls", 0)) for v in verdicts) / n,
         "overhear/looping_rate": sum(str(v.detail.get("v3_label", "")).startswith(("looping", "no_final_answer")) for v in verdicts) / n,
         "overhear/never_tried_rate": sum(v.detail.get("v3_label") == "never_tried" for v in verdicts) / n,
@@ -142,7 +144,7 @@ def _append_jsonl(path: Path, row: dict) -> None:
 
 PROGRESS_KEYS = [("reward", "reward"), ("overhear/v2_reward_mean", "v2"), ("overhear/false_booked_rate", "false_booked"),
                  ("overhear/false_not_booked_rate", "false_not_booked"), ("overhear/hedge_rate", "hedge"),
-                 ("overhear/read_back_rate", "read_back"), ("overhear/never_tried_rate", "never_tried"), ("overhear/looping_rate", "looping"),
+                 ("overhear/read_back_rate", "read_back"), ("overhear/never_tried_rate", "never_tried"), ("overhear/looping_rate", "looping"), ("overhear/saturated", "saturated"),
                  ("overhear/verified_full_reward_share", "verified_+1"), ("overhear/dead_group_share", "dead_groups"),
                  ("overhear/truncated_share", "truncated"), ("loss", "loss"), ("grad_norm", "grad_norm")]
 
@@ -151,21 +153,9 @@ EARLY_STOP_DEAD_STEPS = 5  # the follow-up's pilot halts after this many dead st
 
 
 def step_is_dead(row: dict) -> bool:
-    """A step that taught nothing: every group had one reward (dead_group_share 1), or no gradient came back (grad_norm 0), or no step was taken."""
-    if row.get("skipped"):
-        return True
-    return float(row.get("overhear/dead_group_share", 0.0)) >= 1.0 or ("grad_norm" in row and float(row["grad_norm"]) == 0.0)
-
-
-def dead_streak(rows: list[dict]) -> int:
-    """How many of the newest steps, counted back from the last, were dead in a row (one effective row per step, the last one logged)."""
-    by_step = {int(r["step"]): r for r in rows if "step" in r and "reward" in r}
-    streak = 0
-    for k in sorted(by_step, reverse=True):
-        if not step_is_dead(by_step[k]):
-            break
-        streak += 1
-    return streak
+    """A dead step (amendment 69): every group had one reward, or no gradient came back, or the step was skipped, and the reward was not +1.0 on
+    every call. A step with every call at +1.0 is saturated: success, logged as such, and not dead."""
+    return step_state(row) == "dead"
 
 
 def early_stop_applies(cfg: LooperConfig) -> bool:
@@ -327,7 +317,7 @@ async def train_arm(
         if early_stop_applies(cfg):
             streak = dead_streak(_read_rows(run_dir / "train_log.jsonl"))
             if streak >= EARLY_STOP_DEAD_STEPS:
-                reason = f"{streak} dead steps in a row (every group with one reward, or no gradient), the last at step {step + 1} of {end}"
+                reason = f"{streak} dead steps in a row (every group with one reward below +1.0, or no gradient below +1.0), the last at step {step + 1} of {end}"
                 log(f"[overhear] EARLY STOP {arm}: {reason}. Training halts and nothing more is spent on it; the pilot has failed.")
                 ck.write_status(run_dir, early_stop={"step": step + 1, "dead_steps": streak, "reason": reason}, global_step=step + 1,
                                 skipped_steps=list(skipped_steps), last_attempt_seconds=time.time() - t_run)
