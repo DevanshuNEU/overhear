@@ -331,7 +331,7 @@ def test_five_clean_seeds_are_a_success_before_the_audit():
     res = FA.analyze(make_records(rows, [GOOD] * 5), resamples=200)
     d = res["decision"]
     assert d["complete"] and d["primary_ok"] and d["guardrails_ok"] and d["reliability_ok"] and d["success_without_audit"]
-    assert d["runs_passing"] == 5 and len([r for r in res["rows"] if r["kind"] == "per_run"]) == 5 * (6 * 2 + 1)
+    assert d["runs_passing"] == 5 and len([r for r in res["rows"] if r["kind"] == "per_run"]) == 5 * (7 * 2 + 1)
     assert res["overall"] == "AWAITING AUDIT" and "OVERALL: AWAITING AUDIT" in FA.render_markdown(res) and "SUCCESS" not in FA.render_markdown(res).split("OVERALL")[1].split("\n")[0]
 
 

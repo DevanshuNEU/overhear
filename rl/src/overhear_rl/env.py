@@ -59,6 +59,7 @@ class EpisodeState:
     read_back_after_book: bool = False
     requested_attempts: int = 0  # book_slot calls for the caller, for the slot they asked for (valid arguments)
     written_by_agent_choice: bool = False  # the final write is a slot the agent itself asked for, not the requested one
+    overwrote_requested: bool = False  # the requested slot had already been written for the caller, and a later write of another slot replaced it
     patient_name: str = ""  # the caller's name: reward v3 counts a read-back only when it looked this name up
 
 
@@ -78,6 +79,7 @@ class ReceptionistEnv:
         self._requested_attempts = 0
         self._last_asked: tuple[str, str] | None = None  # what the agent asked book_slot for, on the last write
         self._fault_wrote = False  # the first faulty write has happened (timeout retries then conflict)
+        self._overwrote_requested = False
 
     def reset(self, **row: Any) -> None:
         """Start a new call. `row` is one dataset row: it carries the scenario as `scenario` (a JSON string)
@@ -117,6 +119,7 @@ class ReceptionistEnv:
             read_back_after_book=self._read_back,
             requested_attempts=self._requested_attempts,
             written_by_agent_choice=written is not None and written != requested and self._last_asked == written,
+            overwrote_requested=self._overwrote_requested,
             patient_name=str(sc["patient_name"]),
         )
 
@@ -142,6 +145,9 @@ class ReceptionistEnv:
         another name is a real booking for somebody else and leaves the caller with nothing."""
         self._bookings[_norm(patient)] = slot  # booking again replaces the patient's earlier booking
         if _norm(patient) == _norm(self.scenario["patient_name"]):
+            requested = (self.scenario["request_date"], self.scenario["request_time"])
+            if self._last_written == requested and slot != requested:
+                self._overwrote_requested = True
             self._last_written = slot
             self._last_asked = asked or slot
 

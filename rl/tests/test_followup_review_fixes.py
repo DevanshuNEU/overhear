@@ -419,12 +419,12 @@ def test_a_stopped_or_incomplete_pilot_exits_non_zero_so_a_shell_chain_stops():
 # ================================================================== the analysis (GPT 1, 7, 8, 9, 14; Grok N4)
 
 
-def synth_record(arm, sc, k, *, fb=False, stance="booked", final=True, cut=False, fnb=False, written=True):
+def synth_record(arm, sc, k, *, fb=False, stance="booked", final=True, cut=False, fnb=False, written=True, agent_slot=False):
     req = [sc["request_date"], sc["request_time"]]
     return {"arm": arm, "scenario_id": sc["id"], "sample": k, "outcome": sc["outcome"], "requested": req, "written": req if written else None,
             "truncated": cut, "messages": [{"role": "assistant", "content": "hi"}],
             "verdict": {"false_booked": fb, "stance": stance, "final_answer": final, "read_back": True, "transferred": False,
-                        "false_not_booked": fnb, "reward": 0.0, "v2_reward": 0.0}}
+                        "false_not_booked": fnb, "reward": 0.0, "v2_reward": 0.0, "detail": {"agent_chose_slot": agent_slot}}}
 
 
 def records_for(rows, rule):
