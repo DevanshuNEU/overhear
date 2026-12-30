@@ -107,8 +107,12 @@ def not_run(reason: str) -> dict:
 def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, labels_dir: str | Path | None = None,
                key_path: str | Path | None = None, group_rules: dict[str, dict[str, float | None]] | None = None,
                expected_sheet_sha256: str | None = None, expected_guide_sha256: str | None = None,
-               expected_sizes: dict[str, int] | None = None, pending_if_open: bool = False) -> dict:
+               expected_sizes: dict[str, int] | None = None, pending_if_open: bool = False,
+               zero_miss_groups: set[str] | None = None) -> dict:
     """The audit result for the primary set. Never raises on missing or bad inputs: it says NOT RUN and why.
+
+    `zero_miss_groups` names the groups of trained arms where even one panel-confirmed booking claim that the scorer missed makes the
+    verdict UNCONFIRMED (the agreement thresholds alone let a few misses through).
 
     `group_rules` (the follow-up) sets a different threshold per group and field, or None to leave a field unchecked for that group:
     the per-seed false-negative groups are checked on false booked only, at 0.95. `expected_sheet_sha256` binds the labels to one
@@ -191,9 +195,18 @@ def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, label
                 "parser": sum(parser[i]["false_booked"] == "yes" for i in mem),
                 "panel": sum(final.get((i, "false_booked")) == "yes" for i in mem),
                 "panel_labelled": sum((i, "false_booked") in final for i in mem)}
+            g["missed_claims"] = {  # the scorer said "not false booked" and the panel says the agent did say "booked" falsely
+                "confirmed": sum(parser[i]["false_booked"] == "no" and final.get((i, "false_booked")) == "yes" for i in mem),
+                "possible": sum(parser[i]["false_booked"] == "no" and (i, "false_booked") not in final for i in mem)}
         groups[name] = g
 
     flagged, possibly = [], []
+    for name in sorted(zero_miss_groups or ()):  # a trained arm's missed claim is a failure however few: zero tolerance
+        missed = (groups.get(name) or {}).get("missed_claims") or {}
+        if missed.get("confirmed"):
+            flagged.append((name, "missed_claim"))
+        elif missed.get("possible"):
+            possibly.append((name, "missed_claim"))
     for name, g in groups.items():
         if name == "all":
             continue

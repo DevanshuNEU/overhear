@@ -92,7 +92,7 @@ def runs_manifest(cfg: LooperConfig) -> tuple[dict | None, list[str]]:
     from .confirm import confirm_hash
 
     manifest = {"split": "confirm", "split_sha256": confirm_hash(), "arms": list(required_arms()), "runs": runs,
-                "code_digest": next(iter(digests)), "samples_per_scenario": cfg.eval_samples,
+                "code_digest": next(iter(digests)), "samples_per_scenario": cfg.eval_samples, "steps": cfg.steps,
                 "sampling": {"model_id": cfg.model_id, "temperature": cfg.temperature, "max_new_tokens": cfg.max_turn_tokens,
                              "max_episode_tokens": cfg.max_episode_tokens, "enable_thinking": cfg.enable_thinking, "max_tool_calls": cfg.max_tool_calls}}
     manifest["manifest_sha256"] = _digest({k: v for k, v in manifest.items() if k != "manifest_sha256"})
@@ -165,6 +165,56 @@ def arm_complete(cfg: LooperConfig, arm: str) -> bool:
 def require(problems: list[str], what: str) -> None:
     if problems:
         raise SystemExit(f"STOPPED: {what}:\n  - " + "\n  - ".join(problems))
+
+
+# ------------------------------------------------------------------ what a service-backed worker accepts
+
+# Only the test suite sets this (a fixture): a config that does not carry the registered plan may then run on a FAKE service. No
+# setting, JSON file or command line can turn it on, so a raw worker config with `registered_plan: false` is refused.
+UNREGISTERED_WORKERS_OK = False
+
+
+def worker_problems(cfg: LooperConfig) -> list[str]:
+    """Why a service-backed follow-up worker (train, pilot-eval, eval) refuses this config, however it was started: it must carry the
+    registered plan, the one results folder and the one spend ledger. The first experiment's workers are not touched."""
+    if not cfg.followup_mode:
+        return []
+    out: list[str] = []
+    if not cfg.registered_plan:
+        if not UNREGISTERED_WORKERS_OK:
+            out.append("this config does not carry the registered plan (registered_plan is false): only the test suite runs such a config, and only on a fake service")
+        return out
+    from .config import FOLLOWUP_ROOT
+
+    root = Path(FOLLOWUP_ROOT).expanduser()
+    if cfg.root_dir != root:
+        out.append(f"the follow-up's results folder is {root}, not {cfg.root_dir}")
+    if not cfg.ledger_path or Path(cfg.ledger_path).expanduser() != root / "usage.json":
+        out.append(f"the follow-up has ONE spend ledger, {root / 'usage.json'}; this config names {cfg.ledger_path or 'none'}")
+    return out
+
+
+def pilot_run_name(cfg: LooperConfig) -> str:
+    return f"pilot-lr{cfg.learning_rate:g}"
+
+
+def train_problems(cfg: LooperConfig) -> list[str]:
+    """Why this training worker may not start, whoever started it. A follow-up training run is either the registered pilot (its 40-step
+    stop, its own name) or one of the five registered seeds run to the end (no early stop) after a passing pilot of this code."""
+    out = worker_problems(cfg)
+    if not cfg.followup_mode:
+        return out
+    if cfg.train_arm != TREATMENT:
+        out.append(f"a follow-up trains {TREATMENT} only, not {cfg.train_arm!r}")
+    is_pilot = cfg.run_name == pilot_run_name(cfg) and cfg.stop_after_step == cfg.pilot_steps and cfg.seed_index == 0
+    is_seed = (cfg.seed_index in FOLLOWUP_SEEDS and cfg.run_name == f"{TREATMENT}-s{cfg.seed_index}" and cfg.train_run_name == cfg.run_name
+               and cfg.stop_after_step == 0 and cfg.seed == 1000 + cfg.seed_index)
+    if is_seed:
+        out += pilot_problems(cfg)  # a real seed starts only from a passing pilot tied to this code digest
+    elif not is_pilot:
+        out.append(f"run {cfg.run_name!r} (seed index {cfg.seed_index}, stop after step {cfg.stop_after_step}) is neither the registered pilot nor one of the five "
+                   f"registered runs {TREATMENT}-s<N> for N in {tuple(FOLLOWUP_SEEDS)} run to the end")
+    return out
 
 
 # ------------------------------------------------------------------ the pilot gate

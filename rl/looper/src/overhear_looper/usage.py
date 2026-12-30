@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import shutil
 import time
@@ -67,12 +68,14 @@ class Ledger:
     and counted as spent until the owner reconciles with the portal (`reconcile`), because a failed call may still have billed.
     """
 
-    def __init__(self, path: Path, *, strict: bool = False, defer: bool = False):
+    def __init__(self, path: Path, *, strict: bool = False, defer: bool = False, progress_root: Path | None = None):
         self.path = path
-        self.strict = strict  # the follow-up ledger: every key must be present and the totals must add up
+        self.strict = strict  # the follow-up ledger: every key must be present, the totals add up, and spend never goes down
+        self.progress_root = progress_root  # where results live: a ledger missing while they exist is lost, not new
         self.totals: dict[str, Tokens] = {}
         self.reservations: dict[str, dict] = {}
         self.adjustments: list[dict] = []
+        self._seen = False  # this object has read a good ledger: if the file is gone later, that is a loss, not a fresh start
         if not defer:
             self._load()
 
@@ -123,19 +126,67 @@ class Ledger:
         for a in adjustments:
             if not isinstance(a, dict) or not _valid_usd(a.get("portal_spent_usd")):
                 raise ValueError("an adjustment has no valid portal_spent_usd")
+        if self.strict:
+            counted = sum(_counted(t) for t in totals.values())
+            last = -1.0
+            for a in adjustments:
+                price = a.get("price_per_m_tokens")
+                if not isinstance(price, (int, float)) or isinstance(price, bool) or not 0 < price < 100:
+                    raise ValueError("an adjustment has no valid price_per_m_tokens")
+                if a["portal_spent_usd"] + 1e-9 < last:
+                    raise ValueError("the portal readings in the adjustments go down")
+                last = float(a["portal_spent_usd"])
+                if counted / 1e6 * price + price * 1e-6 + 1e-9 < a["portal_spent_usd"]:  # settled spend must cover every reading it recorded
+                    raise ValueError(f"the settled tokens (${counted / 1e6 * price:.4f}) no longer cover the portal reading ${a['portal_spent_usd']:.4f} recorded in an adjustment")
         return totals, reservations, [dict(a) for a in adjustments]
+
+    def _history_path(self) -> Path:
+        return self.path.with_name(self.path.name + ".history")
+
+    def _evidence(self) -> list[str]:
+        """What shows this ledger has existed: a backup, a history, a damaged copy, or results already under the root."""
+        out = [p.name for p in (self.path.with_name(self.path.name + ".bak"), self._history_path()) if p.exists()]
+        out += [p.name for p in self.path.parent.glob(self.path.name + ".damaged-*")]
+        if self.progress_root is not None:
+            root = Path(self.progress_root)
+            out += [d for d in ("runs", "eval/confirm") if (root / d).exists() and any(p.is_file() for p in (root / d).rglob("*"))]
+        return out
+
+    def _lost(self) -> LedgerError:
+        return LedgerError(f"STOPPED: the usage ledger {self.path} is gone, but this experiment has been here before ({', '.join(self._evidence()) or 'this process had read it'}). "
+                           "Spend so far is unknown, so nothing more is started, and an empty ledger is never started in its place. Restore the file, or read "
+                           "the portal's CUMULATIVE spend and run `python -m overhear_looper reconcile --portal-usd <spent> --create`; recovery takes the "
+                           "larger of the portal figure and every backup.")
 
     def _load(self) -> None:
         self.totals, self.reservations, self.adjustments = {}, {}, []
         if not self.path.exists():
+            if self.strict and (self._seen or self._evidence()):
+                raise self._lost()
             return
         try:
             self.totals, self.reservations, self.adjustments = self._parse(json.loads(self.path.read_text()))
+            if self.strict:
+                self._check_floor()
+            self._seen = True
+        except LedgerError:
+            raise
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             raise LedgerError(f"STOPPED: the usage ledger {self.path} exists but cannot be trusted ({type(exc).__name__}: {exc}). Spend since the "
                               f"last good save is unknown, so nothing more is started. Restore it from {self.path.name}.bak, or read the "
                               "portal's CUMULATIVE spend on this experiment's credit (not the remaining balance) and run "
                               "`python -m overhear_looper reconcile --portal-usd <spent> --recover`.") from exc
+
+    def _check_floor(self) -> None:
+        """Spend never goes down: what is loaded must hold at least the settled tokens and the portal readings the last good backup and
+        the append-only history recorded."""
+        counted = sum(_counted(t) for t in self.totals.values())
+        portal = max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0)
+        floor_tokens, floor_portal, source = _floors(self.path)
+        if counted < floor_tokens or portal + 1e-9 < floor_portal:
+            raise LedgerError(f"STOPPED: the usage ledger {self.path} holds less spend ({counted:,} settled tokens, portal reading ${portal:.2f}) than {source} "
+                              f"recorded ({floor_tokens:,} tokens, ${floor_portal:.2f}). Spend only goes up, so the file was reset or edited. Nothing more is "
+                              "started. Run `python -m overhear_looper reconcile --portal-usd <cumulative spend> --recover`: recovery keeps the larger figures.")
 
     @contextmanager
     def _locked(self):
@@ -178,6 +229,14 @@ class Ledger:
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
         os.replace(tmp, self.path)
+        if self.strict:
+            try:
+                with open(self._history_path(), "a") as fh:  # append-only: the floor a later load is checked against
+                    fh.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "counted_tokens": sum(_counted(t) for t in self.totals.values()),
+                                         "portal_usd": max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0)}) + "\n")
+            except OSError:
+                pass
+        self._seen = True
 
     def save(self) -> None:
         with self._locked():
@@ -234,7 +293,8 @@ class Ledger:
             counted_usd = counted / 1e6 * price_per_m_tokens
             extra = max(0.0, portal_spent_usd - counted_usd)
             adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": counted_usd,
-                   "closed_reservations": len(self.reservations), "added_usd": extra, "note": note}
+                   "closed_reservations": len(self.reservations), "added_usd": extra, "note": note,
+                   "price_per_m_tokens": float(price_per_m_tokens)}
             self.reservations = {}
             if extra > 0:
                 self.totals.setdefault("reconcile/portal", Tokens()).add(Tokens(generated_tokens=int(round(extra / price_per_m_tokens * 1e6))))
@@ -242,26 +302,125 @@ class Ledger:
             return adj
 
     @classmethod
-    def recover(cls, path: Path, portal_spent_usd: float, price_per_m_tokens: float, note: str = "") -> dict:
-        """The ledger file is damaged or gone. Keep a copy of whatever is there, then start a new ledger whose spend is the portal's
-        cumulative figure. Spend before this point is only known through the portal."""
+    def initialize(cls, path: Path, progress_root: Path | None = None) -> "Ledger":
+        """The strict ledger, created ONCE under its lock when nothing shows it ever existed (no backup, history, damaged copy or results),
+        and an error whenever it is missing after that. Called before any work starts, so a worker never meets a missing file as a blank
+        start."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        probe = cls(path, strict=True, defer=True, progress_root=progress_root)
+        with open(path.with_name(path.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                if not path.exists():
+                    if probe._evidence():
+                        raise probe._lost()
+                    probe._save()
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        return cls(path, strict=True, progress_root=progress_root)
+
+    @classmethod
+    def recover(cls, path: Path, portal_spent_usd: float, price_per_m_tokens: float, note: str = "", *, damaged: bool | None = None) -> dict:
+        """The ledger file is damaged or gone. Under the lock, check again that it IS damaged or gone, then rebuild it from the richest
+        backup and the portal's cumulative figure. The portal figure is required and may not be below ANY spend the file, its backup,
+        its history or a damaged copy ever recorded (a $0 recovery of a $56.96 ledger is refused); the rebuilt ledger holds the larger of
+        the recorded settled spend and the portal figure. `damaged` says what the caller expects (True: a file is there but unreadable;
+        False: no file); None accepts either."""
         if not _valid_usd(portal_spent_usd):
             raise LedgerError(f"STOPPED: the portal figure {portal_spent_usd!r} is not a number between 0 and {MAX_PORTAL_USD:.0f}. Nothing was changed.")
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path.with_name(path.name + ".lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
-                if path.exists():
+                exists = path.exists()
+                if exists:
+                    try:
+                        cls(path, strict=True)
+                        readable = True
+                    except LedgerError:
+                        readable = False
+                    if readable:
+                        raise LedgerError(f"STOPPED: the ledger {path} is readable and holds the spend recorded so far; it needs `reconcile`, not recovery. Nothing was changed.")
+                if damaged is True and not exists:
+                    raise LedgerError(f"STOPPED: there is no ledger at {path}; use --create. Nothing was changed.")
+                if damaged is False and exists:
+                    raise LedgerError(f"STOPPED: a ledger file exists at {path}; use --recover if it is damaged. Nothing was changed.")
+                best = _richest_candidate(path)
+                floor_tokens, floor_portal, source = _floors(path)
+                counted_floor = max(floor_tokens, best["counted"] if best else 0)
+                floor_usd = max(counted_floor / 1e6 * price_per_m_tokens, floor_portal, best["portal"] if best else 0.0)
+                if portal_spent_usd + 1e-6 < floor_usd:
+                    raise LedgerError(f"STOPPED: the portal figure ${portal_spent_usd:.2f} is below spend this experiment already recorded (${floor_usd:.2f}, from "
+                                      f"{(best or {}).get('source') or source}). Spend only goes up; enter the portal's cumulative spend. Nothing was changed.")
+                if exists:
                     shutil.copy2(path, path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"))
                 ledger = cls(path, strict=True, defer=True)
-                adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": 0.0,
-                       "closed_reservations": 0, "added_usd": float(portal_spent_usd), "note": f"recovered: {note}".strip()}
-                ledger.totals["reconcile/portal"] = Tokens(generated_tokens=int(round(portal_spent_usd / price_per_m_tokens * 1e6)))
+                if best:
+                    ledger.totals = {k: Tokens(**v) for k, v in best["totals"].items()}
+                    ledger.adjustments = [dict(a) for a in best["adjustments"]]
+                    closed = len(best["reservations"])
+                else:
+                    closed = 0
+                counted_usd = sum(_counted(t) for t in ledger.totals.values()) / 1e6 * price_per_m_tokens
+                extra = max(0.0, portal_spent_usd - counted_usd)
+                adj = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "portal_spent_usd": float(portal_spent_usd), "ledger_usd_before": counted_usd,
+                       "closed_reservations": closed, "added_usd": extra, "note": f"recovered: {note}".strip(), "price_per_m_tokens": float(price_per_m_tokens)}
+                if extra > 0:
+                    ledger.totals.setdefault("reconcile/portal", Tokens()).add(Tokens(generated_tokens=int(math.ceil(extra / price_per_m_tokens * 1e6))))
                 ledger.adjustments.append(adj)
                 ledger._save()
                 return adj
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _counted(t: "Tokens") -> int:
+    return t.train_tokens + t.prompt_tokens + t.generated_tokens
+
+
+def _lenient(path: Path) -> dict | None:
+    """A ledger-shaped file read without the strict rules (a damaged copy, a backup): its totals, reservations, adjustments, or None."""
+    try:
+        probe = Ledger(path, strict=False, defer=True)
+        totals, reservations, adjustments = probe._parse(json.loads(path.read_text()))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return {"totals": {k: v.asdict() for k, v in totals.items()}, "reservations": reservations, "adjustments": adjustments,
+            "counted": sum(_counted(t) for t in totals.values()), "portal": max((float(a["portal_spent_usd"]) for a in adjustments), default=0.0)}
+
+
+def _candidates(path: Path) -> list[tuple[str, Path]]:
+    out = [("the ledger file", path), ("its backup", path.with_name(path.name + ".bak"))]
+    out += [(p.name, p) for p in sorted(path.parent.glob(path.name + ".damaged-*"))]
+    return out
+
+
+def _richest_candidate(path: Path) -> dict | None:
+    best = None
+    for name, p in _candidates(path):
+        got = _lenient(p) if p.exists() else None
+        if got and (best is None or (got["counted"], got["portal"]) > (best["counted"], best["portal"])):
+            best = {**got, "source": name}
+    return best
+
+
+def _floors(path: Path) -> tuple[int, float, str]:
+    """The most settled tokens and the highest portal reading the backup, the append-only history and any damaged copy ever recorded."""
+    tokens, portal, source = 0, 0.0, "nothing"
+    for name, p in _candidates(path)[1:]:
+        got = _lenient(p) if p.exists() else None
+        if got and (got["counted"] > tokens or got["portal"] > portal):
+            tokens, portal, source = max(tokens, got["counted"]), max(portal, got["portal"]), name
+    hist = path.with_name(path.name + ".history")
+    if hist.exists():
+        try:
+            for line in hist.read_text().splitlines():
+                row = json.loads(line)
+                if int(row.get("counted_tokens", 0)) > tokens or float(row.get("portal_usd", 0)) > portal:
+                    tokens, portal, source = max(tokens, int(row.get("counted_tokens", 0))), max(portal, float(row.get("portal_usd", 0))), "its history"
+        except (OSError, ValueError, TypeError):
+            pass
+    return tokens, portal, source
 
 
 MAX_PORTAL_USD = 1000.0
@@ -277,12 +436,9 @@ def ledger_for(root: Path) -> Ledger:
 
 def ledger_for_cfg(cfg) -> Ledger:
     """The ledger of this run: `cfg.ledger_path` when set (the follow-up pins it to its one experiment ledger, whatever --root is),
-    else <root>/usage.json. A follow-up whose ledger file is missing while the root already holds progress stops: it would start
-    from zero."""
+    else <root>/usage.json. The follow-up's ledger is created once, here, under its lock, when nothing shows it ever existed; if it is
+    missing while a backup, history or results exist, the run stops (it would start from zero)."""
     path = Path(cfg.ledger_path).expanduser() if cfg.ledger_path else cfg.root_dir / "usage.json"
-    if cfg.followup_mode and not path.exists():
-        progress = [d for d in ("runs", "eval/confirm") if (cfg.root_dir / d).exists() and any(p.is_file() for p in (cfg.root_dir / d).rglob("*"))]
-        if progress:
-            raise LedgerError(f"STOPPED: {path} is missing but {cfg.root_dir} already has results ({', '.join(progress)}). Spend so far is "
-                              "unknown. Restore the ledger, or read the portal and run `reconcile --portal-usd <spent> --create`.")
-    return Ledger(path, strict=bool(cfg.followup_mode))
+    if cfg.followup_mode:
+        return Ledger.initialize(path, progress_root=cfg.root_dir)
+    return Ledger(path, strict=False)

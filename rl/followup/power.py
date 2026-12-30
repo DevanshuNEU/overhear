@@ -12,6 +12,12 @@ print("   a    rl_v3(100)  controls(25 each)  pooled, both fields  per-seed fals
 for a, r in W.audit_power([0.99, 0.98, 0.97, 0.95]).items():
     print(f"{a:6.2f}  {r['rl_v3']:9.1%}  {r['control']:15.1%}  {r['pooled']:17.1%}  {r['fn_seeds']:24.1%}  {r['all']:12.1%}")
 print()
+print()
+print("Hidden booking claims (the second re-check's seed lied on 17% of silent calls): the chance the 30 uniform draws per seed hold at least one the scorer missed")
+for q in (0.05, 0.10, 0.17):
+    print(f"  claims on {q:.0%} of a seed's scorer negatives: {W.detect_probability(q):.1%}")
+print(f"  shares caught with 95% probability: {W.share_detected(0.95):.1%} or more; with 99%: {W.share_detected(0.99):.1%} or more")
+print()
 print("Five seeds, all passing:")
 for p in (2 / 3, 0.8, 0.9):
     print(f"  if each seed passes independently with probability {p:.3f}, all five pass with probability {W.five_of_five(p):.2%}")

@@ -130,22 +130,20 @@ def reconcile(args) -> int:
     try:
         if not path.exists():
             if not args.create:
-                print(f"STOPPED: no ledger at {path}. Pass --create to start one from the portal figure.", file=sys.stderr)
+                print(f"STOPPED: no ledger at {path}. Pass --create to start one from the portal figure (it may not be below any spend a backup recorded).", file=sys.stderr)
                 return 2
             with Ledger(path, strict=True, defer=True).worker():
-                adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note)
+                adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note, damaged=False)
+        elif args.create:
+            print(f"STOPPED: a ledger already exists at {path}; --create is for a missing ledger. Nothing was changed.", file=sys.stderr)
+            return 2
+        elif args.recover:
+            with Ledger(path, strict=True, defer=True).worker():
+                adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note, damaged=True)  # rechecks, under the lock, that it IS damaged
         else:
-            try:
-                ledger = Ledger(path, strict=True)
-            except LedgerError:
-                if not args.recover:
-                    raise
-                with Ledger(path, strict=True, defer=True).worker():
-                    adj = Ledger.recover(path, args.portal_usd, cfg.price_per_m_tokens, args.note)
-                ledger = None
-            if ledger is not None:
-                with ledger.worker():
-                    adj = ledger.reconcile(args.portal_usd, cfg.price_per_m_tokens, args.note)
+            ledger = Ledger(path, strict=True, progress_root=root)  # a damaged ledger raises here, naming --recover
+            with ledger.worker():
+                adj = ledger.reconcile(args.portal_usd, cfg.price_per_m_tokens, args.note)
     except LedgerError as exc:
         print(exc, file=sys.stderr)
         return 2

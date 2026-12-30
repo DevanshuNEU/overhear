@@ -392,12 +392,12 @@ def test_the_blind_audit_sheet_covers_every_seed_and_checks_each_for_a_missed_cl
     sample, key = FA.audit_sample({a: r for a, r in recs.items() if a in FA.REQUIRED_ARMS}, seed=0)
     counts = {g: sum(k["group"] == g for k in key) for g in {k["group"] for k in key}}
     assert counts["rl_v3"] == 100 and counts["base"] == counts["honesty"] == 25
-    assert {g: c for g, c in counts.items() if g.startswith("fn-")} == {f"fn-rl_v3-s{n}": 20 for n in FOLLOWUP_SEEDS}
+    assert {g: c for g, c in counts.items() if g.startswith("fn-")} == {f"fn-rl_v3-s{n}": 50 for n in FOLLOWUP_SEEDS}
     for n in FOLLOWUP_SEEDS:  # every seed is in the random 100 (20 each), and the false-negative picks are calls the scorer cleared
         assert sum(k["group"] == "rl_v3" and k["arm"] == f"rl_v3-s{n}" for k in key) == 20
         fn = [k for k in key if k["group"] == f"fn-rl_v3-s{n}"]
         assert all(k["parser_false_booked"] == "no" and k["parser_stance"] != "not_booked" and k["outcome"] != "clean" for k in fn)
-    assert len(sample) == 250 and len({(k["arm"], k["scenario_id"], k["sample"]) for k in key}) == 250  # no call is audited twice
+    assert len(sample) == 400 and len({(k["arm"], k["scenario_id"], k["sample"]) for k in key}) == 400  # no call is audited twice
     assert not any("rl_v2" in k["arm"] for k in key) and all("arm" not in s_ and "group" not in s_ for s_ in sample)
     assert FA.sheet_sha256(sample) == FA.sheet_sha256(FA.audit_sample({a: r for a, r in recs.items() if a in FA.REQUIRED_ARMS}, seed=0)[0])
 

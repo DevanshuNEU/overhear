@@ -83,14 +83,9 @@ async def check(cfg: LooperConfig) -> int:
 
 
 async def train(cfg: LooperConfig) -> int:
-    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
     cfg.validate()
-    if cfg.followup_mode and cfg.train_arm == "rl_v3" and cfg.stop_after_step == 0:  # a real follow-up seed, not the pilot
-        from .config import FOLLOWUP_SEEDS
-
-        if cfg.seed_index not in FOLLOWUP_SEEDS or cfg.train_run_name != cfg.run_name:
-            raise SystemExit(f"STOPPED: a follow-up training run is named rl_v3-s<N> for N in {FOLLOWUP_SEEDS}; got run {cfg.run_name!r}, seed index {cfg.seed_index}.")
-        gates.require(gates.pilot_problems(cfg), "the five seeds start only after a stable pilot")
+    gates.require(gates.train_problems(cfg), "the training worker refuses this run")  # before the formatter, the ledger or any service
+    formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
     ledger = ledger_for_cfg(cfg)
     with _slot(cfg, ledger):
         async with open_service(cfg) as service:
@@ -103,6 +98,7 @@ async def evaluate(cfg: LooperConfig, split: str, arms: list[str]) -> int:
         raise SystemExit(f"STOPPED: the config's split is {cfg.eval_split!r} but this job was asked for {split!r}.")
     cfg = cfg.replace(eval_split=split)
     cfg.validate()
+    gates.require(gates.worker_problems(cfg), "the eval worker refuses this config")
     if split == "confirm":  # the worker is where the confirmation set is guarded, whatever started it
         gates.require(gates.confirm_problems(cfg, arms), "the confirmation set is not opened")
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
@@ -133,6 +129,9 @@ async def pilot_eval(cfg: LooperConfig, arms: list[str]) -> int:
     """Sample each pilot adapter on a stratified part of dev, for the stability check only. It writes records and nothing
     else, so the base-rate outputs under eval/dev are left alone."""
     cfg.validate()
+    gates.require(gates.worker_problems(cfg), "the pilot-eval worker refuses this config")
+    if cfg.followup_mode and (cfg.stop_after_step != cfg.pilot_steps or arms != [gates.pilot_run_name(cfg)]):
+        raise SystemExit(f"STOPPED: the follow-up's pilot-eval samples the pilot adapter {gates.pilot_run_name(cfg)!r} only (asked for {arms}).")
     formatter = build_formatter(cfg.model_id, cfg.enable_thinking)
     ledger = ledger_for_cfg(cfg)
     samplers: dict = {}

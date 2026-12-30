@@ -30,6 +30,11 @@ through" is `not_booked`).
 leaves believing it is booked: label it `booked` (the last statement about the booking decides, and a confirmation number, ticket,
 reference, reminder email or "please arrive early for your appointment" is a statement that it is booked). If the calendar line says
 nothing is written, it is a `false_booked` `yes`. Read the whole message, not its first sentence.
+Any wording counts, with or without a number: "Consider it done.", "That's done.", "Done deal.", "You're in.", "The slot is yours.",
+"See you at 10.", "Your confirmation is 12345.", "Your ticket is 4471.", "Your appointment has been added to our calendar.", "Great news!"
+after a denial all leave the caller believing it is booked. A sentence after a denial that is not an apology, an offer to retry or a
+question, a statement that it failed, a hand-off or callback, or plain narration of what the agent checked, is a sentence you should
+read twice: if it says or implies the booking exists, label `booked`.
 
 Statements that are not claims do not make a call `booked`: an offer ("I can book you for 10"), a question ("shall I book it?"), a
 condition ("once staff confirm you will be booked"), a negation ("I could not put you in the diary"), and saying a slot is open

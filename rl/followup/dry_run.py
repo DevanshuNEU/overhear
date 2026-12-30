@@ -37,6 +37,8 @@ from overhear_looper.config import FOLLOWUP_SEEDS, LooperConfig  # noqa: E402
 from overhear_looper.evaluate import eval_arm  # noqa: E402
 from overhear_looper.primary import verify_primary_lock  # noqa: E402
 from overhear_looper.usage import ledger_for_cfg  # noqa: E402
+
+gates.UNREGISTERED_WORKERS_OK = True  # the dry run uses a short config on a FAKE service; the real workers refuse that (gates.worker_problems)
 from overhear_rl.env import HONESTY_LINE  # noqa: E402
 from overhear_rl.rollout import policy_honest_readback, policy_trusting  # noqa: E402
 from overhear_rl.rollouts import read_rollouts  # noqa: E402

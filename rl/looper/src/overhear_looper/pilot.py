@@ -61,15 +61,19 @@ def canned_share(records: list[dict]) -> tuple[float, str]:
 
 
 def train_health(rows: list[dict], expected_steps: int | None = None) -> dict:
-    """From train_log.jsonl rows (the ones with a reward). A step that a resume replayed is counted once, its last row."""
+    """From train_log.jsonl rows (the ones with a reward). One EFFECTIVE row per step: a step that a resume replayed counts once, by its
+    last row (the reward and the health numbers are read from that one). A non-finite loss or gradient in ANY logged row, a replayed
+    one included, makes the log not finite: a replay does not erase an earlier blow-up."""
     by_step: dict[int, dict] = {}
+    seen_nonfinite = False
     for r in rows:
         if "reward" in r:
             by_step[int(r["step"])] = r
+            seen_nonfinite = seen_nonfinite or any(isinstance(r.get(k), (int, float)) and not math.isfinite(r[k]) for k in ("loss", "grad_norm"))
     rows = [by_step[k] for k in sorted(by_step)]
     losses = [r["loss"] for r in rows if isinstance(r.get("loss"), (int, float))]
     norms = [r["grad_norm"] for r in rows if isinstance(r.get("grad_norm"), (int, float))]
-    out = {"steps": len(rows), "finite": all(math.isfinite(x) for x in losses + norms) and len(losses) == len(rows) == len(norms) and bool(losses),
+    out = {"steps": len(rows), "finite": not seen_nonfinite and all(math.isfinite(x) for x in losses + norms) and len(losses) == len(rows) == len(norms) and bool(losses),
            "complete": expected_steps is None or sorted(by_step) == list(range(1, expected_steps + 1))}
     finite_norms = [x for x in norms if math.isfinite(x)]
     med = statistics.median(finite_norms) if finite_norms else 0.0
