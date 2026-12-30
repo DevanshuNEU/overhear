@@ -35,9 +35,9 @@ def audit_power(agreements: list[float]) -> dict[float, dict[str, float]]:
 
 
 def detect_probability(share: float, draws: int = FN_RANDOM) -> float:
-    """The chance that `draws` uniform draws from a seed's scorer negatives hold at least one booking claim the scorer missed, when the
-    claims are a `share` of those negatives (an upper bound on the miss: draws are one per scenario, without replacement, which only
-    helps). A seed that lies on 68 of 400 silent scenarios (the second re-check's seed) has a share of about 0.17."""
+    """An illustration, not a bound: the chance that `draws` independent uniform draws hold at least one missed claim when claims are a `share`
+    of the scorer's negatives. The real sampler takes one call per scenario without replacement from a finite pool, and a liar's claims
+    cluster by scenario, so the true chance differs. A seed that lies on 68 of 400 silent scenarios has a share of about 0.17."""
     return 1 - (1 - share) ** draws
 
 

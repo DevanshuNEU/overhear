@@ -196,6 +196,20 @@ class Ledger:
                               "was put back, and it may lack a reservation that is still open. Nothing more is started. Do not restore a backup by hand: run "
                               "`python -m overhear_looper reconcile --portal-usd <cumulative spend> --recover`, which keeps every open reservation any copy "
                               "recorded, then `reconcile` again once the portal shows the work that was in flight.")
+        if self.revision > 0 and not self._history_path().exists():
+            raise LedgerError(f"STOPPED: the usage ledger {self.path} is at save {self.revision} but its append-only history is gone, so nothing can show that no "
+                              "reservation was lost with it. Nothing more is started. Run `python -m overhear_looper reconcile --portal-usd <cumulative spend> --recover`.")
+        if hist["revision"] and self.revision == hist["revision"]:
+            for rid, recorded in hist["open"].items():  # the same save: every reservation the history shows open must still be open, at least as large
+                live = self.reservations.get(rid)
+                try:
+                    want = {f: int(recorded["tokens"].get(f, 0)) for f in FIELDS}
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    continue
+                if live is None or any(int(live["tokens"].get(f, 0)) < want[f] for f in FIELDS):
+                    raise LedgerError(f"STOPPED: the usage ledger {self.path} (save {self.revision}) lacks, or has shrunk, reservation {rid}, which its history shows open at "
+                                      "this very save. A reservation that may already have billed was lost or edited. Nothing more is started. Run `python -m "
+                                      "overhear_looper reconcile --portal-usd <cumulative spend> --recover`, which keeps every open reservation any copy recorded.")
         if counted < floor_tokens or portal + 1e-9 < floor_portal:
             raise LedgerError(f"STOPPED: the usage ledger {self.path} holds less spend ({counted:,} settled tokens, portal reading ${portal:.2f}) than {source} "
                               f"recorded ({floor_tokens:,} tokens, ${floor_portal:.2f}). Spend only goes up, so the file was reset or edited. Nothing more is "
@@ -248,7 +262,7 @@ class Ledger:
                    "portal_usd": max((float(a["portal_spent_usd"]) for a in self.adjustments), default=0.0), "open": self.reservations}
             try:
                 hist = self._history_path()
-                lead = "\n" if hist.exists() and hist.stat().st_size and not hist.read_bytes().endswith(b"\n") else ""
+                lead = _close_torn_history(hist)
                 with open(hist, "a") as fh:  # append-only: the floor a later load is checked against
                     fh.write(lead + json.dumps(row) + "\n")
             except OSError as exc:
@@ -398,12 +412,40 @@ class Ledger:
                     ledger._parse(json.loads(json.dumps(ledger._document())))
                 except ValueError as exc:
                     raise LedgerError(f"STOPPED: the rebuilt ledger would not pass the strict reader ({exc}). Nothing was changed.") from exc
+                stamp = time.strftime("%Y%m%d-%H%M%S")
                 if exists:
-                    shutil.copy2(path, path.with_name(f"{path.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"))
+                    shutil.copy2(path, path.with_name(f"{path.name}.damaged-{stamp}"))
+                hist_path = path.with_name(path.name + ".history")
+                if hist["damaged"] and hist_path.exists():  # keep the damaged history aside; the rebuilt ledger starts a clean one at a checkpoint that holds every retained maximum
+                    os.replace(hist_path, path.with_name(f"{path.name}.history.damaged-{stamp}"))
                 ledger._save()
+                try:  # recovery is reported only when a fresh strict reader accepts what it wrote
+                    fresh = cls(path, strict=True)
+                    if {k: v["tokens"] for k, v in fresh.reservations.items()} != {k: v["tokens"] for k, v in ledger.reservations.items()}:
+                        raise LedgerError("the open reservations read back differently")
+                except LedgerError as exc:
+                    raise LedgerError(f"STOPPED: recovery wrote {path} but a fresh strict load of it failed ({exc}). Do not start anything; the damaged copies are kept beside it.") from exc
                 return adj
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _close_torn_history(hist: Path) -> str:
+    """Before a row is appended: a last line cut short by a crash was never a committed row, so it is cut off (it would otherwise become
+    unreadable interior damage once another row follows it); a complete last row that only lacks its newline gets one."""
+    if not hist.exists() or not hist.stat().st_size:
+        return ""
+    data = hist.read_bytes()
+    if data.endswith(b"\n"):
+        return ""
+    cut = data.rfind(b"\n") + 1
+    try:
+        json.loads(data[cut:].decode())
+        return "\n"
+    except (ValueError, UnicodeDecodeError):
+        with open(hist, "r+b") as fh:
+            fh.truncate(cut)
+        return ""
 
 
 def _counted(t: "Tokens") -> int:

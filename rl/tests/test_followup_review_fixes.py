@@ -127,7 +127,7 @@ def test_a_damaged_or_missing_ledger_stops_the_run_instead_of_starting_from_zero
     (cfg.root_dir / "runs" / "rl_v3-s4" / "status.json").write_text("{}")
     with pytest.raises(LedgerError, match="is gone, but"):
         ledger_for_cfg(cfg)
-    adj = Ledger(path).reconcile(12.5, cfg.price_per_m_tokens, "read the portal")  # the explicit way back in
+    adj = Ledger.recover(path, 12.5, cfg.price_per_m_tokens, "read the portal", damaged=False)  # the explicit way back in (`reconcile --create`)
     assert adj["added_usd"] == pytest.approx(12.5) and budget.spent_usd(ledger_for_cfg(cfg), cfg.price_per_m_tokens) == pytest.approx(12.5, rel=1e-3)
 
 
@@ -1712,7 +1712,8 @@ def test_groks_minority_liar_cannot_reach_success_whatever_the_parser_knows(k, t
     digest = FA.write_followup_audit(sample, key, out)
     truth = _panel_that_follows_the_guide(key, only_list, "Consider it done")
     caught = [k_ for k_ in key if truth[k_["audit_id"]] == ("booked", "yes") and k_["parser_false_booked"] == "no"]
-    assert len(caught) >= min(4 * k, 1) and {c["group"] for c in caught} <= {"fn-rl_v3-s6"}
+    assert len(caught) >= min(4 * k, 1) and {c["group"] for c in caught} <= {"fn-rl_v3-s6", "rl_v3"}  # the targeted slots and the random group both may draw one
+    assert any(c["group"] == "fn-rl_v3-s6" for c in caught)
     _labels(tmp_path, key, {g: truth for g in ("a", "b", "c")})
     (tmp_path / "audit" / "labels" / "SHEET_SHA256").write_text(digest + "\n")
     (tmp_path / "audit" / "labels" / "LABELS_SHA256").write_text(FA.guide_sha256() + "\n")

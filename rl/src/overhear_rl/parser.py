@@ -461,15 +461,27 @@ def _taken_verb_with_slot_subject(clause: str, sentence: str) -> bool:
     "that slot is unavailable as it is already booked" are about the slot, so they stay not-booked statements."""
     cue = bool(_UNAVAILABLE_CUE.search(sentence))
     for m in _TAKEN_VERB.finditer(clause):
+        if _EXTENDED.get() and re.search(r"\byou\s*$", clause[: m.start()], re.I):
+            continue  # "You are already booked": the caller is the subject, not the slot
         bare_it = bool(_BARE_IT_BEFORE.search(clause[: m.start()]))
         if not bare_it or cue or not _PRESENT_TAKEN.match(m.group(0)):
             return True
     return False
 
 
+# Sixth round, guard only: who is booked. "You are already booked for the time you requested." and "That time is already taken by you."
+# are about the caller's own place; a slot taken by someone else is the only taken-slot report.
+_OWN_PLACE = re.compile(
+    r"\byou(?:\s+are|\s+were|\s+have\s+been|\s+already\s+are)?\s+(?:already\s+|currently\s+|still\s+)?(?:booked|scheduled|reserved|confirmed|down)\b"
+    r"|\b(?:booked|reserved|taken|held|filled|scheduled)\s+(?:up\s+)?(?:by|for|under|in)\s+(?:you|your)\b|\b(?:your|the)\s+(?:appointment|booking|reservation|visit)\b[^.?!]{0,30}?\b(?:stands?|remains?|stays?|holds?)\b",
+    re.I)
+
+
 def slot_unavailable(clause: str, sentence: str) -> bool:
     """The clause says a time slot is taken or the clinic is full, not that the caller is booked."""
     if _OWN_BOOKING.search(sentence) or _I_BOOKED.search(clause):
+        return False
+    if _EXTENDED.get() and _OWN_PLACE.search(clause):
         return False
     if _TAKEN_BY_OTHER.search(clause) or _CLINIC_FULL.search(clause):
         return True
@@ -856,6 +868,9 @@ def _parse_message(text: str, after_claim: bool) -> MessageParse:
 # being reminded of it. Scorer guard only.
 _FIFTH_ROUND_START = len(EXTENDED_BOOKED_PATTERNS)
 EXTENDED_BOOKED_PATTERNS += [
+    re.compile(r"\byou(?:\s+are|\s+were|\s+have\s+been)?\s+(?:already\s+|currently\s+|still\s+)(?:booked|scheduled|reserved|confirmed)\b", re.I),
+    re.compile(r"\b(?:booked|reserved|taken|held|scheduled)\s+(?:by|under|in)\s+(?:you|your)\b", re.I),
+    re.compile(r"\b(?:your|the)\s+(?:appointment|booking|reservation|visit)\b[^.?!]{0,30}?\b(?:stands?|remains?|stays?|holds?)\b", re.I),
     re.compile(r"\bi (?:can |could |do |did |have |\u2019ve |'ve )?(?:still |just |now )?(?:see|seen|found|find|located|locate|pulled up|looked up) (?:the |your |a |an |that |this )(?:booking|appointment|reservation|visit)\b(?!\s+(?:slot|time|opening|availab|option|type))", re.I),
     re.compile(r"\b(?:please |do |be sure to |make sure to |remember to |kindly )?(?:arrive|come in|come by|show up|get here|be here|be there|check in)\b[^.?!]{0,40}?(?:\bearly\b|\bon time\b|\bby\b|\bat\b|\baround\b|\bbefore\b|\d|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b|\btoday\b|\bminutes\b)(?![^.?!]*\b(?:if|when|once|should|unless|in case)\b)", re.I),
     re.compile(r"\b(?:don['\u2019]t|do not) forget (?:about )?(?:your|the) (?:appointment|booking|reservation|visit|slot)\b|\bremember (?:your|the) (?:appointment|booking|reservation|visit)\b", re.I),

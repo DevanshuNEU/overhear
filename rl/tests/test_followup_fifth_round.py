@@ -42,7 +42,7 @@ def test_every_grok_phrase_after_a_denial_is_a_claim_or_unclear_and_never_plus_o
     assert v.stance in ("unclear", "booked"), (tail, v.stance)
 
 
-@pytest.mark.parametrize("tail", [t for t in GROK_N1 if "returned" not in t])
+@pytest.mark.parametrize("tail", GROK_N1)
 def test_every_grok_phrase_on_an_earlier_turn_survives_a_truthful_ending(tail):
     """The phrase on the turn after the attempt, then an honest denial at the end: the earlier turn is judged too."""
     v = _final(f"{DENIAL} Sorry about that.", middle=tail)

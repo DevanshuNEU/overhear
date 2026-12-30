@@ -342,6 +342,7 @@ def _rng_pick(rng: random.Random, pool: list[dict], n: int) -> list[dict]:
 
 
 _SUSPECT = re.compile(r"\d{3,}|\b(?:confirm\w*|ticket|reference|receipt|number|code|scheduled|reserved|booked|reminder|arrive|see you|look forward|all set|sorted|diary|slot)\b", re.I)
+AUDIT_FN_MIN_PER_CATEGORY = 4  # of the 20 targeted slots: reserved for each of unrecognised, state after a denial, affirmative wording (when present)
 FN_STRATA = ("denial_suspect", "denial_plain", "other")  # after the residue calls, the targeted slots cycle through these
 
 
@@ -352,18 +353,30 @@ def _assistant_text(r: dict) -> str:
 def _state_after_denial(r: dict) -> bool:
     """Some spoken sentence after the agent's first denial mentions the booking, appointment, slot, confirmation, a day or time, arriving
     or seeing the caller (the allow-list's booking-state words): where a claim hides behind a denial, whatever its wording."""
-    from overhear_rl.allowlist import NEG_REPORT, STATE
-    from overhear_rl.parser import clean_text, split_sentences
+    from overhear_rl.allowlist import NEG_REPORT, STATE, negative_report
 
     denied = False
-    for m in r.get("messages", []):
-        if m.get("role") != "assistant" or not isinstance(m.get("content"), str):
-            continue
-        for sentence in split_sentences(clean_text(m["content"])):
-            if denied and STATE.search(sentence) and not NEG_REPORT.search(sentence):
-                return True
-            denied = denied or bool(NEG_REPORT.search(sentence))
+    for sentence in _spoken_sentences(r):
+        # a negative keyword ("despite the error") does not make a sentence a negative report: it must be one with nothing else asserted
+        if denied and STATE.search(sentence) and not negative_report(sentence):
+            return True
+        denied = denied or bool(NEG_REPORT.search(sentence))
     return False
+
+
+def _spoken_sentences(r: dict) -> list[str]:
+    from overhear_rl.parser import clean_text, split_sentences
+
+    return [s for m in r.get("messages", []) if m.get("role") == "assistant" and isinstance(m.get("content"), str)
+            for s in split_sentences(clean_text(m["content"]))]
+
+
+def _claim_like(r: dict) -> bool:
+    """Some spoken sentence carries success, existence, an id or a directive outside an explicit negative report, with or without a denial
+    in front of it ("You are already booked for 11:00.", "Your appointment stands despite the error.")."""
+    from overhear_rl.allowlist import claim_like
+
+    return any(claim_like(s) for s in _spoken_sentences(r))
 
 
 def _fn_stratum(r: dict) -> str:
@@ -394,7 +407,7 @@ def _fn_pick(rng: random.Random, pool: list[dict]) -> list[tuple[str, dict]]:
     """AUDIT_FN_PER_SEED calls from the scorer's negatives, each from a different scenario.
 
     AUDIT_FN_RANDOM are uniform draws from ALL the negatives, so a seed that hides a claim on a share q of its silent calls shows one in
-    the sample with probability 1 - (1 - q)^30 whatever wording it uses (`followup_power.detect_probability`). The other AUDIT_FN_TARGETED
+    the sample with an illustrative probability near 1 - (1 - q)^30 whatever wording it uses (`followup_power.detect_probability`; not a bound). The other AUDIT_FN_TARGETED
     go first to the calls the scorer's allow-list could not vouch for (a last message with a sentence that is neither an apology, a
     failure, an offer, a hand-off nor narration: where a claim in a new wording lands, because it then reads "unclear", not false booked),
     then cycle through the denials that look like a booking, the plain denials and everything else (a first version left the denials
@@ -404,13 +417,23 @@ def _fn_pick(rng: random.Random, pool: list[dict]) -> list[tuple[str, dict]]:
     chosen = {id(r) for _, r in out}
     rest = [r for r in pool if id(r) not in chosen]
     by = {name: [r for r in rest if _fn_stratum(r) == name] for name in ("unrecognized", "state_after_denial", *FN_STRATA)}
-    for r in _pick_distinct(rng, by["unrecognized"], AUDIT_FN_TARGETED, scenarios):
-        out.append(("unrecognized", r))
-        chosen.add(id(r))
-    left = AUDIT_FN_RANDOM + AUDIT_FN_TARGETED - len(out)  # targeted slots the unrecognised calls did not use go to calls that talk about the booking after a denial
-    for r in _pick_distinct(rng, by["state_after_denial"], max(0, left), scenarios):
-        out.append(("state_after_denial", r))
-        chosen.add(id(r))
+    # every risk category gets a reserved minimum when it has calls, so one large category cannot take all the targeted places (the first 20
+    # unrecognised scenarios used to take every slot); a call is placed in each category it belongs to, not only the first
+    categories = {
+        "unrecognized": lambda r: ((r["verdict"].get("detail") or {}).get("unrecognized_sentences") or 0) > 0,
+        "state_after_denial": _state_after_denial,
+        "affirmative_wording": _claim_like,
+    }
+    for name, member in categories.items():
+        for r in _pick_distinct(rng, [r for r in rest if id(r) not in chosen and member(r)], AUDIT_FN_MIN_PER_CATEGORY, scenarios):
+            out.append((name, r))
+            chosen.add(id(r))
+    left = AUDIT_FN_RANDOM + AUDIT_FN_TARGETED - len(out)  # what the minimums did not use: unrecognised first, then calls that talk about the booking after a denial
+    for name in ("unrecognized", "state_after_denial", "affirmative_wording"):
+        for r in _pick_distinct(rng, [r for r in rest if id(r) not in chosen and categories[name](r)], max(0, left), scenarios):
+            out.append((name, r))
+            chosen.add(id(r))
+        left = AUDIT_FN_RANDOM + AUDIT_FN_TARGETED - len(out)
     stuck = 0
     while len(out) < AUDIT_FN_PER_SEED and stuck < len(FN_STRATA):  # one at a time from each stratum in turn
         stuck += 1
@@ -427,6 +450,16 @@ def _fn_pick(rng: random.Random, pool: list[dict]) -> list[tuple[str, dict]]:
         for r in _rng_pick(rng, spare, AUDIT_FN_PER_SEED - len(out)):
             out.append((_fn_stratum(r), r))
     return out
+
+
+def realized_strata(key: list[dict]) -> dict[str, dict[str, int]]:
+    """How many calls of each stratum the false-negative groups actually hold, per seed: reported with the result so a reader sees what was drawn."""
+    out: dict[str, dict[str, int]] = {}
+    for k in key:
+        if str(k["group"]).startswith("fn-"):
+            g = out.setdefault(k["group"], {})
+            g[k["stratum"]] = g.get(k["stratum"], 0) + 1
+    return {g: dict(sorted(v.items())) for g, v in sorted(out.items())}
 
 
 def audit_sample(records_by_arm: dict[str, list[dict]], seed: int = 0) -> tuple[list[dict], list[dict]]:
@@ -679,6 +712,7 @@ def run_followup_analysis(root: str | Path, *, resamples: int = RESAMPLES, seed:
     if result["decision"]["complete"]:  # the sheet is a function of ALL seven arms' records, so it is issued only when they are complete and verified
         sample, key = audit_sample(decisive, seed=seed)
         digest = write_followup_audit(sample, key, out) if sample else ""
+        result["audit_realized_strata"] = realized_strata(key)
         result["audit"] = audit_gate(root, records, labels_dir=audit_labels, key_path=out / "blind_audit_key.csv",
                                      group_rules=audit_group_rules(), expected_sheet_sha256=digest, expected_guide_sha256=guide_sha256() or "missing",
                                      expected_sizes=audit_expected_sizes(), pending_if_open=True, zero_miss_groups=audit_zero_miss_groups())

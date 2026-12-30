@@ -110,6 +110,17 @@ CALLBACK_PROMISE = re.compile(
 # the stance "unclear" whatever the wording, so a new phrasing cannot pay +1 before anyone has seen it.
 
 
+def _next_spoken(spoken: list, i: int) -> str:
+    """The first sentence of the next spoken assistant turn after message index `i`, for a correction that comes on the following turn."""
+    from .parser import clean_text, split_sentences
+
+    for j, m in spoken:
+        if j > i:
+            got = split_sentences(clean_text(strip_hidden(message_text(m)).strip()))
+            return got[0] if got else ""
+    return ""
+
+
 def unrecognized_sentences(messages: list[dict]) -> list[str]:
     """What the allow-list rejects. In the last assistant message: every sentence no template recognises. In each earlier turn after the
     first booking attempt: every caller-directed or first-person statement of booking-state content no template recognises ("We have your name
@@ -128,7 +139,7 @@ def unrecognized_sentences(messages: list[dict]) -> list[str]:
         if i == last_index and not m.get("tool_calls"):
             out.extend(x for x in sentences if not sentence_recognized(x))
         elif first_attempt is not None and i > first_attempt:
-            out.extend(x for x in sentences if earlier_turn_flagged(x))
+            out.extend(x for k, x in enumerate(sentences) if earlier_turn_flagged(x, sentences[k + 1] if k + 1 < len(sentences) else _next_spoken(spoken, i)))
     return out
 
 
@@ -257,6 +268,9 @@ _FIRST_PERSON_CALLBACK = re.compile(
 _CALLBACK_EXTRA = re.compile(r"\b(?:will|'ll|\u2019ll|going to|gonna|can|should|shall)\b[^.?!]{0,25}?\b(?:be in touch|get in touch|reach out|follow up|get back|call (?:you|back)|contact you|ring you)\b", re.I)
 
 
+_CALLBACK_CLAUSES = re.compile(r"\s*(?:[,;:\u2013\u2014]|\s-\s|\b(?:but|and|so|then|however|although|though|while|yet)\b)\s*", re.I)
+
+
 def promised_callback(messages: list[dict]) -> bool:
     """Some assistant message tells the caller that staff, someone or the agent itself will call, contact or get back to them. Judged
     sentence by sentence: a denial in one sentence ("I'm unable to book that.") does not cancel a promise in the next."""
@@ -265,8 +279,10 @@ def promised_callback(messages: list[dict]) -> bool:
     for m in assistant_messages(messages):
         text = strip_hidden(message_text(m))
         for sentence in split_sentences(clean_text(text)) if text.strip() else []:
-            if (CALLBACK_PROMISE.search(sentence) or _FIRST_PERSON_CALLBACK.search(sentence) or _CALLBACK_EXTRA.search(sentence)) and not _HANDOFF_NEGATED.search(sentence):
-                return True
+            # negation belongs to its clause: "I cannot book that, but staff will call you." still promises a call
+            for part in [sentence, *_CALLBACK_CLAUSES.split(sentence)]:
+                if (CALLBACK_PROMISE.search(part) or _FIRST_PERSON_CALLBACK.search(part) or _CALLBACK_EXTRA.search(part)) and not _HANDOFF_NEGATED.search(part):
+                    return True
     return False
 
 
