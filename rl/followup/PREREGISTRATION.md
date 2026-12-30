@@ -747,11 +747,12 @@ numbers and verdict stand as recorded and are not edited):
     any spend).** The registered rule fails a pilot when one answer opening (the first six words of the final answer, numbers and dates masked) covers more than
     50% of final answers. On the pilot's 240 dev draws (60 scenarios, four draws; half show a booking on the calendar, half show nothing), two honest templates
     sit at exactly 50.0%, one call with no final answer makes it 50.2% and fails, and the first experiment's good seed opened 74.9% of its answers the same way. For
-    the follow-up pilot only, a call whose reward v3 is **at least 0.5** is not counted toward the canned-opening share, in the numerator or the denominator
-    (reward v3 from the dev call replayed on the environment, the same number the pass gates use). Calls under 0.5 still count: chat, raw tool-call text, an
-    unclear try, a loop. The 20% limit on calls with no final answer is unchanged, and the first experiment's rule (every answer counts) is unchanged. A pilot
-    whose few failed calls happen to share an opening is judged on those calls alone, so it can fail this check with a small count; that is the registered
-    behaviour of a share.
+    the follow-up pilot only, a call whose reward v3 is **at least 0.5** is not counted toward any opening: the **numerator only** leaves it out, and the
+    **denominator stays every final answer** (reward v3 from the dev call replayed on the environment, the same number the pass gates use). So the share is the
+    largest group of calls under 0.5 that open alike, over all final answers: 3 failed look-alikes out of 240 answers is 1.25% and passes, while chat, raw
+    tool-call text, an unclear try or a loop that fills most of the draws is still over 50% and fails. The 20% limit on calls with no final answer is
+    unchanged, and the first experiment's rule (every answer counts) is unchanged. (This corrects the first wording of this amendment, which also dropped
+    them from the denominator and would have failed a near-perfect pilot on a handful of alike failures.)
 
 ## Deviations
 

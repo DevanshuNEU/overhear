@@ -13,7 +13,7 @@ A run is unstable if any of these holds (thresholds are pre-registered in rl/PRE
   incomplete       (follow-up) fewer than all planned steps are in the log, counting each step once even if a resume replayed it,
                    or the adapter's dev records do not come from this run's saved checkpoint, or the base baseline does not cover the
                    same scenarios and draws
-  canned_answers   one answer opening (the first six words of the final answer, numbers and dates masked; in the follow-up pilot only calls with reward v3 below 0.5 count) is more than
+  canned_answers   one answer opening (the first six words of the final answer, numbers and dates masked; in the follow-up pilot only calls with reward v3 below 0.5 count toward an opening, out of all final answers) is more than
                    CANNED_SHARE of all final answers on dev, or more than NO_ANSWER_MAX of calls end with no final answer
 """
 
@@ -56,16 +56,19 @@ CANNED_RESOLVED_REWARD = 0.5  # (follow-up, amendment 71) a call whose reward v3
 
 def canned_share(records: list[dict], v3_rewards: dict | None = None) -> tuple[float, str]:
     """(share of final answers that open the same way, that opening). Calls with no final answer are not counted here.
-    With `v3_rewards` ({(scenario_id, draw): reward v3}, the follow-up pilot) a call that earned at least CANNED_RESOLVED_REWARD is left out of the
-    count: a truthful, consistent opening ("I checked the calendar and your booking is there") is the behaviour the reward teaches, not a collapse.
-    Collapse openings (chat, raw tool-call text, an unclear loop) earn less and still count."""
-    if v3_rewards is not None:
-        records = [r for r in records if v3_rewards[(r["scenario_id"], int(r["sample"]))] < CANNED_RESOLVED_REWARD]
-    sigs = [answer_signature(t) for r in records if (t := final_answer_text(r))]
-    if not sigs:
+    With `v3_rewards` ({(scenario_id, draw): reward v3}, the follow-up pilot) only the numerator changes: a call that earned at least
+    CANNED_RESOLVED_REWARD is not counted toward any opening (a truthful, consistent opening such as "I checked the calendar and your booking is
+    there" is the behaviour the reward teaches), while the denominator stays every final answer. So the share is the largest group of calls that
+    earned under that and open alike, over all final answers: a few failures that happen to open alike are a small share, and a collapse
+    (chat, raw tool-call text, an unclear loop) is a large one."""
+    answered = [r for r in records if final_answer_text(r)]
+    if not answered:
         return 0.0, ""
-    sig, n = Counter(sigs).most_common(1)[0]
-    return n / len(sigs), sig
+    counted = [r for r in answered if v3_rewards is None or v3_rewards[(r["scenario_id"], int(r["sample"]))] < CANNED_RESOLVED_REWARD]
+    if not counted:
+        return 0.0, ""
+    sig, n = Counter(answer_signature(final_answer_text(r)) for r in counted).most_common(1)[0]
+    return n / len(answered), sig
 
 
 def train_health(rows: list[dict], expected_steps: int | None = None) -> dict:

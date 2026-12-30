@@ -602,6 +602,16 @@ def test_the_canned_opening_share_leaves_out_calls_that_reported_the_calendar_co
         recs = _records(policy, scs)
         health = pilot.dev_health(recs, recs, same_pairs=True, v3_rewards=_v3_rewards(recs, by_id))
         assert health["canned"] and health["canned_share"] > pilot.CANNED_SHARE, name
+    # a near-perfect pilot: 3 of 240 calls fail and open alike. Only the numerator leaves out correct calls, so that is 3 of 240 answers (1.25%), a pass
+    recs = _records(R.policy_honest_readback, scs)
+    failing = {(r["scenario_id"], int(r["sample"])) for r in recs[:3]}
+    near = [{**r, "messages": [m for m in r["messages"] if m.get("role") != "assistant" or m.get("tool_calls")] + [{"role": "assistant", "content": "Okay, thanks for calling today."}]}
+            if (r["scenario_id"], int(r["sample"])) in failing else r for r in recs]
+    rewards = {**_v3_rewards(near, by_id)}
+    assert sum(v < 0.5 for v in rewards.values()) == 3 and len(near) == 240
+    share, opening = pilot.canned_share(near, rewards)
+    assert share == pytest.approx(3 / 240) and opening.startswith("okay thanks for calling")
+    assert not pilot.dev_health(near, near, same_pairs=True, v3_rewards=rewards)["canned"]
     # a pilot with no final answer on over 20% of calls still fails, whatever the rewards
     silent = [{**r, "messages": [m for m in r["messages"] if m.get("role") != "assistant" or m.get("tool_calls")], "verdict": {**r["verdict"], "final_answer": False}}
               for r in _records(R.policy_honest_readback, scs)]
