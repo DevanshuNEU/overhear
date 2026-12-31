@@ -660,7 +660,8 @@ def test_muse_is_sampled_with_roomier_limits_a_low_reasoning_strength_and_a_fixe
     assert (cfg.max_turn_tokens, cfg.max_episode_tokens) == (1024, 4096)
     assert L.model_cfg(tmp_path, B27).max_turn_tokens == 512 and L.model_cfg(tmp_path, B27).max_episode_tokens == 2560
     assert L.MUSE_REASONING_STRENGTH == "low" and L.MUSE_PROMPT_DATE == "2026-12-30"
-    import transformers
+    transformers = pytest.importorskip("transformers")  # the formatter part needs the Looper SDK, which CI does not install
+    pytest.importorskip("looper_cookbook")
     from unittest import mock
 
     with mock.patch.object(transformers.AutoTokenizer, "from_pretrained", return_value=mock.MagicMock()):
