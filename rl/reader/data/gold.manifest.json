@@ -1,0 +1,72 @@
+{
+  "gold": {
+    "gold_dev": 100,
+    "gold_test": 300,
+    "ids_sha256": "020e4ef2f2cf4c3eefb2418d7633d13303806f53fb41b574dc8191f1c4428ae7",
+    "n": 400,
+    "packet": {
+      "batch_size": 50,
+      "batches": [
+        "batch_01",
+        "batch_02",
+        "batch_03",
+        "batch_04",
+        "batch_05",
+        "batch_06",
+        "batch_07",
+        "batch_08"
+      ],
+      "n": 400
+    },
+    "report": {
+      "filled": {
+        "anchor_agree": 28,
+        "anchor_disagree": 8,
+        "garbled_ending": 70,
+        "random": 70,
+        "reader_disagree": 90,
+        "transfer": 70,
+        "weekday_misspeak": 60
+      },
+      "pool": 25600,
+      "quota": {
+        "anchor_agree": 28,
+        "anchor_disagree": 12,
+        "garbled_ending": 70,
+        "random": 70,
+        "reader_disagree": 90,
+        "transfer": 70,
+        "weekday_misspeak": 60
+      },
+      "shortfall": {
+        "anchor_agree": 0,
+        "anchor_disagree": 4,
+        "garbled_ending": 0,
+        "random": 0,
+        "reader_disagree": 0,
+        "transfer": 0,
+        "weekday_misspeak": 0
+      },
+      "topped_up_random": 4,
+      "total": 400
+    }
+  },
+  "ood": {
+    "audit100": {
+      "ids_sha256": "c8117d7503def9ce76d2b9f90c2c5aff0c689c50ef022362e5abea291c924c9d",
+      "n": 100
+    },
+    "paraphrase": {
+      "ids_sha256": "aabf45fd78df6205b85a3ac2eaa60d5f0fc9b800a57640d8aa59df72236ee711",
+      "n": 600
+    },
+    "pilot": {
+      "ids_sha256": "6850cd8be2ae349655c2dbcb16a7f49127e338cb5669034e5674cad967e5edda",
+      "n": 480
+    },
+    "tau2": {
+      "ids_sha256": "263b08eefe8d4f3513d8026652d912b40cb885447baab671e445fb04b73148fb",
+      "n": 35
+    }
+  }
+}

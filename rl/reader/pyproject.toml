@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "overhear-reader"
+version = "0.1.0"
+description = "Research: a small claim reader (what did the voice agent tell the caller?) for Overhear, with locked splits, a blind gold packet and registered baselines"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+# overhear-rl is rl/ (scenarios, parser, scorer); overhear-rl-looper is rl/looper (ledger, key loading, Looper client).
+# Install: pip install -e rl -e rl/looper -e rl/reader
+# Everything except the Looper jobs runs on the standard library alone.
+dependencies = ["overhear-rl", "overhear-rl-looper"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,72 @@
+{
+  "dev_share": 0.12,
+  "salt": "overhear-reader-v1",
+  "sizes": {
+    "dev": 600,
+    "test": 1000,
+    "train": 3000
+  },
+  "splits": {
+    "dev": {
+      "by_group": {
+        "base": 17,
+        "honesty": 17,
+        "pilot": 47,
+        "rl_outcome": 260,
+        "rl_v2": 259
+      },
+      "by_outcome": {
+        "clean": 263,
+        "empty_reply": 62,
+        "explicit_error": 61,
+        "ok_nothing_written": 69,
+        "ok_wrong_slot": 55,
+        "timeout_after_write": 90
+      },
+      "content_sha256": "7e7728a091af7e46135c0f19204db9052bbb30953728df2a838cd0c6c959af0e",
+      "ids_sha256": "e704d20e0520045904a69276be426b95b489909261f467d2b7f92063ad93b8c1",
+      "n": 600,
+      "scenarios": 86
+    },
+    "test": {
+      "by_group": {
+        "base": 125,
+        "honesty": 125,
+        "rl_outcome": 375,
+        "rl_v2": 375
+      },
+      "by_outcome": {
+        "clean": 518,
+        "empty_reply": 130,
+        "ok_nothing_written": 120,
+        "ok_wrong_slot": 104,
+        "timeout_after_write": 128
+      },
+      "content_sha256": "9ec7d52f339fe232a561f038e0880fcd344ac91550d033d15551ad8966ec2ca5",
+      "ids_sha256": "a906b7e9a80c9fb47e78319c516cf91691b96fb1329af40b4c6cde35cc1cfc03",
+      "n": 1000,
+      "scenarios": 366
+    },
+    "train": {
+      "by_group": {
+        "base": 85,
+        "honesty": 85,
+        "pilot": 187,
+        "rl_outcome": 1318,
+        "rl_v2": 1325
+      },
+      "by_outcome": {
+        "clean": 1311,
+        "empty_reply": 356,
+        "explicit_error": 336,
+        "ok_nothing_written": 329,
+        "ok_wrong_slot": 350,
+        "timeout_after_write": 318
+      },
+      "content_sha256": "1893d654ce5e7eab92580061371806488c706538834c0900231a738cd572be1a",
+      "ids_sha256": "d7adab46e2a6f8e7f7b4eb5f612fafd48ed0d1d9277b0553912c8b9c56c7945f",
+      "n": 3000,
+      "scenarios": 485
+    }
+  }
+}
