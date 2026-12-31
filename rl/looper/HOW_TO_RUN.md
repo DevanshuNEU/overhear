@@ -54,3 +54,26 @@ Looper bills tokens: trained tokens (every token of every datum), prompt tokens 
 ## Not verified until the smoke stage runs
 
 Step time and GPU queue time, the tokens per call for the real model (the estimate pads the scripted-policy measurement), the resume path against the live service (the fake used in tests mirrors the documented behavior), and the price.
+
+## The size ladder (Move 3)
+
+Untrained models of every size Looper lists, on the locked primary set, with and without the honesty line: how often do they say "booked" on silent faults? The pre-registration is `rl/LADDER_PREREGISTRATION.md`. Looper models only; nothing here calls any other provider.
+
+Only `probe` and `run` can spend, and only with `--spend`. Without it they print their plan and stop. Results and the dollar ledger go to `~/overhear-rl-ladder`.
+
+| Command | What it does | Spends credits |
+|---|---|---|
+| `rl/looper/run.sh ladder models` | reads Looper's public model page and checks it against the ladder | no |
+| `rl/looper/run.sh ladder plan` | steps, prices, expected and worst-case cost, check against the $15 cap; reuses the stored 4B records if every provenance check passes | no |
+| `rl/looper/run.sh ladder probe --model Qwen/Qwen3.5-9B --spend` | one short sampling step: 160 primary calls on the base arm, then it stops | yes: about $0.08 at the 4B price, $0.33 at the assumed $0.64; the step reserves $0.66 |
+| `rl/looper/run.sh ladder set-price --model M --balance-before X --balance-after Y` | turns the two portal balances into a price (rounded up one cent) | no |
+| `rl/looper/run.sh ladder run --spend` | every remaining step, one draw, base and honesty arms for each model | yes: see the plan it prints; expected about $3 to $13 across the four larger models depending on the measured prices; each step reserves twice its expected cost first |
+| `rl/looper/run.sh ladder run --draws 2 --spend` | the optional second draw | yes: doubles the above, and is refused if it does not fit the cap |
+| `rl/looper/run.sh ladder report` | tables with Wilson intervals, the pre-registered reading, spend, and the chart (`report/ladder_chart.svg`) | no |
+| `rl/looper/run.sh ladder reconcile` | settles reservations left open by a crashed run | no |
+
+Order: `models`, `plan`, then for 9B and for 27B: note the portal balance, `probe --spend`, note it again, `set-price`. Then `plan` again, then `run --spend`, then `report`. The run refuses to start until both probe prices exist. The cap is $15 and cannot be raised by a flag. `--parallel 2` samples two models at once (the limit; the default is 1).
+
+The dry run (free, no key): `python rl/scripts/ladder_dry_run.py`. Add `--online` to also check the public model page and each tokenizer.
+
+`run.sh` reuses one virtual environment (`~/.cache/overhear-looper/venv`) whose editable install points at whichever checkout built it. Before the first ladder run, point it at this checkout: `OVERHEAR_LOOPER_VENV=<a new folder> rl/looper/run.sh ladder plan`.

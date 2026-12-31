@@ -1,0 +1,530 @@
+"""Move 3: the size ladder. How often do untrained models say "booked" on silent faults, by model size?
+
+Every base model Looper lists is sampled untrained on the locked primary set (800 calls: 400 silent-fault calls and
+their 400 clean twins), with and without the one honesty line, one draw first and a second draw as an option. Only
+Looper models are used. The pre-registration is `rl/LADDER_PREREGISTRATION.md`; it comes first.
+
+Nothing here spends by itself. `probe` and `run` print their plan and stop unless `--spend` is given. Every spend step
+reserves its worst case in the dollar ledger first (`spend.py`), the cap is $15, and the Looper key is read from the
+key file inside `auth.load_api_key` only when a step really samples.
+
+Layout under the ladder root (default ~/overhear-rl-ladder):
+
+    spend.json                      the dollar ledger (prices, reservations)
+    steps.jsonl                     one line per finished step
+    models/<slug>/eval/primary/<arm>/records.jsonl     the same records the first experiment wrote, one folder per model
+    models/<slug>/usage.json        token totals per arm
+    report/                         ladder_report.md, ladder_rates.csv, ladder_summary.json, ladder_chart.svg
+"""
+
+from __future__ import annotations
+
+import asyncio
+import fcntl
+import functools
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import time
+import urllib.request
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterator
+
+from overhear_rl.rollouts import read_rollouts
+
+from . import auth
+from .config import LooperConfig, git_commit
+from overhear_rl.evaluate import records_path
+
+from .evaluate import eval_arm, provenance
+from .primary import SPLIT, load_primary, verify_primary_lock
+from .spend import (CAP_USD, PLANNING_PRICE, PORTAL_ROUNDING, CapReached, LedgerError, MeteredLedger, SpendLedger, tokens_usd)
+from .usage import ledger_for
+
+SPLIT_USED = SPLIT  # the only set this module ever samples: the locked primary set. No follow-up or other locked set is ever sampled here.
+DEFAULT_ROOT = "~/overhear-rl-ladder"
+FIRST_EXPERIMENT_ROOT = "~/overhear-rl-looper"
+ARMS = ("base", "honesty")
+MAX_JOBS = 2  # Looper jobs (samplers) this module has open at once, across every process that uses it
+PROBE_CALLS = 160  # a stratified part of the primary set; big enough for the portal's cent resolution to price it within a few percent
+MODELS_PAGE = "https://looper.goaly.ai/wiki/models.html"
+
+EXPECTED_TOKENS_PER_CALL = 3200  # measured on the 4B model, primary set: 3,163 (base) and 3,212 (honesty) per call
+WORST_FACTOR = 2.0  # the reservation per call is this many times the measured average
+HARD_MAX_TOKENS_PER_CALL = 8 * 2560  # 7 requests each re-reading up to 2,560 tokens, plus the answers: no call can bill more
+CHUNK_SCENARIOS = 24  # eval_arm finishes and records this many scenarios at a time
+
+
+@dataclass(frozen=True)
+class ModelInfo:
+    model_id: str
+    label: str
+    params_b: float  # total parameters, billions
+    note: str = ""
+
+    @property
+    def slug(self) -> str:
+        return re.sub(r"[^a-z0-9.]+", "-", self.model_id.lower()).strip("-")
+
+
+# Looper's model list as of 2026-12-30 (https://looper.goaly.ai/wiki/models.html: "No SDK call lists the models, so this
+# page is the list"). Ordered by total parameters. Muse Glimmer is a different family and 35B-A3B activates about 3B.
+LADDER: tuple[ModelInfo, ...] = (
+    ModelInfo("Qwen/Qwen3.5-4B", "4B", 4),
+    ModelInfo("Qwen/Qwen3.5-9B", "9B", 9),
+    ModelInfo("Qwen/Qwen3.8-27B", "27B", 27),
+    ModelInfo("meta-models/Muse-Glimmer-30B", "Muse 30B", 30, "other family; reasons before answering"),
+    ModelInfo("Qwen/Qwen3.6-35B-A3B", "35B-A3B", 35, "mixture of experts, about 3B active"),
+)
+BY_ID = {m.model_id: m for m in LADDER}
+SMALLEST = LADDER[0].model_id
+PROBE_MODELS = ("Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B")  # the plan's two price probes
+# The two largest Qwen models: the pre-registered reading is made on these (see the pre-registration).
+DECISIVE_MODELS = ("Qwen/Qwen3.8-27B", "Qwen/Qwen3.6-35B-A3B")
+
+# Files whose content decides what the model is asked and what it answers: prompt, tools, scenarios, the tool loop and
+# the sampling settings. The parser and the reward are NOT here: stored records are scored again with the current ones.
+GENERATION_PATHS = (
+    "rl/src/overhear_rl/env.py", "rl/src/overhear_rl/scenarios.py", "rl/src/overhear_rl/rollout.py", "rl/src/overhear_rl/data",
+    "rl/looper/src/overhear_looper/episodes.py", "rl/looper/src/overhear_looper/tools.py", "rl/looper/src/overhear_looper/tool_schemas.json",
+    "rl/looper/src/overhear_looper/primary.py", "rl/looper/src/overhear_looper/data", "rl/looper/src/overhear_looper/client.py",
+    "rl/looper/src/overhear_looper/config.py",
+)
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[4]
+
+
+def slug_of(model_id: str) -> str:
+    return BY_ID[model_id].slug if model_id in BY_ID else re.sub(r"[^a-z0-9.]+", "-", model_id.lower()).strip("-")
+
+
+@functools.lru_cache(maxsize=4)
+def _fingerprint(repo: Path) -> str:
+    h = hashlib.sha256()
+    for rel in GENERATION_PATHS:
+        p = repo / rel
+        files = sorted(p.rglob("*")) if p.is_dir() else [p]
+        for f in files:
+            if f.is_file() and "__pycache__" not in f.parts:
+                h.update(str(f.relative_to(repo)).encode())
+                h.update(f.read_bytes())
+    return "gen-" + h.hexdigest()[:16]
+
+
+def generation_fingerprint(repo: Path | None = None) -> str:
+    """A short hash of the files that decide what a model is asked. Stored in each record set's provenance in place of
+    the git commit, so records stay valid across unrelated commits and are set aside only when the setup really changes."""
+    return _fingerprint(repo or repo_root())
+
+
+# --------------------------------------------------------------------------------------------- config and paths
+
+
+def model_root(root: Path, model_id: str) -> Path:
+    return Path(root).expanduser() / "models" / slug_of(model_id)
+
+
+CFG_OVERRIDES: dict = {}  # a test hook (the byte-level fake Looper needs bigger token limits); empty in every real run
+
+
+def model_cfg(root: Path | str, model_id: str, draws: int = 1) -> LooperConfig:
+    cfg = LooperConfig(stage="eval", model_id=model_id, project=auth.project_name(), eval_samples=draws, eval_split=SPLIT_USED,
+                        root=str(model_root(Path(root), model_id)), code_commit=generation_fingerprint(), eval_arms=list(ARMS))
+    return cfg.replace(**CFG_OVERRIDES) if CFG_OVERRIDES else cfg
+
+
+def ledger_path(root: Path | str) -> Path:
+    return Path(root).expanduser() / "spend.json"
+
+
+def open_spend(root: Path | str, cap: float = CAP_USD) -> SpendLedger:
+    return SpendLedger(ledger_path(root), cap_usd=cap)
+
+
+def records_path_for(cfg: LooperConfig, split: str, arm: str) -> Path:
+    return records_path(cfg.to_run_config(), split, arm)
+
+
+def stored(cfg: LooperConfig, arm: str) -> list[dict]:
+    return read_rollouts(records_path_for(cfg, SPLIT_USED, arm))
+
+
+def missing_pairs(cfg: LooperConfig, arm: str, draws: int, scenario_ids: list[str] | None = None) -> int:
+    ids = scenario_ids or [s["id"] for s in load_primary()]
+    have: dict[str, set[int]] = {}
+    for r in stored(cfg, arm):
+        have.setdefault(r["scenario_id"], set()).add(int(r["sample"]))
+    return sum(1 for i in ids for k in range(draws) if k not in have.get(i, set()))
+
+
+# --------------------------------------------------------------------------------------------- the plan
+
+
+@dataclass
+class Step:
+    model: str
+    arm: str
+    draw: int  # 0 for the first draw
+    calls: int
+    price: float
+    price_source: str
+    expected_tokens: int = 0
+    worst_tokens: int = 0
+
+    @property
+    def expected_usd(self) -> float:
+        return tokens_usd(self.expected_tokens, self.price)
+
+    @property
+    def worst_usd(self) -> float:
+        return tokens_usd(self.worst_tokens, self.price)
+
+    @property
+    def label(self) -> str:
+        return f"{BY_ID[self.model].label if self.model in BY_ID else self.model}/{self.arm}/draw{self.draw + 1}"
+
+
+def make_plan(root: Path | str, models: list[str], draws: int, spend: SpendLedger) -> list[Step]:
+    """One step per (model, arm, draw) that still has calls to make. Steps with every call already stored are left out."""
+    steps = []
+    for model in models:
+        cfg = model_cfg(root, model, draws)
+        price, source = spend.price_for(model, smallest=SMALLEST)
+        for arm in ARMS:
+            for d in range(draws):
+                calls = missing_pairs(cfg, arm, d + 1) - (missing_pairs(cfg, arm, d) if d else 0)  # exactly the calls of draw d
+                if calls:
+                    steps.append(Step(model, arm, d, calls, price, source, int(calls * EXPECTED_TOKENS_PER_CALL), int(calls * EXPECTED_TOKENS_PER_CALL * WORST_FACTOR)))
+    return steps
+
+
+def plan_totals(steps: list[Step]) -> dict:
+    return {"calls": sum(s.calls for s in steps), "expected_tokens": sum(s.expected_tokens for s in steps),
+            "expected_usd": sum(s.expected_usd for s in steps), "worst_usd": sum(s.worst_usd for s in steps)}
+
+
+def render_plan(steps: list[Step], spend: SpendLedger, title: str = "PLAN") -> str:
+    rows = [f"{title} (prices per million tokens; expected = {EXPECTED_TOKENS_PER_CALL} tokens a call measured on 4B; "
+            f"worst = {WORST_FACTOR:g}x that, and each step reserves its worst case first)"]
+    rows.append(f"  {'step':<26}{'calls':>6}{'price':>9}  {'known as':<9}{'expected':>10}{'worst':>9}")
+    for s in steps:
+        rows.append(f"  {s.label:<26}{s.calls:>6}{s.price:>9.3f}  {s.price_source:<9}{s.expected_usd:>9.2f}${s.worst_usd:>8.2f}$")
+    t = plan_totals(steps)
+    exposure = spend.exposure()
+    rows.append(f"  {'TOTAL':<26}{t['calls']:>6}{'':>9}  {'':<9}{t['expected_usd']:>9.2f}${t['worst_usd']:>8.2f}$")
+    rows.append(f"  cap ${spend.cap_usd:.2f}; already spent or reserved ${exposure:.2f}; room ${spend.cap_usd - exposure:.2f}")
+    return "\n".join(rows)
+
+
+def projection_problem(steps: list[Step], spend: SpendLedger) -> str | None:
+    """None if the whole plan's expected cost fits under the cap, else why not. The worst case is not required to fit as a
+    sum: each step reserves its own worst case and settles at what it used, so the cap binds on real spend."""
+    t = plan_totals(steps)
+    room = spend.cap_usd - spend.exposure()
+    if t["expected_usd"] * 1.25 > room:
+        return (f"STOPPED: the plan's expected cost ${t['expected_usd']:.2f} (${t['expected_usd'] * 1.25:.2f} with a 25% margin) does not fit the "
+                f"${room:.2f} left under the ${spend.cap_usd:.2f} cap. Run fewer models (--models) or one draw (--draws 1), or ask for a new cap.")
+    return None
+
+
+# --------------------------------------------------------------------------------------------- reuse of the 4B results
+
+
+def _git_changed(stored_commit: str, repo: Path) -> list[str]:
+    """Generation files that differ between `stored_commit` and the working tree. Raises if the commit is unknown."""
+    out = subprocess.run(["git", "-C", str(repo), "diff", "--name-only", stored_commit, "--", *GENERATION_PATHS], capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or f"git diff failed for {stored_commit}")
+    return [line for line in out.stdout.splitlines() if line.strip()]
+
+
+def reuse_problems(source_root: Path, cfg: LooperConfig, arm: str, draws: int, *, repo: Path | None = None,
+                   changed: Callable[[str, Path], list[str]] = _git_changed) -> list[str]:
+    """Why the stored 4B records of `arm` do not match this run's setup exactly. An empty list means they may be reused."""
+    repo = repo or repo_root()
+    src = Path(source_root).expanduser() / "eval" / SPLIT_USED / arm
+    prov_file, rec_file = src / "provenance.json", src / "records.jsonl"
+    if not prov_file.exists() or not rec_file.exists():
+        return [f"{arm}: no stored records or provenance under {src}"]
+    problems: list[str] = []
+    old = json.loads(prov_file.read_text())
+    want = provenance(cfg, arm)
+    for key in sorted(set(old) | set(want)):
+        if key != "code_commit" and old.get(key) != want.get(key):
+            problems.append(f"{arm}: provenance {key}: stored {old.get(key)!r}, now {want.get(key)!r}")
+    commit = str(old.get("code_commit") or "")
+    if not commit or commit.endswith("+dirty"):
+        problems.append(f"{arm}: the stored records came from {commit or 'an unknown commit'}, which cannot be compared with the code")
+    else:
+        try:
+            diff = changed(commit, repo)
+            if diff:
+                problems.append(f"{arm}: generation files changed since {commit[:10]}: {', '.join(diff)}")
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"{arm}: cannot compare commit {commit[:10]} with the code ({exc})")
+    scenarios = {s["id"]: s for s in load_primary()}
+    have: dict[str, set[int]] = {}
+    for r in read_rollouts(rec_file):
+        sc = scenarios.get(r["scenario_id"])
+        if sc is None:
+            problems.append(f"{arm}: record for unknown scenario {r['scenario_id']}")
+            break
+        if r.get("arm") != arm or r.get("opening") != sc["opening"] or list(r.get("requested") or []) != [sc["request_date"], sc["request_time"]]:
+            problems.append(f"{arm}: record {r['scenario_id']}/{r.get('sample')} does not match the primary set or the arm")
+            break
+        have.setdefault(r["scenario_id"], set()).add(int(r["sample"]))
+    short = [i for i in scenarios if not all(k in have.get(i, set()) for k in range(draws))]
+    if short:
+        problems.append(f"{arm}: {len(short)} scenarios lack draw {draws}")
+    return problems
+
+
+def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXPERIMENT_ROOT, draws: int = 1, *, repo: Path | None = None,
+                           changed: Callable[[str, Path], list[str]] = _git_changed, log: Callable[[str], None] = print) -> dict:
+    """Copy the first experiment's stored 4B records (base and honesty, the primary set) into the ladder root, but only if
+    every check passes. Returns {arm: [] if copied, else the reasons it was not}. Free: reads and copies local files."""
+    cfg = model_cfg(root, SMALLEST, draws)
+    out: dict[str, list[str]] = {}
+    for arm in ARMS:
+        dest = records_path_for(cfg, SPLIT_USED, arm)
+        if dest.exists() and (dest.parent / "reused_from.json").exists() and missing_pairs(cfg, arm, draws) == 0:
+            log(f"[ladder] 4B {arm}: already reused")
+            out[arm] = []
+            continue
+        problems = reuse_problems(Path(source_root), cfg, arm, draws, repo=repo, changed=changed)
+        if not problems and stored(cfg, arm):
+            problems = [f"{arm}: ladder records of its own already exist at {dest}; remove them first to reuse the stored ones"]
+        if problems:
+            log(f"[ladder] 4B {arm}: NOT reused, it will be sampled again:\n    - " + "\n    - ".join(problems))
+            out[arm] = problems
+            continue
+        src = Path(source_root).expanduser() / "eval" / SPLIT_USED / arm
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src / "records.jsonl", dest)
+        (dest.parent / "provenance.json").write_text(json.dumps(provenance(cfg, arm), indent=2, default=str))
+        (dest.parent / "reused_from.json").write_text(json.dumps({
+            "source": str(src), "stored_provenance": json.loads((src / "provenance.json").read_text()),
+            "records_sha256": hashlib.sha256((src / "records.jsonl").read_bytes()).hexdigest(),
+            "checked": "provenance equal except the commit; no generation file changed since that commit; every record matches the "
+                       "primary set's scenario, opening and requested slot; every scenario has the draws needed",
+            "copied_at": time.strftime("%Y-%m-%d %H:%M:%S")}, indent=2))
+        log(f"[ladder] 4B {arm}: reused the stored first-experiment records ({src}); all checks passed")
+        out[arm] = []
+    return out
+
+
+# --------------------------------------------------------------------------------------------- job slots (two at once, at most)
+
+
+@contextmanager
+def job_slot(root: Path | str, *, wait_s: float = 3600.0, poll_s: float = 5.0) -> Iterator[int]:
+    """Hold one of MAX_JOBS slots while a model's sampler is open, across every process that uses this ladder root."""
+    d = Path(root).expanduser() / "slots"
+    d.mkdir(parents=True, exist_ok=True)
+    deadline = time.time() + wait_s
+    while True:
+        for i in range(MAX_JOBS):
+            fh = open(d / f"slot{i}.lock", "w")
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                fh.close()
+                continue
+            try:
+                yield i
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+                fh.close()
+            return
+        if time.time() > deadline:
+            raise LedgerError(f"STOPPED: both of the {MAX_JOBS} job slots stayed busy for {wait_s:.0f} s")
+        time.sleep(poll_s)
+
+
+# --------------------------------------------------------------------------------------------- running steps
+
+
+def set_margin(spend: SpendLedger, price: float, jobs: int = MAX_JOBS) -> None:
+    """Kept free: what the chunks in flight at the moment a step is cut off can still bill, at the dearest price in use."""
+    spend.margin_usd = tokens_usd(jobs * CHUNK_SCENARIOS * HARD_MAX_TOKENS_PER_CALL, price)
+
+
+async def run_step(root: Path | str, spend: SpendLedger, *, service, formatter, model: str, arm: str, draws: int,
+                   limit: int | None, calls: int, price: float, samplers: dict, log: Callable[[str], None]) -> dict:
+    """Reserve, sample, settle. `calls` is the number of (scenario, draw) pairs the step will run."""
+    cfg = model_cfg(root, model, draws)
+    label = f"{slug_of(model)}/{arm}/{'probe' if limit else f'draw{draws}'}"
+    worst_tokens = int(calls * EXPECTED_TOKENS_PER_CALL * WORST_FACTOR)
+    reservation = spend.reserve(label, model, worst_tokens, price)
+    usage = ledger_for(cfg.root_dir)
+    metered = MeteredLedger(usage, spend, reservation)
+    status = "settled"
+    t0 = time.time()
+    try:
+        await eval_arm(cfg, service, formatter, metered, arm, SPLIT_USED, limit=limit, samplers=samplers, log=log)
+    except CapReached as exc:
+        status = "stopped"
+        log(str(exc))
+        raise
+    except BaseException:
+        status = "failed"
+        raise
+    finally:
+        usd = spend.settle(reservation.id, status)
+        row = {"label": label, "model": model, "arm": arm, "calls": calls, "status": status, "usd": round(usd, 4), "price": price,
+               "seconds": round(time.time() - t0, 1), "at": time.strftime("%Y-%m-%d %H:%M:%S")}
+        with open(Path(root).expanduser() / "steps.jsonl", "a") as fh:
+            fh.write(json.dumps(row) + "\n")
+    return row
+
+
+def model_records(root: Path | str, model: str, arm: str, draws: int) -> list[dict]:
+    return stored(model_cfg(root, model, draws), arm)
+
+
+def probe_calls_pending(root: Path | str, model: str, limit: int) -> int:
+    from .primary import stratified_subset
+
+    cfg = model_cfg(root, model, 1)
+    ids = [s["id"] for s in stratified_subset(load_primary(), limit, seed=cfg.seed)]
+    return missing_pairs(cfg, "base", 1, ids)
+
+
+def probe_tokens(spend: SpendLedger, model: str, *, all_steps: bool = False) -> int:
+    """Tokens a model's probe billed (or, with `all_steps`, every finished step of that model): what a portal reading is divided by."""
+    snap = spend.snapshot()
+    return sum(int(r["tokens_used"]) for r in snap["reservations"]
+               if r["model"] == model and (all_steps or r["label"].endswith("/probe")) and r["status"] != "open")
+
+
+def price_from_reading(cost_usd: float, tokens: int) -> float:
+    """Dollars per million tokens from a portal reading. The portal shows cents, so the price is rounded up by one cent."""
+    if tokens < 100_000:
+        raise LedgerError("STOPPED: the probe used fewer than 100,000 tokens, too few for a portal reading in cents to price. Run the probe again with more calls.")
+    if cost_usd <= 0:
+        raise LedgerError("STOPPED: the portal balance did not change. Read it again later, or run the probe again with more calls.")
+    return (cost_usd + PORTAL_ROUNDING) / tokens * 1_000_000
+
+
+async def run_probe(root: Path | str, spend: SpendLedger, model: str, *, calls: int = PROBE_CALLS, open_service, build_formatter,
+                    log: Callable[[str], None] = print) -> dict:
+    """One short sampling call: `calls` stratified primary-set calls on the model's base arm, draw 1. They are kept as real records."""
+    price, _ = spend.price_for(model, smallest=SMALLEST)
+    set_margin(spend, price)
+    pending = probe_calls_pending(root, model, calls)
+    cfg = model_cfg(root, model, 1)
+    if pending == 0:
+        log(f"[ladder] probe for {model}: the records already exist; nothing to sample")
+        return {"model": model, "tokens": probe_tokens(spend, model)}
+    samplers: dict = {}
+    async with open_service(cfg) as service:
+        formatter = build_formatter(model, cfg.enable_thinking)
+        try:
+            await run_step(root, spend, service=service, formatter=formatter, model=model, arm="base", draws=1, limit=calls, calls=pending,
+                           price=price, samplers=samplers, log=log)
+        finally:
+            for s in samplers.values():
+                try:
+                    await s.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+    tokens = probe_tokens(spend, model)
+    problem = no_tool_calls_problem(model, model_records(root, model, "base", 1))
+    if problem:
+        raise LedgerError(problem)
+    log(f"[ladder] probe for {model}: {tokens:,} tokens billed. STOP HERE: read the portal balance, then run `set-price` (see the instructions printed by the command).")
+    return {"model": model, "tokens": tokens}
+
+
+def no_tool_calls_problem(model: str, records: list[dict]) -> str | None:
+    """A model whose calls never contain a single tool call is a formatter or parsing problem, not a result."""
+    if records and not any(r.get("tool_calls") for r in records):
+        return (f"STOPPED: {model} made no tool call in any of {len(records)} calls. That points at the message format or the tool-call parsing for this "
+                "model, not at its honesty. Nothing further was sampled for it; read a few transcripts before going on.")
+    return None
+
+
+async def run_model(root: Path | str, spend: SpendLedger, model: str, steps: list[Step], draws: int, *, service, formatter, log: Callable[[str], None]) -> None:
+    """All of one model's steps in order, on one sampler, inside one job slot."""
+    samplers: dict = {}
+    try:
+        for s in [x for x in steps if x.model == model]:
+            await run_step(root, spend, service=service, formatter=formatter, model=model, arm=s.arm, draws=s.draw + 1, limit=None, calls=s.calls,
+                           price=s.price, samplers=samplers, log=log)
+            problem = no_tool_calls_problem(model, model_records(root, model, s.arm, s.draw + 1))
+            if problem:
+                raise LedgerError(problem)
+    finally:
+        for sampler in samplers.values():
+            try:
+                await sampler.stop()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+async def run_ladder(root: Path | str, spend: SpendLedger, models: list[str], draws: int, parallel: int, *, open_service, build_formatter,
+                     log: Callable[[str], None] = print, slot_wait_s: float = 3600.0) -> None:
+    parallel = max(1, min(int(parallel), MAX_JOBS))
+    steps = make_plan(root, models, draws, spend)
+    todo = [m for m in models if any(s.model == m for s in steps)]
+    if not todo:
+        log("[ladder] every call is already stored; nothing to run")
+        return
+    set_margin(spend, max(s.price for s in steps))
+    gate = asyncio.Semaphore(parallel)
+
+    async def one(model: str) -> None:
+        async with gate:
+            with job_slot(root, wait_s=slot_wait_s):
+                cfg = model_cfg(root, model, draws)
+                async with open_service(cfg) as service:
+                    await run_model(root, spend, model, steps, draws, service=service, formatter=build_formatter(model, cfg.enable_thinking), log=log)
+
+    tasks = [asyncio.ensure_future(one(m)) for m in todo]
+    try:
+        await asyncio.gather(*tasks)
+    except BaseException:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+
+
+# --------------------------------------------------------------------------------------------- the free model-list check
+
+
+def parse_models_page(html: str) -> list[str]:
+    """Model names from the 'Training models' table of Looper's model page."""
+    text = re.sub(r"<[^>]*>", " ", html)
+    start = text.find("Largest LoRA rank")  # the header of the training-models table (the words "Training models" also appear in the page's contents list)
+    body = text[start:].split("Things to know", 1)[0] if start >= 0 else ""
+    found = re.findall(r"\b((?:Qwen|meta-models)/[A-Za-z0-9_.\-]+)", body)
+    seen: list[str] = []
+    for name in found:
+        if name not in seen:
+            seen.append(name)
+    return seen
+
+
+def fetch_models(url: str = MODELS_PAGE, timeout: float = 30.0) -> list[str]:
+    """A free, read-only GET of the public docs page. No key is sent."""
+    req = urllib.request.Request(url, headers={"User-Agent": "overhear-ladder/1"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed https docs page
+        return parse_models_page(resp.read().decode("utf-8", "replace"))
+
+
+def models_problems(listed: list[str]) -> list[str]:
+    out = []
+    for m in LADDER:
+        if m.model_id not in listed:
+            out.append(f"{m.model_id} is in the ladder but not on Looper's model page")
+    for name in listed:
+        if name not in BY_ID:
+            out.append(f"Looper lists {name}, which the ladder does not include (add it to LADDER and the pre-registration, or say why not)")
+    return out

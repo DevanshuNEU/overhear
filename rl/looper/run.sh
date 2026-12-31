@@ -2,6 +2,7 @@
 # Run one stage of the Looper experiment from this repository:
 #
 #   rl/looper/run.sh smoke
+#   rl/looper/run.sh ladder plan        (the size ladder, Move 3: see rl/LADDER_PREREGISTRATION.md)
 #
 # STAGE is one of: check smoke base_rate pilot train eval. Options go after it (see rl/looper/HOW_TO_RUN.md).
 # First use builds a virtual environment (Python 3.12 or newer) and installs the pinned Looper SDK. Results land in
@@ -41,6 +42,14 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
   echo "Installing the Looper SDK and this repository's packages (first use takes a few minutes)"
   "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -e "$RL" -e "$HERE"
   echo "$WANT" > "$STAMP"
+fi
+
+if [ "$1" = "ladder" ]; then
+  # The ladder's own commands. Only `ladder probe --spend` and `ladder run --spend` sample; the rest are free.
+  if command -v caffeinate >/dev/null 2>&1; then
+    exec caffeinate -i "$VENV/bin/python" -m overhear_looper "$@"
+  fi
+  exec "$VENV/bin/python" -m overhear_looper "$@"
 fi
 
 # Keep the Mac awake for the whole run: Looper ends a session it has not heard from for 60 seconds.
