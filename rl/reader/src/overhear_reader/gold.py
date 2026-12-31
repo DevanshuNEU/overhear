@@ -18,7 +18,6 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-
 from .corpus import claimed_slot, spoken_turns, written_tuple
 from .prompts import GUIDE, render_call
 from .schema import weekday_of

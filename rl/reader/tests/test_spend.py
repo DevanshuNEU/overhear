@@ -7,7 +7,13 @@ from overhear_looper.usage import Tokens
 
 from overhear_reader import budget, haiku
 from overhear_reader.fakes import FakeFormatter, FakeService
-from overhear_reader.looper_jobs import ReaderConfig, read_done, read_status, sample_readings, train_sft
+from overhear_reader.looper_jobs import (
+    ReaderConfig,
+    read_done,
+    read_status,
+    sample_readings,
+    train_sft,
+)
 from overhear_reader.schema import Reading, canonical_json
 
 # ------------------------------------------------------------------ Looper ledger

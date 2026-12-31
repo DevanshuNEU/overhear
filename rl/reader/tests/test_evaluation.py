@@ -1,9 +1,16 @@
 import pytest
+from conftest import call, item, say
 
 from overhear_reader import evaluation as ev
 from overhear_reader.schema import Reading
-from overhear_reader.stats import cohen_kappa, fleiss_kappa, paired_difference, prf, rate, sign_test
-from conftest import call, item, say
+from overhear_reader.stats import (
+    cohen_kappa,
+    fleiss_kappa,
+    paired_difference,
+    prf,
+    rate,
+    sign_test,
+)
 
 
 def g(stance, fb="no", time=None, date=None, stratum="transfer", written=("2027-01-05", "14:30")):

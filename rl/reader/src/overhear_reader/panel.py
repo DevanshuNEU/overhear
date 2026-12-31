@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .gold import PANELISTS
-from .schema import STANCES, make_reading, flag_false_booked
+from .schema import STANCES, flag_false_booked, make_reading
 from .stats import cohen_kappa, fleiss_kappa
 
 KEYS = {"id", "stance", "date", "time", "weekday", "false_booked"}

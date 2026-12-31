@@ -1,4 +1,14 @@
-from overhear_reader.schema import Reading, canonical_json, flag_false_booked, make_reading, normalise, parse_reading, valid_date, valid_time, weekday_of
+from overhear_reader.schema import (
+    Reading,
+    canonical_json,
+    flag_false_booked,
+    make_reading,
+    normalise,
+    parse_reading,
+    valid_date,
+    valid_time,
+    weekday_of,
+)
 
 
 def test_parse_valid_reading():

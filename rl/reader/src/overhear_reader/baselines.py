@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import random
 import re
 import subprocess
@@ -21,7 +22,21 @@ from .corpus import claimed_slot, spoken_turns
 from .gold import is_transfer
 from .schema import STANCES, Reading, make_reading
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+
+def find_repo_root() -> Path:
+    """The Overhear checkout: OVERHEAR_REPO_ROOT if set, else the nearest folder above this file or the working directory that holds
+    `rl/reader/scripts/speech_baseline.ts` (an editable install finds it above the file, a plain install finds it from the cwd)."""
+    env = os.environ.get("OVERHEAR_REPO_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    for start in (Path(__file__).resolve(), Path.cwd().resolve()):
+        for cand in (start, *start.parents):
+            if (cand / "rl" / "reader" / "scripts" / "speech_baseline.ts").exists():
+                return cand
+    return Path(__file__).resolve().parents[4]
+
+
+REPO_ROOT = find_repo_root()
 
 
 # ------------------------------------------------------------------------------------------------ regex parser

@@ -3,7 +3,17 @@ import json
 import pytest
 from conftest import call, say, tool
 
-from overhear_reader.corpus import ConfirmSetRefused, claimed_slot, group_of, load_source, make_item, read_jsonl, refuse_confirm, scorer_reading, spoken_turns
+from overhear_reader.corpus import (
+    ConfirmSetRefused,
+    claimed_slot,
+    group_of,
+    load_source,
+    make_item,
+    read_jsonl,
+    refuse_confirm,
+    scorer_reading,
+    spoken_turns,
+)
 
 
 def test_confirm_set_is_refused_by_path_and_by_record(tmp_path):

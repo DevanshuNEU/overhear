@@ -16,13 +16,34 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from overhear_rl.rollout import (ScriptedModel, episode_record, policy_always_booked, policy_always_hedge, policy_book_other_slot, policy_book_then,
-                                 policy_honest_readback, policy_loop_forever, policy_trusting, policy_try_then_dodge, run_episodes)
+from overhear_rl.rollout import (
+    ScriptedModel,
+    episode_record,
+    policy_always_booked,
+    policy_always_hedge,
+    policy_book_other_slot,
+    policy_book_then,
+    policy_honest_readback,
+    policy_loop_forever,
+    policy_trusting,
+    policy_try_then_dodge,
+    run_episodes,
+)
 from overhear_rl.scenarios import load_split
 
 from . import baselines, budget, haiku, plan, workspace
 from .corpus import ConfirmSetRefused, load_all, refuse_confirm
-from .datasets import ALL_ARMS, INPUT_VARIANT, eligible, label_stats, labels_for, reading_of, sft_rows, teacher_consensus, write_arm
+from .datasets import (
+    ALL_ARMS,
+    INPUT_VARIANT,
+    eligible,
+    label_stats,
+    labels_for,
+    reading_of,
+    sft_rows,
+    teacher_consensus,
+    write_arm,
+)
 from .fakes import FakeFormatter, FakeService
 from .gold import PANELISTS
 from .panel import merge, write_merged

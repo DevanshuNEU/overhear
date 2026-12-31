@@ -16,11 +16,21 @@ import time
 from pathlib import Path
 
 from . import budget
+from .baselines import REPO_ROOT
 from .budget import ROOT
-from .datasets import ALL_ARMS, INPUT_VARIANT, eligible, label_stats, labels_for, reading_of, sft_rows, teacher_consensus, write_arm
+from .datasets import (
+    ALL_ARMS,
+    INPUT_VARIANT,
+    eligible,
+    label_stats,
+    labels_for,
+    reading_of,
+    sft_rows,
+    teacher_consensus,
+    write_arm,
+)
 from .workspace import paths, read_jsonl, write_jsonl
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
 MANIFEST_DIR = REPO_ROOT / "rl" / "reader" / "data"
 
 
