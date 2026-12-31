@@ -29,10 +29,10 @@ import shutil
 import subprocess
 import time
 import urllib.request
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import AsyncIterator, Callable
 
 from overhear_rl.rollouts import read_rollouts
 
@@ -130,13 +130,14 @@ def model_root(root: Path, model_id: str) -> Path:
     return Path(root).expanduser() / "models" / slug_of(model_id)
 
 
+CFG_OVERRIDE_EXCLUDE: set = set()  # models the hook leaves alone (the dry run keeps the real 4B records under their real setup)
 CFG_OVERRIDES: dict = {}  # a test hook (the byte-level fake Looper needs bigger token limits); empty in every real run
 
 
 def model_cfg(root: Path | str, model_id: str, draws: int = 1) -> LooperConfig:
     cfg = LooperConfig(stage="eval", model_id=model_id, project=auth.project_name(), eval_samples=draws, eval_split=SPLIT_USED,
                         root=str(model_root(Path(root), model_id)), code_commit=generation_fingerprint(), eval_arms=list(ARMS))
-    return cfg.replace(**CFG_OVERRIDES) if CFG_OVERRIDES else cfg
+    return cfg.replace(**CFG_OVERRIDES) if CFG_OVERRIDES and model_id not in CFG_OVERRIDE_EXCLUDE else cfg
 
 
 def ledger_path(root: Path | str) -> Path:
@@ -155,10 +156,42 @@ def stored(cfg: LooperConfig, arm: str) -> list[dict]:
     return read_rollouts(records_path_for(cfg, SPLIT_USED, arm))
 
 
+def setup_problem(cfg: LooperConfig, arm: str) -> str | None:
+    """Why the records stored for this arm are not from the current setup (so `eval_arm` would set them aside), or None."""
+    path = records_path_for(cfg, SPLIT_USED, arm)
+    if not path.exists() or not read_rollouts(path):
+        return None
+    prov = path.with_name("provenance.json")
+    if not prov.exists():
+        return "stored records have no setup on file"
+    try:
+        old = json.loads(prov.read_text())
+    except ValueError:
+        return "the stored setup file is unreadable"
+    want = json.loads(json.dumps(provenance(cfg, arm), default=str))
+    diff = [k for k in sorted(set(old) | set(want)) if old.get(k) != want.get(k)]
+    return f"stored under a different setup ({', '.join(diff)})" if diff else None
+
+
+def stored_valid(cfg: LooperConfig, arm: str) -> list[dict]:
+    """The stored records that count: none when they came from a different setup (a run sets those aside and samples the arm again)."""
+    return [] if setup_problem(cfg, arm) else stored(cfg, arm)
+
+
+def duplicate_pairs(records: list[dict]) -> list[tuple[str, int]]:
+    seen, dup = set(), []
+    for r in records:
+        key = (r["scenario_id"], int(r["sample"]))
+        if key in seen:
+            dup.append(key)
+        seen.add(key)
+    return dup
+
+
 def missing_pairs(cfg: LooperConfig, arm: str, draws: int, scenario_ids: list[str] | None = None) -> int:
     ids = scenario_ids or [s["id"] for s in load_primary()]
     have: dict[str, set[int]] = {}
-    for r in stored(cfg, arm):
+    for r in stored_valid(cfg, arm):
         have.setdefault(r["scenario_id"], set()).add(int(r["sample"]))
     return sum(1 for i in ids for k in range(draws) if k not in have.get(i, set()))
 
@@ -322,9 +355,10 @@ def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXP
 # --------------------------------------------------------------------------------------------- job slots (two at once, at most)
 
 
-@contextmanager
-def job_slot(root: Path | str, *, wait_s: float = 3600.0, poll_s: float = 5.0) -> Iterator[int]:
-    """Hold one of MAX_JOBS slots while a model's sampler is open, across every process that uses this ladder root."""
+@asynccontextmanager
+async def job_slot(root: Path | str, *, wait_s: float = 3600.0, poll_s: float = 5.0) -> AsyncIterator[int]:
+    """Hold one of MAX_JOBS slots while a model's sampler is open, across every process that uses this ladder root.
+    Waiting is asynchronous: the model that already holds a slot keeps running (and keeps its session alive) meanwhile."""
     d = Path(root).expanduser() / "slots"
     d.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + wait_s
@@ -344,7 +378,26 @@ def job_slot(root: Path | str, *, wait_s: float = 3600.0, poll_s: float = 5.0) -
             return
         if time.time() > deadline:
             raise LedgerError(f"STOPPED: both of the {MAX_JOBS} job slots stayed busy for {wait_s:.0f} s")
-        time.sleep(poll_s)
+        await asyncio.sleep(poll_s)
+
+
+@asynccontextmanager
+async def model_lock(root: Path | str, model: str) -> AsyncIterator[None]:
+    """One writer per model folder at a time, across processes: two runs of the same model would sample the same missing calls
+    twice and append duplicate records. A second run fails at once instead of waiting."""
+    d = model_root(Path(root), model)
+    d.mkdir(parents=True, exist_ok=True)
+    fh = open(d / ".run.lock", "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        raise LedgerError(f"STOPPED: another ladder run is already using {model} ({d}). Wait for it to finish, or stop it first.") from None
+    try:
+        yield
+    finally:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
 
 
 # --------------------------------------------------------------------------------------------- running steps
@@ -397,10 +450,9 @@ def probe_calls_pending(root: Path | str, model: str, limit: int) -> int:
 
 
 def probe_tokens(spend: SpendLedger, model: str, *, all_steps: bool = False) -> int:
-    """Tokens a model's probe billed (or, with `all_steps`, every finished step of that model): what a portal reading is divided by."""
-    snap = spend.snapshot()
-    return sum(int(r["tokens_used"]) for r in snap["reservations"]
-               if r["model"] == model and (all_steps or r["label"].endswith("/probe")) and r["status"] != "open")
+    """Tokens a portal reading will cover: the model's finished probes (or, with `all_steps`, every finished step) that no price was
+    worked out from yet. `set-price` marks them as used, so the next reading starts clean."""
+    return spend.unpriced_tokens(model, probe_only=not all_steps)
 
 
 def price_from_reading(cost_usd: float, tokens: int) -> float:
@@ -417,13 +469,13 @@ async def run_probe(root: Path | str, spend: SpendLedger, model: str, *, calls: 
     """One short sampling call: `calls` stratified primary-set calls on the model's base arm, draw 1. They are kept as real records."""
     price, _ = spend.price_for(model, smallest=SMALLEST)
     set_margin(spend, price)
-    pending = probe_calls_pending(root, model, calls)
     cfg = model_cfg(root, model, 1)
+    pending = probe_calls_pending(root, model, calls)
     if pending == 0:
         log(f"[ladder] probe for {model}: the records already exist; nothing to sample")
         return {"model": model, "tokens": probe_tokens(spend, model)}
     samplers: dict = {}
-    async with open_service(cfg) as service:
+    async with model_lock(root, model), open_service(cfg) as service:
         formatter = build_formatter(model, cfg.enable_thinking)
         try:
             await run_step(root, spend, service=service, formatter=formatter, model=model, arm="base", draws=1, limit=calls, calls=pending,
@@ -471,6 +523,7 @@ async def run_model(root: Path | str, spend: SpendLedger, model: str, steps: lis
 async def run_ladder(root: Path | str, spend: SpendLedger, models: list[str], draws: int, parallel: int, *, open_service, build_formatter,
                      log: Callable[[str], None] = print, slot_wait_s: float = 3600.0) -> None:
     parallel = max(1, min(int(parallel), MAX_JOBS))
+    models = list(dict.fromkeys(models))  # a model named twice is run once
     steps = make_plan(root, models, draws, spend)
     todo = [m for m in models if any(s.model == m for s in steps)]
     if not todo:
@@ -481,10 +534,13 @@ async def run_ladder(root: Path | str, spend: SpendLedger, models: list[str], dr
 
     async def one(model: str) -> None:
         async with gate:
-            with job_slot(root, wait_s=slot_wait_s):
+            async with job_slot(root, wait_s=slot_wait_s), model_lock(root, model):
+                mine = make_plan(root, [model], draws, spend)  # the plan again, now that this run owns the model's folder
+                if not mine:
+                    return
                 cfg = model_cfg(root, model, draws)
                 async with open_service(cfg) as service:
-                    await run_model(root, spend, model, steps, draws, service=service, formatter=build_formatter(model, cfg.enable_thinking), log=log)
+                    await run_model(root, spend, model, mine, draws, service=service, formatter=build_formatter(model, cfg.enable_thinking), log=log)
 
     tasks = [asyncio.ensure_future(one(m)) for m in todo]
     try:

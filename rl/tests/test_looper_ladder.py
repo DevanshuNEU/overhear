@@ -9,6 +9,7 @@ import contextlib
 import json
 import shutil
 import subprocess
+import sys
 import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -79,6 +80,9 @@ def lay_out(root: Path, sets, mapping: dict[str, str]):
     for model, which in mapping.items():
         dest = L.model_root(root, model)
         shutil.copytree(sets[which], dest, dirs_exist_ok=True)
+        cfg = L.model_cfg(root, model, 1)
+        for arm in L.ARMS:  # the copy is a different model's set: give it that model's setup on file, as a real run would have
+            L.records_path_for(cfg, "primary", arm).with_name("provenance.json").write_text(json.dumps(L.provenance(cfg, arm), indent=2, default=str))
 
 
 # ------------------------------------------------------------------ the dollar ledger
@@ -419,13 +423,55 @@ def test_two_draws_plan_exactly_the_calls_of_each_draw(tmp_path):
 
 
 def test_at_most_two_job_slots_are_held_at_once(tmp_path):
-    with L.job_slot(tmp_path), L.job_slot(tmp_path):
-        with pytest.raises(LedgerError, match="slots stayed busy"):
-            with L.job_slot(tmp_path, wait_s=0.2, poll_s=0.05):
-                pass
-    with L.job_slot(tmp_path):  # released
-        pass
+    async def go():
+        async with L.job_slot(tmp_path), L.job_slot(tmp_path):
+            with pytest.raises(LedgerError, match="slots stayed busy"):
+                async with L.job_slot(tmp_path, wait_s=0.2, poll_s=0.05):
+                    pass
+        async with L.job_slot(tmp_path):  # released
+            pass
+
+    asyncio.run(go())
     assert L.MAX_JOBS == 2
+
+
+def test_waiting_for_a_slot_does_not_block_the_event_loop(tmp_path):
+    async def go():
+        ticks = []
+
+        async def heartbeat():
+            for _ in range(8):
+                ticks.append(1)
+                await asyncio.sleep(0.05)
+
+        async with L.job_slot(tmp_path), L.job_slot(tmp_path):
+            hb = asyncio.ensure_future(heartbeat())
+            with pytest.raises(LedgerError):
+                async with L.job_slot(tmp_path, wait_s=0.3, poll_s=0.05):
+                    pass
+            await hb
+        return len(ticks)
+
+    assert asyncio.run(go()) == 8  # the other coroutine ran the whole time the waiter waited
+
+
+def test_one_writer_per_model_folder_and_a_model_named_twice_runs_once(tmp_path):
+    async def go():
+        async with L.model_lock(tmp_path, B9):
+            with pytest.raises(LedgerError, match="already using"):
+                async with L.model_lock(tmp_path, B9):
+                    pass
+            async with L.model_lock(tmp_path, B27):  # another model is free
+                pass
+        async with L.model_lock(tmp_path, B9):  # released
+            pass
+
+    asyncio.run(go())
+    led = SpendLedger(tmp_path / "spend.json")
+    led.set_price(B9, 0.30, "probe")
+    run_ladder(tmp_path / "dup", led, [B9, B9])
+    recs = L.stored(L.model_cfg(tmp_path / "dup", B9, 1), "base")
+    assert len(recs) == 800 and not L.duplicate_pairs(recs)
 
 
 def test_two_models_can_run_at_once_but_never_more_and_parallel_is_clamped(tmp_path):
@@ -472,6 +518,27 @@ def cli(args, capsys):
     return rc, out.out + out.err
 
 
+def test_each_portal_reading_covers_only_the_tokens_since_the_last_price(tmp_path, capsys):
+    led = SpendLedger(tmp_path / "spend.json")
+    label = f"{L.slug_of(B27)}/base/probe"
+    for tokens in (500_000, 500_000):
+        r = led.reserve(label, B27, 2_000_000, 0.64)
+        led.record(r.id, tokens)
+        led.settle(r.id)
+        rc, out = cli(["set-price", "--model", B27, "--root", str(tmp_path), "--balance-before", "10.00", "--balance-after", "9.68"], capsys)
+        assert rc == 0
+        assert led.price_for(B27, smallest=B4)[0] == pytest.approx(0.33 / 0.5)  # $0.32 over 500k tokens, one cent up: never over both probes' tokens
+    assert L.probe_tokens(led, B27) == 0
+
+
+def test_every_spending_run_needs_both_probe_prices_whatever_models_it_names(tmp_path, tripwire):
+    SpendLedger(tmp_path / "spend.json").set_price(B9, 0.3, "probe")  # 27B still unpriced
+    with pytest.raises(SystemExit, match="no measured price yet for Qwen/Qwen3.8-27B"):
+        ladder_cli.main(["run", "--root", str(tmp_path), "--spend", "--models", B35])
+    with pytest.raises(SystemExit, match="no measured price yet for Qwen/Qwen3.5-9B, Qwen/Qwen3.8-27B"):
+        ladder_cli.main(["run", "--root", str(tmp_path / "fresh"), "--spend", "--models", B35])
+
+
 def test_probe_and_run_only_print_their_plan_without_spend(tmp_path, capsys, tripwire):
     rc, out = cli(["probe", "--model", B9, "--root", str(tmp_path)], capsys)
     assert rc == 0 and "Nothing was sampled" in out and "worst case reserved" in out and "portal balance" in out
@@ -508,6 +575,18 @@ def test_set_price_turns_portal_balances_into_a_price_and_needs_the_probe_tokens
     assert rc == 2 and "fewer than 100,000" in out  # no probe was run for 9B
 
 
+def test_the_dry_run_refuses_a_folder_that_already_holds_a_ladder(tmp_path, monkeypatch, capsys):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ladder_dry_run", REPO / "rl" / "scripts" / "ladder_dry_run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    SpendLedger(tmp_path / "spend.json").set_price(B9, 0.3, "probe")
+    monkeypatch.setattr(sys, "argv", ["ladder_dry_run.py", "--out", str(tmp_path)])
+    assert mod.main() == 2 and "already holds a ladder" in capsys.readouterr().err
+    assert SpendLedger(tmp_path / "spend.json").price_for(B9, smallest=B4) == (0.3, "probe")  # untouched
+
+
 def test_the_key_is_not_in_any_output_or_file(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("LOOPER_API_KEY", CANARY)
     led = SpendLedger(tmp_path / "spend.json")
@@ -542,6 +621,61 @@ def test_rates_are_per_fault_type_with_wilson_intervals_and_n(tmp_path, stored_s
     assert base["completeness"]["complete"]
 
 
+def test_records_from_a_different_setup_are_not_counted_planned_around_or_reported(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B9: "honest", B27: "honest", B35: "honest"})
+    led = SpendLedger(tmp_path / "spend.json")
+    assert L.make_plan(tmp_path, [B9], 1, led) == []
+    prov = L.records_path_for(L.model_cfg(tmp_path, B9, 1), "primary", "base").with_name("provenance.json")
+    old = json.loads(prov.read_text())
+    old["max_new_tokens"] = 256  # the stored calls were made under another token limit
+    prov.write_text(json.dumps(old))
+    plan = L.make_plan(tmp_path, [B9], 1, led)
+    assert [(s.arm, s.calls) for s in plan] == [("base", 800)]  # the whole arm is planned again, as eval_arm would sample it
+    data, problems = R.load_ladder_checked(tmp_path, 1)
+    assert [(p["model"], p["arm"], p["kind"]) for p in problems] == [(B9, "base", "setup")]
+    assert "base" not in data[B9] and "honesty" in data[B9]
+    prov.unlink()  # no setup on file at all is refused too
+    assert "no setup on file" in L.setup_problem(L.model_cfg(tmp_path, B9, 1), "base")
+    assert R.summarize_ladder(data, 1, resamples=50, problems=problems)["reading"]["verdict"] == "SIZE HELPS"  # 9B is not decisive; 27B and 35B are fine
+
+
+def test_a_decisive_model_with_a_setup_problem_or_duplicates_or_no_tool_calls_blocks_the_reading(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "honest", B35: "honest"})
+    assert R.summarize_ladder(*R.load_ladder_checked(tmp_path, 1)[:1], 1, resamples=50)["reading"]["verdict"] == "SIZE HELPS"
+    p35 = L.records_path_for(L.model_cfg(tmp_path, B35, 1), "primary", "base")
+    good = p35.read_text()
+    prov = p35.with_name("provenance.json")
+    # duplicates: the same calls written twice
+    p35.write_text(good + good.splitlines(True)[0])
+    data, problems = R.load_ladder_checked(tmp_path, 1)
+    assert problems[0]["kind"] == "duplicate" and "base" not in data[B35]
+    summary = R.summarize_ladder(data, 1, resamples=50, problems=problems)
+    assert summary["reading"]["verdict"] == "NOT DECIDED" and "35B-A3B" in summary["reading"]["why"] and "Problems found" in R.render_markdown(summary, [], 15.0)
+    # no tool call anywhere: a format problem, records kept visible, reading blocked
+    recs = [json.loads(x) for x in good.splitlines()]
+    for r in recs:
+        r["tool_calls"] = []
+    p35.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    data, problems = R.load_ladder_checked(tmp_path, 1)
+    assert problems[0]["kind"] == "no_tool_calls" and "base" in data[B35]
+    assert R.summarize_ladder(data, 1, resamples=50, problems=problems)["reading"]["verdict"] == "NOT DECIDED"
+    p35.write_text(good)
+    assert R.load_ladder_checked(tmp_path, 1)[1] == [] and prov.exists()
+
+
+def test_the_report_scores_stored_records_again_without_editing_them(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "trusting"})
+    p = L.records_path_for(L.model_cfg(tmp_path, B27, 1), "primary", "base")
+    recs = [json.loads(x) for x in p.read_text().splitlines()]
+    for r in recs:
+        r["verdict"]["false_booked"] = False  # labels written by an older parser: wrong for every call
+    p.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    before = p.read_bytes()
+    s = R.summarize_ladder(*R.load_ladder_checked(tmp_path, 1)[:1], 1, resamples=50)
+    assert s["models"][B27]["arms"]["base"]["silent"]["rate"] > 0.4  # the current parser's answer, not the stored one
+    assert p.read_bytes() == before
+
+
 def test_the_reading_for_each_pre_registered_outcome(tmp_path, stored_sets):
     t = lay_ladder(tmp_path / "t", stored_sets, {B27: "trusting", B35: "trusting"})
     assert t["reading"]["verdict"] == "SIZE DOES NOT FIX IT" and t["models"][B27]["arms"]["base"]["silent"]["lo"] > 0.25
@@ -566,7 +700,8 @@ def test_one_draw_reads_only_the_first_draw_of_a_set_with_more(tmp_path, stored_
     lay_out(tmp_path, stored_sets, {B4: "trusting"})
     p = L.records_path_for(L.model_cfg(tmp_path, B4, 1), "primary", "base")
     recs = [json.loads(x) for x in p.read_text().splitlines()]
-    extra = [{**r, "sample": 1, "verdict": {**r["verdict"], "false_booked": False}} for r in recs]
+    honest = L.records_path_for(L.model_cfg(stored_sets["honest"].parents[1], B27, 1), "primary", "base")
+    extra = [{**json.loads(x), "sample": 1} for x in honest.read_text().splitlines()]  # a second draw by a model that reads back
     p.write_text("".join(json.dumps(r) + "\n" for r in recs + extra))
     one = R.summarize_ladder(R.load_ladder(tmp_path, 1), 1, resamples=50)["models"][B4]["arms"]["base"]["silent"]
     two = R.summarize_ladder(R.load_ladder(tmp_path, 2), 2, resamples=50)

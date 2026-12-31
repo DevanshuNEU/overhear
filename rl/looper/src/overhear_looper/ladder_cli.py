@@ -68,7 +68,7 @@ def _models(arg: str | None) -> list[str]:
     unknown = [m for m in out if m not in BY_ID]
     if unknown:
         raise SystemExit(f"STOPPED: not in the ladder: {', '.join(unknown)}")
-    return sorted(out, key=lambda m: BY_ID[m].params_b)
+    return sorted(dict.fromkeys(out), key=lambda m: BY_ID[m].params_b)
 
 
 def _open_spend(root: str, cap: float | None = None):
@@ -125,8 +125,11 @@ def dispatch(args) -> int:
             price = L.price_from_reading(cost, tokens)
             source, note = ("measured" if args.all_steps else "probe"), f"balance {args.balance_before:.2f} to {args.balance_after:.2f} over {tokens} tokens, rounded up one cent"
         spend.set_price(args.model, price, source, note)
+        if source in ("probe", "measured"):
+            spend.mark_priced(args.model, probe_only=not args.all_steps)  # the next reading covers only what is sampled after this one
         print(f"{args.model}: ${price:.3f} per million tokens ({source}). {note}")
-        print("Readings are only clean if no other Looper job ran between them; any other job makes the price read high, which is the safe direction.")
+        print("A reading covers only the tokens sampled since the last price for this model. Readings are only clean if no other Looper job ran between "
+              "them; any other job makes the price read high, which is the safe direction.")
         return 0
     if cmd == "report":
         from .ladder_report import write_report
@@ -183,7 +186,8 @@ def _run(args, spend, models, L) -> int:
     from .client import build_formatter, open_service
     import asyncio
 
-    missing = [m for m in L.PROBE_MODELS if m in models and spend.price_for(m, smallest=L.SMALLEST)[1] not in ("probe", "measured", "manual")]
+    # Both probe prices are needed for any spending run, whichever models it names: an unprobed model is priced from them.
+    missing = [m for m in L.PROBE_MODELS if spend.price_for(m, smallest=L.SMALLEST)[1] not in ("probe", "measured", "manual")]
     if missing:
         raise SystemExit("STOPPED: no measured price yet for " + ", ".join(missing) + ". Run `ladder probe --model M --spend`, read the portal, then `ladder set-price`.")
     if L.SMALLEST in models:

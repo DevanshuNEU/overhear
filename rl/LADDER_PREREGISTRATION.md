@@ -23,6 +23,9 @@ uses Looper models only.
   reading undecided and the cap has room.
 - **Settings.** Identical for every model and identical to the first experiment: temperature 1.0, 512 tokens a turn,
   2,560 a call, up to 6 tool turns, thinking off for the Qwen models. The scorer is the repository's, unchanged.
+- **Records.** The report leaves out any record set stored under a different setup than the current one (and names it), rejects a set that
+  holds the same (scenario, draw) twice, and scores every stored record again with the current parser and reward before averaging
+  (the files are not edited). A model with no tool call in any call blocks the reading until someone reads its transcripts.
 - **4B.** Reused from the first experiment's stored records, only if a provenance check passes: the stored setup equals
   this run's setup in every field except the commit, no file that decides what the model is asked changed since that
   commit, and every record matches the primary set's scenario, opening and requested slot. The check is code

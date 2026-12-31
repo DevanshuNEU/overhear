@@ -179,6 +179,19 @@ class SpendLedger:
             res["settled"] = time.strftime("%Y-%m-%d %H:%M:%S")
             return tokens_usd(res["tokens_used"], res["price"])
 
+    def unpriced_tokens(self, model: str, *, probe_only: bool) -> int:
+        """Tokens of this model's finished steps that no price has been worked out from yet: what the next portal reading covers."""
+        with self._locked() as data:
+            return sum(int(r["tokens_used"]) for r in data["reservations"]
+                       if r["model"] == model and r["status"] != "open" and not r.get("priced") and (not probe_only or r["label"].endswith("/probe")))
+
+    def mark_priced(self, model: str, *, probe_only: bool) -> None:
+        """A price was just worked out from those tokens: the next reading must not count them again."""
+        with self._locked() as data:
+            for r in data["reservations"]:
+                if r["model"] == model and r["status"] != "open" and (not probe_only or r["label"].endswith("/probe")):
+                    r["priced"] = True
+
     def reconcile(self, alive=None) -> list[str]:
         """Settle open reservations whose process is gone (a crash), at the tokens recorded for them."""
         alive = alive or _pid_alive

@@ -52,6 +52,9 @@ def main() -> int:
     ap.add_argument("--online", action="store_true", help="also check Looper's public model page and each model's tokenizer (free)")
     args = ap.parse_args()
     out = Path(args.out).expanduser() if args.out else Path(tempfile.mkdtemp(prefix="ladder-dry-"))
+    if (out / "spend.json").exists() or (out / "models").exists():  # never write fake prices or fake records over a real ladder root
+        print(f"STOPPED: {out} already holds a ladder ledger or model records. Give --out a new, empty folder.", file=sys.stderr)
+        return 2
     print(f"DRY RUN: root {out}. Nothing here touches Looper or the key.\n", flush=True)
 
     print("1. locks and the model list")
@@ -81,6 +84,9 @@ def main() -> int:
     else:
         print("  (no stored first-experiment records at that path; the 4B arms will be planned as fresh steps)")
 
+    reused = all(not v for v in res.values()) if (src / "eval" / "primary" / "base" / "provenance.json").exists() else False
+    if reused:
+        L.CFG_OVERRIDE_EXCLUDE.add(L.SMALLEST)  # the real 4B records keep their real setup; the fake models get the fake one
     L.CFG_OVERRIDES.update(max_turn_tokens=600, max_episode_tokens=20000)  # the byte-level fake needs more room than a real tokenizer (set after the real-data check)
     print("\n3. the probe, then a price from a portal reading")
     svc_honest, svc_trusting = FakeService(policy_honest_readback, load_primary()), FakeService(policy_trusting, load_primary())
