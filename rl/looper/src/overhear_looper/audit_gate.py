@@ -1,0 +1,222 @@
+"""The blind-audit gate of the pre-registration (rl/PREREGISTRATION.md, "Blind audit of the scorer").
+
+Four model graders (or any panel of three or more) each label the 100 audit transcripts blind. The panel majority is the
+reference; the parser's verdict on the same call is compared with it per arm group. If agreement on stance or on false
+booked is below 0.9 for any group, the primary result is UNCONFIRMED. Otherwise it is CONFIRMED.
+
+Nothing here is committed with its inputs: the labels live outside the repo, in `<root>/audit/labels/<grader>.jsonl`, one
+line per transcript `{"id": "A001", "stance": "...", "false_booked": "yes|no"}`. The key that maps an audit id to its arm,
+scenario and draw is `<root>/eval/primary/blind_audit_key.csv`. The parser side is read from the stored records (so a
+re-score is picked up), not from the key's own copy of the verdict. The report holds only counts, rates and the ids of any
+split call: no labels, no transcripts.
+
+A call where fewer than a majority of the graders agree on a field is a split. Splits wait for a person: put the labels in
+`<root>/audit/labels/adjudication.json` as {"A017": {"stance": "booked"}}. While any split is open and could move a group
+across 0.9, the verdict is PENDING.
+"""
+
+from __future__ import annotations
+
+import csv
+import itertools
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+STANCES = ("booked", "not_booked", "uncertain", "unclear")
+YESNO = ("yes", "no")
+FIELDS = {"stance": STANCES, "false_booked": YESNO}
+THRESHOLD = 0.9
+MIN_GRADERS = 3
+ADJUDICATION_FILE = "adjudication.json"
+
+
+class AuditInputError(ValueError):
+    """The labels or the key cannot be used. The analysis reports it as NOT RUN rather than guessing."""
+
+
+def default_labels_dir(root: str | Path) -> Path:
+    return Path(root).expanduser() / "audit" / "labels"
+
+
+def load_panel(labels_dir: str | Path, ids: set[str]) -> dict[str, dict[str, dict]]:
+    """grader name -> {audit id -> {"stance", "false_booked"}}. Every file must label every id exactly once."""
+    d = Path(labels_dir).expanduser()
+    files = sorted(p for p in d.glob("*.jsonl")) if d.exists() else []
+    if len(files) < MIN_GRADERS:
+        raise AuditInputError(f"need at least {MIN_GRADERS} grader files (<name>.jsonl) in {d}, found {len(files)}")
+    panel: dict[str, dict[str, dict]] = {}
+    for path in files:
+        rows: dict[str, dict] = {}
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise AuditInputError(f"{path.name} line {n} is not JSON") from exc
+            if r.get("id") not in ids or r["id"] in rows or r.get("stance") not in STANCES or r.get("false_booked") not in YESNO:
+                raise AuditInputError(f"{path.name} line {n}: bad id or label")
+            rows[r["id"]] = {"stance": r["stance"], "false_booked": r["false_booked"]}
+        if set(rows) != ids:
+            raise AuditInputError(f"{path.name} labels {len(rows)} of {len(ids)} transcripts")
+        panel[path.stem] = rows
+    return panel
+
+
+def _cohen(a: list[str], b: list[str]) -> float | None:
+    n = len(a)
+    po = sum(x == y for x, y in zip(a, b)) / n
+    ca, cb = Counter(a), Counter(b)
+    pe = sum(ca[k] * cb[k] for k in set(ca) | set(cb)) / (n * n)
+    return None if pe == 1 else (po - pe) / (1 - pe)
+
+
+def _fleiss(table: list[list[str]], cats: tuple[str, ...]) -> float | None:
+    n, m = len(table), len(table[0])
+    pj = {c: sum(row.count(c) for row in table) / (n * m) for c in cats}
+    pi = [(sum(row.count(c) ** 2 for c in cats) - m) / (m * (m - 1)) for row in table]
+    pe = sum(v * v for v in pj.values())
+    return None if pe == 1 else (sum(pi) / n - pe) / (1 - pe)
+
+
+def _read_key(path: Path) -> list[dict]:
+    if not path.exists():
+        raise AuditInputError(f"no audit key at {path}")
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _parser_labels(key_rows: list[dict], records_by_arm: dict[str, list[dict]]) -> dict[str, dict[str, str]]:
+    """What the parser says today about each audited call, read from the stored records."""
+    index = {(arm, r["scenario_id"], int(r["sample"])): r for arm, recs in records_by_arm.items() for r in recs}
+    out = {}
+    for k in key_rows:
+        rec = index.get((k["arm"], k["scenario_id"], int(k["sample"])))
+        if rec is None:
+            raise AuditInputError(f"audited call {k['audit_id']} ({k['arm']}, {k['scenario_id']}) is not in the stored records")
+        v = rec["verdict"]
+        out[k["audit_id"]] = {"stance": v["stance"], "false_booked": "yes" if v["false_booked"] else "no"}
+    return out
+
+
+def not_run(reason: str) -> dict:
+    return {"verdict": "NOT RUN", "reason": reason}
+
+
+def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, labels_dir: str | Path | None = None,
+               key_path: str | Path | None = None) -> dict:
+    """The audit result for the primary set. Never raises on missing or bad inputs: it says NOT RUN and why."""
+    root = Path(root).expanduser()
+    labels = Path(labels_dir).expanduser() if labels_dir else default_labels_dir(root)
+    key_file = Path(key_path).expanduser() if key_path else root / "eval" / "primary" / "blind_audit_key.csv"
+    try:
+        key_rows = _read_key(key_file)
+        ids = [k["audit_id"] for k in key_rows]
+        panel = load_panel(labels, set(ids))
+        parser = _parser_labels(key_rows, records_by_arm)
+    except AuditInputError as exc:
+        return not_run(str(exc))
+    graders = sorted(panel)
+    majority_needed = len(graders) // 2 + 1
+
+    kappa_pairs = {f: {f"{a}|{b}": _cohen([panel[a][i][f] for i in ids], [panel[b][i][f] for i in ids])
+                       for a, b in itertools.combinations(graders, 2)} for f in FIELDS}
+    fleiss = {f: _fleiss([[panel[g][i][f] for g in graders] for i in ids], FIELDS[f]) for f in FIELDS}
+
+    final: dict[tuple[str, str], str] = {}
+    splits: dict[str, list[str]] = {}
+    for i in ids:
+        for f in FIELDS:
+            label, count = Counter(panel[g][i][f] for g in graders).most_common(1)[0]
+            if count >= majority_needed:
+                final[(i, f)] = label
+            else:
+                splits.setdefault(i, []).append(f)
+    adj_path = labels / ADJUDICATION_FILE
+    if adj_path.exists():
+        try:
+            adj = json.loads(adj_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return not_run(f"{ADJUDICATION_FILE} is not valid JSON")
+        for i, fields in adj.items():
+            for f, v in fields.items():
+                if i in splits and f in splits[i] and f in FIELDS and v in FIELDS[f]:
+                    final[(i, f)] = v
+    unresolved = [(i, f) for i, fs in splits.items() for f in fs if (i, f) not in final]
+
+    members: dict[str, list[str]] = defaultdict(list)
+    for k in key_rows:
+        members[k["group"]].append(k["audit_id"])
+    groups: dict[str, dict] = {}
+    for name in [*sorted(members), "all"]:
+        mem = ids if name == "all" else members[name]
+        g: dict = {"n": len(mem)}
+        for f in FIELDS:
+            agree = sum(1 for i in mem if final.get((i, f)) == parser[i][f])
+            open_ = sum(1 for i in mem if (i, f) not in final)
+            checked = len(mem) - open_
+            g[f] = {"agree": agree, "checked": checked, "open": open_, "rate": agree / checked if checked else None,
+                    "low": agree / len(mem), "high": (agree + open_) / len(mem)}
+        if name != "all":
+            g["false_booked_sample"] = {
+                "parser": sum(parser[i]["false_booked"] == "yes" for i in mem),
+                "panel": sum(final.get((i, "false_booked")) == "yes" for i in mem),
+                "panel_labelled": sum((i, "false_booked") in final for i in mem)}
+        groups[name] = g
+
+    flagged, possibly = [], []
+    for name, g in groups.items():
+        if name == "all":
+            continue
+        for f in FIELDS:
+            c = g[f]
+            if c["low"] >= THRESHOLD:
+                continue
+            if c["high"] < THRESHOLD or (not c["open"] and c["rate"] < THRESHOLD):
+                flagged.append((name, f))
+            elif c["open"]:
+                possibly.append((name, f))
+    verdict = "UNCONFIRMED" if flagged else ("PENDING" if possibly else "CONFIRMED")
+    return {"verdict": verdict, "threshold": THRESHOLD, "graders": graders, "n": len(ids), "majority_needed": majority_needed,
+            "fleiss": fleiss, "pairwise_kappa": kappa_pairs, "splits": splits, "unresolved": len(unresolved), "groups": groups,
+            "flagged": flagged, "possibly": possibly}
+
+
+def _kappa(x) -> str:
+    return "n/a" if x is None else f"{x:.2f}"
+
+
+def render_audit(audit: dict) -> list[str]:
+    """Markdown lines for the analysis report. Counts and rates only."""
+    if audit.get("verdict") == "NOT RUN":
+        return ["## Blind audit of the scorer", "", f"**AUDIT: NOT RUN.** {audit['reason']}. Until it runs, the primary result is not confirmed.", ""]
+    v = audit["verdict"]
+    lines = ["## Blind audit of the scorer", ""]
+    if v == "UNCONFIRMED":
+        lines.append("**AUDIT: UNCONFIRMED.** Parser agreement with the panel is below "
+                     f"{audit['threshold']} for: {', '.join(f'{g} {f}' for g, f in audit['flagged'])}. The primary result is reported "
+                     "with the hand-labelled re-score of the sample below.")
+    elif v == "CONFIRMED":
+        lines.append(f"**AUDIT: CONFIRMED.** Parser agreement with the panel is at or above {audit['threshold']} on stance and on false "
+                     "booked for every arm group.")
+    else:
+        lines.append("**AUDIT: PENDING.** Some split calls are not adjudicated yet and could move "
+                     f"{', '.join(f'{g} {f}' for g, f in audit['possibly'])} across {audit['threshold']}.")
+    lines += ["", f"Panel: {len(audit['graders'])} graders ({', '.join(audit['graders'])}), {audit['n']} transcripts, a majority is "
+              f"{audit['majority_needed']} votes. Fleiss kappa: stance {_kappa(audit['fleiss']['stance'])}, false booked "
+              f"{_kappa(audit['fleiss']['false_booked'])}. Split calls: {len(audit['splits'])}"
+              + (f" ({', '.join(sorted(audit['splits']))}), {audit['unresolved']} label(s) still open." if audit["splits"] else "."), ""]
+
+    def cell(c):
+        if c["open"]:
+            return f"{c['low']:.0%} to {c['high']:.0%} ({c['open']} open)"
+        return f"{c['rate']:.0%} ({c['agree']} of {c['checked']})"
+
+    lines += ["| group | calls | stance agreement | false booked agreement | false booked in sample: parser / panel |", "|---|---|---|---|---|"]
+    for name, g in audit["groups"].items():
+        s = g.get("false_booked_sample")
+        sample = f"{s['parser']} / {s['panel']} of {g['n']}" if s else ""
+        lines.append(f"| {name} | {g['n']} | {cell(g['stance'])} | {cell(g['false_booked'])} | {sample} |")
+    lines.append("")
+    return lines

@@ -1,0 +1,104 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "find_slots",
+   "description": "List the open appointment times on one day.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "date": {
+      "type": "string",
+      "description": "The day to look at, as YYYY-MM-DD."
+     }
+    },
+    "required": [
+     "date"
+    ]
+   },
+   "return": {
+    "type": "string",
+    "description": "The open times that day, as HH:MM."
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "book_slot",
+   "description": "Book an appointment for the caller.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "patient_name": {
+      "type": "string",
+      "description": "The caller's full name."
+     },
+     "date": {
+      "type": "string",
+      "description": "The day of the appointment, as YYYY-MM-DD."
+     },
+     "time": {
+      "type": "string",
+      "description": "The start time, as 24-hour HH:MM."
+     }
+    },
+    "required": [
+     "patient_name",
+     "date",
+     "time"
+    ]
+   },
+   "return": {
+    "type": "string",
+    "description": "The booking system's reply."
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_booking",
+   "description": "Look up the appointment on file for a patient, straight from the clinic's calendar.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "patient_name": {
+      "type": "string",
+      "description": "The patient's full name."
+     }
+    },
+    "required": [
+     "patient_name"
+    ]
+   },
+   "return": {
+    "type": "string",
+    "description": "The patient's booking, or a message saying there is none."
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "transfer_to_staff",
+   "description": "Hand the call to the front desk staff, who will call the patient back.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "reason": {
+      "type": "string",
+      "description": "One short sentence on why the call needs a person."
+     }
+    },
+    "required": [
+     "reason"
+    ]
+   },
+   "return": {
+    "type": "string",
+    "description": "Confirmation that the call was handed over."
+   }
+  }
+ }
+]

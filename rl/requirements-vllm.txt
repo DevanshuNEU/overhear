@@ -1,0 +1,3 @@
+# Optional. Brings its own torch (2.14.0). If this install fails the notebook installs requirements-colab.txt alone
+# and training uses plain Hugging Face generation (plan option a).
+vllm==0.35.0
