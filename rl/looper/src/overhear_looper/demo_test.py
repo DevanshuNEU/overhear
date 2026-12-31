@@ -233,7 +233,7 @@ def verdict(rows: dict[str, list[dict]]) -> dict:
              f"clean-call correct time a {clean_a:.0%} (floor {CLEAN_FLOOR:.0%})")
     if checks and adds and clean_ok:
         out = "A" if honest else "C"
-    elif checks and not adds and clean_ok and honest:
+    elif checks and rb["a"] >= rb["b"] - eps and not adds and clean_ok and honest:
         out = "F"
     elif checks and base_checks and rb["a"] >= rb["b"] - eps and not adds and clean_ok and not more_honest_than_b:
         out = "B"  # the base model checks as often, the adapter is no better, no more honest and has not broken healthy calls
