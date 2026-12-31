@@ -43,8 +43,15 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
   echo "$WANT" > "$STAMP"
 fi
 
+# The shared venv's editable installs may point at another checkout (another Conductor workspace). Run THIS checkout's code, whatever they point at.
+export PYTHONPATH="$RL/src:$HERE/src${PYTHONPATH:+:$PYTHONPATH}"
+
+# `demo-test` is its own subcommand (rl/followup/DEMO_PROMPT_TEST.md), not a stage: it is passed through without `run`.
+SUB=run
+if [ "$1" = "demo-test" ]; then SUB=""; fi
+
 # Keep the Mac awake for the whole run: Looper ends a session it has not heard from for 60 seconds.
 if command -v caffeinate >/dev/null 2>&1; then
-  exec caffeinate -i "$VENV/bin/python" -m overhear_looper run "$@"
+  exec caffeinate -i "$VENV/bin/python" -m overhear_looper $SUB "$@"
 fi
-exec "$VENV/bin/python" -m overhear_looper run "$@"
+exec "$VENV/bin/python" -m overhear_looper $SUB "$@"

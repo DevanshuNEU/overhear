@@ -2,6 +2,7 @@
 
     python -m overhear_looper run STAGE [options]     STAGE is check, smoke, base_rate, pilot, train or eval
     python -m overhear_looper analyze [--root DIR] [--split primary]   the pre-registered analysis of stored eval records (free)
+    python -m overhear_looper demo-test check|plan|report|run    the demo-prompt test (rl/followup/DEMO_PROMPT_TEST.md); only `run` spends
     python -m overhear_looper reconcile --portal-usd N   after reading the Looper portal: close open reservations, raise the ledger to the portal (free)
     python -m overhear_looper <job> --config FILE     what the stage runner starts itself: check, train, eval, smoke-generate
 """
@@ -46,6 +47,10 @@ def build_parser() -> argparse.ArgumentParser:
     rec.add_argument("--create", action="store_true", help="make a new ledger when the file is missing (only after reading the portal)")
     rec.add_argument("--recover", action="store_true", help="the ledger file is damaged: keep a copy of it and start a new ledger at the portal's figure")
     rec.add_argument("--note", default="")
+    dt = sub.add_parser("demo-test", help="the demo-prompt test: pilot 4's adapter and the base model on dev with the demonstrations prompt (rl/followup/DEMO_PROMPT_TEST.md)")
+    dt.add_argument("action", choices=("check", "plan", "report", "run"), help="check, plan and report are free; run spends and needs --prereg-sha")
+    dt.add_argument("--prereg-sha", help="run only: the sha256 prefix of the committed rl/followup/DEMO_PROMPT_TEST.md (printed by `plan`)")
+    dt.add_argument("--max-usd", type=float, default=5.0, help="this test's own stop above the ledger's spend at its start (default and maximum 5)")
     for name in ("check", "train", "smoke-generate", "eval", "pilot-eval"):
         p = sub.add_parser(name)
         p.add_argument("--config", required=True)
@@ -167,6 +172,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if run_analysis(args.root or "~/overhear-rl-looper", args.split, resamples=args.resamples) else 1
     if args.cmd == "reconcile":  # offline too: it reads a number you typed from the portal
         return reconcile(args)
+    if args.cmd == "demo-test" and args.action in ("plan", "report"):  # free, and no key: the tokenizer and the stored records only
+        from . import demo_test
+
+        cfg = demo_test.make_config()
+        return demo_test.report(cfg) if args.action == "report" else demo_test.plan(cfg)
     from . import auth
     from .config import SEED_BASE, LooperConfig, code_digest, git_commit
 
@@ -178,6 +188,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"STOPPED: {exc}", file=sys.stderr)
             return 2
     try:
+        if args.cmd == "demo-test":
+            import asyncio
+
+            from . import demo_test
+
+            cfg = demo_test.make_config(code_commit=git_commit(), code_digest=code_digest(), project=auth.project_name())
+            if args.action == "check":
+                return asyncio.run(demo_test.check(cfg))
+            problems = demo_test.refuse_problems(cfg, args.prereg_sha)
+            if problems:
+                print("STOPPED: " + "; ".join(problems) + ". Nothing was spent.", file=sys.stderr)
+                return 2
+            asyncio.run(demo_test.run(cfg, max_usd=args.max_usd))
+            return 0
         if args.cmd == "run":
             if args.followup:
                 problem = followup_args_problem(args)

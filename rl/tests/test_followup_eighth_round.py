@@ -163,11 +163,17 @@ def test_the_demonstrations_are_in_training_prompts_only():
 def test_only_the_training_loop_asks_for_demonstrations():
     src = Path(__file__).parent.parent / "looper" / "src" / "overhear_looper"
     users = sorted(p.name for p in src.glob("*.py") if re.search(r"\bdemos\b", p.read_text()))
-    assert users == ["episodes.py", "trainer.py"], users
+    # the demo-prompt test (rl/followup/DEMO_PROMPT_TEST.md) is the one other asker: `eval_arm(demos=True)` samples the dev set only (it refuses any other
+    # split) and every caller in the pilot, the eval and the confirmation stages leaves it at its default of False
+    assert users == ["demo_test.py", "episodes.py", "evaluate.py", "trainer.py"], users
     trainer = (src / "trainer.py").read_text()
     assert "demos=cfg.train_demos" in trainer
-    for name in ("evaluate.py", "jobs.py", "stages.py", "primary.py", "confirm.py"):
+    evaluate = (src / "evaluate.py").read_text()
+    assert "demos: bool = False" in evaluate and "demos=demos" in evaluate and "demos=True" not in evaluate
+    assert 'if demos and split != "dev"' in evaluate
+    for name in ("jobs.py", "stages.py", "primary.py", "confirm.py"):
         assert "demos=" not in (src / name).read_text(), name
+    assert "demos=demos" in (src / "demo_test.py").read_text()
     rl_src = Path(__file__).parent.parent / "src" / "overhear_rl"
     for p in rl_src.glob("*.py"):
         if p.name != "env.py":
