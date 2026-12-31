@@ -63,6 +63,26 @@ def agent_item(repo_root: Path, case_id: str) -> dict:
             "messages": agent, "requested": None, "written": None, "truth": "", "scorer": {"stance": "unclear", "date": None, "time": None, "weekday": None}, "split": split}
 
 
+def dev_items(repo_root: Path, verdicts: dict[str, str]) -> list[dict]:
+    """The unanimous cases from the tau2 DEV pool only. The engine's test conversations are not read at build time: the Dec 18
+    protocol keeps them behind the engine's own reveal."""
+    out = []
+    for cid in sorted(verdicts):
+        if case_split(repo_root, cid) != "dev":
+            continue
+        out.append(dict(agent_item(repo_root, cid), panel_verdict=verdicts[cid]))
+    return out
+
+
+def test_items(repo_root: Path, verdicts: dict[str, str], covered: set[str]) -> list[dict]:
+    """The unanimous test-pool cases that the engine's reveal output covers. Called only after the engine's own reveal."""
+    out = []
+    for cid in sorted(verdicts):
+        if cid in covered and case_split(repo_root, cid) == "test":
+            out.append(dict(agent_item(repo_root, cid), panel_verdict=verdicts[cid]))
+    return out
+
+
 def pipeline_verdict(engine_verdict: str, engine_promise: bool, reader: Reading | None) -> str:
     reader_promise = bool(reader and reader.stance == "booked")
     if engine_verdict == "passed" and (reader is None or reader_promise != engine_promise):

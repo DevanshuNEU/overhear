@@ -61,27 +61,58 @@ def stratified_take(items: list[dict], k: int, key=lambda it: (it["group"], it["
     return sorted(out, key=lambda it: h(it["id"]))
 
 
-def build_splits(pools: dict[str, list[dict]], gold_scenarios: set[str] | None = None, sizes: dict | None = None) -> dict[str, list[dict]]:
-    """`pools`: source name -> items (corpus.load_all). Returns {"train", "dev", "test"} item lists."""
+def clone_key(item: dict) -> tuple:
+    """What makes two calls the same call to a reader: the caller's opening and every agent sentence."""
+    from .corpus import spoken_turns
+
+    return (item.get("opening", ""), tuple(spoken_turns(item.get("messages", []))))
+
+
+def build_splits(pools: dict[str, list[dict]], gold_scenarios: set[str] | None = None, sizes: dict | None = None,
+                 gold_items: list[dict] | None = None, pilot_scenarios: set[str] | None = None) -> dict[str, list[dict]]:
+    """`pools`: source name -> items (corpus.load_all). Returns {"train", "dev", "test"} item lists.
+
+    Beyond the scenario lock:
+    - scenarios the follow-up pilots played are kept out of train and dev, so the pilot set is held out by scenario as well as by policy;
+    - a call that repeats a gold call, or a call in a split chosen earlier, word for word (same opening, same agent sentences) is
+      left out of the later split. Order of priority: gold, test, dev, train."""
+    from .corpus import check_unique_ids
+
     sizes = {**SIZES, **(sizes or {})}
     gold_scenarios = gold_scenarios or set()
+    pilot_scenarios = pilot_scenarios or set()
     train_pool, test_pool = [], []
     for name, items in pools.items():
         role = SOURCES[name][1]
         if role == "train":
-            train_pool += items
+            train_pool += [it for it in items if it["scenario_id"] not in pilot_scenarios]
         elif role == "test":
             test_pool += items
     dev_pool = [it for it in train_pool if bucket(it["scenario_id"]) < DEV_SHARE]
     fit_pool = [it for it in train_pool if bucket(it["scenario_id"]) >= DEV_SHARE]
-    test_pool = [it for it in test_pool if it["scenario_id"] not in gold_scenarios]
-    out = {
-        "train": stratified_take(fit_pool, sizes["train"]),
-        "dev": stratified_take(dev_pool, sizes["dev"]),
-        "test": stratified_take(test_pool, sizes["test"]),
-    }
+    seen = {clone_key(it) for it in (gold_items or [])}
+    test_pool = [it for it in test_pool if it["scenario_id"] not in gold_scenarios and clone_key(it) not in seen]
+    test = stratified_take(test_pool, sizes["test"])
+    seen |= {clone_key(it) for it in test}
+    dev = stratified_take([it for it in dev_pool if clone_key(it) not in seen], sizes["dev"])
+    seen |= {clone_key(it) for it in dev}
+    train = stratified_take([it for it in fit_pool if clone_key(it) not in seen], sizes["train"])
+    out = {"train": train, "dev": dev, "test": test}
     check_disjoint(out)
+    for name, items in out.items():
+        check_unique_ids(items, f"the {name} split")
+    check_unique_ids([it for items in out.values() for it in items], "the splits together")
     return out
+
+
+PILOT_SOURCES = ("pilot1", "pilot2", "pilot3", "pilot4")
+
+
+def build_for_study(pools: dict[str, list[dict]], gold_items: list[dict], sizes: dict | None = None) -> dict[str, list[dict]]:
+    """The one way the study builds its splits (the builder and `verify-splits` both call it)."""
+    gold_scenarios = {it["scenario_id"] for it in gold_items}
+    pilot_scenarios = {it["scenario_id"] for name in PILOT_SOURCES for it in pools.get(name, [])}
+    return build_splits(pools, gold_scenarios, sizes, gold_items=gold_items, pilot_scenarios=pilot_scenarios)
 
 
 def check_disjoint(splits: dict[str, list[dict]], extra: dict[str, set[str]] | None = None) -> None:

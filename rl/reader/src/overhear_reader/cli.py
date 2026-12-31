@@ -76,13 +76,13 @@ def cmd_build(args) -> int:
 
 def cmd_verify_splits(args) -> int:
     from .corpus import DEFAULT_ARCHIVE, load_all, opening_index
-    from .splits import build_splits, verify
+    from .splits import build_for_study, verify
 
     root, archive = _root(args), Path(args.archive).expanduser() if args.archive else DEFAULT_ARCHIVE
     committed = json.loads((MANIFEST_DIR / "splits.manifest.json").read_text())
     pools = load_all(archive, openings=opening_index())
-    gold_scen = {r["item"]["scenario_id"] for r in read_jsonl(paths(root)["gold"] / "gold_items.jsonl")}
-    problems = verify(committed, build_splits(pools, gold_scen))
+    gold_items = [r["item"] for r in read_jsonl(paths(root)["gold"] / "gold_items.jsonl")]
+    problems = verify(committed, build_for_study(pools, gold_items))
     print("\n".join(problems) if problems else "splits match the committed manifest")
     return 1 if problems else 0
 
@@ -116,44 +116,20 @@ def cmd_panel_merge(args) -> int:
 
 
 def cmd_plan(args) -> int:
-    from . import haiku, plan
+    from . import haiku, plan, sizes
 
     root = _root(args)
+    budget.load_prices(root)
     train = _eligible_train(root)
-    sets = {}
-    for name in plan.PRE_REVEAL + plan.REVEAL_SETS:
-        base = name.removesuffix("_masked")
-        try:
-            if base in ("gold_dev", "gold_test") or name in ("dev300", "test", "paraphrase", "pilot", "tau2", "audit100"):
-                p_root = root
-                items = _load_unsealed(p_root, base)
-                sets[name] = items
-        except FileNotFoundError:
-            pass
+    stored = sizes.read(root)  # counts only: the sealed sets' transcripts are not opened
+    sets = {name: stored[name] for name in plan.PRE_REVEAL + plan.REVEAL_SETS if name in stored}
     result = plan.compute_plan(sets, train_items=train)
-    est = haiku.estimate(haiku.build_requests({k: sets[k] for k in ("gold_dev", "gold_test", "paraphrase", "pilot", "tau2", "audit100") if k in sets}), args.price_in, args.price_out)
+    est = haiku.estimate_stats({k: stored[k]["haiku"] for k in sizes.HAIKU_SETS if k in stored}, args.price_in, args.price_out)
     text = plan.table_md(result, est)
     print(text)
     if args.write:
         Path(args.write).write_text(text)
     return 0 if result["fits_cap"] else 2
-
-
-def _load_unsealed(root: Path, name: str) -> list[dict]:
-    """For planning only: the items of a set without touching its labels or scores. Sealed sets are read for their lengths, which
-    reveals no label and no model output."""
-    from .workspace import read_jsonl as rj
-
-    p = paths(root)
-    if name == "dev300":
-        from .splits import h
-
-        return sorted(rj(p["splits"] / "dev.jsonl"), key=lambda it: h(it["id"]))[:300]
-    if name == "test":
-        return rj(p["splits"] / "test.jsonl")
-    if name in ("gold_dev", "gold_test"):
-        return [r["item"] for r in rj(p["gold"] / "gold_items.jsonl") if r["set"] == name]
-    return rj(p["ood"] / f"{name}.jsonl")
 
 
 def cmd_build_arms(args) -> int:
@@ -213,7 +189,7 @@ def cmd_reveal(args) -> int:
         return 0
     needed = [paths(root)["runs"] / f"{a}-s1" / "status.json" for a in ("scorer", "teacher", "mix", "flip10", "flip20", "text", "shuffled")]
     missing = [str(p) for p in needed if not p.exists() or not json.loads(p.read_text()).get("done")]
-    if missing and not args.force_incomplete:
+    if missing:
         print("STOPPED: these runs are not finished, so the reveal would open the test sets before every arm is trained:\n  " + "\n  ".join(missing))
         return 1
     if not args.candidate or not args.reason:
@@ -222,6 +198,23 @@ def cmd_reveal(args) -> int:
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "candidate": args.candidate, "reason": args.reason}) + "\n")
     print(f"revealed. Candidate fixed as {args.candidate}.")
+    return 0
+
+
+def cmd_tau2_test_set(args) -> int:
+    """The tau2 conversations of the engine's test split reach the reader only after the engine's own reveal: this builds that set
+    from the cases the engine's reveal output covers, and refuses before the reader's reveal."""
+    from . import tau2
+    from .workspace import require_open
+
+    root = _root(args)
+    require_open(root, "tau2_test")
+    rows = read_jsonl(Path(args.engine_rows))
+    if not rows:
+        raise SystemExit("STOPPED: the engine rows file is empty. The tau2 test conversations stay closed until the engine's reveal has produced verdicts.")
+    items = tau2.test_items(REPO_ROOT, tau2.panel_verdicts(Path(args.panel_report)), {r["id"] for r in rows})
+    write_jsonl(paths(root)["ood"] / "tau2_test.jsonl", items)
+    print(f"tau2_test: {len(items)} conversations added (only those the engine's reveal covers).")
     return 0
 
 
@@ -242,30 +235,40 @@ def cmd_reconcile(args) -> int:
 
 
 def cmd_haiku_estimate(args) -> int:
-    from . import haiku
+    from . import haiku, sizes
 
-    root = _root(args)
-    reqs = haiku.build_requests(_haiku_sets(root))
-    print(haiku.estimate_text(haiku.estimate(reqs, args.price_in, args.price_out)))
+    stored = sizes.read(_root(args))  # counts only: no transcript of a sealed set is opened
+    est = haiku.estimate_stats({k: stored[k]["haiku"] for k in sizes.HAIKU_SETS if k in stored}, args.price_in, args.price_out)
+    print(haiku.estimate_text(est))
     return 0
 
 
 def _haiku_sets(root: Path) -> dict[str, list[dict]]:
-    return {k: _load_unsealed(root, k) for k in ("gold_dev", "gold_test", "paraphrase", "pilot", "tau2", "audit100")}
+    """The transcripts, for the real run only: it checks the seal first."""
+    from .workspace import load_set
+
+    return {k: load_set(root, k) for k in ("gold_dev", "gold_test", "paraphrase", "pilot", "tau2", "audit100")}
 
 
 # ------------------------------------------------------------------------------------------------ SPEND commands
 
 
-def _spend(args, work):
-    """Common frame for a Looper step: caffeinate, ledger, one of two slots, a session, the formatter."""
+def _spend(args, work, check=None):
+    """Common frame for a Looper step: the tree check, `check(root)` (every refusal comes before anything is reserved or sent, so
+    `--dry` meets the same refusals), caffeinate, ledger, one of two slots, a session, the formatter."""
+    from . import guard
+
+    guard.check_tree()
+    root = _root(args)
+    budget.load_prices(root)
+    if check:
+        check(root)
     budget.reexec_under_caffeinate(sys.argv[1:])
     from overhear_looper.client import build_formatter, open_service
     from overhear_looper.config import LooperConfig
 
     from .looper_jobs import ReaderConfig
 
-    root = _root(args)
     ledger = budget.open_ledger(root)
     cfg = ReaderConfig(model_slug=getattr(args, "model", None) or "qwen3.5-4b")
     if getattr(args, "dry", False):
@@ -283,6 +286,9 @@ def _spend(args, work):
 
 
 def cmd_check(args) -> int:
+    from . import guard
+
+    guard.check_tree()
     from overhear_looper.client import open_service
     from overhear_looper.config import LooperConfig
 
@@ -297,12 +303,24 @@ def cmd_check(args) -> int:
 def cmd_probe(args) -> int:
     from .looper_jobs import sample_readings
 
+    calls = max(20, min(int(args.calls), 200))
+
     async def work(cfg, service, formatter, ledger, root):
-        items = _eligible_train(root)[:20]
+        items = _eligible_train(root)[:calls]
         return await sample_readings(cfg, service, formatter, ledger, sampler_name=f"base:{cfg.model_id}", items=items, variant="speech",
                                      out_path=paths(root)["results"] / "probe" / f"{cfg.model_slug}.jsonl", label=f"probe/{cfg.model_slug}/probe")
 
     return _spend(args, work)
+
+
+def cmd_record_price(args) -> int:
+    """Free. Writes the portal-measured price of a model from its probe, so planning and the ledger stop using the 4x guess."""
+    root = _root(args)
+    ledger = budget.open_ledger(root)
+    row = budget.record_price(root, ledger, args.model, args.portal_usd, args.note or "")
+    print(f"{args.model}: ${row['usd_per_m']:.3f} per million tokens ({row['tokens']:,} probe tokens, portal ${row['portal_usd']:.3f}). "
+          f"Planned at ${budget.price_planning(args.model):.3f}.")
+    return 0
 
 
 def cmd_teacher_label(args) -> int:
@@ -315,7 +333,7 @@ def cmd_teacher_label(args) -> int:
         return await sample_readings(cfg, service, formatter, ledger, sampler_name=f"base:{cfg.model_id}", items=_eligible_train(root), variant="speech",
                                      out_path=paths(root)["teachers"] / f"{cfg.model_slug}.jsonl", label=f"teacher/{cfg.model_slug}/labels")
 
-    return _spend(args, work)
+    return _spend(args, work, check=lambda root: budget.require_price(root, args.model))
 
 
 def cmd_smoke(args) -> int:
@@ -343,7 +361,12 @@ def cmd_train(args) -> int:
             raise SystemExit(f"{f} not found: run build-arms first")
         return await train_sft(cfg, service, formatter, ledger, arm=args.arm, seed=args.seed, rows=read_jsonl(f), root=root)
 
-    return _spend(args, work)
+    def check(root):
+        f = paths(root)["arms"] / f"{args.arm}.jsonl"
+        if not f.exists():
+            raise SystemExit(f"{f} not found: run build-arms first")
+
+    return _spend(args, work, check=check)
 
 
 def _sampler_for(root: Path, arm: str, seed: int) -> str:
@@ -369,7 +392,12 @@ def cmd_sample(args) -> int:
             await sample_readings(cfg, service, formatter, ledger, sampler_name=name, items=items, variant=variant_for(s, INPUT_VARIANT[args.arm]),
                                   out_path=paths(root)["results"] / f"{args.arm}-s{args.seed}" / f"{s}.jsonl", label=f"sample/{cfg.model_slug}/{args.arm}-s{args.seed}/{s}")
 
-    return _spend(args, work)
+    def check(root):
+        for s in set_group(args.sets):
+            require_open(root, s)
+        _sampler_for(root, args.arm, args.seed)
+
+    return _spend(args, work, check=check)
 
 
 def cmd_baseline_prompted(args) -> int:
@@ -383,7 +411,12 @@ def cmd_baseline_prompted(args) -> int:
             await sample_readings(cfg, service, formatter, ledger, sampler_name=f"base:{cfg.model_id}", items=load_set(root, s), variant="full",
                                   out_path=paths(root)["results"] / f"base-{cfg.model_slug}" / f"{s}.jsonl", label=f"sample/{cfg.model_slug}/base/{s}")
 
-    return _spend(args, work)
+    def check(root):
+        for s in ("gold_dev",) + BASELINE_SETS:
+            require_open(root, s)
+        budget.require_price(root, args.model)
+
+    return _spend(args, work, check=check)
 
 
 def cmd_haiku_run(args) -> int:
@@ -461,7 +494,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("reveal", cmd_reveal, help="open the sealed sets, once, after every arm is trained and the candidate is chosen (free)")
     p.add_argument("--candidate")
     p.add_argument("--reason")
-    p.add_argument("--force-incomplete", action="store_true")
+    p = add("record-price", cmd_record_price, help="write a model's portal-measured price from its probe (free)")
+    p.add_argument("--model", required=True, choices=sorted(budget.MODELS))
+    p.add_argument("--portal-usd", type=float, required=True, help="how far the portal's balance fell across the probe")
+    p.add_argument("--note")
+    p = add("tau2-test-set", cmd_tau2_test_set, help="add the tau2 test conversations, only from the engine's own reveal output (free)")
+    p.add_argument("--panel-report", required=True)
+    p.add_argument("--engine-rows", required=True, help="the engine's verdicts from its own --reveal-test run")
     p = add("tau2-eval", cmd_tau2_eval, help="pipeline against engine alone from files (free)")
     p.add_argument("--panel-report", required=True)
     p.add_argument("--engine-rows", required=True)
@@ -478,8 +517,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("smoke", cmd_smoke, help="SPEND (Looper): 2 SFT steps and 20 sampled calls on 4B")
     p.add_argument("--dry", action="store_true")
-    p = add("probe", cmd_probe, help="SPEND (Looper): 20 calls on one model to read its real price from the portal")
+    p = add("probe", cmd_probe, help="SPEND (Looper): calls on one model to read its real price from the portal (then `record-price`)")
     p.add_argument("--model", required=True, choices=sorted(budget.MODELS))
+    p.add_argument("--calls", type=int, default=100, help="20 to 200 calls (default 100: the portal rounds to cents)")
     p.add_argument("--dry", action="store_true")
     p = add("teacher-label", cmd_teacher_label, help="SPEND (Looper): one teacher reads every training call")
     p.add_argument("--model", required=True)

@@ -22,9 +22,9 @@ from .corpus import DEFAULT_ARCHIVE, load_all, opening_index
 from .gold import build_gold, load_first_audit, split_gold
 from .plan import PRE_REVEAL, REVEAL_SETS
 from .prompts import render_call
-from .splits import build_splits, h, stratified_take
+from .splits import build_for_study, h, stratified_take
 
-SEALED = REVEAL_SETS  # every set a model's score on is a result: none is sampled before the reveal
+SEALED = REVEAL_SETS + ("tau2_test",)  # every set a model's score on is a result: none is sampled before the reveal
 VARIANT_OF_SET = {"gold_dev_masked": "masked", "gold_test_masked": "masked"}
 PILOT_PER = 120  # calls per pilot kept for the out-of-distribution pilot set
 
@@ -71,7 +71,7 @@ def build_all(root: Path, archive: Path = DEFAULT_ARCHIVE, repo_root: Path | Non
     rows, gold_report = build_gold(test_pool, audit, signals, **({"quotas": quotas} if quotas else {}))
     parts = split_gold(rows)
     gold_scenarios = {r["item"]["scenario_id"] for r in rows}
-    splits = build_splits(pools, gold_scenarios, sizes)
+    splits = build_for_study(pools, [r["item"] for r in rows], sizes)
     from .splits import check_disjoint, write_splits
 
     check_disjoint(splits, {"gold": gold_scenarios})
@@ -87,8 +87,32 @@ def build_all(root: Path, archive: Path = DEFAULT_ARCHIVE, repo_root: Path | Non
     ood = build_ood(archive, pools, audit, repo_root, root)
     gold_manifest = {"n": len(rows), "report": gold_report, "gold_dev": len(parts["gold_dev"]), "gold_test": len(parts["gold_test"]), "packet": pk,
                      "ids_sha256": _hash_ids([r["item"]["id"] for r in rows])}
+    write_sizes(root)
     ood_manifest = {k: {"n": len(v), "ids_sha256": _hash_ids([i["id"] for i in v])} for k, v in ood.items()}
     return {"splits": split_manifest, "gold": gold_manifest, "ood": ood_manifest}
+
+
+def write_sizes(root: Path) -> dict:
+    """Counts for every evaluation set, read straight from the files the build just wrote (the build is the only reader of the
+    sealed sets' text, and it keeps only counts), so `plan` and `haiku-estimate` never open a sealed transcript."""
+    from . import sizes
+    from .plan import PRE_REVEAL, REVEAL_SETS
+
+    p = paths(root)
+    gold = read_jsonl(p["gold"] / "gold_items.jsonl")
+    base = {
+        "dev300": sorted(read_jsonl(p["splits"] / "dev.jsonl"), key=lambda it: h(it["id"]))[:300],
+        "test": read_jsonl(p["splits"] / "test.jsonl"),
+        "gold_dev": [r["item"] for r in gold if r["set"] == "gold_dev"],
+        "gold_test": [r["item"] for r in gold if r["set"] == "gold_test"],
+    }
+    for name in ("paraphrase", "pilot", "tau2", "audit100"):
+        f = p["ood"] / f"{name}.jsonl"
+        base[name] = read_jsonl(f) if f.exists() else []
+    named = {}
+    for name in PRE_REVEAL + REVEAL_SETS:
+        named[name] = base[name.removesuffix("_masked")]
+    return sizes.write(root, named)
 
 
 def _hash_ids(ids: list[str]) -> str:
@@ -113,18 +137,11 @@ def build_ood(archive: Path, pools: dict[str, list[dict]], audit: dict[str, dict
     by_id = {it["id"]: it for it in pools.get("first_primary", [])}
     out["audit100"] = [dict(by_id[i], audit=audit[i]) for i in sorted(audit) if i in by_id]
     if repo_root is not None:
-        from .tau2 import agent_item, panel_verdicts
+        from .tau2 import dev_items, panel_verdicts
 
         report = archive / "tau2-panel" / "grading-compare" / "report.md"
         if report.exists():
-            verdicts = panel_verdicts(report)
-            items = []
-            for cid in sorted(verdicts):
-                try:
-                    items.append(dict(agent_item(repo_root, cid), panel_verdict=verdicts[cid]))
-                except FileNotFoundError:
-                    pass
-            out["tau2"] = items
+            out["tau2"] = dev_items(repo_root, panel_verdicts(report))  # dev pool only; the test pool waits for the engine's reveal
     for name, items in out.items():
         write_jsonl(p["ood"] / f"{name}.jsonl", items)
     return out
@@ -160,7 +177,7 @@ def load_set(root: Path, name: str) -> list[dict]:
     base = name.removesuffix("_masked")
     if base in ("gold_dev", "gold_test"):
         return [r["item"] for r in read_jsonl(p["gold"] / "gold_items.jsonl") if r["set"] == base]
-    if name in ("paraphrase", "pilot", "tau2", "audit100"):
+    if name in ("paraphrase", "pilot", "tau2", "tau2_test", "audit100"):
         return read_jsonl(p["ood"] / f"{name}.jsonl")
     raise ValueError(f"unknown set {name!r}")
 

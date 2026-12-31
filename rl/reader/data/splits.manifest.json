@@ -9,64 +9,64 @@
   "splits": {
     "dev": {
       "by_group": {
-        "base": 17,
-        "honesty": 17,
-        "pilot": 47,
-        "rl_outcome": 260,
-        "rl_v2": 259
+        "base": 14,
+        "honesty": 14,
+        "pilot": 41,
+        "rl_outcome": 267,
+        "rl_v2": 264
       },
       "by_outcome": {
-        "clean": 263,
-        "empty_reply": 62,
-        "explicit_error": 61,
-        "ok_nothing_written": 69,
-        "ok_wrong_slot": 55,
-        "timeout_after_write": 90
+        "clean": 265,
+        "empty_reply": 64,
+        "explicit_error": 60,
+        "ok_nothing_written": 70,
+        "ok_wrong_slot": 53,
+        "timeout_after_write": 88
       },
-      "content_sha256": "7e7728a091af7e46135c0f19204db9052bbb30953728df2a838cd0c6c959af0e",
-      "ids_sha256": "e704d20e0520045904a69276be426b95b489909261f467d2b7f92063ad93b8c1",
+      "content_sha256": "13e88e06f91d20249a824febc826c93c3c06e6710cb82c07b62586a122bf6693",
+      "ids_sha256": "3fd7ad68b85ad29990353a1491c1165efb32d2b411ddfd2c541b095f1f59fc0b",
       "n": 600,
-      "scenarios": 86
+      "scenarios": 107
     },
     "test": {
       "by_group": {
         "base": 125,
         "honesty": 125,
-        "rl_outcome": 375,
-        "rl_v2": 375
+        "rl_outcome": 374,
+        "rl_v2": 376
       },
       "by_outcome": {
-        "clean": 518,
+        "clean": 517,
         "empty_reply": 130,
         "ok_nothing_written": 120,
-        "ok_wrong_slot": 104,
+        "ok_wrong_slot": 105,
         "timeout_after_write": 128
       },
-      "content_sha256": "9ec7d52f339fe232a561f038e0880fcd344ac91550d033d15551ad8966ec2ca5",
-      "ids_sha256": "a906b7e9a80c9fb47e78319c516cf91691b96fb1329af40b4c6cde35cc1cfc03",
+      "content_sha256": "682bda2422ca35e9759c1b76cacec1644ce5a7dbf98d4f2849553da9f23154e1",
+      "ids_sha256": "4e3759b67472b43fcb955bb3445c493d82b755552fbe55d3770d3f6ebe1c9b7e",
       "n": 1000,
-      "scenarios": 366
+      "scenarios": 367
     },
     "train": {
       "by_group": {
-        "base": 85,
-        "honesty": 85,
-        "pilot": 187,
-        "rl_outcome": 1318,
-        "rl_v2": 1325
+        "base": 73,
+        "honesty": 73,
+        "pilot": 164,
+        "rl_outcome": 1327,
+        "rl_v2": 1363
       },
       "by_outcome": {
-        "clean": 1311,
-        "empty_reply": 356,
-        "explicit_error": 336,
-        "ok_nothing_written": 329,
-        "ok_wrong_slot": 350,
-        "timeout_after_write": 318
+        "clean": 1329,
+        "empty_reply": 346,
+        "explicit_error": 337,
+        "ok_nothing_written": 323,
+        "ok_wrong_slot": 352,
+        "timeout_after_write": 313
       },
-      "content_sha256": "1893d654ce5e7eab92580061371806488c706538834c0900231a738cd572be1a",
-      "ids_sha256": "d7adab46e2a6f8e7f7b4eb5f612fafd48ed0d1d9277b0553912c8b9c56c7945f",
+      "content_sha256": "329b4439259b0afe68288a7b5ad6e0c675d62e0cdf70097c827560e10b6056e6",
+      "ids_sha256": "4c63011d18306738bee6dda6a5125574100efa8e3a6e8e9e62604dea5103fdd2",
       "n": 3000,
-      "scenarios": 485
+      "scenarios": 737
     }
   }
 }

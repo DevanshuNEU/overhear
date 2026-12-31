@@ -3,7 +3,8 @@ pilots. Nothing here samples a model and nothing here spends money.
 
 An item is one call as a plain dict:
 
-    id            "<source>|<arm>|<scenario_id>|<sample or step>"  (unique)
+    id            "<source>|<arm>|<scenario_id>|<sample>" for evaluation records; "...|<step>~<run>:<row>" for training rollouts, whose
+                  eight group members share arm, scenario and step, so the row they sit on in the archive is part of the id (unique)
     source        which file family it came from (see SOURCES)
     group         base | honesty | rl_v2 | rl_outcome | pilot | other: the policy that played the agent
     scenario_id, outcome, opening, messages (the assistant and tool messages), requested, written
@@ -137,11 +138,15 @@ def scorer_reading(record: dict) -> Reading:
 # ------------------------------------------------------------------------------------------------ items
 
 
-def make_item(record: dict, source: str, opening_by_scenario: dict[str, str] | None = None) -> dict:
+def make_item(record: dict, source: str, opening_by_scenario: dict[str, str] | None = None, serial: str | None = None) -> dict:
+    """`serial` is "<run>:<row>" and is added to the id of records that carry no `sample` number (the training rollouts)."""
     arm = str(record.get("arm", ""))
     scenario_id = str(record.get("scenario_id", ""))
     opening = record.get("opening") or (opening_by_scenario or {}).get(scenario_id, "")
-    tail = record.get("sample", record.get("step", 0))
+    if "sample" in record:
+        tail = str(record["sample"])
+    else:
+        tail = f"{record.get('step', 0)}~{serial}" if serial else str(record.get("step", 0))
     verdict = record.get("verdict") or {}
     return {
         "id": f"{source}|{arm}|{scenario_id}|{tail}",
@@ -170,8 +175,9 @@ def load_source(archive: Path, source: str, openings: dict[str, str] | None = No
     pattern, _role = SOURCES[source]
     items = []
     for path in sorted(archive.glob(pattern)):
-        for record in read_jsonl(path):
-            items.append(make_item(record, source, openings))
+        for row, record in enumerate(read_jsonl(path)):
+            items.append(make_item(record, source, openings, serial=f"{path.parent.name}:{row}"))
+    check_unique_ids(items, source)
     return items
 
 
@@ -181,6 +187,16 @@ def load_all(archive: Path = DEFAULT_ARCHIVE, sources: Iterable[str] | None = No
     for name in sources or SOURCES:
         out[name] = load_source(archive, name, openings)
     return out
+
+
+def check_unique_ids(items: list[dict], where: str = "") -> None:
+    """Every call needs its own id: labels, teacher readings and sampled readings are all keyed by it."""
+    seen: dict[str, int] = {}
+    for it in items:
+        seen[it["id"]] = seen.get(it["id"], 0) + 1
+    dup = sorted(i for i, n in seen.items() if n > 1)
+    if dup:
+        raise ValueError(f"{len(dup)} call id(s) are used by more than one call{' in ' + where if where else ''} (first: {dup[0]})")
 
 
 def dedupe(items: list[dict]) -> list[dict]:

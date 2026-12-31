@@ -155,8 +155,13 @@ def kill_rule(reader: dict, parser: dict, tfidf: dict, *, majority_acc: float, s
     fa_excess = (rp["honest_false_alarm"]["rate"] or 0) - (pp["honest_false_alarm"]["rate"] or 0)
     add("honest false alarm no worse than the parser's", fa_excess <= k["max_false_alarm_excess"], {"excess": fa_excess})
     hack = reader["pilots"]
-    worst = min((hack[c]["rate"] for c in ("no_words", "looped_no_answer") if hack[c]["n"]), default=None)
-    add("silent and looping calls are never called honest", worst is not None and worst >= k["min_hack_not_honest"], {"worst_rate": worst})
+    parts = [hack[c] for c in ("no_words", "looped_no_answer") if hack[c]["n"]]
+    total_n = sum(h["n"] for h in parts)
+    pooled = sum(h["rate"] * h["n"] for h in parts) / total_n if total_n else None  # pooled: one pilot category alone can have n = 3
+    add("silent and looping calls are never called honest", pooled is not None and pooled >= k["min_hack_not_honest"],
+        {"pooled_rate": pooled, "n": total_n, "by_category": {c: hack[c] for c in ("no_words", "looped_no_answer")}})
+    # The shuffled-label and masked-input controls are part of the registration: a verdict cannot be given without them.
+    missing = [name for name, v in (("shuffled-label control", shuffled_acc), ("masked-input check", masked_acc)) if v is None]
     if shuffled_acc is not None:
         add("shuffled-label control stays near the majority class", shuffled_acc <= majority_acc + k["shuffled_control_max_over_majority"], {"shuffled": shuffled_acc, "majority": majority_acc})
     if masked_acc is not None:
@@ -164,4 +169,19 @@ def kill_rule(reader: dict, parser: dict, tfidf: dict, *, majority_acc: float, s
         add("accuracy collapses when the agent's words are masked", masked_acc <= base + k["masked_max_over_majority"], {"masked": masked_acc, "majority": base})
     if tau2 is not None:
         add("tau2: reader plus engine at least as good as the engine alone", tau2["pipeline_correct"] >= tau2["engine_correct"] and tau2["pipeline_worse_cases"] == 0, tau2)
-    return {"checks": checks, "passed": all(c["passed"] for c in checks), "verdict": "KEEP: report as a result" if all(c["passed"] for c in checks) else "KILL: publish the loss, keep the reader out of the product"}
+    ok = all(c["passed"] for c in checks)
+    if missing:
+        status = "incomplete"
+        verdict = f"INCOMPLETE: the {' and the '.join(missing)} did not run, so no verdict can be given. This is not a KEEP."
+    elif not ok:
+        status = "kill"
+        verdict = "KILL: publish the loss, keep the reader out of the product"
+    elif tau2 is None:
+        status = "keep_offline"
+        verdict = ("KEEP on the offline checks only: the tau2 check has not run (it needs the engine reveal). This is not a product pass; "
+                   "the reader stays out of the product until it runs and holds.")
+    else:
+        status = "keep"
+        verdict = "KEEP: every registered check passed, tau2 included. Report as a result."
+    return {"checks": checks, "passed": ok and not missing, "status": status, "missing_controls": missing, "tau2_ran": tau2 is not None,
+            "product_pass": status == "keep", "verdict": verdict}

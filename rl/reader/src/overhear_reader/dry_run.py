@@ -79,9 +79,11 @@ def make_archive(base: Path, repo: Path, seed: int = 7) -> Path:
     prim = load_scenarios("primary")
     rng.shuffle(train), rng.shuffle(dev), rng.shuffle(sec), rng.shuffle(prim)
     for arm, pol in (("rl_v2-s1", POLICIES[:3]), ("rl_outcome-s1", POLICIES[3:6])):
-        recs = _records(train[:150], arm, pol, 1, rng)
-        for step, r in enumerate(recs):
-            r["step"] = step // 10 + 1
+        # like the real rollouts: a GRPO group is eight calls of one scenario at one step, with no sample number
+        recs = _records(train[:40], arm, pol, 8, rng)
+        order = {sc["id"]: i for i, sc in enumerate(train[:40])}
+        for r in recs:
+            r["step"] = order[r["scenario_id"]] + 1
             for k in ("sample", "opening"):
                 r.pop(k, None)
         write_jsonl(fe / "runs" / arm / "rollouts.jsonl", recs)
@@ -220,15 +222,11 @@ def main(keep_dir: Path | None = None) -> int:
     step("arms built: " + ", ".join(f"{s['arm']}={s['n']}" for s in stats))
 
     # cost table
-    sets = {k: workspace.read_jsonl(p["ood"] / f"{k}.jsonl") for k in ("paraphrase", "pilot", "tau2", "audit100")}
-    gold = workspace.read_jsonl(p["gold"] / "gold_items.jsonl")
-    sets["gold_dev"] = [r["item"] for r in gold if r["set"] == "gold_dev"]
-    sets["gold_test"] = [r["item"] for r in gold if r["set"] == "gold_test"]
-    sets["gold_dev_masked"], sets["gold_test_masked"] = sets["gold_dev"], sets["gold_test"]
-    sets["dev300"] = workspace.read_jsonl(p["splits"] / "dev.jsonl")[:300]
-    sets["test"] = workspace.read_jsonl(p["splits"] / "test.jsonl")
-    cost = plan.compute_plan(sets, train_items=train)
-    est = haiku.estimate(haiku.build_requests({k: sets[k] for k in ("gold_dev", "gold_test", "paraphrase", "pilot", "tau2", "audit100")}))
+    from . import sizes as sizes_mod
+
+    stored = sizes_mod.read(root)
+    cost = plan.compute_plan({k: stored[k] for k in plan.PRE_REVEAL + plan.REVEAL_SETS}, train_items=train)
+    est = haiku.estimate_stats({k: stored[k]["haiku"] for k in sizes_mod.HAIKU_SETS})
     step(f"cost table: worst case ${cost['looper_worst_usd']:.2f} against the ${cost['cap_usd']:.0f} cap, Haiku worst ${est['usd_worst']:.2f}")
 
     # Looper steps on the fake
@@ -255,6 +253,15 @@ def main(keep_dir: Path | None = None) -> int:
                                       variant=workspace.variant_for(s, INPUT_VARIANT[arm]), out_path=p["results"] / f"{arm}-s1" / f"{s}.jsonl", label=f"sample/qwen3.5-4b/{arm}-s1/{s}")
 
     asyncio.run(looper())
+    # a larger model's price: refused before the probe's portal reading is recorded, accepted after
+    try:
+        budget.require_price(root, "qwen3.5-9b")
+        raise AssertionError("a 9B step must be refused before its price is recorded")
+    except budget.BudgetStop:
+        pass
+    row = budget.record_price(root, ledger, "qwen3.5-9b", 0.08)
+    budget.require_price(root, "qwen3.5-9b")
+    step(f"price gate: 9B refused until recorded, then ${row['usd_per_m']:.2f}/M planned at ${budget.price_planning('qwen3.5-9b'):.2f}/M")
     step(f"fake Looper: trained 3 arms, sampled the dev sets, ledger counts ${budget.spent_usd(ledger):.4f}")
     assert budget.spent_usd(ledger) < budget.LOOPER_CAP_USD and not ledger.reservations
 
@@ -300,7 +307,7 @@ def main(keep_dir: Path | None = None) -> int:
         calls.append(body)
         return {"content": [{"type": "text", "text": canonical_json(Reading("unclear"))}], "usage": {"input_tokens": 900, "output_tokens": 30}}
 
-    reqs = haiku.build_requests({"paraphrase": sets["paraphrase"], "gold_dev": sets["gold_dev"]})
+    reqs = haiku.build_requests({"paraphrase": workspace.read_jsonl(p["ood"] / "paraphrase.jsonl"), "gold_dev": workspace.load_set(root, "gold_dev")})
     hres = haiku.run(reqs, root / "results" / "haiku" / "all.jsonl", budget.ApiLedger(root / "api_usage.json"), post=fake_post)
     assert hres["sent"] == len(reqs) and hres["spent_usd"] <= budget.API_CAP_USD
     step(f"Haiku on a fake endpoint: {hres['sent']} requests, ${hres['spent_usd']:.4f}")

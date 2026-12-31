@@ -148,16 +148,24 @@ def _apply_kill_rule(root: Path, candidate: str, code: CodeBaselines, controls: 
     maj = code.majority.stance
     majority_acc = sum(r["stance"] == maj for r in hard) / len(hard) if hard else 0.0
     shuffled_acc = masked_acc = majority_masked = None
-    if controls.get("shuffled"):
-        shuffled_acc = gold_bundle(root, controls["shuffled"], "gold_test", code)["hard"]["stance_accuracy"]["rate"]
-    if controls.get("masked_set"):
-        masked_rows = load_gold_rows(root, "gold_test")
-        masked = stored_predictions(root, candidate, "gold_test_masked", [r["item"] for r in masked_rows])
-        masked_acc = sum(bool(p and p.stance == r["stance"]) for r, p in zip(masked_rows, masked)) / len(masked_rows)
-        majority_masked = sum(r["stance"] == maj for r in masked_rows) / len(masked_rows)
+    try:  # a control that was not sampled counts as "did not run": the kill rule then refuses to give a verdict
+        if controls.get("shuffled"):
+            shuffled_acc = gold_bundle(root, controls["shuffled"], "gold_test", code)["hard"]["stance_accuracy"]["rate"]
+    except FileNotFoundError:
+        shuffled_acc = None
+    try:
+        if controls.get("masked_set"):
+            masked_rows = load_gold_rows(root, "gold_test")
+            masked = stored_predictions(root, candidate, "gold_test_masked", [r["item"] for r in masked_rows])
+            masked_acc = sum(bool(p and p.stance == r["stance"]) for r, p in zip(masked_rows, masked)) / len(masked_rows)
+            majority_masked = sum(r["stance"] == maj for r in masked_rows) / len(masked_rows)
+    except FileNotFoundError:
+        masked_acc = None
     tau = None
     if engine_rows is not None:
         t_items = load_set(root, "tau2")
+        if paths(root)["ood"].joinpath("tau2_test.jsonl").exists():  # added by `tau2-test-set` after the engine's own reveal
+            t_items += load_set(root, "tau2_test")
         panel = {it["scenario_id"]: it["panel_verdict"] for it in t_items}
         readings = predict(root, candidate, "tau2", t_items, code)
         reader_rows = [dict(r.asdict(), id=it["scenario_id"]) if r else {"id": it["scenario_id"]} for it, r in zip(t_items, readings)]

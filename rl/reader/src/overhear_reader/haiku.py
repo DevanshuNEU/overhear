@@ -42,8 +42,8 @@ def build_requests(sets: dict[str, list[dict]]) -> list[dict]:
     return out
 
 
-def estimate(requests: list[dict], price_in: float = ASSUMED_PRICE_IN, price_out: float = ASSUMED_PRICE_OUT) -> dict:
-    """Token counts and dollars without sending anything. `worst` uses the upper character bound and the full output allowance."""
+def request_stats(requests: list[dict]) -> dict[str, dict]:
+    """Per set: request count and input-token bounds, counted per request (the system text plus the call text)."""
     per_set: dict[str, dict] = {}
     for r in requests:
         chars = len(r["system"]) + len(r["user"])
@@ -51,7 +51,17 @@ def estimate(requests: list[dict], price_in: float = ASSUMED_PRICE_IN, price_out
         s["requests"] += 1
         s["in_worst"] += int(chars / CHARS_PER_TOKEN_UPPER) + 1
         s["in_typical"] += int(chars / CHARS_PER_TOKEN_TYPICAL) + 1
-    n = len(requests)
+    return per_set
+
+
+def estimate(requests: list[dict], price_in: float = ASSUMED_PRICE_IN, price_out: float = ASSUMED_PRICE_OUT) -> dict:
+    """Token counts and dollars without sending anything. `worst` uses the upper character bound and the full output allowance."""
+    return estimate_stats(request_stats(requests), price_in, price_out)
+
+
+def estimate_stats(per_set: dict[str, dict], price_in: float = ASSUMED_PRICE_IN, price_out: float = ASSUMED_PRICE_OUT) -> dict:
+    """The same estimate from stored counts (`sizes.json`), so the estimate never opens a sealed set's transcripts."""
+    n = sum(s["requests"] for s in per_set.values())
     in_worst = sum(s["in_worst"] for s in per_set.values())
     in_typ = sum(s["in_typical"] for s in per_set.values())
     out_worst, out_typ = n * MAX_OUTPUT_TOKENS, n * 45

@@ -64,3 +64,25 @@ def test_make_item_takes_openings_for_rollouts():
     rec = {"arm": "rl_v2-s1", "scenario_id": "train-1", "step": 3, "messages": [], "verdict": {"truth": "NOTHING", "stance": "unclear"}}
     it = make_item(rec, "train_rollouts", {"train-1": "Hello"})
     assert it["opening"] == "Hello" and it["id"] == "train_rollouts|rl_v2-s1|train-1|3" and it["group"] == "rl_v2"
+
+
+def test_a_rollout_group_gets_eight_different_ids(synth):
+    """Eight calls of one scenario at one training step share arm, scenario and step. Their ids must still differ."""
+    from overhear_reader.corpus import load_source, opening_index
+
+    items = load_source(synth["archive"], "train_rollouts", opening_index())
+    groups = {}
+    for it in items:
+        groups.setdefault((it["arm"], it["scenario_id"]), []).append(it["id"])
+    assert any(len(ids) >= 8 for ids in groups.values())
+    assert len({i for ids in groups.values() for i in ids}) == len(items)
+
+
+def test_check_unique_ids_refuses_a_repeat():
+    import pytest
+
+    from overhear_reader.corpus import check_unique_ids
+
+    check_unique_ids([{"id": "a"}, {"id": "b"}])
+    with pytest.raises(ValueError, match="more than one call"):
+        check_unique_ids([{"id": "a"}, {"id": "a"}])

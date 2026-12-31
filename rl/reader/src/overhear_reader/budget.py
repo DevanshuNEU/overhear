@@ -46,12 +46,74 @@ TEACHERS = ("qwen3.8-27b", "qwen3.6-35b-a3b", "muse-glimmer-30b")
 MAX_LORA_RANK = {"qwen3.5-4b": 32, "qwen3.5-9b": 128}
 
 
+MEASURED: dict[str, float] = {}  # slug -> measured dollars per million tokens, loaded from `prices.json` by `load_prices`
+PRICE_MARGIN = 1.25  # a measured price is planned at 25% above the portal reading
+MIN_PORTAL_USD = 0.05  # a smaller portal difference is too coarse to give a price
+
+
 def price_planning(model_slug: str) -> float:
-    return PLANNING_4B if model_slug == "qwen3.5-4b" else PLANNING_4B * LARGER_MODEL_FACTOR_WORST
+    """What the ledger charges. 4B: the measured rate plus a margin. A larger model: four times that until a portal-measured price has
+    been recorded for it (`record-price`), then the measurement plus a margin (never below the 4B planning price)."""
+    if model_slug == "qwen3.5-4b":
+        return PLANNING_4B
+    if model_slug in MEASURED:
+        return max(PLANNING_4B, MEASURED[model_slug] * PRICE_MARGIN)
+    return PLANNING_4B * LARGER_MODEL_FACTOR_WORST
 
 
 def price_expected(model_slug: str) -> float:
-    return MEASURED_4B if model_slug == "qwen3.5-4b" else MEASURED_4B * LARGER_MODEL_FACTOR_EXPECTED
+    if model_slug == "qwen3.5-4b":
+        return MEASURED_4B
+    return MEASURED.get(model_slug, MEASURED_4B * LARGER_MODEL_FACTOR_EXPECTED)
+
+
+def prices_path(root: Path) -> Path:
+    return root / "prices.json"
+
+
+def load_prices(root: Path = ROOT) -> dict[str, float]:
+    """Reads the recorded portal prices into planning. Called by every command that reserves or plans."""
+    MEASURED.clear()
+    f = prices_path(root)
+    if f.exists():
+        for slug, row in json.loads(f.read_text()).items():
+            MEASURED[slug] = float(row["usd_per_m"])
+    return dict(MEASURED)
+
+
+def probe_tokens(ledger: Ledger, slug: str) -> int:
+    t = ledger.totals.get(f"probe/{slug}/probe")
+    return 0 if t is None else t.train_tokens + t.prompt_tokens + t.generated_tokens
+
+
+def record_price(root: Path, ledger: Ledger, slug: str, portal_usd: float, note: str = "") -> dict:
+    """Writes a portal-measured price for `slug` from its probe: the dollars the portal's balance fell by, over the tokens the
+    ledger settled for the probe. Refuses without a finished probe or with a portal difference too small to read."""
+    if slug not in MODELS or slug == "qwen3.5-4b":
+        raise BudgetStop(f"STOPPED: record-price is for the larger models, not {slug!r}.")
+    tokens = probe_tokens(ledger, slug)
+    if tokens <= 0:
+        raise BudgetStop(f"STOPPED: no finished probe for {slug} is in the ledger. Run `probe --model {slug}` first.")
+    if portal_usd < MIN_PORTAL_USD:
+        raise BudgetStop(f"STOPPED: ${portal_usd:.3f} is too small a portal difference to give a price (the portal rounds to cents). Run the probe with more calls "
+                         f"(`probe --model {slug} --calls 200`) or read the balance across several probes, then record at least ${MIN_PORTAL_USD:.2f}.")
+    price = portal_usd / (tokens / 1e6)
+    f = prices_path(root)
+    doc = json.loads(f.read_text()) if f.exists() else {}
+    doc[slug] = {"usd_per_m": price, "tokens": tokens, "portal_usd": portal_usd, "note": note, "at": time.strftime("%Y-%m-%d %H:%M:%S")}
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    load_prices(root)
+    return doc[slug]
+
+
+def require_price(root: Path, slug: str) -> None:
+    """A spend step on a larger model refuses until its probe has run and a portal-measured price is on file."""
+    if slug == "qwen3.5-4b":
+        return
+    if slug not in load_prices(root):
+        raise BudgetStop(f"STOPPED: no portal-measured price is on file for {slug}. Run `probe --model {slug}`, read the portal's balance before and after, "
+                         f"then `record-price --model {slug} --portal-usd <difference>`. Until then it is charged at the 4x guess and the step is refused.")
 
 
 def label_model(label: str) -> str:
