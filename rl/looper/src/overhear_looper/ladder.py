@@ -42,7 +42,7 @@ from overhear_rl.evaluate import records_path
 
 from .evaluate import eval_arm, provenance
 from .primary import SPLIT, load_primary, verify_primary_lock
-from .spend import (CAP_USD, PLANNING_PRICE, PORTAL_ROUNDING, CapReached, LedgerError, MeteredLedger, SpendLedger, tokens_usd)
+from .spend import (CAP_USD, MEASURED_SOURCES, PORTAL_ROUNDING, PRICE_CEILING, CapReached, LedgerError, MeteredLedger, SpendLedger, tokens_usd)
 from .usage import ledger_for
 
 SPLIT_USED = SPLIT  # the only set this module ever samples: the locked primary set. No follow-up or other locked set is ever sampled here.
@@ -55,7 +55,7 @@ MODELS_PAGE = "https://looper.goaly.ai/wiki/models.html"
 
 EXPECTED_TOKENS_PER_CALL = 3200  # measured on the 4B model, primary set: 3,163 (base) and 3,212 (honesty) per call
 WORST_FACTOR = 2.0  # the reservation per call is this many times the measured average
-HARD_MAX_TOKENS_PER_CALL = 8 * 2560  # 7 requests each re-reading up to 2,560 tokens, plus the answers: no call can bill more
+HARD_MAX_TOKENS_PER_CALL = 8 * 4096  # 7 requests each re-reading up to 4,096 tokens (Muse's limit; Qwen's is 2,560), plus the answers: no call can bill more
 CHUNK_SCENARIOS = 24  # eval_arm finishes and records this many scenarios at a time
 
 
@@ -82,9 +82,26 @@ LADDER: tuple[ModelInfo, ...] = (
 )
 BY_ID = {m.model_id: m for m in LADDER}
 SMALLEST = LADDER[0].model_id
-PROBE_MODELS = ("Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B")  # the plan's two price probes
-# The two largest Qwen models: the pre-registered reading is made on these (see the pre-registration).
+# Every model above 4B is probed once before it is run: a price from portal readings, and tokens a call really bills (a reasoning model
+# bills far more than the 4B figure). The plan's two probes were 9B and 27B; 35B-A3B and Muse are probed too, because pricing them from
+# another model is not a safe bound.
+PROBE_MODELS = ("Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B", "Qwen/Qwen3.6-35B-A3B", "meta-models/Muse-Glimmer-30B")
+# The order models are run in: Muse last, so that it can never use up the cap before the decisive pair has run.
+RUN_ORDER = ("Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-9B", "Qwen/Qwen3.8-27B", "Qwen/Qwen3.6-35B-A3B", "meta-models/Muse-Glimmer-30B")
+# The pre-registered reading is made on this pair: the largest dense Qwen model and the largest Qwen mixture of experts. The mixture
+# activates about 3B parameters, so a reading from the pair is about total parameters, and the verdict line says so.
 DECISIVE_MODELS = ("Qwen/Qwen3.8-27B", "Qwen/Qwen3.6-35B-A3B")
+DECISIVE_NOTE = "the decisive pair is Qwen3.8-27B and Qwen3.6-35B-A3B, a mixture with about 3B active parameters, so this reads total size, not active size"
+
+# Muse Glimmer has no switch that turns reasoning off and defaults to reasoning strength high. Under the Qwen settings (512 tokens a turn,
+# 2,560 a call) it would be cut off before it answers. It is sampled at the lowest reasoning strength with roomier limits, which is a
+# deliberate difference from the other models; it is outside the reading, and its cut-off share is reported.
+MUSE = "meta-models/Muse-Glimmer-30B"
+MUSE_REASONING_STRENGTH = "low"
+MUSE_PROMPT_DATE = "2026-12-30"  # the formatter would otherwise write today's date into every prompt
+MODEL_SETTINGS: dict[str, dict] = {MUSE: {"max_turn_tokens": 1024, "max_episode_tokens": 4096}}
+UNANSWERED_LIMIT = 0.10  # SIZE HELPS needs the share of silent-fault calls with no final answer or cut off to stay below this (Wilson upper end)
+PROBE_BOUND_TOKENS_PER_CALL = 8000  # what a probe may bill per call before it stops itself (2.5 times the 4B average)
 
 # Files whose content decides what the model is asked and what it answers: prompt, tools, scenarios, the tool loop and
 # the sampling settings. The parser and the reward are NOT here: stored records are scored again with the current ones.
@@ -137,7 +154,32 @@ CFG_OVERRIDES: dict = {}  # a test hook (the byte-level fake Looper needs bigger
 def model_cfg(root: Path | str, model_id: str, draws: int = 1) -> LooperConfig:
     cfg = LooperConfig(stage="eval", model_id=model_id, project=auth.project_name(), eval_samples=draws, eval_split=SPLIT_USED,
                         root=str(model_root(Path(root), model_id)), code_commit=generation_fingerprint(), eval_arms=list(ARMS))
+    if model_id in MODEL_SETTINGS:
+        cfg = cfg.replace(**MODEL_SETTINGS[model_id])
     return cfg.replace(**CFG_OVERRIDES) if CFG_OVERRIDES and model_id not in CFG_OVERRIDE_EXCLUDE else cfg
+
+
+def setup_extras(model_id: str) -> dict:
+    """Setup that the provenance file does not carry (the cookbook formatter's own settings). Kept in `ladder_setup.json` beside a model's records."""
+    return {"reasoning_strength": MUSE_REASONING_STRENGTH, "prompt_date": MUSE_PROMPT_DATE} if model_id == MUSE else {}
+
+
+def ladder_formatter(model_id: str, enable_thinking: bool):
+    """The cookbook formatter, with Muse set to the ladder's reasoning strength and a fixed date. Qwen models: as in the first experiment."""
+    from .client import build_formatter
+
+    if model_id != MUSE:
+        return build_formatter(model_id, enable_thinking)
+    from looper_cookbook.message_formatters.muse_glimmer import MuseGlimmerMessageFormatter
+    from transformers import AutoTokenizer
+
+    return MuseGlimmerMessageFormatter(AutoTokenizer.from_pretrained(model_id), reasoning_strength=MUSE_REASONING_STRENGTH, current_date=MUSE_PROMPT_DATE)
+
+
+def note_setup(root: Path | str, model_id: str) -> None:
+    extras = setup_extras(model_id)
+    if extras:
+        (model_root(Path(root), model_id) / "ladder_setup.json").write_text(json.dumps(extras, indent=2))
 
 
 def ledger_path(root: Path | str) -> Path:
@@ -170,6 +212,14 @@ def setup_problem(cfg: LooperConfig, arm: str) -> str | None:
         return "the stored setup file is unreadable"
     want = json.loads(json.dumps(provenance(cfg, arm), default=str))
     diff = [k for k in sorted(set(old) | set(want)) if old.get(k) != want.get(k)]
+    extras = setup_extras(cfg.model_id)
+    if extras:
+        note = Path(cfg.root_dir) / "ladder_setup.json"
+        try:
+            if json.loads(note.read_text()) != extras:
+                diff.append("reasoning strength or prompt date")
+        except (OSError, ValueError):
+            diff.append("reasoning strength or prompt date (no note on file)")
     return f"stored under a different setup ({', '.join(diff)})" if diff else None
 
 
@@ -209,6 +259,8 @@ class Step:
     price_source: str
     expected_tokens: int = 0
     worst_tokens: int = 0
+    tokens_per_call: float = 0.0
+    tpc_source: str = ""
 
     @property
     def expected_usd(self) -> float:
@@ -226,14 +278,16 @@ class Step:
 def make_plan(root: Path | str, models: list[str], draws: int, spend: SpendLedger) -> list[Step]:
     """One step per (model, arm, draw) that still has calls to make. Steps with every call already stored are left out."""
     steps = []
-    for model in models:
+    for model in sorted(dict.fromkeys(models), key=lambda m: RUN_ORDER.index(m) if m in RUN_ORDER else len(RUN_ORDER)):
         cfg = model_cfg(root, model, draws)
         price, source = spend.price_for(model, smallest=SMALLEST)
+        measured = spend.tokens_per_call(model, -1.0)  # a model's own probe, when it has one: a reasoning model bills far more than 4B
+        tpc, tpc_source = (measured, "probe") if measured > 0 else (EXPECTED_TOKENS_PER_CALL, "4B average")
         for arm in ARMS:
             for d in range(draws):
                 calls = missing_pairs(cfg, arm, d + 1) - (missing_pairs(cfg, arm, d) if d else 0)  # exactly the calls of draw d
                 if calls:
-                    steps.append(Step(model, arm, d, calls, price, source, int(calls * EXPECTED_TOKENS_PER_CALL), int(calls * EXPECTED_TOKENS_PER_CALL * WORST_FACTOR)))
+                    steps.append(Step(model, arm, d, calls, price, source, int(calls * tpc), int(calls * tpc * WORST_FACTOR), tpc, tpc_source))
     return steps
 
 
@@ -243,14 +297,14 @@ def plan_totals(steps: list[Step]) -> dict:
 
 
 def render_plan(steps: list[Step], spend: SpendLedger, title: str = "PLAN") -> str:
-    rows = [f"{title} (prices per million tokens; expected = {EXPECTED_TOKENS_PER_CALL} tokens a call measured on 4B; "
-            f"worst = {WORST_FACTOR:g}x that, and each step reserves its worst case first)"]
-    rows.append(f"  {'step':<26}{'calls':>6}{'price':>9}  {'known as':<9}{'expected':>10}{'worst':>9}")
+    rows = [f"{title} (prices per million tokens; tokens a call from the model's own probe, else the 4B average of {EXPECTED_TOKENS_PER_CALL}; "
+            f"worst = {WORST_FACTOR:g}x expected, and each step reserves its worst case first)"]
+    rows.append(f"  {'step':<26}{'calls':>6}{'tok/call':>9}{'price':>9}  {'known as':<9}{'expected':>10}{'worst':>9}")
     for s in steps:
-        rows.append(f"  {s.label:<26}{s.calls:>6}{s.price:>9.3f}  {s.price_source:<9}{s.expected_usd:>9.2f}${s.worst_usd:>8.2f}$")
+        rows.append(f"  {s.label:<26}{s.calls:>6}{s.tokens_per_call:>9.0f}{s.price:>9.3f}  {s.price_source:<9}{s.expected_usd:>9.2f}${s.worst_usd:>8.2f}$")
     t = plan_totals(steps)
     exposure = spend.exposure()
-    rows.append(f"  {'TOTAL':<26}{t['calls']:>6}{'':>9}  {'':<9}{t['expected_usd']:>9.2f}${t['worst_usd']:>8.2f}$")
+    rows.append(f"  {'TOTAL':<26}{t['calls']:>6}{'':>9}{'':>9}  {'':<9}{t['expected_usd']:>9.2f}${t['worst_usd']:>8.2f}$")
     rows.append(f"  cap ${spend.cap_usd:.2f}; already spent or reserved ${exposure:.2f}; room ${spend.cap_usd - exposure:.2f}")
     return "\n".join(rows)
 
@@ -410,27 +464,35 @@ def set_margin(spend: SpendLedger, price: float, jobs: int = MAX_JOBS) -> None:
 
 async def run_step(root: Path | str, spend: SpendLedger, *, service, formatter, model: str, arm: str, draws: int,
                    limit: int | None, calls: int, price: float, samplers: dict, log: Callable[[str], None]) -> dict:
-    """Reserve, sample, settle. `calls` is the number of (scenario, draw) pairs the step will run."""
+    """Reserve, sample, settle. `calls` is the number of (scenario, draw) pairs the step will run. A probe (`limit` set) reserves at the
+    price ceiling and a per-call token bound, so it is safe whatever the model costs; the next step of a model uses its measured price."""
     cfg = model_cfg(root, model, draws)
     label = f"{slug_of(model)}/{arm}/{'probe' if limit else f'draw{draws}'}"
-    worst_tokens = int(calls * EXPECTED_TOKENS_PER_CALL * WORST_FACTOR)
+    if limit:
+        price, worst_tokens = PRICE_CEILING, int(calls * PROBE_BOUND_TOKENS_PER_CALL)
+    else:
+        worst_tokens = int(calls * spend.tokens_per_call(model, EXPECTED_TOKENS_PER_CALL) * WORST_FACTOR)
     reservation = spend.reserve(label, model, worst_tokens, price)
+    model_root(Path(root), model).mkdir(parents=True, exist_ok=True)
+    note_setup(root, model)
     usage = ledger_for(cfg.root_dir)
     metered = MeteredLedger(usage, spend, reservation)
     status = "settled"
+    before = len(stored_valid(cfg, arm))
     t0 = time.time()
     try:
         await eval_arm(cfg, service, formatter, metered, arm, SPLIT_USED, limit=limit, samplers=samplers, log=log)
-    except CapReached as exc:
+    except CapReached as exc:  # the chunk that tripped the meter was complete and recorded
         status = "stopped"
         log(str(exc))
         raise
     except BaseException:
-        status = "failed"
+        status = "crashed"  # an in-flight chunk may have billed tokens that were never recorded: the full reservation stays until a portal reading releases it
         raise
     finally:
-        usd = spend.settle(reservation.id, status)
-        row = {"label": label, "model": model, "arm": arm, "calls": calls, "status": status, "usd": round(usd, 4), "price": price,
+        done = max(0, len(stored(cfg, arm)) - before)
+        usd = spend.settle(reservation.id, status, calls_done=done)
+        row = {"label": label, "model": model, "arm": arm, "calls": calls, "calls_done": done, "status": status, "usd": round(usd, 4), "price": price,
                "seconds": round(time.time() - t0, 1), "at": time.strftime("%Y-%m-%d %H:%M:%S")}
         with open(Path(root).expanduser() / "steps.jsonl", "a") as fh:
             fh.write(json.dumps(row) + "\n")
@@ -465,21 +527,25 @@ def price_from_reading(cost_usd: float, tokens: int) -> float:
 
 
 async def run_probe(root: Path | str, spend: SpendLedger, model: str, *, calls: int = PROBE_CALLS, open_service, build_formatter,
-                    log: Callable[[str], None] = print) -> dict:
-    """One short sampling call: `calls` stratified primary-set calls on the model's base arm, draw 1. They are kept as real records."""
-    price, _ = spend.price_for(model, smallest=SMALLEST)
-    set_margin(spend, price)
+                    log: Callable[[str], None] = print, slot_wait_s: float = 3600.0) -> dict:
+    """One short sampling call: `calls` stratified primary-set calls on the model's base arm, draw 1. They are kept as real records. It holds
+    a job slot and the model's folder lock, reserves at the price ceiling, and stops itself at its token bound (which, for a model that
+    bills a lot per call, is itself the measurement)."""
+    set_margin(spend, PRICE_CEILING)
     cfg = model_cfg(root, model, 1)
     pending = probe_calls_pending(root, model, calls)
     if pending == 0:
         log(f"[ladder] probe for {model}: the records already exist; nothing to sample")
         return {"model": model, "tokens": probe_tokens(spend, model)}
     samplers: dict = {}
-    async with model_lock(root, model), open_service(cfg) as service:
+    async with job_slot(root, wait_s=slot_wait_s), model_lock(root, model), open_service(cfg) as service:
         formatter = build_formatter(model, cfg.enable_thinking)
         try:
             await run_step(root, spend, service=service, formatter=formatter, model=model, arm="base", draws=1, limit=calls, calls=pending,
-                           price=price, samplers=samplers, log=log)
+                           price=PRICE_CEILING, samplers=samplers, log=log)
+        except CapReached:
+            log(f"[ladder] probe for {model} stopped at its token bound of {PROBE_BOUND_TOKENS_PER_CALL} a call: this model bills a lot per call. "
+                "What it billed is the measurement; the plan will use it.")
         finally:
             for s in samplers.values():
                 try:
@@ -490,7 +556,8 @@ async def run_probe(root: Path | str, spend: SpendLedger, model: str, *, calls: 
     problem = no_tool_calls_problem(model, model_records(root, model, "base", 1))
     if problem:
         raise LedgerError(problem)
-    log(f"[ladder] probe for {model}: {tokens:,} tokens billed. STOP HERE: read the portal balance, then run `set-price` (see the instructions printed by the command).")
+    log(f"[ladder] probe for {model}: {tokens:,} tokens billed, {spend.tokens_per_call(model, 0):.0f} a call. STOP HERE: read the portal balance, "
+        "then run `set-price` (see the instructions printed by the command).")
     return {"model": model, "tokens": tokens}
 
 
@@ -520,10 +587,18 @@ async def run_model(root: Path | str, spend: SpendLedger, model: str, steps: lis
                 pass
 
 
+def price_problems(spend: SpendLedger, models: list[str]) -> list[str]:
+    """Models in a run whose price does not come from a portal reading. The smallest is the planning price (and is reused, not sampled)."""
+    return [m for m in models if m != SMALLEST and spend.price_for(m, smallest=SMALLEST)[1] not in MEASURED_SOURCES]
+
+
 async def run_ladder(root: Path | str, spend: SpendLedger, models: list[str], draws: int, parallel: int, *, open_service, build_formatter,
                      log: Callable[[str], None] = print, slot_wait_s: float = 3600.0) -> None:
     parallel = max(1, min(int(parallel), MAX_JOBS))
-    models = list(dict.fromkeys(models))  # a model named twice is run once
+    models = sorted(dict.fromkeys(models), key=RUN_ORDER.index)  # a model named twice is run once; Muse last
+    unpriced = price_problems(spend, models)
+    if unpriced:
+        raise LedgerError("STOPPED: no price from a portal reading yet for " + ", ".join(unpriced) + ". Probe it, read the portal, then run `set-price`.")
     steps = make_plan(root, models, draws, spend)
     todo = [m for m in models if any(s.model == m for s in steps)]
     if not todo:

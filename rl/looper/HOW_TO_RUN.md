@@ -65,15 +65,16 @@ Only `probe` and `run` can spend, and only with `--spend`. Without it they print
 |---|---|---|
 | `rl/looper/run.sh ladder models` | reads Looper's public model page and checks it against the ladder | no |
 | `rl/looper/run.sh ladder plan` | steps, prices, expected and worst-case cost, check against the $15 cap; reuses the stored 4B records if every provenance check passes | no |
-| `rl/looper/run.sh ladder probe --model Qwen/Qwen3.5-9B --spend` | one short sampling step: 160 primary calls on the base arm, then it stops | yes: about $0.08 at the 4B price, $0.33 at the assumed $0.64; the step reserves $0.66 |
-| `rl/looper/run.sh ladder set-price --model M --balance-before X --balance-after Y` | turns the two portal balances into a price (rounded up one cent) | no |
-| `rl/looper/run.sh ladder run --spend` | every remaining step, one draw, base and honesty arms for each model | yes: see the plan it prints; expected about $3 to $13 across the four larger models depending on the measured prices; each step reserves twice its expected cost first |
+| `rl/looper/run.sh ladder probe --model M --spend` | one short sampling step: 160 primary calls on the base arm, then it stops. M is each of 9B, 27B, 35B-A3B and Muse. It takes a job slot | yes: expected about $0.08 to $0.33 each; it reserves $2.56 (price ceiling $2.00 per million tokens, at most 8,000 tokens a call) and stops at that bound |
+| `rl/looper/run.sh ladder set-price --model M --balance-before X --balance-after Y` | turns the two portal balances into a price (rounded up one cent). A price cannot be typed in: only a portal reading counts | no |
+| `rl/looper/run.sh ladder run --spend` | every remaining step, one draw, base and honesty arms for each model | yes: see the plan it prints; expected about $3 to $13 across the four larger models depending on the measured prices and each model's own tokens a call (Muse may bill several times more per call than Qwen); each step reserves twice its expected cost first; order is 4B, 9B, 27B, 35B-A3B, Muse |
 | `rl/looper/run.sh ladder run --draws 2 --spend` | the optional second draw | yes: doubles the above, and is refused if it does not fit the cap |
 | `rl/looper/run.sh ladder report` | tables with Wilson intervals, the pre-registered reading, spend, and the chart (`report/ladder_chart.svg`) | no |
-| `rl/looper/run.sh ladder reconcile` | settles reservations left open by a crashed run | no |
+| `rl/looper/run.sh ladder reconcile` | lists reservations left by a crashed run; each keeps counting at its full amount | no |
+| `rl/looper/run.sh ladder reconcile --release ID --usd X` | releases one crashed reservation at the cost the portal showed for it | no |
 
-Order: `models`, `plan`, then for 9B and for 27B: note the portal balance, `probe --spend`, note it again, `set-price`. Then `plan` again, then `run --spend`, then `report`. The run refuses to start until both probe prices exist. The cap is $15 and cannot be raised by a flag. `--parallel 2` samples two models at once (the limit; the default is 1).
+Order: `models`, `plan`, then for each of 9B, 27B, 35B-A3B and Muse: note the portal balance, `probe --spend`, note it again, `set-price`. Then `plan` again, then `run --spend`, then `report`. The run refuses to start until every larger model has its own portal price. The cap is $15 and cannot be raised by a flag. `--parallel 2` samples two models at once (the limit; the default is 1).
 
 The dry run (free, no key): `python rl/scripts/ladder_dry_run.py`. Add `--online` to also check the public model page and each tokenizer.
 
-`run.sh` reuses one virtual environment (`~/.cache/overhear-looper/venv`) whose editable install points at whichever checkout built it. Before the first ladder run, point it at this checkout: `OVERHEAR_LOOPER_VENV=<a new folder> rl/looper/run.sh ladder plan`.
+`run.sh` uses one virtual environment per checkout (`~/.cache/overhear-looper/venv-<id of this checkout>`), so it never retargets another checkout's. It refuses to start, and changes nothing, if the environment's editable install runs a different checkout's code (set `OVERHEAR_LOOPER_VENV` to a new folder to fix that).

@@ -18,7 +18,10 @@ if [ "$#" -lt 1 ]; then
   exit 2
 fi
 
-VENV="${OVERHEAR_LOOPER_VENV:-$HOME/.cache/overhear-looper/venv}"
+# One virtual environment per checkout. An editable install points at the checkout that built it, so a venv shared by several checkouts runs
+# the wrong code (and a reinstall from one checkout would silently retarget it for the others). Set OVERHEAR_LOOPER_VENV to choose a folder.
+CHECKOUT_ID="$(printf '%s' "$RL" | shasum | cut -c1-10)"
+VENV="${OVERHEAR_LOOPER_VENV:-$HOME/.cache/overhear-looper/venv-$CHECKOUT_ID}"
 
 pick_python() {
   for candidate in python3.12 python3.13 python3.14 python3; do
@@ -36,12 +39,33 @@ if [ ! -x "$VENV/bin/python" ]; then
   "$PY" -m venv "$VENV"
 fi
 
+EXPECTED="$(cd "$HERE/src/overhear_looper" && pwd -P)"
+installed_path() {
+  "$VENV/bin/python" -I -c 'import overhear_looper, os; print(os.path.realpath(os.path.dirname(overhear_looper.__file__)))' 2>/dev/null || true
+}
+refuse_other_checkout() {
+  echo "STOPPED: the Python environment $VENV runs the Looper code from '$1', not from this checkout ($EXPECTED)." >&2
+  echo "Nothing was started and the environment was not changed. Use a fresh folder: OVERHEAR_LOOPER_VENV=<new folder> rl/looper/run.sh ..." >&2
+  exit 1
+}
+
+# An environment that already runs another checkout's code is never reinstalled or retargeted from here.
+BEFORE="$(installed_path)"
+if [ -n "$BEFORE" ] && [ "$BEFORE" != "$EXPECTED" ]; then
+  refuse_other_checkout "$BEFORE"
+fi
+
 STAMP="$VENV/.overhear-installed"
 WANT="$(cat "$HERE/pyproject.toml" "$RL/pyproject.toml" | shasum | cut -d' ' -f1)"
 if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
   echo "Installing the Looper SDK and this repository's packages (first use takes a few minutes)"
   "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -e "$RL" -e "$HERE"
   echo "$WANT" > "$STAMP"
+fi
+
+AFTER="$(installed_path)"
+if [ "$AFTER" != "$EXPECTED" ]; then
+  refuse_other_checkout "${AFTER:-nowhere}"
 fi
 
 if [ "$1" = "ladder" ]; then

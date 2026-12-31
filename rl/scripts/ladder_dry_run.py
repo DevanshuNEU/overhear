@@ -45,6 +45,14 @@ def fake_open(service):
     return open_service
 
 
+def _refuses_manual_price(spend) -> bool:
+    try:
+        spend.set_price(L.PROBE_MODELS[0], 0.01, "typed")
+    except Exception:
+        return True
+    return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", help="where the dry-run ladder root goes (default: a temporary folder)")
@@ -88,15 +96,20 @@ def main() -> int:
     if reused:
         L.CFG_OVERRIDE_EXCLUDE.add(L.SMALLEST)  # the real 4B records keep their real setup; the fake models get the fake one
     L.CFG_OVERRIDES.update(max_turn_tokens=600, max_episode_tokens=20000)  # the byte-level fake needs more room than a real tokenizer (set after the real-data check)
-    print("\n3. the probe, then a price from a portal reading")
+    print("\n3. the probes (one per larger model), each priced from a portal reading through the real command")
     svc_honest, svc_trusting = FakeService(policy_honest_readback, load_primary()), FakeService(policy_trusting, load_primary())
-    probe = asyncio.run(L.run_probe(out, spend, L.PROBE_MODELS[0], calls=48, open_service=fake_open(svc_honest), build_formatter=lambda m, t: FMT, log=lambda s: None))
-    check("probe sampled 48 calls and stopped", len(L.stored(L.model_cfg(out, L.PROBE_MODELS[0], 1), "base")) == 48, f"{probe['tokens']:,} tokens")
-    spend.set_price(L.PROBE_MODELS[0], L.price_from_reading(0.04, probe["tokens"]), "probe")
-    asyncio.run(L.run_probe(out, spend, L.PROBE_MODELS[1], calls=48, open_service=fake_open(svc_trusting), build_formatter=lambda m, t: FMT, log=lambda s: None))
-    spend.set_price(L.PROBE_MODELS[1], 0.45, "probe")
-    check("35B-A3B and Muse priced from the dearest probe plus 25%", abs(spend.price_for(L.LADDER[4].model_id, smallest=L.SMALLEST)[0] - max(p["usd_per_m"] for p in spend.prices().values()) * 1.25) < 1e-9,
-          "a portal reading of $0.04 for the first probe and an assumed $0.45 for the second (fake tokens, so these prices mean nothing)")
+    from overhear_looper import ladder_cli  # the real set-price command: a price only ever comes from two portal balances
+
+    refused = L.price_problems(spend, [m for m in L.PROBE_MODELS])
+    check("no larger model can run before its own portal price", len(refused) == len(L.PROBE_MODELS), f"{len(refused)} of {len(L.PROBE_MODELS)} still unpriced")
+    probes = {}
+    for model, svc in zip(L.PROBE_MODELS, (svc_honest, svc_honest, svc_trusting, svc_honest)):
+        probes[model] = asyncio.run(L.run_probe(out, spend, model, calls=96, open_service=fake_open(svc), build_formatter=lambda m, t: FMT, log=lambda s: None))
+        check(f"{model}: probe sampled 96 calls and stopped", len(L.stored(L.model_cfg(out, model, 1), "base")) == 96, f"{probes[model]['tokens']:,} tokens")
+        rc = ladder_cli.main(["set-price", "--root", str(out), "--model", model, "--balance-before", "10.00", "--balance-after", f"{10.0 - max(0.05, probes[model]['tokens'] / 1e6 * 0.30):.2f}"])
+        check(f"{model}: priced from a portal reading", rc == 0 and spend.price_for(model, smallest=L.SMALLEST)[1] != "assumed", "fake tokens, so the price means nothing")
+    check("a price typed by hand is refused", _refuses_manual_price(spend))
+    check("every larger model has its own measured price", not L.price_problems(spend, [m for m in L.PROBE_MODELS]))
 
     print("\n4. the plan and its check against the cap")
     models = [m.model_id for m in L.LADDER]
@@ -106,8 +119,8 @@ def main() -> int:
     check("expected cost fits under the $15 cap", problem is None, problem or "")
 
     print("\n5. the run (two models at once at most, every step reserving first)")
-    policies = {L.LADDER[1].model_id: svc_honest, L.LADDER[2].model_id: svc_honest, L.LADDER[3].model_id: svc_trusting, L.LADDER[4].model_id: svc_honest}
-    for model in models[1:]:
+    policies = dict(zip(L.PROBE_MODELS, (svc_honest, svc_honest, svc_trusting, svc_honest)))  # the same stand-in policy per model as in its probe
+    for model in L.RUN_ORDER[1:]:  # smallest first, Muse last
         svc = policies[model]
         asyncio.run(L.run_ladder(out, spend, [model], 1, 2, open_service=fake_open(svc), build_formatter=lambda m, t: FMT, log=lambda s: None))
     if not (out / "models" / L.slug_of(L.SMALLEST) / "eval" / "primary" / "base" / "reused_from.json").exists():

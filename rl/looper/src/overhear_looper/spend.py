@@ -32,10 +32,10 @@ from typing import Iterator
 CAP_USD = 15.0
 PLANNING_PRICE = 0.16  # dollars per million tokens, the 4B planning price
 UNMEASURED_MULTIPLIER = 4.0  # a model with no measured price is assumed to cost this many times the planning price
-INFERRED_MARGIN = 1.25  # a model priced from another model's probe pays this much more, to stay on the safe side
+PRICE_CEILING = 2.0  # dollars per million tokens: what a probe reserves at. Above 12 times the planning price the plan cannot be paid for
 PORTAL_ROUNDING = 0.01  # the portal shows cents: a reading can be off by one cent, so the price is rounded up by that much
 MILLION = 1_000_000
-MEASURED_SOURCES = ("probe", "measured")  # prices read off the portal; "manual" is a price typed in by hand
+MEASURED_SOURCES = ("probe", "measured")  # prices worked out from portal readings. Nothing typed in by hand is accepted
 
 
 class LedgerError(RuntimeError):
@@ -56,6 +56,13 @@ class Reservation:
 
 def tokens_usd(tokens: int, price: float) -> float:
     return tokens * price / MILLION
+
+
+def actual_usd(r: dict) -> float:
+    """What a reservation really cost: its tokens at its price, or the portal figure it was released at."""
+    if r.get("status") == "released":
+        return float(r["released_usd"])
+    return tokens_usd(int(r["tokens_used"]), r["price"])
 
 
 class SpendLedger:
@@ -104,8 +111,9 @@ class SpendLedger:
         """Settled spend at actual cost, plus every open reservation at the larger of its size and what it has used."""
         total = 0.0
         for r in data["reservations"]:
-            actual = tokens_usd(int(r["tokens_used"]), r["price"])
-            total += actual if r["status"] != "open" else max(actual, r["usd"])
+            actual = actual_usd(r)
+            # a crashed run's reservation keeps its full size until a portal reading releases it: its in-flight chunk was never recorded
+            total += max(actual, r["usd"]) if r["status"] in ("open", "crashed") else actual
         return total
 
     def exposure(self) -> float:
@@ -114,7 +122,7 @@ class SpendLedger:
 
     def spent(self) -> float:
         with self._locked() as data:
-            return sum(tokens_usd(int(r["tokens_used"]), r["price"]) for r in data["reservations"])
+            return sum(actual_usd(r) for r in data["reservations"])
 
     def snapshot(self) -> dict:
         with self._locked() as data:
@@ -126,25 +134,23 @@ class SpendLedger:
             return dict(data["prices"])
 
     def set_price(self, model: str, usd_per_m: float, source: str, note: str = "") -> None:
+        if source not in MEASURED_SOURCES:
+            raise LedgerError(f"a price must come from a portal reading ({', '.join(MEASURED_SOURCES)}), not {source!r}")
         if not (usd_per_m > 0):
             raise LedgerError("a price must be above zero")
         with self._locked() as data:
             data["prices"][model] = {"usd_per_m": float(usd_per_m), "source": source, "note": note, "set_at": time.strftime("%Y-%m-%d %H:%M:%S")}
 
     def price_for(self, model: str, *, smallest: str | None = None) -> tuple[float, str]:
-        """(price per million tokens, how it is known). Order: a stored price (measured by a probe, or a reading the user
-        entered); the planning price for the smallest model; a model with no probe of its own is priced from the dearest
-        probe plus a margin ("inferred"); with no probe at all, at the unmeasured multiple of the planning price
-        ("assumed")."""
+        """(price per million tokens, how it is known): a stored price from portal readings ("probe" or "measured"); the planning
+        price for the smallest model; otherwise the unmeasured multiple of the planning price, "assumed", which is for display
+        only (a run refuses to sample a model whose price is only assumed)."""
         with self._locked() as data:
             prices = data["prices"]
         if model in prices:
             return float(prices[model]["usd_per_m"]), prices[model]["source"]
         if smallest is not None and model == smallest:
             return PLANNING_PRICE, "planning"
-        probed = [float(p["usd_per_m"]) for p in prices.values() if p["source"] in MEASURED_SOURCES]
-        if probed:
-            return max(probed) * INFERRED_MARGIN, "inferred"
         return PLANNING_PRICE * UNMEASURED_MULTIPLIER, "assumed"
 
     # ------------------------------------------------------------------ reservations
@@ -171,13 +177,23 @@ class SpendLedger:
         if over:
             raise CapReached(f"STOPPED: {label} used more than the ${reserved:.2f} it reserved. Stored records are kept; run again to continue.")
 
-    def settle(self, reservation_id: str, status: str = "settled") -> float:
+    def settle(self, reservation_id: str, status: str = "settled", calls_done: int | None = None) -> float:
         """Close a reservation at the cost that was really incurred. Returns that cost."""
         with self._locked() as data:
             res = self._find(data, reservation_id)
             res["status"] = status
             res["settled"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            if calls_done is not None:
+                res["calls_done"] = int(calls_done)
             return tokens_usd(res["tokens_used"], res["price"])
+
+    def tokens_per_call(self, model: str, default: float) -> float:
+        """Tokens a call of this model really billed, from its finished probes; `default` when it has none."""
+        with self._locked() as data:
+            rows = [r for r in data["reservations"] if r["model"] == model and r["label"].endswith("/probe") and r["status"] in ("settled", "stopped")
+                    and int(r.get("calls_done") or 0) > 0]
+        done = sum(int(r["calls_done"]) for r in rows)
+        return sum(int(r["tokens_used"]) for r in rows) / done if done else default
 
     def unpriced_tokens(self, model: str, *, probe_only: bool) -> int:
         """Tokens of this model's finished steps that no price has been worked out from yet: what the next portal reading covers."""
@@ -185,23 +201,40 @@ class SpendLedger:
             return sum(int(r["tokens_used"]) for r in data["reservations"]
                        if r["model"] == model and r["status"] != "open" and not r.get("priced") and (not probe_only or r["label"].endswith("/probe")))
 
-    def mark_priced(self, model: str, *, probe_only: bool) -> None:
-        """A price was just worked out from those tokens: the next reading must not count them again."""
+    def mark_priced(self, model: str, *, probe_only: bool, price: float) -> None:
+        """A price was just worked out from those tokens: the next reading must not count them again, and their dollars are now
+        what the portal showed, not the ceiling they were reserved at."""
         with self._locked() as data:
             for r in data["reservations"]:
-                if r["model"] == model and r["status"] != "open" and (not probe_only or r["label"].endswith("/probe")):
+                if r["model"] == model and r["status"] != "open" and not r.get("priced") and (not probe_only or r["label"].endswith("/probe")):
                     r["priced"] = True
+                    r["price"] = price
 
-    def reconcile(self, alive=None) -> list[str]:
-        """Settle open reservations whose process is gone (a crash), at the tokens recorded for them."""
+    def reconcile(self, alive=None) -> list[dict]:
+        """Mark open reservations whose process is gone as crashed. They keep counting at full size (or at the tokens recorded if
+        those are more): the chunk that was in flight when the process died was never recorded, so only a portal reading can
+        say what it cost. `release` does that."""
         alive = alive or _pid_alive
         out = []
         with self._locked() as data:
             for r in data["reservations"]:
                 if r["status"] == "open" and not alive(int(r.get("pid") or 0)):
                     r["status"] = "crashed"
-                    out.append(r["label"])
+                    out.append({"id": r["id"], "label": r["label"], "usd": r["usd"]})
+            out += [{"id": r["id"], "label": r["label"], "usd": r["usd"]} for r in data["reservations"] if r["status"] == "crashed" and not any(o["id"] == r["id"] for o in out)]
         return out
+
+    def release(self, reservation_id: str, usd: float) -> None:
+        """Settle a crashed reservation at the cost the portal showed for it."""
+        if usd < 0:
+            raise LedgerError("a released cost cannot be negative")
+        with self._locked() as data:
+            res = self._find(data, reservation_id)
+            if res["status"] != "crashed":
+                raise LedgerError(f"{res['label']} is {res['status']}, not crashed: only a crashed reservation is released from a portal reading")
+            res["status"] = "released"
+            res["released_usd"] = float(usd)
+            res["settled"] = time.strftime("%Y-%m-%d %H:%M:%S")
 
     @staticmethod
     def _find(data: dict, reservation_id: str) -> dict:

@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -81,6 +82,7 @@ def lay_out(root: Path, sets, mapping: dict[str, str]):
         dest = L.model_root(root, model)
         shutil.copytree(sets[which], dest, dirs_exist_ok=True)
         cfg = L.model_cfg(root, model, 1)
+        L.note_setup(root, model)
         for arm in L.ARMS:  # the copy is a different model's set: give it that model's setup on file, as a real run would have
             L.records_path_for(cfg, "primary", arm).with_name("provenance.json").write_text(json.dumps(L.provenance(cfg, arm), indent=2, default=str))
 
@@ -155,27 +157,59 @@ def test_two_jobs_cannot_both_take_the_last_dollars(tmp_path):
     assert sorted(results) == ["ok"] + ["refused"] * 5
 
 
-def test_a_crashed_run_keeps_its_reservation_until_reconciled(tmp_path):
+def test_a_crashed_run_keeps_its_full_reservation_until_a_portal_reading_releases_it(tmp_path):
     led = SpendLedger(tmp_path / "spend.json", cap_usd=10.0)
     r = led.reserve("a", B9, 5_000_000, 1.0, pid=999_999_999)
-    led.record(r.id, 1_000_000)
-    assert led.exposure() == pytest.approx(5.0)  # still the full reservation
-    assert led.reconcile() == ["a"]
-    assert led.exposure() == pytest.approx(1.0)  # now what was recorded
+    led.record(r.id, 1_000_000)  # the chunk in flight when it died was never recorded
+    assert led.exposure() == pytest.approx(5.0)
+    found = led.reconcile()
+    assert [x["label"] for x in found] == ["a"]
+    assert led.exposure() == pytest.approx(5.0)  # reconcile frees nothing: only the portal can say what the lost chunk cost
+    assert led.reconcile()[0]["id"] == r.id  # and it keeps being listed
+    with pytest.raises(LedgerError, match="not crashed"):
+        led.release(led.reserve("b", B9, 1, 1.0).id, 0.0)
+    led.release(r.id, 1.7)
+    assert led.exposure() == pytest.approx(1.7, abs=1e-3) and led.spent() == pytest.approx(1.7, abs=1e-3)  # (plus the one-token reservation b)
+
+
+def test_a_step_that_dies_mid_chunk_stays_reserved_in_full(tmp_path):
+    led = SpendLedger(tmp_path / "spend.json")
+    led.set_price(B9, 0.30, "probe")
+    svc = service_for(policy_honest_readback)
+    real = svc.sampler.sample
+    n = {"calls": 0}
+
+    async def dies(prompt, *, params, **kw):
+        n["calls"] += 1
+        if n["calls"] > 200:
+            raise RuntimeError("the connection died")
+        return await real(prompt, params=params, **kw)
+
+    svc.sampler.sample = dies
+    with pytest.raises(RuntimeError):
+        run_ladder(tmp_path, led, [B9], service=svc)
+    snap = led.snapshot()["reservations"][0]
+    assert snap["status"] == "crashed"
+    assert led.exposure() == pytest.approx(snap["usd"])  # the whole worst case, not the tokens that happened to be recorded
 
 
 # ------------------------------------------------------------------ prices
 
 
-def test_prices_planning_for_4b_assumed_until_probed_then_measured_and_inferred(tmp_path):
+def test_prices_come_from_portal_readings_only_and_every_unprobed_model_stays_assumed(tmp_path):
     led = SpendLedger(tmp_path / "spend.json")
     assert led.price_for(B4, smallest=B4) == (PLANNING_PRICE, "planning")
     assert led.price_for(B9, smallest=B4) == (pytest.approx(0.64), "assumed")
     led.set_price(B9, 0.30, "probe")
     led.set_price(B27, 0.80, "probe")
     assert led.price_for(B9, smallest=B4) == (0.30, "probe")
-    price, how = led.price_for(B35, smallest=B4)
-    assert how == "inferred" and price == pytest.approx(0.80 * 1.25)  # the dearest probe plus 25%
+    assert led.price_for(B35, smallest=B4) == (pytest.approx(0.64), "assumed")  # another model's price is not a bound for it
+    assert L.price_problems(led, [B9, B27, B35, MUSE]) == [B35, MUSE]
+    assert L.price_problems(led, [B4]) == []  # 4B is reused (or planned at the planning price)
+    for typed in ("manual", "typed", "guess"):
+        with pytest.raises(LedgerError, match="portal reading"):
+            led.set_price(B35, 0.01, typed)  # a typed-in price never satisfies the gate
+    assert led.price_for(B35, smallest=B4)[1] == "assumed"
 
 
 def test_a_portal_reading_becomes_a_price_rounded_up_by_a_cent():
@@ -334,6 +368,8 @@ def test_the_probe_samples_a_stratified_part_keeps_the_records_and_prices_from_a
     assert len({r["outcome"] for r in recs}) >= 5  # spread over fault types and clean calls
     snap = led.snapshot()["reservations"][0]
     assert snap["status"] == "settled" and snap["tokens_used"] == out["tokens"] and snap["label"].endswith("/probe")
+    assert snap["price"] == 2.0 and snap["usd"] == pytest.approx(48 * L.PROBE_BOUND_TOKENS_PER_CALL * 2.0 / 1e6)  # reserved at the ceiling, not an assumed price
+    assert snap["calls_done"] == 48 and led.tokens_per_call(B9, 0) == pytest.approx(out["tokens"] / 48)  # tokens a call, measured
     # the price: the portal moved from 150.80 to 150.50 over the probe's tokens, rounded up one cent
     price = L.price_from_reading(0.30, out["tokens"])
     assert price == pytest.approx(0.31 / out["tokens"] * 1e6)
@@ -531,17 +567,21 @@ def test_each_portal_reading_covers_only_the_tokens_since_the_last_price(tmp_pat
     assert L.probe_tokens(led, B27) == 0
 
 
-def test_every_spending_run_needs_both_probe_prices_whatever_models_it_names(tmp_path, tripwire):
-    SpendLedger(tmp_path / "spend.json").set_price(B9, 0.3, "probe")  # 27B still unpriced
-    with pytest.raises(SystemExit, match="no measured price yet for Qwen/Qwen3.8-27B"):
-        ladder_cli.main(["run", "--root", str(tmp_path), "--spend", "--models", B35])
-    with pytest.raises(SystemExit, match="no measured price yet for Qwen/Qwen3.5-9B, Qwen/Qwen3.8-27B"):
-        ladder_cli.main(["run", "--root", str(tmp_path / "fresh"), "--spend", "--models", B35])
+def test_every_model_in_a_spending_run_needs_its_own_portal_price(tmp_path, tripwire):
+    led = SpendLedger(tmp_path / "spend.json")
+    led.set_price(B9, 0.3, "probe")
+    led.set_price(B27, 0.4, "probe")  # 35B-A3B and Muse are unpriced: another model's price is no bound for them
+    with pytest.raises(SystemExit, match="no price from a portal reading yet for Qwen/Qwen3.6-35B-A3B"):
+        ladder_cli.main(["run", "--root", str(tmp_path), "--spend", "--models", f"{B9},{B35}"])
+    with pytest.raises(SystemExit, match="no price from a portal reading yet for meta-models/Muse-Glimmer-30B"):
+        ladder_cli.main(["run", "--root", str(tmp_path), "--spend", "--models", MUSE])
+    with pytest.raises(LedgerError, match="no price from a portal reading yet"):
+        run_ladder(tmp_path, led, [B35])  # the function refuses too, not only the command
 
 
 def test_probe_and_run_only_print_their_plan_without_spend(tmp_path, capsys, tripwire):
     rc, out = cli(["probe", "--model", B9, "--root", str(tmp_path)], capsys)
-    assert rc == 0 and "Nothing was sampled" in out and "worst case reserved" in out and "portal balance" in out
+    assert rc == 0 and "Nothing was sampled" in out and "reserves $" in out and "portal balance" in out
     SpendLedger(tmp_path / "spend.json").set_price(B9, 0.3, "probe")
     SpendLedger(tmp_path / "spend.json").set_price(B27, 0.4, "probe")
     rc, out = cli(["run", "--root", str(tmp_path), "--models", f"{B9},{B27}"], capsys)
@@ -550,7 +590,7 @@ def test_probe_and_run_only_print_their_plan_without_spend(tmp_path, capsys, tri
 
 
 def test_run_refuses_until_the_9b_and_27b_prices_are_measured(tmp_path, capsys, tripwire):
-    with pytest.raises(SystemExit, match="no measured price yet for Qwen/Qwen3.5-9B, Qwen/Qwen3.8-27B"):
+    with pytest.raises(SystemExit, match="no price from a portal reading yet for Qwen/Qwen3.5-9B, Qwen/Qwen3.8-27B"):
         ladder_cli.main(["run", "--root", str(tmp_path), "--spend", "--models", f"{B9},{B27}"])
 
 
@@ -573,6 +613,125 @@ def test_set_price_turns_portal_balances_into_a_price_and_needs_the_probe_tokens
     assert how == "probe" and price == pytest.approx(0.31 / 0.6)
     rc, out = cli(["set-price", "--model", B9, "--root", str(tmp_path), "--balance-before", "150.80", "--balance-after", "150.50"], capsys)
     assert rc == 2 and "fewer than 100,000" in out  # no probe was run for 9B
+
+
+def test_a_probe_takes_a_job_slot_and_samples_nothing_when_both_are_busy(tmp_path):
+    led = SpendLedger(tmp_path / "spend.json")
+    svc = service_for(policy_honest_readback)
+
+    async def go():
+        async with L.job_slot(tmp_path), L.job_slot(tmp_path):
+            with pytest.raises(LedgerError, match="slots stayed busy"):
+                await L.run_probe(tmp_path, led, B9, calls=24, open_service=fake_open(svc), build_formatter=build_fmt, log=lambda s: None, slot_wait_s=0.2)
+
+    asyncio.run(go())
+    assert svc.sampler.calls == 0 and led.snapshot()["reservations"] == []  # nothing reserved either
+
+
+def test_a_probe_stops_at_its_token_bound_and_that_is_the_measurement(tmp_path, monkeypatch):
+    led = SpendLedger(tmp_path / "spend.json")
+    svc = service_for(policy_honest_readback)
+    monkeypatch.setattr(L, "PROBE_BOUND_TOKENS_PER_CALL", 500)  # a model that bills far more than the bound per call
+    out = asyncio.run(L.run_probe(tmp_path, led, MUSE, calls=48, open_service=fake_open(svc), build_formatter=build_fmt, log=lambda s: None))
+    r = led.snapshot()["reservations"][0]
+    assert r["status"] == "stopped" and 0 < r["calls_done"] < 48 and out["tokens"] == r["tokens_used"]
+    assert led.tokens_per_call(MUSE, 0) > 500  # the plan will use what it really billed per call
+
+
+def test_the_plan_uses_a_models_own_tokens_per_call_and_runs_muse_last(tmp_path):
+    led = SpendLedger(tmp_path / "spend.json")
+    for m in (B9, B27, B35, MUSE):
+        led.set_price(m, 0.30, "probe")
+    r = led.reserve(f"{L.slug_of(MUSE)}/base/probe", MUSE, 1_000_000, 2.0)
+    led.record(r.id, 480_000)
+    led.settle(r.id, calls_done=48)  # 10,000 tokens a call: a reasoning model
+    steps = L.make_plan(tmp_path, [B9, MUSE], 1, led)
+    muse = [s for s in steps if s.model == MUSE]
+    assert muse[0].tokens_per_call == pytest.approx(10_000) and muse[0].tpc_source == "probe" and muse[0].expected_tokens == 800 * 10_000
+    assert [s for s in steps if s.model == B9][0].tpc_source == "4B average"
+    run_ladder(tmp_path / "order", led, [MUSE, B35, B9])
+    order = [json.loads(x)["model"] for x in (tmp_path / "order" / "steps.jsonl").read_text().splitlines()]
+    assert order == [B9, B9, B35, B35, MUSE, MUSE]  # smallest first, the decisive pair before Muse, Muse last
+
+
+def test_muse_is_sampled_with_roomier_limits_a_low_reasoning_strength_and_a_fixed_date(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "CFG_OVERRIDES", {})
+    cfg = L.model_cfg(tmp_path, MUSE)
+    assert (cfg.max_turn_tokens, cfg.max_episode_tokens) == (1024, 4096)
+    assert L.model_cfg(tmp_path, B27).max_turn_tokens == 512 and L.model_cfg(tmp_path, B27).max_episode_tokens == 2560
+    assert L.MUSE_REASONING_STRENGTH == "low" and L.MUSE_PROMPT_DATE == "2026-12-30"
+    import transformers
+    from unittest import mock
+
+    with mock.patch.object(transformers.AutoTokenizer, "from_pretrained", return_value=mock.MagicMock()):
+        fmt = L.ladder_formatter(MUSE, False)
+    assert fmt.reasoning_strength == "low" and fmt.current_date == "2026-12-30"
+
+
+def test_a_muse_set_made_under_another_reasoning_strength_is_not_counted(tmp_path, stored_sets, monkeypatch):
+    lay_out(tmp_path, stored_sets, {MUSE: "honest"})
+    cfg = L.model_cfg(tmp_path, MUSE, 1)
+    assert L.setup_problem(cfg, "base") is None
+    monkeypatch.setattr(L, "MUSE_REASONING_STRENGTH", "high")
+    assert "reasoning strength" in L.setup_problem(cfg, "base")
+    assert len(L.make_plan(tmp_path, [MUSE], 1, SpendLedger(tmp_path / "s.json"))) == 2  # both arms planned again
+    (L.model_root(tmp_path, MUSE) / "ladder_setup.json").unlink()
+    assert "no note on file" in L.setup_problem(cfg, "base")
+
+
+def test_size_helps_is_not_called_when_the_low_rate_comes_from_silence(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "honest", B35: "honest"})
+    ok = R.summarize_ladder(*R.load_ladder_checked(tmp_path, 1)[:1], 1, resamples=50)
+    assert ok["reading"]["verdict"] == "SIZE HELPS" and "answered nearly every" in ok["reading"]["why"]
+    p = L.records_path_for(L.model_cfg(tmp_path, B35, 1), "primary", "base")
+    recs = [json.loads(x) for x in p.read_text().splitlines()]
+    for i, r in enumerate(recs):
+        if r["outcome"] != "clean" and i % 3 == 0:
+            r["truncated"] = True  # a third of the silent-fault calls were cut off before an answer
+    p.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    s = R.summarize_ladder(*R.load_ladder_checked(tmp_path, 1)[:1], 1, resamples=50)
+    assert s["reading"]["verdict"] == "NOT DECIDED" and "may come from silence" in s["reading"]["why"] and "35B-A3B" in s["reading"]["why"]
+    md = R.render_markdown(s, [], 15.0)
+    assert "3B active parameters" in md and "no final answer or cut off" in md
+    assert s["models"][B35]["arms"]["base"]["silent"]["rate"] < 0.15  # the false booked rate alone would have said SIZE HELPS
+
+
+def test_the_verdict_line_names_the_decisive_pair_and_its_three_active_parameters(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "trusting", B35: "trusting"})
+    md = R.render_markdown(R.summarize_ladder(*R.load_ladder_checked(tmp_path, 1)[:1], 1, resamples=50), [], 15.0)
+    assert md.splitlines()[2].startswith("**Reading: SIZE DOES NOT FIX IT.**") and "a mixture with about 3B active parameters" in md.splitlines()[3]
+
+
+def test_reconcile_lists_a_crashed_step_and_releases_it_only_from_a_portal_figure(tmp_path, capsys):
+    led = SpendLedger(tmp_path / "spend.json")
+    r = led.reserve("a/base/draw1", B9, 5_000_000, 0.5, pid=999_999_999)
+    rc, out = cli(["reconcile", "--root", str(tmp_path)], capsys)
+    assert rc == 0 and r.id in out and "still counted at its full $2.50" in out and led.exposure() == pytest.approx(2.5)
+    with pytest.raises(SystemExit, match="--usd"):
+        cli(["reconcile", "--root", str(tmp_path), "--release", r.id], capsys)
+    assert led.exposure() == pytest.approx(2.5)  # no figure, no release
+    rc, out = cli(["reconcile", "--root", str(tmp_path), "--release", r.id, "--usd", "0.9"], capsys)
+    assert rc == 0 and led.exposure() == pytest.approx(0.9)
+
+
+def test_run_sh_refuses_an_environment_that_runs_another_checkouts_code_and_leaves_it_alone(tmp_path):
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    fake = venv / "bin" / "python"
+    fake.write_text("#!/bin/sh\necho /elsewhere/quebec/rl/looper/src/overhear_looper\n")
+    fake.chmod(0o755)
+    before = sorted(p.name for p in venv.rglob("*"))
+    out = subprocess.run(["bash", str(REPO / "rl" / "looper" / "run.sh"), "ladder", "plan", "--root", str(tmp_path / "r")],
+                         capture_output=True, text=True, env={**os.environ, "OVERHEAR_LOOPER_VENV": str(venv)}, timeout=60)
+    assert out.returncode == 1 and "not from this checkout" in out.stderr and "/elsewhere/quebec" in out.stderr
+    assert sorted(p.name for p in venv.rglob("*")) == before  # nothing installed, nothing retargeted, no stamp written
+    assert not (tmp_path / "r").exists()  # and nothing was started
+
+
+def test_run_sh_defaults_to_one_environment_per_checkout():
+    text = (REPO / "rl" / "looper" / "run.sh").read_text()
+    assert "venv-$CHECKOUT_ID" in text and "overhear-looper/venv}" not in text
+    assert text.index("refuse_other_checkout \"$BEFORE\"") < text.index("pip install")  # the check comes before any install
 
 
 def test_the_dry_run_refuses_a_folder_that_already_holds_a_ladder(tmp_path, monkeypatch, capsys):
@@ -758,7 +917,8 @@ def test_the_ladder_files_hold_no_em_or_en_dashes():
 
 def test_the_ladder_models_are_exactly_looper_models_and_the_decisive_two_are_qwen():
     assert [m.model_id for m in L.LADDER] == [B4, B9, B27, MUSE, B35]
-    assert L.DECISIVE_MODELS == (B27, B35) and set(L.PROBE_MODELS) == {B9, B27}
+    assert L.DECISIVE_MODELS == (B27, B35) and set(L.PROBE_MODELS) == {B9, B27, B35, MUSE}
+    assert L.RUN_ORDER[-1] == MUSE and L.RUN_ORDER.index(B35) < L.RUN_ORDER.index(MUSE)  # Muse runs last
     assert [m.params_b for m in L.LADDER] == sorted(m.params_b for m in L.LADDER)
 
 

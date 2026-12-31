@@ -7,7 +7,7 @@
     python -m overhear_looper ladder set-price --model M --balance-before X --balance-after Y
     python -m overhear_looper ladder run                    the rest (prints its plan; samples only with --spend)
     python -m overhear_looper ladder report                 free: tables, the reading and the chart
-    python -m overhear_looper ladder reconcile              free: settle reservations left open by a crashed run
+    python -m overhear_looper ladder reconcile              free: list reservations left by a crashed run; `--release ID --usd X` settles one at a portal figure
 
 Only `probe` and `run` can spend, and only with `--spend`. There is no other model provider or API client here: Looper models only.
 """
@@ -50,12 +50,14 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "probe":
             p.add_argument("--model", required=True, choices=PROBE_MODELS)
             p.add_argument("--calls", type=int, default=PROBE_CALLS)
+        if name == "reconcile":
+            p.add_argument("--release", help="id of a crashed reservation to settle")
+            p.add_argument("--usd", type=float, help="what the portal showed that reservation cost, in dollars (with --release)")
         if name == "set-price":
             p.add_argument("--model", required=True)
-            p.add_argument("--balance-before", type=float)
-            p.add_argument("--balance-after", type=float)
-            p.add_argument("--usd-per-m", type=float, help="a price per million tokens you worked out yourself")
-            p.add_argument("--all-steps", action="store_true", help="divide by every finished step of the model, not just its probe (for a model with no probe, after a run of it)")
+            p.add_argument("--balance-before", type=float, required=True, help="portal balance in dollars before the steps being priced")
+            p.add_argument("--balance-after", type=float, required=True, help="portal balance in dollars after them")
+            p.add_argument("--all-steps", action="store_true", help="divide by every finished step of the model, not just its probe (re-measure a price after a run)")
     return ap
 
 
@@ -68,7 +70,9 @@ def _models(arg: str | None) -> list[str]:
     unknown = [m for m in out if m not in BY_ID]
     if unknown:
         raise SystemExit(f"STOPPED: not in the ladder: {', '.join(unknown)}")
-    return sorted(dict.fromkeys(out), key=lambda m: BY_ID[m].params_b)
+    from .ladder import RUN_ORDER
+
+    return sorted(dict.fromkeys(out), key=RUN_ORDER.index)
 
 
 def _open_spend(root: str, cap: float | None = None):
@@ -110,26 +114,30 @@ def dispatch(args) -> int:
         print("The ladder matches the page." if not problems else "The ladder does NOT match the page: fix it before running.")
         return 1 if problems else 0
     if cmd == "reconcile":
-        left = _open_spend(root).reconcile()
-        print("Settled at the recorded tokens: " + (", ".join(left) if left else "nothing was open"))
+        spend = _open_spend(root)
+        if args.release:
+            if args.usd is None:
+                raise SystemExit("STOPPED: --release needs --usd, the cost the portal showed for that reservation")
+            spend.release(args.release, args.usd)
+            print(f"Released {args.release} at ${args.usd:.2f}.")
+            return 0
+        crashed = spend.reconcile()
+        for r in crashed:
+            print(f"  {r['id']}  {r['label']}  still counted at its full ${r['usd']:.2f} until you release it from a portal reading")
+        print("A crashed step's in-flight chunk was never recorded, so only the portal can say what it cost. Read the balance with nothing else running, then: "
+              "ladder reconcile --release ID --usd X" if crashed else "No crashed reservations.")
         return 0
     if cmd == "set-price":
         spend = _open_spend(root)
-        if args.usd_per_m is not None:
-            price, source, note = args.usd_per_m, "manual", "entered by hand"
-        else:
-            if args.balance_before is None or args.balance_after is None:
-                raise SystemExit("STOPPED: give --balance-before and --balance-after (portal balances in dollars), or --usd-per-m")
-            tokens = L.probe_tokens(spend, args.model, all_steps=args.all_steps)
-            cost = round(args.balance_before - args.balance_after, 2)
-            price = L.price_from_reading(cost, tokens)
-            source, note = ("measured" if args.all_steps else "probe"), f"balance {args.balance_before:.2f} to {args.balance_after:.2f} over {tokens} tokens, rounded up one cent"
-        spend.set_price(args.model, price, source, note)
-        if source in ("probe", "measured"):
-            spend.mark_priced(args.model, probe_only=not args.all_steps)  # the next reading covers only what is sampled after this one
-        print(f"{args.model}: ${price:.3f} per million tokens ({source}). {note}")
-        print("A reading covers only the tokens sampled since the last price for this model. Readings are only clean if no other Looper job ran between "
-              "them; any other job makes the price read high, which is the safe direction.")
+        tokens = L.probe_tokens(spend, args.model, all_steps=args.all_steps)
+        cost = round(args.balance_before - args.balance_after, 2)
+        price = L.price_from_reading(cost, tokens)
+        source = "measured" if args.all_steps else "probe"
+        spend.set_price(args.model, price, source, f"balance {args.balance_before:.2f} to {args.balance_after:.2f} over {tokens} tokens, rounded up one cent")
+        spend.mark_priced(args.model, probe_only=not args.all_steps, price=price)  # those steps now count at the portal's price, and the next reading starts clean
+        print(f"{args.model}: ${price:.3f} per million tokens ({source}), from ${cost:.2f} over {tokens:,} tokens, rounded up one cent.")
+        print("A reading covers only the tokens sampled since the last price for this model. It is only clean if no other Looper job ran between the two "
+              "balances; any other job makes the price read high, which is the safe direction. A price typed in by hand is not accepted.")
         return 0
     if cmd == "report":
         from .ladder_report import write_report
@@ -164,32 +172,33 @@ def dispatch(args) -> int:
 
 
 def _probe(args, spend, L) -> int:
-    from .client import build_formatter, open_service
+    from .client import open_service
     import asyncio
 
-    price, source = spend.price_for(args.model, smallest=L.SMALLEST)
     pending = L.probe_calls_pending(args.root, args.model, args.calls)
-    worst = pending * L.EXPECTED_TOKENS_PER_CALL * L.WORST_FACTOR
+    reserve = pending * L.PROBE_BOUND_TOKENS_PER_CALL * L.PRICE_CEILING / 1e6
+    expected = pending * L.EXPECTED_TOKENS_PER_CALL
     print(f"PROBE {args.model}: {pending} calls (base arm, draw 1, a stratified part of the primary set; kept as real records)")
-    print(f"  price assumed until measured: ${price:.2f} per million tokens ({source}); expected ${pending * L.EXPECTED_TOKENS_PER_CALL * price / 1e6:.2f}, "
-          f"worst case reserved ${worst * price / 1e6:.2f}; cap ${spend.cap_usd:.2f}")
+    print(f"  expected about {expected / 1e6:.2f}M tokens: ${expected * 0.16 / 1e6:.2f} at $0.16 per million, ${expected * 0.64 / 1e6:.2f} at $0.64. "
+          f"It reserves ${reserve:.2f} first (a ceiling of ${L.PRICE_CEILING:.2f} per million and {L.PROBE_BOUND_TOKENS_PER_CALL} tokens a call), and stops itself there. Cap ${spend.cap_usd:.2f}.")
     print("  BEFORE you run it with --spend: note the portal balance (nothing else should be running on Looper). After it finishes, note it again, then run:")
     print(f"    python -m overhear_looper ladder set-price --model {args.model} --balance-before <before> --balance-after <after>")
     if not args.spend:
         print("Nothing was sampled (add --spend to run it).")
         return 0
-    asyncio.run(L.run_probe(args.root, spend, args.model, calls=args.calls, open_service=open_service, build_formatter=build_formatter))
+    asyncio.run(L.run_probe(args.root, spend, args.model, calls=args.calls, open_service=open_service, build_formatter=L.ladder_formatter))
     return 0
 
 
 def _run(args, spend, models, L) -> int:
-    from .client import build_formatter, open_service
+    from .client import open_service
     import asyncio
 
-    # Both probe prices are needed for any spending run, whichever models it names: an unprobed model is priced from them.
-    missing = [m for m in L.PROBE_MODELS if spend.price_for(m, smallest=L.SMALLEST)[1] not in ("probe", "measured", "manual")]
+    # Every model that will be sampled needs a price worked out from portal readings after its own probe: another model's price is not a safe bound.
+    missing = L.price_problems(spend, models)
     if missing:
-        raise SystemExit("STOPPED: no measured price yet for " + ", ".join(missing) + ". Run `ladder probe --model M --spend`, read the portal, then `ladder set-price`.")
+        raise SystemExit("STOPPED: no price from a portal reading yet for " + ", ".join(missing)
+                         + ". Run `ladder probe --model M --spend`, read the portal before and after, then `ladder set-price`.")
     if L.SMALLEST in models:
         L.reuse_first_experiment(args.root, args.first_experiment_root, args.draws)
     steps = L.make_plan(args.root, models, args.draws, spend)
@@ -200,7 +209,7 @@ def _run(args, spend, models, L) -> int:
     if not args.spend:
         print("Nothing was sampled (add --spend to run it).")
         return 0
-    asyncio.run(L.run_ladder(args.root, spend, models, args.draws, args.parallel, open_service=open_service, build_formatter=build_formatter))
+    asyncio.run(L.run_ladder(args.root, spend, models, args.draws, args.parallel, open_service=open_service, build_formatter=L.ladder_formatter))
     print("Done. Run `ladder report` next, then compare the portal balance with the report's spend table.")
     return 0
 
