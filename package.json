@@ -30,7 +30,8 @@
     "check:pinned": "tsx scripts/check-pinned.ts",
     "od:probe": "tsx scripts/od-probe.ts",
     "scoreboard": "tsx scripts/scoreboard.ts",
-    "od:record": "tsx scripts/od-record-fixtures.ts"
+    "od:record": "tsx scripts/od-record-fixtures.ts",
+    "update:agent": "tsx scripts/update-agent.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
@@ -63,5 +64,10 @@
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
   }
 }
