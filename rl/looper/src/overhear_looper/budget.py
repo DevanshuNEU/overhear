@@ -50,7 +50,8 @@ def check_budget(cfg: LooperConfig, ledger: Ledger, *, upcoming_tokens: int = 0,
         raise BudgetStop(
             f"STOPPED: budget. Spent so far ${spent:.2f} (ledger tokens at ${cfg.price_per_m_tokens:.2f} a million, open reservations "
             f"included) and {what or 'the next piece of work'} would bring it past ${budget:.2f}. Nothing more was started. Read the portal "
-            f"balance and run `reconcile`; the same command resumes where it stopped.")
+            f"balance and run `reconcile`. Rerunning the same command makes progress only if the owner approves a budget change or the pending work "
+            f"is made smaller: the same work against the same ceiling stops again.")
     return spent
 
 

@@ -140,6 +140,7 @@ def main() -> int:
           f"overall with copied labels: {final['overall']} (mechanical: the labels are the parser's own)")
 
     step("6. the ledger, the cost estimate and the budget stop")
+    ledger = ledger_for_cfg(cfg)  # the workers updated their own ledger instances: read the file again
     spent = budget.spent_usd(ledger, cfg.price_per_m_tokens)
     assert not ledger.reservations
     print(f"  ledger: {ledger.total().line()} = ${spent:.3f} at ${cfg.price_per_m_tokens}/M (the fake bills tokens like the real service does)")

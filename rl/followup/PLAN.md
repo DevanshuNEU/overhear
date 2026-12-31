@@ -160,8 +160,7 @@ and after the evals I ask the owner for the portal's cumulative spend (not the r
 `python -m overhear_looper reconcile --portal-usd X`; the ledger keeps the larger of what it settled and what the portal shows (no 10%
 tolerance, and it may stay above the portal because it counts worst cases). The cap check and the reservation are one locked step and only one billed job runs at a
 time, so two stale readers cannot both take the last dollars. A step that dies after a request may have left keeps its worst case counted and the next step refuses to start until `reconcile`
-has run (a step that never sent a request is released). A run stopped by the budget resumes from its newest state checkpoint when the same
-command is run again. If the portal says the spend would pass $60, I stop and report.
+has run (a step that never sent a request is released). A run stopped by the budget resumes from its newest state checkpoint only once the pending work fits the approved budget (the same command against the same ceiling stops again, so it needs an owner-approved budget change or smaller pending work). If the portal says the spend would pass $60, I stop and report.
 
 ## What counts as success
 

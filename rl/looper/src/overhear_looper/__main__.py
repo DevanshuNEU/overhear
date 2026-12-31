@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--root", help="where results go (default ~/overhear-rl-looper)")
     run.add_argument("--project", help="the Looper project (default: $LOOPER_PROJECT, else overhear-rl)")
     an = sub.add_parser("analyze", help="the pre-registered analysis of stored eval records (free: no key, no network)")
-    an.add_argument("--root", default="~/overhear-rl-looper")
+    an.add_argument("--root", default=None, help="default ~/overhear-rl-looper, or ~/overhear-rl-followup with --followup")
     an.add_argument("--split", default="primary")
     an.add_argument("--resamples", type=int, default=4000)
     an.add_argument("--followup", action="store_true", help="the follow-up's analysis of the confirmation set (reads --root, default ~/overhear-rl-followup)")
@@ -160,11 +160,11 @@ def main(argv: list[str] | None = None) -> int:
             from .config import FOLLOWUP_ROOT
             from .followup_analysis import run_followup_analysis
 
-            root = FOLLOWUP_ROOT if args.root == "~/overhear-rl-looper" else args.root
+            root = args.root if args.root is not None else FOLLOWUP_ROOT
             return 0 if run_followup_analysis(root, resamples=args.resamples) else 1
         from .analysis import run_analysis
 
-        return 0 if run_analysis(args.root, args.split, resamples=args.resamples) else 1
+        return 0 if run_analysis(args.root or "~/overhear-rl-looper", args.split, resamples=args.resamples) else 1
     if args.cmd == "reconcile":  # offline too: it reads a number you typed from the portal
         return reconcile(args)
     from . import auth

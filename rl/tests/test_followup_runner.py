@@ -430,7 +430,7 @@ def test_run_followup_analysis_writes_the_report_the_sheet_and_the_audit_gate(tm
     for name in ("analysis_confirm.md", "analysis_confirm.json", "contrasts_confirm.csv", "blind_audit_sample.csv", "blind_audit_key.csv"):
         assert (folder / name).exists(), name
     assert res["audit"]["verdict"] == "NOT RUN" and "OVERALL: AWAITING AUDIT" in out[0]
-    assert "key" not in (folder / "analysis_confirm.md").read_text().lower().split("blind audit sheet")[0] or True
+    assert "key" not in (folder / "analysis_confirm.md").read_text().lower().split("blind audit sheet")[0]
 
 
 # ------------------------------------------------------------------ the pilot and the command line

@@ -42,7 +42,8 @@ def detect_probability(share: float, draws: int = FN_RANDOM) -> float:
 
 
 def share_detected(probability: float, draws: int = FN_RANDOM) -> float:
-    """The smallest share of hidden claims among the scorer's negatives that the uniform draws catch with at least `probability`."""
+    """An illustration under the same independent-draw assumption as `detect_probability`, not a bound: the smallest share of hidden claims among
+    the scorer's negatives that independent uniform draws catch with at least `probability`. The real sampler takes at most one call per scenario."""
     return 1 - (1 - probability) ** (1 / draws)
 
 

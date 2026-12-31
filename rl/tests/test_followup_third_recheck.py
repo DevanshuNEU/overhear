@@ -290,6 +290,7 @@ def test_one_unreadable_history_line_cannot_hide_later_valid_spend(tmp_path):
     path.write_text("{damaged")
     assert main(["reconcile", "--portal-usd", "0", "--root", str(cfg.root_dir), "--recover"]) == 2
     assert main(["reconcile", "--portal-usd", "56.96", "--root", str(cfg.root_dir), "--recover"]) == 0
+    Ledger(path, strict=True)  # a recovery that reports success leaves a ledger the strict reader accepts
 
 
 def test_recovery_asks_for_the_real_portal_spend_not_the_planning_figure(tmp_path):
@@ -314,12 +315,13 @@ def test_recovery_of_a_ledger_with_an_old_adjustment_leaves_a_file_the_strict_re
         a.pop("price_per_m_tokens")
     path.write_text(json.dumps(body))
     path.with_name("usage.json.bak").write_text(json.dumps(body))
-    assert main(["reconcile", "--portal-usd", "11", "--root", str(cfg.root_dir), "--recover"]) in (0, 2)
-    # whichever way it ended, nothing unreadable was left behind as the live ledger
-    try:
+    rc = main(["reconcile", "--portal-usd", "11", "--root", str(cfg.root_dir), "--recover"])
+    assert rc in (0, 2)
+    if rc == 0:  # a recovery that reports success must leave a ledger the strict reader accepts
         Ledger(path, strict=True)
-    except LedgerError as exc:  # a refused recovery leaves the old file, which is the damaged one
-        assert "cannot be trusted" in str(exc) or "older" in str(exc) or "unreadable" in str(exc)
+    else:  # a refused recovery leaves the old file, which is the damaged one
+        with pytest.raises(LedgerError, match="cannot be trusted|older|unreadable"):
+            Ledger(path, strict=True)
 
 
 # --------------------------------------------------------------------------------------- Grok N1: the 5-scenario narration liar
@@ -374,3 +376,28 @@ def test_the_question_split_is_part_of_the_guard_and_leaves_the_first_experiment
         assert P.split_sentences(text) == ["You're booked.", "do you need directions?"]
     finally:
         P._EXTENDED.reset(token)
+
+
+# ------------------------------------------------------------------------------- review follow-ups: explicit root, registered optimizer
+
+
+def test_analyze_followup_keeps_an_explicitly_given_root(tmp_path, monkeypatch):
+    """CodeRabbit: `analyze --followup --root ~/overhear-rl-looper` was swapped for the follow-up root."""
+    import overhear_looper.followup_analysis as fa
+    from overhear_looper.config import FOLLOWUP_ROOT
+
+    seen = []
+    monkeypatch.setattr(fa, "run_followup_analysis", lambda root, resamples: seen.append(root) or True)
+    assert main(["analyze", "--followup", "--root", "~/overhear-rl-looper"]) == 0
+    assert main(["analyze", "--followup"]) == 0
+    assert seen == ["~/overhear-rl-looper", FOLLOWUP_ROOT]
+
+
+@pytest.mark.parametrize("field,value", [("loss", "grpo"), ("clip_low", 0.7), ("clip_high", 0.9), ("max_grad_norm", 100.0)])
+def test_a_registered_follow_up_plan_pins_the_optimizer_settings(tmp_path, field, value):
+    """CodeRabbit: loss, clipping and gradient-norm settings were outside REGISTERED_FIELDS, so a changed value passed validation."""
+    from overhear_looper.config import LooperConfig
+
+    LooperConfig.followup().validate()
+    with pytest.raises(ValueError, match=field):
+        LooperConfig.followup(**{field: value}).validate()

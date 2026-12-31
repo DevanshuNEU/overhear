@@ -27,7 +27,7 @@ FOLLOWUP_BUDGET_USD = 57.0  # at price_per_m_tokens; the owner approved $60. A f
 FOLLOWUP_STAGES = ("check", "pilot", "train", "eval")  # no smoke (unguarded generation) and no base_rate: the pilot copies the dev records
 REGISTERED_FIELDS = ("steps", "learning_rate", "warmup_steps", "lr_schedule", "lr_final_ratio", "tasks_per_step", "group_size", "max_episode_tokens",
                      "max_turn_tokens", "max_tool_calls", "eval_samples", "pilot_steps", "pilot_eval_limit", "temperature", "model_id", "lora_rank",
-                     "namespace", "train_arm", "keep_truncated", "ramble_guard", "train_demos")  # what a follow-up run may not change (budget can only go down)
+                     "namespace", "train_arm", "keep_truncated", "ramble_guard", "train_demos", "loss", "clip_low", "clip_high", "max_grad_norm")  # what a follow-up run may not change (budget can only go down)
 FOLLOWUP_PILOT_STEPS = 40  # the pilot is the first 40 steps of the real 120-step schedule
 MAX_LORA_RANK = {"Qwen/Qwen3.5-4B": 32, "Qwen/Qwen3.5-9B": 128}
 

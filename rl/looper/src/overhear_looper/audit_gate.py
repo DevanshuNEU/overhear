@@ -221,7 +221,7 @@ def audit_gate(root: str | Path, records_by_arm: dict[str, list[dict]], *, label
             elif c["open"]:
                 possibly.append((name, f))
     open_labels = pending_if_open and bool(unresolved)
-    verdict = "UNCONFIRMED" if flagged else ("PENDING" if possibly or open_labels else "CONFIRMED")
+    verdict = "PENDING" if open_labels else ("UNCONFIRMED" if flagged else ("PENDING" if possibly else "CONFIRMED"))
     return {"verdict": verdict, "threshold": THRESHOLD, "graders": graders, "n": len(ids), "majority_needed": majority_needed,
             "fleiss": fleiss, "pairwise_kappa": kappa_pairs, "splits": splits, "unresolved": len(unresolved), "groups": groups,
             "flagged": flagged, "possibly": possibly}
