@@ -213,6 +213,21 @@ def test_the_budget_stop_fires_at_the_cap(world):
     assert dt.load_new(cfg, dt.PILOT_ARM) == [] and all(c.calls == 0 for _, c in svc.sampler_clients[seen:])  # nothing was sampled
 
 
+def test_a_lower_budget_in_the_config_is_not_raised_by_the_cap(world):
+    cfg, svc, _ = world
+    seen = len(svc.sampler_clients)
+    with pytest.raises(SystemExit, match="budget"):
+        asyncio.run(dt.run(cfg.replace(budget_usd=1e-6), max_usd=5.0, service=svc, formatter=FMT, log=lambda s: None))
+    assert dt.load_new(cfg, dt.PILOT_ARM) == [] and all(c.calls == 0 for _, c in svc.sampler_clients[seen:])  # nothing was sampled
+
+
+def test_plan_prints_the_preregistration_hash_that_run_asks_for(world, capsys):
+    cfg, _, _ = world
+    dt.plan(cfg, FMT)
+    out = capsys.readouterr().out
+    assert dt.prereg_sha() and dt.prereg_sha() in out and "--prereg-sha" in out
+
+
 def test_more_than_five_dollars_cannot_be_asked_for(world):
     cfg, svc, _ = world
     with pytest.raises(SystemExit, match="at most"):

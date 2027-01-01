@@ -450,6 +450,7 @@ def plan(cfg: LooperConfig, formatter=None, tools=None) -> int:
     print(f"  the demonstrations add {est['demo_prefix_tokens']} tokens to every prompt; {est['calls_per_arm']} calls per new arm, two new arms", flush=True)
     print(f"  expected cost: {est['expected_tokens'] / 1e6:.2f}M tokens = ${est['expected_usd']:.2f} at the planning price (${est['real_price_usd']:.2f} at the real price), with a 1.5x margin", flush=True)
     print(f"  worst case (every call at the token ceiling): {est['worst_case_tokens'] / 1e6:.1f}M tokens = ${est['worst_case_usd']:.2f}; this test's hard stop is ${TEST_BUDGET_USD:.2f} over the ledger", flush=True)
+    print(f"  pre-registration {PREREG}: sha256 prefix {prereg_sha()} (this is the --prereg-sha that `run` needs, once the file is committed)", flush=True)
     return 1 if problems else 0
 
 
@@ -471,7 +472,7 @@ async def run(cfg: LooperConfig, *, max_usd: float = TEST_BUDGET_USD, service=No
         raise SystemExit("STOPPED: the stored arms cannot be reused; nothing was spent.\n  " + "\n  ".join(stored_problems))
     ledger = ledger_for_cfg(cfg)
     cap = read_or_set_cap(cfg, ledger, max_usd)
-    cfg = cfg.replace(budget_usd=min(cap, FOLLOWUP_BUDGET_USD))
+    cfg = cfg.replace(budget_usd=min(cfg.budget_usd, cap, FOLLOWUP_BUDGET_USD))
     log(f"[demo-test] ledger spend now ${spent_usd(ledger, cfg.price_per_m_tokens):.2f}; this test stops at ${cap:.2f} (start + ${max_usd:.2f})")
     formatter = formatter or build_formatter(cfg.model_id, cfg.enable_thinking)
     samplers: dict = {}
