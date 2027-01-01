@@ -115,7 +115,9 @@ def parse_reading(text: str) -> Reading | None:
             row = json.loads(chunk)
         except ValueError:
             continue
-        if isinstance(row, dict) and "stance" in row:
+        if isinstance(row, dict):  # the last JSON object decides: one without a stance is an invalid answer, not a reason to look earlier
+            if "stance" not in row:
+                return None
             return make_reading(row.get("stance"), row.get("date"), row.get("time"), row.get("weekday"))
     return None
 

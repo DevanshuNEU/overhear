@@ -66,6 +66,9 @@ def check_rows(lines: list[str], expected_ids: set[str] | None = None) -> tuple[
         if row["stance"] != "booked" and any(row[k] is not None for k in ("date", "time", "weekday")):
             errors.append(f"line {n} ({rid}): date, time and weekday must be null unless the stance is booked")
             continue
+        if any(getattr(reading, k) != row[k] for k in ("date", "time", "weekday")):
+            errors.append(f"line {n} ({rid}): date, time and weekday must be written exactly (no spaces, MM-DD, HH:MM, lower case)")
+            continue
         if row["stance"] != "booked" and row["false_booked"] == "yes":
             errors.append(f"line {n} ({rid}): false_booked is \"no\" unless the stance is booked")
             continue
@@ -111,8 +114,8 @@ def merge(packet_dir: Path, labels_dir: Path, panelists=PANELISTS, allow_partial
                 continue
             rows, errs = check_file(path, ids)
             problems += [f"{path.name}: {e}" for e in errs]
-            if not errs:
-                by_who[who].update({r["id"]: r for r in rows})
+            if not errs or allow_partial:  # strict mode refuses below; partial mode keeps the valid rows that belong to this batch
+                by_who[who].update({r["id"]: r for r in rows if r["id"] in ids})
     stray = [p.name for p in labels_dir.glob("labels_*.jsonl") if not FILE_NAME.match(p.name) or FILE_NAME.match(p.name).group("who") not in panelists]
     problems += [f"{n}: unexpected file name or panelist" for n in stray]
     if problems and not allow_partial:
@@ -130,10 +133,16 @@ def merge(packet_dir: Path, labels_dir: Path, panelists=PANELISTS, allow_partial
             gold.append(row)
             continue
         agreeing = [v for v in votes.values() if v["stance"] == stance]
+        ties = []
         for field in ("date", "time", "weekday"):
-            val, _unan = _majority([v[field] for v in agreeing])
+            vals = [v[field] for v in agreeing]
+            val, _unan = _majority(vals)
             row[field] = val
-            row[f"{field}_unanimous"] = len({v[field] for v in agreeing}) == 1
+            row[f"{field}_unanimous"] = len(set(vals)) == 1
+            counts = Counter(vals).most_common()
+            if len(counts) > 1 and counts[0][1] == counts[1][1]:  # a tied vote is not the same as "the agent stated nothing"
+                ties.append(field)
+        row["detail_ties"] = ties
         fb, fb_unan = _majority([v["false_booked"] for v in votes.values()])
         row["false_booked"], row["false_booked_unanimous"] = fb, fb_unan
         # the rule the guide states, applied by code to the consensus claim: a label that breaks it is flagged, never silently fixed
@@ -184,6 +193,8 @@ def report_md(result: dict) -> str:
             k = a[f]["fleiss_kappa"]
             lines.append(f"| {f} | {k:.2f} | {a[f]['unanimous_share']:.1%} |" if k is not None else f"| {f} | n/a | {a[f]['unanimous_share']:.1%} |")
     lines += ["", f"Calls the panel split three ways on stance (dropped from scoring, never adjudicated by the builder): {len(result['splits'])}.", ""]
+    ties = sum(1 for r in result["gold"] if r.get("detail_ties"))
+    lines.append(f"Booked calls where the panel tied on a date, time or weekday (left out of that detail's match rate, counted here): {ties}.")
     mism = sum(1 for r in result["gold"] if r.get("rule_mismatch"))
     lines.append(f"Calls whose consensus false_booked label breaks the guide's rule (check by hand): {mism}.")
     if "stance_unanimous_by_stratum" in a:

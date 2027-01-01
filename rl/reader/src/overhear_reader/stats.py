@@ -76,7 +76,7 @@ def prf(truth: list, pred: list, classes: tuple) -> dict:
         fn = sum(t == c and p != c for t, p in zip(truth, pred))
         prec = tp / (tp + fp) if tp + fp else None
         rec = tp / (tp + fn) if tp + fn else None
-        f1 = 2 * prec * rec / (prec + rec) if prec and rec else (0.0 if (tp + fn) and (tp + fp) else None)
+        f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else None  # a class that occurs but is never predicted scores 0
         out[c] = {"precision": prec, "recall": rec, "f1": f1, "support": tp + fn}
     present = [v["f1"] for v in out.values() if v["support"] and v["f1"] is not None]
     out["macro_f1"] = sum(present) / len(present) if present else None

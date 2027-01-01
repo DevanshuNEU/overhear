@@ -167,7 +167,11 @@ def kill_rule(reader: dict, parser: dict, tfidf: dict, *, majority_acc: float, s
     if masked_acc is not None:
         base = majority_acc if majority_acc_masked is None else majority_acc_masked
         add("accuracy collapses when the agent's words are masked", masked_acc <= base + k["masked_max_over_majority"], {"masked": masked_acc, "majority": base})
-    if tau2 is not None:
+    tau2_ran = tau2 is not None and bool(tau2.get("complete", tau2.get("n", 1) > 0))
+    tau2_note = None
+    if tau2 is not None and not tau2_ran:  # a partial or empty tau2 file is diagnostic only: it can neither pass nor fail the reader
+        tau2_note = f"tau2 covered {tau2.get('n', 0)} of {tau2.get('n_expected', '?')} expected cases, so it is not counted"
+    if tau2_ran:
         add("tau2: reader plus engine at least as good as the engine alone", tau2["pipeline_correct"] >= tau2["engine_correct"] and tau2["pipeline_worse_cases"] == 0, tau2)
     ok = all(c["passed"] for c in checks)
     if missing:
@@ -176,12 +180,12 @@ def kill_rule(reader: dict, parser: dict, tfidf: dict, *, majority_acc: float, s
     elif not ok:
         status = "kill"
         verdict = "KILL: publish the loss, keep the reader out of the product"
-    elif tau2 is None:
+    elif not tau2_ran:
         status = "keep_offline"
         verdict = ("KEEP on the offline checks only: the tau2 check has not run (it needs the engine reveal). This is not a product pass; "
                    "the reader stays out of the product until it runs and holds.")
     else:
         status = "keep"
         verdict = "KEEP: every registered check passed, tau2 included. Report as a result."
-    return {"checks": checks, "passed": ok and not missing, "status": status, "missing_controls": missing, "tau2_ran": tau2 is not None,
+    return {"checks": checks, "passed": ok and not missing, "status": status, "missing_controls": missing, "tau2_ran": tau2_ran, "tau2_note": tau2_note,
             "product_pass": status == "keep", "verdict": verdict}

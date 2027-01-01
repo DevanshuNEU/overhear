@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -126,9 +128,27 @@ def tokens_usd(tokens: Tokens, price: float) -> float:
     return (tokens.train_tokens + tokens.prompt_tokens + tokens.generated_tokens) / 1e6 * price
 
 
+RECONCILE_LABEL = "reconcile/portal"
+
+
+def settled_usd(ledger: Ledger) -> float:
+    """What the ledger counts as spent and settled: every model's tokens at that model's planning price, plus the dollars that
+    `reconcile` added from the portal (kept as dollars, not converted to tokens at one rate)."""
+    total = sum(tokens_usd(t, price_planning(label_model(label))) for label, t in ledger.totals.items() if label != RECONCILE_LABEL)
+    return total + sum(float(a.get("added_usd", 0.0)) for a in ledger.adjustments)
+
+
+def reconcile_price(ledger: Ledger) -> float:
+    """The rate to hand `Ledger.reconcile`: the ledger's own settled dollars over its settled tokens, so the portal figure is compared with
+    the model-weighted count and a 27B token is not counted as a 4B token."""
+    t = ledger.total()
+    tokens = t.train_tokens + t.prompt_tokens + t.generated_tokens
+    return settled_usd(ledger) / (tokens / 1e6) if tokens else PLANNING_4B
+
+
 def spent_usd(ledger: Ledger) -> float:
     """Settled spend plus the worst case of every open reservation, each at its model's planning price."""
-    total = sum(tokens_usd(t, price_planning(label_model(label))) for label, t in ledger.totals.items())
+    total = settled_usd(ledger)
     for r in ledger.reservations.values():
         t = Tokens(**{k: int(v) for k, v in r["tokens"].items()})
         total += tokens_usd(t, price_planning(label_model(r["label"])))
@@ -243,16 +263,20 @@ class ApiLedger:
         return float(doc["settled_usd"]) + sum(float(v) for v in doc["reservations"].values())
 
     def reserve(self, worst_usd: float, cap_usd: float = API_CAP_USD) -> str:
+        if not (isinstance(worst_usd, (int, float)) and math.isfinite(worst_usd) and worst_usd >= 0):
+            raise BudgetStop(f"STOPPED: {worst_usd!r} is not a valid dollar amount. Nothing was sent.")
         cap = min(cap_usd, API_CAP_USD)
         with self._locked() as doc:
             now = float(doc["settled_usd"]) + sum(float(v) for v in doc["reservations"].values())
             if now + worst_usd > cap:
                 raise BudgetStop(f"STOPPED: API budget. ${now:.3f} counted, this request's worst case is ${worst_usd:.3f}, the cap is ${cap:.2f}. Nothing was sent.")
-            rid = f"a{int(time.time() * 1000)}-{len(doc['reservations'])}"
+            rid = f"a-{uuid.uuid4().hex}"  # unique whatever the clock and the pending count say
             doc["reservations"][rid] = worst_usd
             return rid
 
     def settle(self, rid: str, actual_usd: float) -> None:
+        if not (isinstance(actual_usd, (int, float)) and math.isfinite(actual_usd) and actual_usd >= 0):
+            raise BudgetStop(f"STOPPED: {actual_usd!r} is not a valid dollar amount; the reservation stays counted.")
         with self._locked() as doc:
             doc["reservations"].pop(rid, None)
             doc["settled_usd"] = float(doc["settled_usd"]) + actual_usd

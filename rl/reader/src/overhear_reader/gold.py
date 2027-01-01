@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .corpus import claimed_slot, spoken_turns, written_tuple
 from .prompts import GUIDE, render_call
-from .schema import weekday_of
+from .schema import valid_date, weekday_of
 from .splits import h, stratified_take
 
 BATCH_SIZE = 50
@@ -82,6 +82,8 @@ def weekday_misspeak(item: dict) -> bool:
     if not wd:
         return False
     if slot["date"]:
+        if not valid_date(slot["date"]):  # "January 32" is malformed agent speech, not a reason to stop the build
+            return False
         return weekday_of(slot["date"]) != wd
     req = item.get("requested")
     return bool(req) and weekday_of(str(req[0])[5:]) != wd
@@ -164,6 +166,8 @@ def build_gold(pool: list[dict], first_audit: dict[str, dict] | None = None, sig
         for it in extra:
             if len(kept) >= quota:
                 break
+            if it["scenario_id"] in seen:  # re-check: two refill candidates can share a scenario
+                continue
             seen.add(it["scenario_id"])
             kept.append(it)
         for it in kept[:quota]:

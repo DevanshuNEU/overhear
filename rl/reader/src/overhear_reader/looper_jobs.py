@@ -11,9 +11,11 @@ Sampling is greedy (temperature 0): the same call gets the same reading.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import random
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -170,10 +172,31 @@ def write_status(run_dir: Path, **upd) -> dict:
     return st
 
 
+@contextmanager
+def run_lock(run_dir: Path):
+    """One trainer per arm and seed at a time: both job slots could otherwise train the same run and write the same status files."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / ".lock", "w") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise budget.BudgetStop(f"STOPPED: {run_dir.name} is already being trained by another job. Nothing was started.") from None
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 async def train_sft(cfg: ReaderConfig, service: Any, formatter: Any, ledger: Ledger, *, arm: str, seed: int, rows: list[dict], root: Path,
                     cap_usd: float = budget.LOOPER_CAP_USD, max_steps: int = 0, log: Callable[[str], None] = print) -> dict:
     """Train one reader by SFT (CrossEntropy on the reading, LoRA). Resumable from a state checkpoint saved every `save_every` steps.
-    `max_steps` (smoke only) stops early without saving final weights."""
+    `max_steps` (smoke only) stops early without saving final weights. Holds the run's lock from the first status read to the last write."""
+    with run_lock(root / "runs" / f"{arm}-s{seed}"):
+        return await _train_sft(cfg, service, formatter, ledger, arm=arm, seed=seed, rows=rows, root=root, cap_usd=cap_usd, max_steps=max_steps, log=log)
+
+
+async def _train_sft(cfg: ReaderConfig, service: Any, formatter: Any, ledger: Ledger, *, arm: str, seed: int, rows: list[dict], root: Path,
+                     cap_usd: float, max_steps: int, log: Callable[[str], None]) -> dict:
     from looper_sdk import AdamW, CrossEntropy, Lora, TrainingConfig
 
     if cfg.model_slug in budget.MAX_LORA_RANK and cfg.lora_rank > budget.MAX_LORA_RANK[cfg.model_slug]:
@@ -185,6 +208,8 @@ async def train_sft(cfg: ReaderConfig, service: Any, formatter: Any, ledger: Led
         return st
     datums = sft_datums(formatter, rows, cfg.max_seq_len)
     plan = batches(datums, cfg, seed)
+    if not datums or not plan:  # e.g. every teacher reading disagreed: no arm may be marked trained with zero optimizer steps
+        raise ValueError(f"STOPPED: the {arm} arm has no training examples, so there is nothing to train. Nothing was started.")
     saved = st.get("state_checkpoint")
     first = int(saved["step"]) if saved else 0
     write_status(run_dir, attempts=int(st.get("attempts", 0)) + 1, n_examples=len(datums), steps=len(plan), arm=arm, seed=seed, model=cfg.model_id)

@@ -12,6 +12,7 @@ The standard library only: no SDK is installed for this.
 from __future__ import annotations
 
 import json
+import math
 import os
 import urllib.error
 import urllib.request
@@ -54,6 +55,12 @@ def request_stats(requests: list[dict]) -> dict[str, dict]:
     return per_set
 
 
+def check_prices(price_in: float, price_out: float) -> None:
+    for name, v in (("--price-in", price_in), ("--price-out", price_out)):
+        if not (isinstance(v, (int, float)) and math.isfinite(v) and v > 0):
+            raise SystemExit(f"STOPPED: {name} must be a positive finite number of dollars per million tokens, not {v!r}. Nothing was sent.")
+
+
 def estimate(requests: list[dict], price_in: float = ASSUMED_PRICE_IN, price_out: float = ASSUMED_PRICE_OUT) -> dict:
     """Token counts and dollars without sending anything. `worst` uses the upper character bound and the full output allowance."""
     return estimate_stats(request_stats(requests), price_in, price_out)
@@ -61,6 +68,7 @@ def estimate(requests: list[dict], price_in: float = ASSUMED_PRICE_IN, price_out
 
 def estimate_stats(per_set: dict[str, dict], price_in: float = ASSUMED_PRICE_IN, price_out: float = ASSUMED_PRICE_OUT) -> dict:
     """The same estimate from stored counts (`sizes.json`), so the estimate never opens a sealed set's transcripts."""
+    check_prices(price_in, price_out)
     n = sum(s["requests"] for s in per_set.values())
     in_worst = sum(s["in_worst"] for s in per_set.values())
     in_typ = sum(s["in_typical"] for s in per_set.values())
@@ -106,17 +114,18 @@ def run(requests: list[dict], out_path: Path, ledger: ApiLedger, *, price_in: fl
         post: Callable[[str, dict], dict] | None = None, log: Callable[[str], None] = print) -> dict:
     """Send the requests one at a time, resumably. Each request reserves its worst case first and is settled with the usage the
     response reports. Stops (does not fail) when the next request would pass the cap."""
+    check_prices(price_in, price_out)
     send = post or post_message
     key = _key() if post is None else "test-key"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if out_path.exists():
-        done = {json.loads(l)["id"] for l in out_path.read_text().splitlines() if l.strip()}
+        done = {(r.get("set"), r["id"]) for r in map(json.loads, (l for l in out_path.read_text().splitlines() if l.strip()))}
     sent = skipped = 0
     stopped = None
     with open(out_path, "a", encoding="utf-8") as fh:
         for r in requests:
-            if r["id"] in done:
+            if (r["set"], r["id"]) in done:  # a call can be in two sets (a gold call is also an audit anchor)
                 skipped += 1
                 continue
             chars = len(r["system"]) + len(r["user"])

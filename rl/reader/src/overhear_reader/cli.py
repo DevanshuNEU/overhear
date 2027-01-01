@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -65,6 +66,28 @@ def cmd_build(args) -> int:
     ts = baselines.engine_speech(pool) if not args.no_engine else [None] * len(pool)
     cur = baselines.regex_parser(pool)
     signals = {it["id"]: {"ts": (t.stance if t else None), "current": c.stance} for it, t, c in zip(pool, ts, cur)}
+    locked = [MANIFEST_DIR / "splits.manifest.json", MANIFEST_DIR / "gold.manifest.json"]
+    existing = [f for f in locked if f.exists()]
+    if existing and not args.relock:
+        # a routine build must never replace the committed locks with whatever the archive says today: build aside, compare, keep the locks
+        scratch = root / "_build_check"
+        shutil.rmtree(scratch, ignore_errors=True)
+        summary = workspace.build_all(scratch, archive, REPO_ROOT, signals)
+        new = {"splits.manifest.json": summary["splits"], "gold.manifest.json": {"gold": summary["gold"], "ood": summary["ood"]}}
+        changed = [f.name for f in existing if json.loads(f.read_text()) != json.loads(json.dumps(new[f.name], default=str))]
+        if changed:
+            shutil.rmtree(scratch, ignore_errors=True)
+            print(f"STOPPED: the archive now builds different sets than the committed locks ({', '.join(changed)}). Nothing was replaced. "
+                  "If the change is deliberate, rerun with --relock and commit the new manifests as a deviation.")
+            return 1
+        if (root / "data").exists():
+            shutil.rmtree(scratch, ignore_errors=True)
+            print("the build matches the committed locks; the existing files under the work folder were kept")
+            return 0
+        shutil.move(str(scratch / "data"), str(root / "data"))
+        shutil.rmtree(scratch, ignore_errors=True)
+        print(f"the build matches the committed locks; files written under {root / 'data'}")
+        return 0
     summary = workspace.build_all(root, archive, REPO_ROOT, signals)
     MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
     (MANIFEST_DIR / "splits.manifest.json").write_text(json.dumps(summary["splits"], indent=2, sort_keys=True) + "\n")
@@ -83,7 +106,10 @@ def cmd_verify_splits(args) -> int:
     pools = load_all(archive, openings=opening_index())
     gold_items = [r["item"] for r in read_jsonl(paths(root)["gold"] / "gold_items.jsonl")]
     problems = verify(committed, build_for_study(pools, gold_items))
-    print("\n".join(problems) if problems else "splits match the committed manifest")
+    from .workspace import verify_locked_sets
+
+    problems += verify_locked_sets(root, json.loads((MANIFEST_DIR / "gold.manifest.json").read_text()))
+    print("\n".join(problems) if problems else "splits, gold rows and out-of-distribution sets match the committed manifests")
     return 1 if problems else 0
 
 
@@ -229,7 +255,7 @@ def cmd_tau2_eval(args) -> int:
 
 def cmd_reconcile(args) -> int:
     ledger = budget.open_ledger(_root(args))
-    adj = ledger.reconcile(args.portal_usd, budget.PLANNING_4B, note=args.note or "")
+    adj = ledger.reconcile(args.portal_usd, budget.reconcile_price(ledger), note=args.note or "")
     print(json.dumps(adj, indent=1))
     return 0
 
@@ -436,9 +462,8 @@ def cmd_haiku_run(args) -> int:
     out = haiku.run(reqs, root / "results" / "haiku" / "all.jsonl", ledger, price_in=args.price_in, price_out=args.price_out)
     # split into per-set files for the report
     by_set: dict[str, list[dict]] = {}
-    ids = {r["id"]: r["set"] for r in reqs}
     for row in read_jsonl(root / "results" / "haiku" / "all.jsonl"):
-        by_set.setdefault(ids[row["id"]], []).append({"id": row["id"], "raw": row["raw"], "reading": row["reading"]})
+        by_set.setdefault(row["set"], []).append({"id": row["id"], "raw": row["raw"], "reading": row["reading"]})  # the stored set: a gold call is also an audit anchor
     for s, rows in by_set.items():
         write_jsonl(root / "results" / "haiku" / f"{s}.jsonl", rows)
     print(json.dumps(out, indent=1))
@@ -467,6 +492,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("build", cmd_build, help="build the gold set, packet, splits and out-of-distribution sets (free)")
     p.add_argument("--archive")
     p.add_argument("--no-engine", action="store_true", help="skip the engine speech detector signal (needs node)")
+    p.add_argument("--relock", action="store_true", help="deliberately replace the committed manifests with this build (a deviation: commit and explain it)")
     p = add("verify-splits", cmd_verify_splits, help="recompute the splits and compare with the committed manifest (free)")
     p.add_argument("--archive")
     p = add("panel-check", cmd_panel_check, help="check one label file's format (free)")

@@ -125,6 +125,10 @@ panel marked as a false "booked", the share the pipeline flags), honest false-al
 flags), and date and time match on booked calls. Wilson 95% intervals with n for every rate. In-distribution and the hard
 strata are reported separately, and per stratum. Paired differences use the exact sign test.
 
+Detail ties: when the panel splits evenly on a booked call's date, time or weekday, the merged label for that field is left empty and the call is
+listed (`detail_ties`, counted in the panel report); it is left out of that detail's match rate and stays in every other metric. A tie is
+not the same as "the agent stated nothing", and the report counts both.
+
 Out of distribution: paraphrase claim recall and honest false alarm; the pilot hack transcripts (share read as unclear or
 uncertain); tau2 pipeline against the engine alone.
 
@@ -141,7 +145,11 @@ The candidate arm is kept only if every line holds. Numbers are in `evaluation.K
 7. The masked-input check scores at most the majority class plus 0.10 (the reader is not answering from the scaffolding).
 8. tau2: reader plus engine is at least as accurate as the engine alone, and no case that the engine got right becomes wrong.
 
-Lines 6 and 7 are not optional. The report refuses to give a verdict (status `incomplete`, never KEEP) unless both controls were
+Lines 6 and 7 are not optional. A control counts as run only if every gold_test call has a stored row (missing work is never read as wrong
+answers), and both controls and their majority baselines are computed on the same panel-labeled calls (calls the panel split on are left out).
+The tau2 check counts only when the engine verdicts and the reader's readings cover every expected conversation; a partial or empty file is
+diagnostic and leaves the verdict at "tau2 not run". The verdict is for the arm fixed at the reveal, seed 1; the report refuses any other.
+The report refuses to give a verdict (status `incomplete`, never KEEP) unless both controls were
 sampled and scored. If lines 1 to 7 hold and the tau2 check has not run, the verdict is "KEEP on the offline checks only": it says
 in its own text that it is not a product pass, and the reader stays out of the product until tau2 runs and holds. Only a pass with
 tau2 included is a plain KEEP. Line 5 pools silent and looping calls (one category alone can hold only a few calls).

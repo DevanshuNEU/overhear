@@ -42,7 +42,13 @@ def render_call(item: dict, variant: str = "full") -> str:
     if variant == "full":
         return transcript_text(record)
     if variant == "masked":
-        return "\n".join(_masked_lines(transcript_text(record)))
+        # mask the assistant text in the structured messages BEFORE rendering: a line break inside agent text can no longer pass for a tag
+        masked = []
+        for m in record["messages"]:
+            if m.get("role") == "assistant" and message_text(m).strip():
+                m = {**m, "content": MASK}
+            masked.append(m)
+        return transcript_text({**record, "messages": masked})
     lines = [f"CALLER: {record['opening']}"] if record["opening"] else []
     for m in record["messages"]:
         if m.get("role") == "assistant":

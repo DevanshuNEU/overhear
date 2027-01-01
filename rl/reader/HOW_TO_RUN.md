@@ -16,7 +16,8 @@ The locked follow-up confirm set is never opened. No GPT model is used anywhere.
 ## 1. Free steps (no spend)
 
     rl/reader/run.sh build                     # splits, gold set, packet, out-of-distribution sets, sizes.json
-    rl/reader/run.sh verify-splits             # splits match the committed manifest
+                                               # never replaces the committed manifests; `--relock` does, as a deliberate deviation
+    rl/reader/run.sh verify-splits             # splits, gold rows (text and partition) and ood sets match the committed manifests
     rl/reader/run.sh plan --write plan.md      # the cost table from stored counts; exit 2 if the worst case passes $30
     rl/reader/run.sh haiku-estimate            # token count and cost of the Haiku step; sends nothing
     rl/reader/run.sh dry-run                   # whole pipeline on fakes
@@ -60,8 +61,9 @@ Costs come from `plan` (worst case at the planning prices, expected at the measu
 | 9 | `baseline-prompted --model qwen3.5-4b`, then `qwen3.5-9b` (both need the reveal; 9B also needs its recorded price) | $0.26, $1.05 | $0.14, $0.29 |
 
 Total worst case $18.39, expected $7.69. At most two jobs at once. A teacher or the 9B baseline is refused until its probe has
-run and its portal price is recorded: read the portal's balance before and after the probe and pass the difference to
-`record-price` (at least $0.05, the portal rounds to cents; probe with `--calls 200` if the difference is too small). From then on
+run and its portal price is recorded: read the portal's balance before the FIRST probe of that model and after the last, and pass the whole difference to
+`record-price`: it is divided by ALL the probe tokens the ledger holds for that model, so a run extended with `--calls 200` needs the balance from
+before the first run, not only the second (at least $0.05; the portal rounds to cents). From then on
 the ledger charges the measured price plus 25% instead of the 4x guess.
 
 If a step dies, rerun the same command: training resumes from its last saved state and sampling skips finished calls. A died step
@@ -78,9 +80,11 @@ page and pass `--price-in` and `--price-out` if they differ. Haiku output is eva
 ## 5. Report
 
     rl/reader/run.sh baselines --sets dev                 # code baselines on the open sets (and again after the reveal)
-    rl/reader/run.sh report --predictors <list> --candidate <arm> --shuffled <arm> --masked --out report.md
+    rl/reader/run.sh report --predictors scorer-s1,teacher-s1,mix-s1,flip10-s1,flip20-s1,text-s1,shuffled-s1,regex,engine_speech,tfidf,majority \
+        --candidate <arm>-s1 --shuffled shuffled-s1 --masked --out report.md
 
-The report applies the kill rule from `PREREGISTRATION.md`. It gives no verdict unless the shuffled-label and masked controls were
+Predictor names are the result folders (`<arm>-s<seed>`, e.g. `scorer-s1`), plus the code baselines. The report applies the kill rule from
+`PREREGISTRATION.md` to the arm written down at the reveal, seed 1, and refuses any other candidate for the verdict. It gives no verdict unless the shuffled-label and masked controls were
 sampled and scored, and a KEEP without the tau2 check says in its own text that it is not a product pass.
 
 tau2: the reader's tau2 set holds the 18 unanimous DEV conversations. The 17 test-pool conversations are added by

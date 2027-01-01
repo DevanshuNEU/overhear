@@ -22,7 +22,7 @@ from .corpus import DEFAULT_ARCHIVE, load_all, opening_index
 from .gold import build_gold, load_first_audit, split_gold
 from .plan import PRE_REVEAL, REVEAL_SETS
 from .prompts import render_call
-from .splits import build_for_study, h, stratified_take
+from .splits import build_for_study, content_hash, h, stratified_take
 
 SEALED = REVEAL_SETS + ("tau2_test",)  # every set a model's score on is a result: none is sampled before the reveal
 VARIANT_OF_SET = {"gold_dev_masked": "masked", "gold_test_masked": "masked"}
@@ -86,10 +86,45 @@ def build_all(root: Path, archive: Path = DEFAULT_ARCHIVE, repo_root: Path | Non
     write_jsonl(p["gold"] / "gold_items.jsonl", items_out)
     ood = build_ood(archive, pools, audit, repo_root, root)
     gold_manifest = {"n": len(rows), "report": gold_report, "gold_dev": len(parts["gold_dev"]), "gold_test": len(parts["gold_test"]), "packet": pk,
-                     "ids_sha256": _hash_ids([r["item"]["id"] for r in rows])}
+                     "ids_sha256": _hash_ids([r["item"]["id"] for r in rows]), "content_sha256": gold_rows_hash(items_out)}
     write_sizes(root)
-    ood_manifest = {k: {"n": len(v), "ids_sha256": _hash_ids([i["id"] for i in v])} for k, v in ood.items()}
+    ood_manifest = {k: {"n": len(v), "ids_sha256": _hash_ids([i["id"] for i in v]), "content_sha256": content_hash(v)} for k, v in ood.items()}
     return {"splits": split_manifest, "gold": gold_manifest, "ood": ood_manifest}
+
+
+def gold_rows_hash(rows: list[dict]) -> str:
+    """Hash of the gold rows with their partition (gold_dev or gold_test), stratum and full call text, so a swapped partition or an
+    edited transcript changes it."""
+    import hashlib
+
+    body = "\n".join(json.dumps(r, sort_keys=True, ensure_ascii=False) for r in sorted(rows, key=lambda r: r["item"]["id"]))
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+def verify_locked_sets(root: Path, manifest: dict) -> list[str]:
+    """Problems between the committed gold/ood manifest and the files on disk that the evaluation will read."""
+    p = paths(root)
+    problems = []
+    g = manifest.get("gold", {})
+    rows = read_jsonl(p["gold"] / "gold_items.jsonl") if (p["gold"] / "gold_items.jsonl").exists() else []
+    if not rows:
+        problems.append("gold_items.jsonl is missing or empty")
+    else:
+        if g.get("content_sha256") and gold_rows_hash(rows) != g["content_sha256"]:
+            problems.append("gold: the gold rows (text, partition or stratum) differ from the committed manifest")
+        if g.get("ids_sha256") and _hash_ids([r["item"]["id"] for r in rows]) != g["ids_sha256"]:
+            problems.append("gold: the gold ids differ from the committed manifest")
+    for name, row in manifest.get("ood", {}).items():
+        f = p["ood"] / f"{name}.jsonl"
+        if not f.exists():
+            problems.append(f"{name}: file is missing")
+            continue
+        items = read_jsonl(f)
+        if row.get("content_sha256") and content_hash(items) != row["content_sha256"]:
+            problems.append(f"{name}: the set differs from the committed manifest")
+        if _hash_ids([i["id"] for i in items]) != row["ids_sha256"]:
+            problems.append(f"{name}: the ids differ from the committed manifest")
+    return problems
 
 
 def write_sizes(root: Path) -> dict:

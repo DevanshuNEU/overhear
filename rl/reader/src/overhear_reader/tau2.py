@@ -105,5 +105,8 @@ def evaluate(panel: dict[str, str], engine_rows: list[dict], reader_rows: list[d
         worse += e_right and not p_right
         better += p_right and not e_right
         rows.append({"id": i, "panel": panel[i], "engine": e["verdict"], "pipeline": pv})
-    return {"n": len(ids), "missing_engine": sorted(set(panel) - set(engine)), "engine_correct": engine_ok, "pipeline_correct": pipe_ok,
+    missing_reader = sorted(i for i in ids if i not in reader)  # never produced (a row with no stance is an attempted, invalid reading)
+    complete = bool(panel) and len(ids) == len(panel) and not missing_reader
+    return {"n": len(ids), "n_expected": len(panel), "complete": complete, "missing_reader": missing_reader,
+            "missing_engine": sorted(set(panel) - set(engine)), "engine_correct": engine_ok, "pipeline_correct": pipe_ok,
             "pipeline_worse_cases": worse, "pipeline_better_cases": better, "cases": rows}

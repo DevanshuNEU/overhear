@@ -149,7 +149,7 @@ class TfidfLR:
     def fit(self, items: list[dict], labels: list[str]) -> "TfidfLR":
         docs = [tokens_of(it) for it in items]
         df = Counter(t for d in docs for t in set(d))
-        keep = [t for t, c in df.most_common() if c >= self.min_df][: self.max_features]
+        keep = [t for t, c in sorted(df.items(), key=lambda kv: (-kv[1], kv[0])) if c >= self.min_df][: self.max_features]  # ties broken by term, not by hash order
         self.vocab = {t: i for i, t in enumerate(sorted(keep))}
         n = len(docs)
         self.idf = [0.0] * len(self.vocab)

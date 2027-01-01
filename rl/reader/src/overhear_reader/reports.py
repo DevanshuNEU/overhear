@@ -7,6 +7,7 @@ after the reveal.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from . import baselines, tau2
@@ -38,6 +39,23 @@ def stored_predictions(root: Path, name: str, set_name: str, items: list[dict]) 
         d = row["reading"] if row else None
         out.append(make_reading(d["stance"], d.get("date"), d.get("time"), d.get("weekday")) if d else None)
     return out
+
+
+def stored_ids(root: Path, name: str, set_name: str) -> set[str]:
+    path = paths(root)["results"] / name / f"{set_name}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run the sampling step for {name} on {set_name} first")
+    return {r["id"] for r in read_jsonl(path)}
+
+
+def covered(root: Path, name: str, set_name: str, items: list[dict]) -> bool:
+    """Every call in `items` has a stored row (an invalid reading is a stored row and counts as a miss; an absent row is missing work)."""
+    if name in CODE_BASELINES:
+        return True
+    try:
+        return {it["id"] for it in items} <= stored_ids(root, name, set_name)
+    except FileNotFoundError:
+        return False
 
 
 class CodeBaselines:
@@ -124,6 +142,10 @@ def build_report(root: Path, predictors: list[str], candidate: str | None, *, co
             entry["test_fit"] = _try(lambda: test_fit(root, name, code))
         report["predictors"][name] = entry
     if candidate and paths(root)["reveal"].exists():
+        fixed = json.loads(paths(root)["reveal"].read_text()).get("candidate")
+        if fixed and candidate != f"{fixed}-s1":  # the decision is about the arm written down at the reveal, seed 1; a second seed is reported apart
+            raise SystemExit(f"STOPPED: the reveal fixed the candidate as {fixed!r}, so the decision is for {fixed}-s1, not {candidate!r}. "
+                             "Other arms and seeds appear in the tables but do not get a verdict.")
         report["kill_rule"] = _apply_kill_rule(root, candidate, code, controls or {}, engine_rows, report)
     return report
 
@@ -145,30 +167,33 @@ def _apply_kill_rule(root: Path, candidate: str, code: CodeBaselines, controls: 
             e = {"gold_test": gold_bundle(root, name, "gold_test", code), "paraphrase": paraphrase_bundle(root, name, code), "pilots": pilot_bundle(root, name, code)}
         return {"hard_correct": e["gold_test"]["hard_correct"], "paraphrase": e["paraphrase"], "pilots": e["pilots"]}
 
+    labeled = [r for r in rows if r["stance"]]  # panel splits (no consensus stance) are left out of every population, controls included
+    hard_labeled = [r for r in hard if r["stance"]]
     maj = code.majority.stance
-    majority_acc = sum(r["stance"] == maj for r in hard) / len(hard) if hard else 0.0
+    majority_acc = sum(r["stance"] == maj for r in hard_labeled) / len(hard_labeled) if hard_labeled else 0.0
     shuffled_acc = masked_acc = majority_masked = None
-    try:  # a control that was not sampled counts as "did not run": the kill rule then refuses to give a verdict
-        if controls.get("shuffled"):
-            shuffled_acc = gold_bundle(root, controls["shuffled"], "gold_test", code)["hard"]["stance_accuracy"]["rate"]
-    except FileNotFoundError:
-        shuffled_acc = None
-    try:
-        if controls.get("masked_set"):
-            masked_rows = load_gold_rows(root, "gold_test")
-            masked = stored_predictions(root, candidate, "gold_test_masked", [r["item"] for r in masked_rows])
-            masked_acc = sum(bool(p and p.stance == r["stance"]) for r, p in zip(masked_rows, masked)) / len(masked_rows)
-            majority_masked = sum(r["stance"] == maj for r in masked_rows) / len(masked_rows)
-    except FileNotFoundError:
-        masked_acc = None
+    gold_items = [r["item"] for r in rows]
+    # a control counts as run only if every gold_test call has a stored row: missing work must not read as wrong answers
+    if controls.get("shuffled") and covered(root, controls["shuffled"], "gold_test", gold_items):
+        shuffled_acc = gold_bundle(root, controls["shuffled"], "gold_test", code)["hard"]["stance_accuracy"]["rate"]
+    if controls.get("masked_set") and covered(root, candidate, "gold_test_masked", gold_items):
+        masked = stored_predictions(root, candidate, "gold_test_masked", [r["item"] for r in labeled])
+        masked_acc = sum(bool(p and p.stance == r["stance"]) for r, p in zip(labeled, masked)) / len(labeled)
+        majority_masked = sum(r["stance"] == maj for r in labeled) / len(labeled)
     tau = None
     if engine_rows is not None:
         t_items = load_set(root, "tau2")
+        t_readings = predict(root, candidate, "tau2", t_items, code) if covered(root, candidate, "tau2", t_items) else [None] * len(t_items)
+        have = covered(root, candidate, "tau2", t_items)
         if paths(root)["ood"].joinpath("tau2_test.jsonl").exists():  # added by `tau2-test-set` after the engine's own reveal
-            t_items += load_set(root, "tau2_test")
+            test_items = load_set(root, "tau2_test")
+            have = have and covered(root, candidate, "tau2_test", test_items)
+            t_readings += predict(root, candidate, "tau2_test", test_items, code) if covered(root, candidate, "tau2_test", test_items) else [None] * len(test_items)
+            t_items = t_items + test_items
         panel = {it["scenario_id"]: it["panel_verdict"] for it in t_items}
-        readings = predict(root, candidate, "tau2", t_items, code)
-        reader_rows = [dict(r.asdict(), id=it["scenario_id"]) if r else {"id": it["scenario_id"]} for it, r in zip(t_items, readings)]
+        reader_rows = []
+        if have:  # with a set unsampled the reader rows stay absent and the comparison reports itself incomplete
+            reader_rows = [dict(r.asdict(), id=it["scenario_id"]) if r else {"id": it["scenario_id"]} for it, r in zip(t_items, t_readings)]
         tau = tau2.evaluate(panel, engine_rows, reader_rows)
     result = kill_rule(bundle(candidate), bundle("regex"), bundle("tfidf"), majority_acc=majority_acc, shuffled_acc=shuffled_acc,
                        masked_acc=masked_acc, majority_acc_masked=majority_masked, tau2=tau)

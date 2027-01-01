@@ -29,25 +29,58 @@ if [ -n "${VIRTUAL_ENV:-}" ] && is_shared "$VIRTUAL_ENV"; then
   fail "the old shared Looper environment is active ($VIRTUAL_ENV). Deactivate it; this script uses its own."
 fi
 
+pick_python() {
+  for candidate in python3.12 python3.13 python3.14 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+      command -v "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 if [ ! -x "$VENV/bin/python" ]; then
-  PY="$(command -v python3.12 || true)"
-  [ -n "$PY" ] || fail "python3.12 is not installed"
+  PY="$(pick_python)" || fail "Python 3.12 or newer is required"
   mkdir -p "$(dirname "$VENV")"
   "$PY" -m venv "$VENV"
 fi
 
-# An environment that already runs another checkout's code is not ours to retarget.
-EXPECTED="$(cd "$HERE/src/overhear_reader" && pwd -P)"
-BEFORE="$("$VENV/bin/python" -I -c 'import overhear_reader, os; print(os.path.realpath(os.path.dirname(overhear_reader.__file__)))' 2>/dev/null || true)"
-if [ -n "$BEFORE" ] && [ "$BEFORE" != "$EXPECTED" ]; then
-  fail "$VENV runs the reader from '$BEFORE', not from this checkout ($EXPECTED). Nothing was changed. Use a fresh OVERHEAR_READER_VENV."
-fi
+# An environment that already runs another checkout's code is not ours to retarget. Check all three packages before anything is installed:
+# one imported from another tree, or registered but no longer importable (a stale editable install), stops the script with nothing changed.
+while IFS='|' read -r name path registered expected; do
+  if [ -n "$path" ] && [ "$path" != "$expected" ]; then
+    fail "$VENV runs $name from '$path', not from this checkout ($expected). Nothing was changed. Use a fresh OVERHEAR_READER_VENV."
+  fi
+  if [ -z "$path" ] && [ "$registered" = "1" ]; then
+    fail "$VENV has $name installed but it does not import (its editable install points at a folder that is gone). Nothing was changed. Use a fresh OVERHEAR_READER_VENV."
+  fi
+done < <("$VENV/bin/python" -I -B - "$REPO" "$HERE" <<'PY'
+import importlib, importlib.metadata as md, os, sys
+
+repo, here = sys.argv[1], sys.argv[2]
+for mod, dist, expected in (
+    ("overhear_reader", "overhear-reader", os.path.join(here, "src", "overhear_reader")),
+    ("overhear_rl", "overhear-rl", os.path.join(repo, "rl", "src", "overhear_rl")),
+    ("overhear_looper", "overhear-rl-looper", os.path.join(repo, "rl", "looper", "src", "overhear_looper")),
+):
+    try:
+        path = os.path.realpath(os.path.dirname(importlib.import_module(mod).__file__))
+    except Exception:
+        path = ""
+    try:
+        md.distribution(dist)
+        registered = "1"
+    except md.PackageNotFoundError:
+        registered = "0"
+    print(f"{mod}|{path}|{registered}|{os.path.realpath(expected)}")
+PY
+)
 
 # Editable installs of this checkout: the study runs the code that is in this tree.
 "$VENV/bin/python" -m pip install -q -e "$REPO/rl" -e "$REPO/rl/looper" -e "$REPO/rl/reader" >&2
 
 export OVERHEAR_REPO_ROOT="$REPO"
-"$VENV/bin/python" -I - "$REPO" <<'PY' || exit 1
+"$VENV/bin/python" -I -B - "$REPO" <<'PY' || exit 1
 import sys
 from pathlib import Path
 
