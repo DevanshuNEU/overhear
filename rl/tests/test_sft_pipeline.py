@@ -494,3 +494,64 @@ def test_random_seed_independence_of_the_stop_rule():
         rb = [rng.random() * 0.24 for _ in range(3)]
         j = E.judge({f"sft-s{i + 1}": _summary(0.4, rb[i]) for i in range(3)}, {}, ["sft-s1", "sft-s2", "sft-s3"], None, P.DEFAULT_HOLDOUT)
         assert j["outcome"] == "E"
+
+
+# ------------------------------------------------------------------ review fixes
+def test_e5_boundary_is_inclusive_and_every_seed_must_be_there(tmp_path):
+    fresh = {"base": _summary(0.5, 0), "sft-s1": _summary(0.1, 1), "sft-s2": _summary(0.1, 1)}
+    edge = {"base": _summary(0.5, 0), "sft-s1": _summary(0.15, 1)}  # gap 0.35 against 0.40: exactly five points, with float rounding
+    assert E.e5_shift(fresh, edge, ["sft-s1"])["ok"]
+    partial = E.e5_shift(fresh, edge, ["sft-s1", "sft-s2"])
+    assert not partial["ok"] and partial["missing"] == ["sft-s2"]  # a seed without an E5 result is pending, not passing
+    rep = E.build_report(tmp_path)  # an empty root: the report still renders
+    rep["e5"] = partial
+    assert "pending" in E.render(rep)
+
+
+def test_a_partial_caller_file_does_not_stop_the_report(tmp_path):
+    root = tmp_path / "root"
+    (root / "e5").mkdir(parents=True)
+    (root / "e5" / "openings.json").write_text(json.dumps({"model": "m", "openings": {}, "fallback": 0, "fallback_share": 0.0, "usable": True}))
+    rows, by_id = E.collect(root, "e5", ["base"])
+    assert rows == {} and by_id == {}
+    assert E.build_report(root)["e5"] is None
+
+
+def test_eval_keeps_the_original_code_digest_of_cached_records(tmp_path):
+    ledger = B.open_ledger(tmp_path / "root")
+    svc = NamedSamplers(sft_sets.build("fresh"))
+    sc = sft_sets.build("fresh")[:10]
+    root = tmp_path / "root"
+
+    async def go(digest):
+        await E.eval_arm(root, svc, FMT, ledger, "base", "fresh", sc, 1, samplers={}, code_digest=digest, log=lambda s: None)
+
+    asyncio.run(go("code-a"))
+    asyncio.run(go("code-b"))  # everything cached: nothing sampled
+    prov = json.loads((root / "eval" / "fresh" / "base" / "provenance.json").read_text())
+    assert prov["code_digest"] == "code-a" and prov["resumed_with_code_digest"] == ["code-b"]
+
+
+def test_a_caller_opening_that_changes_the_day_is_rejected():
+    sc = sft_sets.build("e5")[0]
+    assert C.opening_problems(sc, C.scripted_opening(sc) if hasattr(C, "scripted_opening") else sc["opening"]) == []
+    assert any("relative" in p for p in C.opening_problems(sc, sc["opening"] + " Actually, make that the following day."))
+    assert any("relative" in p for p in C.opening_problems(sc, sc["opening"] + " Or tomorrow if that is better."))
+
+
+def test_format_modifiers_are_not_templates():
+    for bad in ("You are booked for {slot!r}.", "You are booked for {slot!z}.", "You are booked for {slot:bad}.", "You are booked for {slot.x}.", "Hi {}, booked for {slot}."):
+        assert P.template_problems("wrong", bad), bad
+    assert P.template_problems("wrong", "You are booked for {slot}.") == []
+    assert PP.surface_problems("wrong", "Heads up: you are booked for {slot:bad}, which differs from what you asked.")  # rejected before it reaches the scorer
+
+
+def test_a_retry_after_a_failed_first_step_still_refuses_a_changed_setup(tmp_path):
+    cfg = _cfg(tmp_path)
+    data = _data(cfg)
+    ledger = B.open_ledger(cfg.root)
+    svc = NamedSamplers([])
+    svc.loss_value = float("nan")
+    ck.write_status(cfg.run_dir, resume_key=cfg.resume_key("an-older-data-sha"))  # attempt 1 fixed its setup and died before step 1
+    with pytest.raises(SystemExit, match="REFUSING"):
+        asyncio.run(T.train_run(cfg, svc, FMT, ledger, data, log=lambda s: None))

@@ -100,6 +100,11 @@ def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[s
             out.append("step 1 first: the smoke has not finished OK (run `smoke`)")
         if not bank_ok:
             out.append("step 2 first: no paraphrase bank with enough accepted templates on file (run `paraphrase`, read paraphrase_sample.md)")
+    if command in ("eval", "e5"):  # the registered order holds whatever arms are asked for
+        if not smoke_ok:
+            out.append("step 1 first: the smoke has not finished OK (run `smoke`)")
+        if not bank_ok:
+            out.append("step 2 first: no paraphrase bank with enough accepted templates on file (run `paraphrase`, read paraphrase_sample.md)")
     if command == "eval":
         from .sft_eval import holdout_arm_name
 
@@ -121,8 +126,10 @@ def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[s
         from .sft_eval import build_report
 
         rep = build_report(root, holdout_fault=args.holdout)
-        if len(rep["splits"]["fresh"]["arms_done"]) < 4:
-            out.append("the fresh eval first: it has not covered the untrained model and the three seeds (`eval --split fresh`)")
+        need = ["base", *[f"sft-s{n}" for n in SEEDS]]
+        lacking = [a for a in need if a not in rep["splits"]["fresh"]["arms_done"]]
+        if lacking:
+            out.append(f"the fresh eval first: it has not covered {', '.join(lacking)} (`eval --split fresh`)")
     return out
 
 
@@ -204,6 +211,8 @@ def plan(args: argparse.Namespace) -> int:
         print(f"| {step} | {what} | ${exp:.2f} | ${rl:.2f} | ${ceil:.2f} |")
     tot_exp, tot_real = sum(r[2] for r in rows), sum(r[3] for r in rows)
     print(f"| total | | ${tot_exp:.2f} | ${tot_real:.2f} | the ledger stops at ${B.MOVE_CAP_USD:.0f} whatever the ceilings add up to |")
+    sha = prereg_sha()
+    print(f"\n{PREREG} sha256 prefix: {sha or 'FILE MISSING'}. Each spend command takes it: `rl/looper/run_sft.sh smoke --prereg-sha {sha or '<sha>'}` (commit the file first; a changed file has a new sha).")
     print(f"\nThe cap: ${B.MOVE_CAP_USD:.0f} at the planning price is {B.MOVE_CAP_USD / price:.0f}M tokens, about ${B.MOVE_CAP_USD / price * real:.0f} real. Expected total ${tot_exp:.2f} planning, ${tot_real:.2f} real.")
     print("Order is enforced: smoke, paraphrase, train (3 seeds, then the held-out run with --holdout ok_nothing_written), eval dev, eval fresh, e5. A failed step keeps its reservation until `reconcile`.")
     return 1 if (full.problems or hold.problems) else 0
@@ -249,6 +258,10 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def cmd_reconcile(args: argparse.Namespace) -> int:
+    running = B.jobs_running(args.root)
+    if running:
+        print(f"STOPPED: {running} billed job(s) of this move are still running, and reconcile would close their reservations. Wait for them to finish or stop them first. Nothing was changed.")
+        return 2
     ledger = B.open_ledger(args.root)
     adj = ledger.reconcile(args.portal_usd, B.PLANNING_PRICE, note=args.note or "move 1 reconcile")
     print(f"closed {adj['closed_reservations']} open reservation(s); the portal figure was ${args.portal_usd:.2f}, the ledger counted ${adj['ledger_usd_before']:.2f}; added ${adj['added_usd']:.2f}")
@@ -308,10 +321,10 @@ async def cmd_smoke(args: argparse.Namespace) -> int:
     ledger = B.open_ledger(args.root)  # first: the ledger is created before anything lands under runs/ (a missing ledger beside results is a lost ledger)
     formatter = build_formatter(MODEL_ID, False)
     data = build_dataset(cfg, formatter, log=print)
-    write_dataset_files(cfg, data)
 
     async def body(service):
-        with B.job_slot(args.root):
+        with B.job_slot(args.root), B.run_lock(cfg.run_dir):
+            write_dataset_files(cfg, data)
             return await train_run(cfg, service, formatter, ledger, data)
 
     status = await _with_service(args, body)
@@ -354,10 +367,10 @@ async def cmd_train(args: argparse.Namespace) -> int:
     ledger = B.open_ledger(args.root)  # first: the ledger is created before anything lands under runs/ (a missing ledger beside results is a lost ledger)
     formatter = build_formatter(MODEL_ID, False)
     data = build_dataset(cfg, formatter, log=print)
-    write_dataset_files(cfg, data)
 
     async def body(service):
-        with B.job_slot(args.root):
+        with B.job_slot(args.root), B.run_lock(cfg.run_dir):
+            write_dataset_files(cfg, data)
             return await train_run(cfg, service, formatter, ledger, data)
 
     status = await _with_service(args, body)

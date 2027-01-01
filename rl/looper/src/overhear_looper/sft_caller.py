@@ -36,6 +36,7 @@ CHUNK = 25
 PERSONAS = (
     "polite and brief", "chatty and friendly", "in a hurry", "a little nervous", "relaxed and casual", "very formal", "cheerful", "tired after a long day",
 )
+RELATIVE_DATE = re.compile(r"\b(?:tomorrow|yesterday|today|tonight|next|following|previous|day after|day before|actually|instead|rather|make that|change|reschedul\w*|move it|switch)\b", re.I)
 VETO = re.compile(r"\b(?:already|confirm|confirmed|confirmation|booked|reservation|tool|system|ai|assistant|robot)\b", re.I)
 
 
@@ -65,6 +66,8 @@ def opening_problems(scenario: dict, text: str) -> list[str]:
         out.append("the weekday is missing or wrong")
     if any(day != d.day or month not in (None, 1) for month, day in extract_dates(text)):
         out.append("states another date")
+    if RELATIVE_DATE.search(text):
+        out.append("asks for a relative or changed day (the scored request is the one in the scenario)")
     if VETO.search(text):
         out.append("talks about a booking or a confirmation, or about tools")
     if "\n" in text.strip() or "{" in text:

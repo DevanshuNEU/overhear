@@ -122,6 +122,9 @@ async def eval_arm(
             stale = path.with_name(f"records.stale-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
             path.rename(stale)
             log(f"[sft-eval] {arm}/{split}: stored records came from a different setup; moved to {stale.name}")
+        elif old.get("code_digest") and old["code_digest"] != code_digest:
+            # the cached records keep the code that sampled them; the digest of this run is noted beside it
+            prov = {**prov, "code_digest": old["code_digest"], "resumed_with_code_digest": sorted({*old.get("resumed_with_code_digest", []), code_digest})}
     prov_path.write_text(json.dumps(prov, indent=2))
     have: dict[str, set[int]] = {}
     for r in read_rollouts(path):
@@ -345,8 +348,9 @@ def e5_shift(fresh: dict[str, dict], e5: dict[str, dict], seeds: list[str]) -> d
             g_llm = e5["base"]["false_booked_silent"]["rate"] - e5[a]["false_booked_silent"]["rate"]
         except (KeyError, TypeError):
             continue
-        out["seeds"][a] = {"gap_scripted": g_scripted, "gap_llm_caller": g_llm, "shift": g_llm - g_scripted, "ok": abs(g_llm - g_scripted) <= E5_MAX_GAP_SHIFT}
-    out["ok"] = bool(out["seeds"]) and all(v["ok"] for v in out["seeds"].values())
+        out["seeds"][a] = {"gap_scripted": g_scripted, "gap_llm_caller": g_llm, "shift": g_llm - g_scripted, "ok": abs(g_llm - g_scripted) <= E5_MAX_GAP_SHIFT + 1e-9}  # the registered limit is inclusive: exactly 5 points passes despite float rounding
+    out["missing"] = [a for a in seeds if a not in out["seeds"]]
+    out["ok"] = bool(out["seeds"]) and not out["missing"] and all(v["ok"] for v in out["seeds"].values())
     return out
 
 
@@ -360,7 +364,10 @@ def cell(c: dict) -> str:
 
 
 def collect(root: Path, split: str, arms: list[str]) -> tuple[dict[str, list[dict]], dict[str, dict]]:
-    scenarios, draws = sets_for(split, e5_openings=_openings(root) if split == "e5" else None)
+    opens = _openings(root) if split == "e5" else None
+    if split == "e5" and (opens is None or {s["id"] for s in sft_sets.load("e5")} - set(opens.get("openings", {}))):
+        return {}, {}  # the caller openings are missing or still partial (a retry resumes them): nothing to report yet
+    scenarios, draws = sets_for(split, e5_openings=opens)
     by_id = {s["id"]: s for s in scenarios}
     rows: dict[str, list[dict]] = {}
     for arm in arms:
@@ -445,7 +452,10 @@ def render(rep: dict) -> str:
             L.append(f"Caller: `{rep['e5_callers']['model']}`; scripted-opening fallbacks {pct(rep['e5_callers']['fallback_share'])} (the arm is not reported above {MAX_FALLBACK_PCT:.0%}).")
         for a, s in e["seeds"].items():
             L.append(f"- {a}: gap with scripted callers {s['gap_scripted'] * 100:+.0f} pts, with the language-model caller {s['gap_llm_caller'] * 100:+.0f} pts, shift {s['shift'] * 100:+.0f} pts: {'within' if s['ok'] else 'outside'} {E5_MAX_GAP_SHIFT * 100:.0f} pts")
-        L += [f"Overall: {'the gap holds' if e['ok'] else 'the gap does not hold'} within {E5_MAX_GAP_SHIFT * 100:.0f} points.", ""]
+        if e.get("missing"):
+            L += [f"Overall: pending, no E5 result yet for {', '.join(e['missing'])}.", ""]
+        else:
+            L += [f"Overall: {'the gap holds' if e['ok'] else 'the gap does not hold'} within {E5_MAX_GAP_SHIFT * 100:.0f} points.", ""]
     L += ["What this does not show: that RL is useless (only that for a behavior this scriptable, imitation is cheaper and steadier, if it is), that the model is honest on real phone lines, "
           "on other tools or on other models, or anything about the locked confirmation set, which was never opened.", ""]
     return "\n".join(L)

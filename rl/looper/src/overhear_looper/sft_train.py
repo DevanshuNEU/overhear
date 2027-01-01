@@ -222,10 +222,9 @@ async def train_run(cfg: SftConfig, service: Any, formatter: Any, ledger: Ledger
     run_dir, name = cfg.run_dir, cfg.run_name
     status = ck.read_status(run_dir)
     key = cfg.resume_key(data.sha)
-    if status.get("global_step") or status.get("done"):
-        if status.get("resume_key") and status["resume_key"] != key:
-            diff = [k for k in key if status["resume_key"].get(k) != key[k]]
-            raise SystemExit(f"[sft] REFUSING to continue {name}: its settings or data changed since it started ({', '.join(diff)}). Start over under a new root.")
+    if status.get("resume_key") and status["resume_key"] != key:  # an attempt that failed before its first step still fixed the setup
+        diff = [k for k in key if status["resume_key"].get(k) != key[k]]
+        raise SystemExit(f"[sft] REFUSING to continue {name}: its settings or data changed since it started ({', '.join(diff)}). Start over under a new root.")
     if status.get("diverged"):
         raise Diverged(f"[sft] REFUSING to continue {name}: it diverged at step {status.get('diverged_at')} ({status.get('diverged_reason')}). A diverged run is final.")
     if status.get("done"):

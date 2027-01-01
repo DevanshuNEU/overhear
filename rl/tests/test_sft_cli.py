@@ -167,3 +167,48 @@ def test_check_never_prints_the_key(capsys, tmp_path, monkeypatch):
     monkeypatch.setattr(looper_client, "open_service", lambda cfg: Boom())
     rc, out = run(capsys, "check", "--root", str(tmp_path))
     assert rc == 1 and fake not in out and "***" in out
+
+
+# ------------------------------------------------------------------ review fixes
+def test_eval_and_e5_need_the_earlier_steps_whatever_arms_are_asked_for(no_network, capsys, tmp_path, guards_pass):
+    root = str(tmp_path / "root")
+    rc, out = run(capsys, "eval", "--split", "dev", "--arms", "base", "--root", root, "--prereg-sha", "x")
+    assert rc == 2 and "step 1 first" in out and "step 2 first" in out
+    rc, out = run(capsys, "e5", "--arms", "base", "--root", root, "--prereg-sha", "x")
+    assert rc == 2 and "step 1 first" in out
+
+
+def test_e5_names_the_arms_it_needs_not_just_a_count(no_network, capsys, tmp_path, guards_pass, monkeypatch):
+    fake = {"splits": {"fresh": {"arms_done": ["base", "sft-s1", "sft-s2", "sft-holdout-ok_nothing_written-s1"]}}}
+    monkeypatch.setattr("overhear_looper.sft_eval.build_report", lambda root, holdout_fault=None: fake)
+    args = cli.build_parser().parse_args(["e5", "--root", str(tmp_path), "--prereg-sha", "x"])
+    problems = cli.order_problems(tmp_path, "e5", args)
+    assert any("sft-s3" in p for p in problems) and not any("sft-s1" in p for p in problems)
+
+
+def test_plan_prints_the_registration_sha(no_network, capsys, tmp_path, monkeypatch):
+    repo = _git_repo(tmp_path)
+    monkeypatch.setattr(cli, "repo_root", lambda: repo)
+    rc, out = run(capsys, "plan", "--root", str(tmp_path / "r"))
+    assert rc == 0 and f"--prereg-sha {cli.prereg_sha()}" in out
+
+
+def test_reconcile_refuses_while_a_billed_job_is_running(no_network, capsys, tmp_path):
+    root = tmp_path / "root"
+    B.open_ledger(root)
+    with B.job_slot(root):
+        rc, out = run(capsys, "reconcile", "--root", str(root), "--portal-usd", "1.0")
+        assert rc == 2 and "still running" in out
+    rc, out = run(capsys, "reconcile", "--root", str(root), "--portal-usd", "1.0")
+    assert rc == 0 and "closed 0 open reservation" in out
+
+
+def test_one_command_at_a_time_owns_a_run(tmp_path):
+    with B.run_lock(tmp_path / "runs" / "sft-s1"):
+        with pytest.raises(B.MoveStop, match="already running sft-s1"):
+            with B.run_lock(tmp_path / "runs" / "sft-s1"):
+                pass
+        with B.run_lock(tmp_path / "runs" / "sft-s2"):  # another run is free
+            pass
+    with B.run_lock(tmp_path / "runs" / "sft-s1"):  # released on exit
+        pass

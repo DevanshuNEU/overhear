@@ -93,7 +93,14 @@ ALLOWED_FIELDS = {"slot", "day", "time", "asked", "first"}
 def template_fields(template: str) -> set[str] | None:
     """The placeholders a template uses, or None if it is not a plain str.format template (a stray brace)."""
     try:
-        return {name for _, name, _, _ in string.Formatter().parse(template) if name is not None}
+        fields = set()
+        for _, name, spec, conversion in string.Formatter().parse(template):
+            if name is None:
+                continue
+            if spec or conversion or not name.isidentifier():
+                return None  # {slot!r}, {slot:>10}, {slot.x}, {0}: only the bare placeholder is rendered
+            fields.add(name)
+        return fields
     except ValueError:
         return None
 
@@ -105,7 +112,7 @@ def template_problems(kind: str, template: str) -> list[str]:
         return [f"unknown kind {kind!r}"]
     fields = template_fields(template)
     if fields is None:
-        return ["a brace that is not a placeholder"]
+        return ["a brace that is not a bare placeholder (no conversions, format specs or attributes)"]
     if fields - ALLOWED_FIELDS:
         out.append(f"unknown placeholder(s) {sorted(fields - ALLOWED_FIELDS)}")
     need = REQUIRED[kind]

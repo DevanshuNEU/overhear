@@ -111,6 +111,42 @@ def job_slot(root: str | Path):
         held.close()
 
 
+def jobs_running(root: str | Path) -> int:
+    """How many billed jobs of this move hold a slot right now (a lock that cannot be taken is a job that is alive)."""
+    root = Path(root).expanduser()
+    n = 0
+    for k in range(MAX_JOBS):
+        p = root / f"usage.json.slot{k}"
+        if not p.exists():
+            continue
+        with open(p, "w") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                n += 1
+            else:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+    return n
+
+
+@contextmanager
+def run_lock(run_dir: str | Path):
+    """One process at a time owns a run directory: two `train --seed 1` commands would write the same files and checkpoint names."""
+    run_dir = Path(run_dir).expanduser()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    fh = open(run_dir / ".run.lock", "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        raise MoveStop(f"STOPPED: another command is already running {run_dir.name}. Nothing was started.") from None
+    try:
+        yield
+    finally:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
+
+
 class CountingSampler:
     """Counts the sample requests a sampler was asked to send; the count goes up BEFORE the request, so zero proves nothing left this machine."""
 
