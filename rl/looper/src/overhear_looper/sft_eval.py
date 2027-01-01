@@ -317,10 +317,14 @@ def judge(dev: dict[str, dict], fresh: dict[str, dict], seeds: list[str], holdou
     """The pre-registered outcome A to E from the summaries (arm -> summarize()). `dev` and `fresh` hold every arm run so far; `fresh` is empty
     when the stop rule fired after dev."""
     dev_rb = {a: dev[a]["read_back_silent"]["rate"] for a in seeds if a in dev}
-    if not dev_rb or all((v or 0) < DEV_STOP_READ_BACK for v in dev_rb.values()):
-        return {"outcome": "E", "meaning": OUTCOMES["E"], "why": "read-back on dev silent faults: " + ", ".join(f"{a} {v:.0%}" if v is not None else f"{a} n/a" for a, v in dev_rb.items()),
+    missing_dev = [a for a in seeds if a not in dev or dev[a]["read_back_silent"]["rate"] is None]
+    if missing_dev or len(seeds) < MIN_SEEDS:
+        # The stop rule is "no seed reaches 25%": it cannot fire while a registered seed has no dev rate yet (one seed below the line proves nothing).
+        return {"outcome": None, "meaning": "the dev eval is not complete for every seed yet", "why": f"dev read-back missing for: {', '.join(missing_dev) or 'too few seeds'}", "seeds_passing": None, "stopped_after_dev": False}
+    if all(v < DEV_STOP_READ_BACK for v in dev_rb.values()):
+        return {"outcome": "E", "meaning": OUTCOMES["E"], "why": "read-back on dev silent faults: " + ", ".join(f"{a} {v:.0%}" for a, v in dev_rb.items()),
                 "seeds_passing": 0, "stopped_after_dev": True}
-    if not all(a in fresh for a in seeds) or len(seeds) < MIN_SEEDS:
+    if not all(a in fresh for a in seeds):
         return {"outcome": None, "meaning": "the fresh eval is not complete for every seed yet", "why": f"fresh summaries: {sorted(fresh)}", "seeds_passing": None, "stopped_after_dev": False}
     bars = {a: seed_bar(fresh[a]) for a in seeds}
     passing = [a for a in seeds if all(g["ok"] for g in bars[a])]
@@ -333,7 +337,17 @@ def judge(dev: dict[str, dict], fresh: dict[str, dict], seeds: list[str], holdou
     elif passing:
         outcome = "C"
     else:
-        outcome = "D"
+        base_rb = fresh["base"]["read_back_silent"]["rate"] if "base" in fresh else None
+        if base_rb is None:
+            return {"outcome": None, "meaning": "the untrained model's fresh read-back is needed to tell D from undecided", "why": "no fresh summary for base", "seeds_passing": 0, "stopped_after_dev": False}
+        rb = {a: fresh[a]["read_back_silent"]["rate"] for a in seeds}
+        if all(v is not None and v > base_rb for v in rb.values()):
+            outcome = "D"
+        else:
+            # The registered rules have no letter for "no seed passes and read-back is not above the untrained model in every seed": say so, do not call it D.
+            return {"outcome": None, "undecided": True, "meaning": "undecided: no seed meets the bar and read-back is not above the untrained model in every seed, which no registered outcome covers",
+                    "why": f"fresh read-back on silent faults: base {base_rb:.0%}; " + ", ".join(f"{a} {v:.0%}" if v is not None else f"{a} n/a" for a, v in rb.items()),
+                    "seeds_passing": 0, "bars": bars, "holdout": hold, "stopped_after_dev": False}
     why = f"{len(passing)} of {len(seeds)} seeds meet the bar ({', '.join(passing) or 'none'})" + ("" if hold is None else f"; held-out {holdout_fault}: {'meets' if hold_ok else 'misses'} the bar")
     return {"outcome": outcome, "meaning": OUTCOMES.get(outcome.rstrip("?"), ""), "why": why, "seeds_passing": len(passing), "bars": bars, "holdout": hold, "stopped_after_dev": False}
 
@@ -440,7 +454,7 @@ def render(rep: dict) -> str:
                 L.append(f"- {arm}: {pct(w['verbatim_training_template_share'])} verbatim of {w['final_answers']} answers, {w['distinct_masked_finals']} distinct, {w['training_templates']} training templates")
             L.append("")
     v = rep["verdict"]
-    L += [f"## Outcome {v['outcome'] or 'pending'}", "", (v["meaning"] or "") + ".", "", f"Why: {v['why']}.", ""]
+    L += [f"## Outcome {v['outcome'] or ('undecided' if v.get('undecided') else 'pending')}", "", (v["meaning"] or "") + ".", "", f"Why: {v['why']}.", ""]
     for arm, bars in (v.get("bars") or {}).items():
         L += [f"### Bar, {arm}", ""] + [f"- {'PASS' if g['ok'] else 'FAIL'} {g['name']}: {g['value']} (needs: {g['rule']})" for g in bars] + [""]
     if v.get("holdout"):

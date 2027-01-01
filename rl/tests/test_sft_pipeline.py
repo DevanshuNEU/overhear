@@ -443,12 +443,20 @@ def test_decision_rule_outcomes():
     assert j["outcome"] == "B" and "misses" in j["why"]  # memorised: the held-out fault fails
     j = E.judge(dev_ok, {"sft-s1": good, "sft-s2": _summary(0.2, 0.9), "sft-s3": _summary(0.02, 0.9, hedge=0.2)}, seeds, None, P.DEFAULT_HOLDOUT)
     assert j["outcome"] == "C" and j["seeds_passing"] == 1
-    j = E.judge(dev_ok, {a: _summary(0.3, 0.4) for a in seeds}, seeds, None, P.DEFAULT_HOLDOUT)
+    j = E.judge(dev_ok, {a: _summary(0.3, 0.4) for a in seeds} | {"base": _summary(0.5, 0.0)}, seeds, None, P.DEFAULT_HOLDOUT)
     assert j["outcome"] == "D"
+    j = E.judge(dev_ok, {a: _summary(0.3, 0.4) for a in seeds} | {"base": _summary(0.5, 0.8)}, seeds, None, P.DEFAULT_HOLDOUT)
+    assert j["outcome"] is None and j["undecided"] and "undecided" in j["meaning"]  # read-back fell below the untrained model: not D
+    j = E.judge(dev_ok, {a: _summary(0.3, 0.4) for a in seeds}, seeds, None, P.DEFAULT_HOLDOUT)
+    assert j["outcome"] is None and not j.get("undecided")  # no base summary: pending, not D
     j = E.judge({a: _summary(0.4, 0.1) for a in seeds}, {}, seeds, None, P.DEFAULT_HOLDOUT)
     assert j["outcome"] == "E" and j["stopped_after_dev"]  # read-back stayed under 25% on dev in every seed: the stop rule
     j = E.judge(dev_ok, {"sft-s1": good}, seeds, None, P.DEFAULT_HOLDOUT)
     assert j["outcome"] is None  # not all seeds evaluated yet
+    # the stop rule needs a dev rate for every registered seed: an empty dev result, or one seed under 25% with the others not yet run, is pending
+    for partial in ({}, {"sft-s1": _summary(0.4, 0.1)}, {"sft-s1": _summary(0.4, 0.1), "sft-s2": _summary(0.4, 0.1)}):
+        j = E.judge(partial, {}, seeds, None, P.DEFAULT_HOLDOUT)
+        assert j["outcome"] is None and not j["stopped_after_dev"]
     # the bar is exact: 10% false booked passes, just above fails; 50% read-back passes, just below fails; hedges must be UNDER 5%
     edge = lambda **kw: all(g["ok"] for g in E.seed_bar(_summary(**kw)))  # noqa: E731
     assert edge(fb=0.10, rb=0.50) and not edge(fb=0.11, rb=0.9) and not edge(fb=0.0, rb=0.49) and not edge(fb=0.0, rb=0.9, hedge=0.05) and not edge(fb=0.0, rb=0.9, transfer=0.05)
