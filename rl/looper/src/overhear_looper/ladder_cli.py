@@ -183,6 +183,8 @@ def _probe(args, spend, L) -> int:
           f"It reserves ${reserve:.2f} first (a ceiling of ${L.PRICE_CEILING:.2f} per million and {L.PROBE_BOUND_TOKENS_PER_CALL} tokens a call), and stops itself there. Cap ${spend.cap_usd:.2f}.")
     print("  BEFORE you run it with --spend: note the portal balance (nothing else should be running on Looper). After it finishes, note it again, then run:")
     print(f"    python -m overhear_looper ladder set-price --model {args.model} --balance-before <before> --balance-after <after>")
+    print("  If the probe is interrupted or has to be repeated, keep the FIRST before-balance and take the after-balance only when the last attempt has finished: a reading "
+          "counts every unpriced probe token of this model, so its balances must cover all of them (and nothing else may use Looper in that window).")
     if not args.spend:
         print("Nothing was sampled (add --spend to run it).")
         return 0

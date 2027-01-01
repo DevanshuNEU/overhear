@@ -247,8 +247,27 @@ def ledger_path(root: Path | str) -> Path:
     return Path(root).expanduser() / "spend.json"
 
 
+def paid_work_on_file(root: Path | str) -> str | None:
+    """Evidence that this ladder root has already billed Looper (steps recorded, or token totals of a sampled model), or None. A root with
+    nothing or with only reused records has none."""
+    base = Path(root).expanduser()
+    steps = base / "steps.jsonl"
+    if steps.exists() and steps.read_text().strip():
+        return str(steps)
+    for usage in sorted((base / "models").glob("*/usage.json")) if (base / "models").exists() else []:
+        return str(usage)
+    return None
+
+
 def open_spend(root: Path | str, cap: float = CAP_USD) -> SpendLedger:
-    return SpendLedger(ledger_path(root), cap_usd=cap)
+    """The dollar ledger of a root. A missing ledger next to evidence of paid work is refused, not started at zero: that would forget earlier
+    spend and could pass the cumulative cap. Restore spend.json from a backup, or start a new root."""
+    path = ledger_path(root)
+    evidence = None if path.exists() else paid_work_on_file(root)
+    if evidence:
+        raise LedgerError(f"STOPPED: there is no ledger at {path}, but {evidence} shows this root has already billed Looper. A new empty ledger would forget that "
+                          "spend and could pass the cap. Restore spend.json from a backup, or use a new --root.")
+    return SpendLedger(path, cap_usd=cap)
 
 
 def records_path_for(cfg: LooperConfig, split: str, arm: str) -> Path:
@@ -629,7 +648,9 @@ def probe_tokens(spend: SpendLedger, model: str, *, all_steps: bool = False) -> 
 def price_from_reading(cost_usd: float, tokens: int) -> float:
     """Dollars per million tokens from a portal reading. The portal shows cents, so the price is rounded up by one cent."""
     if tokens < 100_000:
-        raise LedgerError("STOPPED: the probe used fewer than 100,000 tokens, too few for a portal reading in cents to price. Run the probe again with more calls.")
+        raise LedgerError("STOPPED: the probe used fewer than 100,000 tokens, too few for a portal reading in cents to price. Run the probe again with more calls, "
+                          "and keep the balance you noted BEFORE the first attempt: take the new after-balance only when the last probe has finished, and pass that "
+                          "original before-balance to set-price (a reading counts every unpriced probe token, so its balance window must cover all of them).")
     if cost_usd <= 0:
         raise LedgerError("STOPPED: the portal balance did not change. Read it again later, or run the probe again with more calls.")
     return (cost_usd + PORTAL_ROUNDING) / tokens * 1_000_000

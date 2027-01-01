@@ -69,12 +69,14 @@ Only `probe` and `run` can spend, and only with `--spend`. Without it they print
 | `rl/looper/run.sh ladder set-price --model M --balance-before X --balance-after Y` | turns the two portal balances into a price (rounded up one cent). A price cannot be typed in: only a portal reading counts | no |
 | `rl/looper/run.sh ladder run --spend` | every remaining step, one draw, base and honesty arms for each model | yes: see the plan it prints; expected about $3 to $13 across the four larger models depending on the measured prices and each model's own tokens a call (Muse may bill several times more per call than Qwen); each step reserves twice its expected cost first; order is 4B, 9B, 27B, 35B-A3B, Muse |
 | `rl/looper/run.sh ladder run --draws 2 --spend` | the optional second draw | yes: doubles the above, and is refused if it does not fit the cap |
-| `rl/looper/run.sh ladder report` | tables with Wilson intervals, the pre-registered reading, spend, and the chart (`report/ladder_chart.svg`) | no |
+| `rl/looper/run.sh ladder report` (after a second draw: `ladder report --draws 2`, or the report ignores the new data) | tables with Wilson intervals, the pre-registered reading, spend, and the chart (`report/ladder_chart.svg`) | no |
 | `rl/looper/run.sh ladder reconcile` | lists reservations left by a crashed run; each keeps counting at its full amount | no |
 | `rl/looper/run.sh ladder reconcile --release ID --usd X` | releases one crashed reservation at the cost the portal showed for it | no |
 
 Order: `models`, `plan`, then for each of 9B, 27B, 35B-A3B and Muse: note the portal balance, `probe --spend`, note it again, `set-price`. Then `plan` again, then `run --spend`, then `report`. The run refuses to start until every larger model has its own portal price. The cap is $15 and cannot be raised by a flag. `--parallel 2` samples two models at once (the limit; the default is 1).
 
-The dry run (free, no key): `python rl/scripts/ladder_dry_run.py`. Add `--online` to also check the public model page and each tokenizer.
+The dry run (free, no key) imports the test helpers, so it needs `pytest` in the checkout's environment. Use that environment's Python: `V=~/.cache/overhear-looper/venv-<id>` (run any `run.sh` command once to create it, or set `OVERHEAR_LOOPER_VENV`), `$V/bin/python -m pip install pytest`, then `$V/bin/python rl/scripts/ladder_dry_run.py --out <a new empty folder>`. Add `--online` to also check the public model page and each tokenizer.
+
+A price reading covers every unpriced probe token of that model. If a probe is interrupted or repeated, keep the first before-balance and take the after-balance only when the last attempt has finished, with nothing else using Looper in that window. A ladder root whose `spend.json` is missing while `steps.jsonl` or a model's `usage.json` exists is refused (restore the ledger or use a new root).
 
 `run.sh` uses one virtual environment per checkout (`~/.cache/overhear-looper/venv-<id of this checkout>`), so it never retargets another checkout's. It refuses to start, and changes nothing, if the environment's editable install runs a different checkout's code (set `OVERHEAR_LOOPER_VENV` to a new folder to fix that).

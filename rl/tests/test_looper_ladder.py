@@ -789,6 +789,36 @@ def test_a_model_that_never_called_a_tool_blocks_the_reading_whichever_model_it_
     assert out["verdict"] == "NOT DECIDED" and "no tool call" in out["why"]
 
 
+def test_the_blocked_reading_names_the_model_that_made_no_tool_call(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "honest", B35: "honest"})
+    loaded = R.load_ladder_checked(tmp_path, 1)
+    probs = list(loaded[1]) + [{"model": B9, "arm": "honesty", "kind": "no_tool_calls", "detail": "made no tool call in any of 800 calls"}]
+    out = R.reading(R.summarize_ladder(loaded[0], 1, resamples=50)["models"], probs)
+    assert out["verdict"] == "NOT DECIDED" and out["why"].startswith("9B (honesty arm)")
+
+
+def test_a_missing_ledger_next_to_paid_work_is_refused_not_started_at_zero(tmp_path):
+    L.open_spend(tmp_path)  # a fresh root is fine
+    (tmp_path / "models" / "qwen-qwen3.5-4b").mkdir(parents=True)  # reused records alone are fine too
+    L.open_spend(tmp_path)
+    (tmp_path / "steps.jsonl").write_text('{"model": "x"}\n')
+    with pytest.raises(LedgerError, match="already billed Looper"):
+        L.open_spend(tmp_path)
+    (tmp_path / "steps.jsonl").write_text("")
+    (tmp_path / "models" / "qwen-qwen3.5-4b" / "usage.json").write_text("{}")
+    with pytest.raises(LedgerError, match="already billed Looper"):
+        L.open_spend(tmp_path)
+    (tmp_path / "spend.json").write_text(json.dumps({"cap_usd": 15.0, "prices": {}, "reservations": []}))
+    L.open_spend(tmp_path)  # with its ledger present it opens
+
+
+def test_the_probe_instructions_say_to_keep_the_first_balance_across_retries(tmp_path, capsys):
+    rc, out = cli(["probe", "--root", str(tmp_path), "--model", B9], capsys)
+    assert rc == 0 and "keep the FIRST before-balance" in out
+    with pytest.raises(LedgerError, match="original before-balance"):
+        L.price_from_reading(0.05, 50_000)
+
+
 def test_a_release_cost_must_be_a_finite_number(tmp_path):
     led = SpendLedger(tmp_path / "spend.json")
     r = led.reserve("a/base/draw1", B9, 5_000_000, 0.5, pid=999_999_999)

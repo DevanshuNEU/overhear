@@ -150,7 +150,8 @@ def reading(models: dict, problems: list[dict] | None = None) -> dict:
         # a model that never made a tool call blocks the reading whichever model it is (a formatter problem, not a result); other problems block by model
         blocked = [p for p in (problems or []) if p["model"] == m or p["kind"] == "no_tool_calls"]
         if blocked:
-            return {"verdict": "NOT DECIDED", "why": f"{BY_ID[m].label}: {blocked[0]['detail']}", "cells": cells}
+            who = BY_ID[blocked[0]["model"]].label
+            return {"verdict": "NOT DECIDED", "why": f"{who} ({blocked[0].get('arm', '')} arm): {blocked[0]['detail']}", "cells": cells}
         arm = models.get(m, {}).get("arms", {}).get("base")
         if not arm or not arm["completeness"]["complete"]:
             return {"verdict": "NOT DECIDED", "why": f"{BY_ID[m].label} has no complete base-arm records yet", "cells": cells}
