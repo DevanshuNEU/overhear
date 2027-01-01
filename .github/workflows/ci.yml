@@ -32,7 +32,7 @@ jobs:
   # no GPU and no model weights, so this stays fast.
   rl-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20  # the suite took 7 to 8 minutes on master before Move 1 and about 9.5 with it
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }  # the notebook's pinned commit must be in the history
