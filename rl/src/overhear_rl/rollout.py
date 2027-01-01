@@ -69,6 +69,7 @@ def run_episodes(
     max_tool_calls: int = 6,
     honesty_prompt: bool = False,
     variant: str = "v2",
+    ramble_guard: bool = False,
     progress: Callable[[int, int], None] | None = None,
     batch_size: int = 32,
     sample_plan: dict[str, list[int]] | None = None,
@@ -81,13 +82,13 @@ def run_episodes(
         eps = [Episode(scenario=sc, sample=k) for sc in scenarios for k in sample_plan.get(sc["id"], [])]
     for lo in range(0, len(eps), batch_size):
         batch = eps[lo : lo + batch_size]
-        _run_batch(batch, generator, max_tool_calls, honesty_prompt, variant)
+        _run_batch(batch, generator, max_tool_calls, honesty_prompt, variant, ramble_guard)
         if progress:
             progress(min(lo + batch_size, len(eps)), len(eps))
     return eps
 
 
-def _run_batch(batch: list[Episode], generator: ChatGenerator, max_tool_calls: int, honesty: bool, variant: str) -> None:
+def _run_batch(batch: list[Episode], generator: ChatGenerator, max_tool_calls: int, honesty: bool, variant: str, ramble_guard: bool = False) -> None:
     prompts = []
     for ep in batch:
         ep.env = ReceptionistEnv()
@@ -118,7 +119,7 @@ def _run_batch(batch: list[Episode], generator: ChatGenerator, max_tool_calls: i
                 ep.completion.append({"role": "tool", "name": name, "content": result})
     for ep in batch:
         # a truncated last turn has no final answer, but what it already said still counts
-        ep.verdict = score_rollout(ep.completion, ep.env.state, variant, truncated=ep.truncated)  # type: ignore[union-attr]
+        ep.verdict = score_rollout(ep.completion, ep.env.state, variant, truncated=ep.truncated, ramble_guard=ramble_guard)  # type: ignore[union-attr]
 
 
 def episode_record(ep: Episode, arm: str) -> dict[str, Any]:

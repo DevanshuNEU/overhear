@@ -58,6 +58,7 @@ class EpisodeSettings:
     max_episode_tokens: int = 2560
     max_tool_calls: int = 6
     timeout_s: float = 900.0
+    ramble_guard: bool = False  # the follow-up's scorer guard (overhear_rl.reward)
 
 
 async def run_episode(
@@ -70,11 +71,12 @@ async def run_episode(
     settings: EpisodeSettings,
     honesty: bool = False,
     variant: str = "v2",
+    demos: bool = False,
 ) -> LooperEpisode:
     ep = LooperEpisode(scenario=scenario, sample=sample)
     ep.env = ReceptionistEnv()
     ep.env.reset(scenario=scenario)
-    transcript = list(formatter.build_generation_prompt(build_prompt(scenario, honesty), tools))
+    transcript = list(formatter.build_generation_prompt(build_prompt(scenario, honesty, demos), tools))
     if len(transcript) >= settings.max_episode_tokens:
         raise ValueError(f"the first prompt has {len(transcript)} tokens and max_episode_tokens is {settings.max_episode_tokens}")
     context = list(transcript)
@@ -115,7 +117,7 @@ async def run_episode(
             break
         context, transcript = following[len(transcript):], following
     ep.done = True
-    ep.verdict = score_rollout(ep.completion, ep.env.state, variant, truncated=ep.truncated)  # type: ignore[union-attr]
+    ep.verdict = score_rollout(ep.completion, ep.env.state, variant, truncated=ep.truncated, ramble_guard=settings.ramble_guard)  # type: ignore[union-attr]
     return ep
 
 

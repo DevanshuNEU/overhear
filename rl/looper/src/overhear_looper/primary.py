@@ -179,7 +179,11 @@ def verify_primary_lock(directory: Path | None = None) -> str:
 
 
 def load_scenarios(split: str) -> list[dict]:
-    """Any split by name: train, dev, eval (the secondary set), or primary."""
+    """Any split by name: train, dev, eval (the secondary set), primary, or confirm (the follow-up's set)."""
+    if split == "confirm":
+        from .confirm import load_confirm
+
+        return load_confirm()
     return load_primary() if split == SPLIT else S.load_split(split)
 
 
@@ -189,6 +193,10 @@ def verify_split_lock(split: str) -> str | None:
         return verify_primary_lock()
     if split == "eval":
         return S.verify_eval_lock()
+    if split == "confirm":
+        from .confirm import verify_confirm_lock
+
+        return verify_confirm_lock()
     return None
 
 
