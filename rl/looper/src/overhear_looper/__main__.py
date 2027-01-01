@@ -5,6 +5,7 @@
     python -m overhear_looper demo-test check|plan|report|run    the demo-prompt test (rl/followup/DEMO_PROMPT_TEST.md); only `run` spends
     python -m overhear_looper reconcile --portal-usd N   after reading the Looper portal: close open reservations, raise the ledger to the portal (free)
     python -m overhear_looper <job> --config FILE     what the stage runner starts itself: check, train, eval, smoke-generate
+    python -m overhear_looper ladder CMD              the size ladder (Move 3): models, plan, reuse, probe, set-price, run, report, reconcile
 """
 
 from __future__ import annotations
@@ -159,6 +160,11 @@ def reconcile(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "ladder":  # Move 3, the size ladder: its own commands, its own ledger (see ladder_cli.py)
+        from .ladder_cli import main as ladder_main
+
+        return ladder_main(argv[1:])
     args = build_parser().parse_args(argv)
     if args.cmd == "analyze":  # offline: no key, no Looper SDK
         if args.followup:
