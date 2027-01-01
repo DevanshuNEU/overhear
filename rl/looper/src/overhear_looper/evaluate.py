@@ -60,7 +60,12 @@ async def verify_checkpoint_id(service: Any, name: str, checkpoint_id: str) -> N
                          "this run saved. It was saved over or deleted; nothing was sampled.")
 
 
-def provenance(cfg: LooperConfig, arm: str) -> dict:
+def stored_name(arm: str, demos: bool) -> str:
+    """The name records are stored under. The demonstrations prompt (the demo-prompt test) never shares a folder with a no-demos arm."""
+    return f"{arm}-demos" if demos else arm
+
+
+def provenance(cfg: LooperConfig, arm: str, demos: bool = False) -> dict:
     """What generated the records. If any of it changes, old records are not comparable and are set aside."""
     name, checkpoint_id = sampler_name(cfg, arm)
     out = {
@@ -72,14 +77,22 @@ def provenance(cfg: LooperConfig, arm: str) -> dict:
     if cfg.ramble_guard:  # only the follow-up carries these keys, so the first experiment's stored records keep matching their provenance
         out["ramble_guard"] = True
         out["code_digest"] = cfg.code_digest
+    if demos:  # only the demo-prompt test carries this key, so every stored no-demos record keeps matching its provenance
+        out["demos_prompt"] = True
     return out
 
 
 async def eval_arm(
     cfg: LooperConfig, service: Any, formatter: Any, ledger: Ledger, arm: str, split: str, *,
     limit: int | None = None, samplers: dict | None = None, log: Callable[[str], None] = lambda s: print(s, flush=True),
+    demos: bool = False,
 ) -> list[dict]:
-    """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing."""
+    """Run one arm on a split, appending records chunk by chunk. A rerun generates only the pairs still missing.
+
+    `demos` (the demo-prompt test, dev split only) puts the training prompt's booking rule and two demonstration calls in front of the
+    real call. Records go under `<arm>-demos`, so the arm's no-demos records are never touched."""
+    if demos and split != "dev":
+        raise SystemExit(f"STOPPED: the demonstrations prompt is sampled on the dev set only, not {split!r}. Nothing was sampled.")
     if split == "confirm":  # the locked set: this function itself refuses unless the request is registered AND the five runs match the frozen manifest
         gates.require(gates.confirm_problems(cfg, [arm], limit=limit or 0), "the confirmation set is not opened")
     if split == "confirm" or cfg.followup_mode:
@@ -94,11 +107,12 @@ async def eval_arm(
         # choose a checkpoint, a learning rate or an arm. (A stride over the outcome-ordered list kept only some cases.)
         scenarios = stratified_subset(scenarios, limit, seed=cfg.seed)
     selected = {s["id"] for s in scenarios}
-    path = records_path(rcfg, split, arm)
+    label = stored_name(arm, demos)
+    path = records_path(rcfg, split, label)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    prov = provenance(cfg, arm)
-    prov_file = provenance_path(rcfg, split, arm)
+    prov = provenance(cfg, arm, demos)
+    prov_file = provenance_path(rcfg, split, label)
     def _same(a: dict, b: dict) -> bool:  # the code DIGEST (rl/src and rl/looper) is what matters; a docs-only commit does not make records stale
         return {k: v for k, v in a.items() if k != "code_commit"} == {k: v for k, v in b.items() if k != "code_commit"}
 
@@ -156,13 +170,13 @@ async def eval_arm(
                 counted = CountingSampler(sampler)
                 try:
                     eps = await run_many(jobs, in_flight=cfg.episodes_in_flight, sampler=counted, formatter=formatter, tools=TOOLS,
-                                         settings=settings, honesty=(arm == "honesty"), variant="v2")
+                                         settings=settings, honesty=(arm == "honesty"), variant="v2", demos=demos)
                 except BaseException:
                     release_if_unsent(ledger, rid, f"eval/{split}/{arm}", counted)
                     raise
                 used = Tokens()
                 for ep in eps:
-                    fh.write(json.dumps(episode_record(ep, arm), ensure_ascii=False, default=str) + "\n")
+                    fh.write(json.dumps(episode_record(ep, label), ensure_ascii=False, default=str) + "\n")
                     used.add(ep.usage)
                 fh.flush()
                 settle(ledger, rid, f"eval/{split}/{arm}", used)

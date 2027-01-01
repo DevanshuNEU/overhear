@@ -69,7 +69,7 @@ class LooperConfig:
     lr_final_ratio: float = 0.1
     keep_truncated: bool = False  # a call cut off by the token limit stays in its group and trains (the first experiment dropped it)
     ramble_guard: bool = False  # the scorer guard in overhear_rl.reward: a transfer behind rambling text is "unclear"
-    train_demos: bool = False  # TRAINING prompts only: the one-line booking rule and two demonstration calls (overhear_rl.env.demo_messages). Dev, confirm and the controls never get them
+    train_demos: bool = False  # TRAINING prompts only: the one-line booking rule and two demonstration calls (overhear_rl.env.demo_messages). The confirmation set and the controls never get them; the demo-prompt test (rl/followup/DEMO_PROMPT_TEST.md) is the one place dev gets them
     legacy_root: str = ""  # the first experiment's root: a finished adapter there can be sampled here (context arms only)
     budget_usd: float = 0.0  # 0 = no guard (the first experiment only). Otherwise stop before the ledger, at price_per_m_tokens, would pass this
     followup_mode: bool = False  # the follow-up experiment: the budget guard cannot be off, the confirmation set opens only here, seeds 4 to 8
