@@ -1,7 +1,7 @@
 # How to run the study
 
 Everything lives under `~/overhear-reader` (outside the repo: it holds call transcripts). Run every command through
-`rl/reader/run.sh`. It builds an environment of its own in `~/overhear-reader/venv`, installs THIS checkout's `rl/`, `rl/looper`
+`rl/reader/run.sh`. It builds an environment of its own in `~/overhear-reader/venv-<id>` (one per checkout), installs THIS checkout's `rl/`, `rl/looper`
 and `rl/reader` into it, and refuses to start unless `overhear_reader`, `overhear_rl` and `overhear_looper` all import from this
 tree. It never touches `~/.cache/overhear-looper/venv`, which other workers use and which may point at another checkout. The spend
 commands run the same check themselves, so a bare `python -m overhear_reader` from the wrong environment also stops.

@@ -214,9 +214,12 @@ def test_the_planning_commands_never_call_the_set_loader():
 # ---------------------------------------------------------------- tree guard and run.sh
 
 
-def test_guard_refuses_the_shared_environment():
+def test_guard_refuses_the_old_shared_environment_but_not_a_per_checkout_one(tmp_path):
     with pytest.raises(guard.WrongTree, match="shared Looper environment"):
         guard.check_tree(prefix="/Users/x/.cache/overhear-looper/venv")
+    same = {k: tmp_path / "rl" / v for k, v in (("overhear_reader", "reader/src/x.py"), ("overhear_rl", "src/y.py"), ("overhear_looper", "looper/src/z.py"))}
+    (tmp_path / "rl" / "reader").mkdir(parents=True)
+    assert guard.check_tree(prefix="/Users/x/.cache/overhear-looper/venv-0a1b2c3d4e", locs=same) == tmp_path
 
 
 def test_guard_refuses_modules_from_two_checkouts(tmp_path):
