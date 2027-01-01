@@ -266,7 +266,8 @@ def open_spend(root: Path | str, cap: float = CAP_USD) -> SpendLedger:
     evidence = None if path.exists() else paid_work_on_file(root)
     if evidence:
         raise LedgerError(f"STOPPED: there is no ledger at {path}, but {evidence} shows this root has already billed Looper. A new empty ledger would forget that "
-                          "spend and could pass the cap. Restore spend.json from a backup, or use a new --root.")
+                          "spend and could pass the cap. Restore spend.json from a backup. If there is none, stop and ask Devanshu: nothing paid runs until the earlier spend "
+                          "(the portal shows it) is accounted for. A new --root does not carry earlier spend forward: it starts the $15 cap again, so it is not a way around this.")
     return SpendLedger(path, cap_usd=cap)
 
 
