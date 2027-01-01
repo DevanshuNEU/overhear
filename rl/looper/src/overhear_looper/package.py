@@ -14,7 +14,7 @@ from overhear_rl import checkpointing as ck
 from overhear_rl.package import package_results as colab_package_results
 
 from .config import LooperConfig
-from .usage import ledger_for
+from .usage import ledger_for_cfg
 
 LOOPER_PACKAGES = ["goaly-looper", "goaly-looper-cookbook", "transformers", "huggingface-hub", "overhear-rl", "overhear-rl-looper"]
 
@@ -33,7 +33,7 @@ def looper_info(cfg: LooperConfig, tokenizer_sha: str | None = None) -> dict:
             status = ck.read_status(run)
             runs[run.name] = {"done": status.get("done"), "global_step": status.get("global_step"), "attempts": status.get("attempts"),
                               "weights_checkpoint": status.get("weights_checkpoint"), "resumed_from": status.get("resumed_from")}
-    ledger = ledger_for(cfg.root_dir)
+    ledger = ledger_for_cfg(cfg)
     return {
         "backend": "looper", "project": cfg.project, "model_id": cfg.model_id, "lora_rank": cfg.lora_rank,
         "tokenizer_repo_revision": tokenizer_sha, "python": sys.version, "platform": platform.platform(),
@@ -49,9 +49,9 @@ def looper_info(cfg: LooperConfig, tokenizer_sha: str | None = None) -> dict:
 PRIMARY_KEPT_BACK = ("blind_audit_key.csv", "blind_audit_key.new.csv")
 
 
-def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path) -> list[str]:
-    """Add <root>/eval/primary to the zip under <prefix>/eval/primary. Returns the names added."""
-    base = root / "eval" / "primary"
+def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path, split: str = "primary") -> list[str]:
+    """Add <root>/eval/<split> (primary, or the follow-up's confirm) to the zip under <prefix>/eval/<split>. Returns the names added."""
+    base = root / "eval" / split
     if not base.is_dir():
         return []
     have = set(zf.namelist())
@@ -64,7 +64,7 @@ def add_primary_records(zf: zipfile.ZipFile, prefix: str, root: Path) -> list[st
         else:
             continue
         for src, rel in files:
-            name = f"{prefix}/eval/primary/{rel}"
+            name = f"{prefix}/eval/{split}/{rel}"
             if name not in have:
                 zf.write(src, name)
                 added.append(name)
@@ -76,8 +76,9 @@ def package_results(cfg: LooperConfig, tokenizer_sha: str | None = None) -> Path
     with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as zf:
         prefix = zf.namelist()[0].split("/")[0]
         add_primary_records(zf, prefix, cfg.root_dir)
+        add_primary_records(zf, prefix, cfg.root_dir, "confirm")
         zf.writestr(f"{prefix}/looper.json", json.dumps(looper_info(cfg, tokenizer_sha), indent=2))
-        usage = cfg.root_dir / "usage.json"
+        usage = Path(cfg.ledger_path).expanduser() if cfg.ledger_path else cfg.root_dir / "usage.json"
         if usage.exists():
             zf.write(usage, f"{prefix}/usage.json")
     return zip_path

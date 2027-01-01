@@ -7,20 +7,23 @@ Looper bills tokens. This ledger turns tokens into dollars with a price per mill
 * While the step runs, every finished chunk of calls adds its real tokens. The moment the real cost passes the
   reservation, the meter raises `CapReached` and the step stops (records already written stay; a rerun resumes).
 * Settling replaces the reservation with what was really used. Nothing else ever lowers the total: a crashed run's
-  reservation keeps counting at full size until `reconcile` settles it at the tokens that were recorded.
+  reservation keeps counting at full size (or at its recorded use, if that is higher) until the owner reads what the portal
+  charged for it and releases it with `reconcile --release ID --usd X`. `reconcile` alone only marks a dead job's open
+  reservations as crashed; it never lowers anything.
 * The file is locked while it is read and written, so two jobs (the plan allows two at once) cannot both spend the
   last dollars. A damaged file stops everything: it is never read as "nothing spent".
 
 Prices are per million tokens, counting prompt (cached included), generated and trained tokens, the same way the first
 experiment's ledger counted them. The planning price is $0.16 for the 4B model. A larger model's price is unmeasured
-until the probe: until then it is assumed to be 4 times the planning price, and after the probe it is the measured
-price rounded up. Nothing in this module talks to the network or reads the Looper key.
+until the probe: until then it is shown at 4 times the planning price for display only, and after the probe it is the portal-measured
+price rounded up. A price cannot be typed in. Nothing in this module talks to the network or reads the Looper key.
 """
 
 from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import time
 import uuid
@@ -226,8 +229,8 @@ class SpendLedger:
 
     def release(self, reservation_id: str, usd: float) -> None:
         """Settle a crashed reservation at the cost the portal showed for it."""
-        if usd < 0:
-            raise LedgerError("a released cost cannot be negative")
+        if not isinstance(usd, (int, float)) or not math.isfinite(usd) or usd < 0:
+            raise LedgerError("a released cost must be a finite number of dollars, zero or more")
         with self._locked() as data:
             res = self._find(data, reservation_id)
             if res["status"] != "crashed":
@@ -262,6 +265,9 @@ class MeteredLedger:
 
     def __init__(self, usage_ledger, spend: SpendLedger, reservation: Reservation):
         self.usage, self.spend, self.reservation = usage_ledger, spend, reservation
+
+    def __getattr__(self, name):  # the runner's budget helpers read the usage ledger's totals and open reservations (unguarded here: budget_usd is 0)
+        return getattr(self.usage, name)
 
     def add(self, label: str, tokens) -> None:
         self.usage.add(label, tokens)

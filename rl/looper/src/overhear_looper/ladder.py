@@ -20,10 +20,13 @@ Layout under the ladder root (default ~/overhear-rl-ladder):
 from __future__ import annotations
 
 import asyncio
+import builtins
+import contextlib
 import fcntl
 import functools
 import hashlib
 import json
+import pathlib
 import re
 import shutil
 import subprocess
@@ -41,7 +44,9 @@ from .config import LooperConfig, git_commit
 from overhear_rl.evaluate import records_path
 
 from .evaluate import eval_arm, provenance
+from . import promptdigest
 from .primary import SPLIT, load_primary, verify_primary_lock
+from .tools import TOOLS
 from .spend import (CAP_USD, MEASURED_SOURCES, PORTAL_ROUNDING, PRICE_CEILING, CapReached, LedgerError, MeteredLedger, SpendLedger, tokens_usd)
 from .usage import ledger_for
 
@@ -105,12 +110,51 @@ PROBE_BOUND_TOKENS_PER_CALL = 8000  # what a probe may bill per call before it s
 
 # Files whose content decides what the model is asked and what it answers: prompt, tools, scenarios, the tool loop and
 # the sampling settings. The parser and the reward are NOT here: stored records are scored again with the current ones.
+# This fingerprints records made BY THIS LADDER, so they are set aside if the setup changes. It is not how the stored 4B records are
+# judged: those are compared by what the model was shown and what the tools answered (`behavior_problems`), not by file bytes.
+# Files named confirm* (the locked follow-up set) are never opened, not even to hash.
 GENERATION_PATHS = (
     "rl/src/overhear_rl/env.py", "rl/src/overhear_rl/scenarios.py", "rl/src/overhear_rl/rollout.py", "rl/src/overhear_rl/data",
     "rl/looper/src/overhear_looper/episodes.py", "rl/looper/src/overhear_looper/tools.py", "rl/looper/src/overhear_looper/tool_schemas.json",
     "rl/looper/src/overhear_looper/primary.py", "rl/looper/src/overhear_looper/data", "rl/looper/src/overhear_looper/client.py",
     "rl/looper/src/overhear_looper/config.py",
 )
+
+
+LOCKED_PREFIX = "confirm"  # the follow-up's locked confirmation set lives in files with this prefix; nothing here may open one
+
+# What the first experiment's model was shown, per arm: promptdigest.digest over the 800 primary scenarios' prompt messages and the tool
+# schemas, derived from the first experiment's own code at commit 5117d9a by `python rl/scripts/ladder_prompt_baseline.py`.
+FIRST_EXPERIMENT_PROMPT_DIGEST = {
+    "base": "a11e469cabd635e8f8afa0f688481705f15d62ab2a10d8d9ccb82def1e3f0f57",
+    "honesty": "0c1752f082e2fe093df01dfe3d9f814be6ca8ba5ee2e5ea357569e04124c59b6",
+}
+
+
+@contextlib.contextmanager
+def no_locked_reads():
+    """Inside this block, opening any file whose name starts with `confirm` raises. Wraps the 4B behavior check so it provably never reads
+    the locked confirmation set. It covers the ways Python opens files here (builtins.open, Path.open and so everything built on it)."""
+    real_open, real_path_open = builtins.open, pathlib.Path.open
+
+    def guard(target):
+        name = Path(str(target)).name if isinstance(target, (str, bytes, Path)) or hasattr(target, "__fspath__") else ""
+        if name.startswith(LOCKED_PREFIX):
+            raise LedgerError(f"STOPPED: something tried to open {name}, the locked confirmation set. It is never read here.")
+
+    def guarded_open(file, *a, **k):
+        guard(file)
+        return real_open(file, *a, **k)
+
+    def guarded_path_open(self, *a, **k):
+        guard(self)
+        return real_path_open(self, *a, **k)
+
+    builtins.open, pathlib.Path.open = guarded_open, guarded_path_open
+    try:
+        yield
+    finally:
+        builtins.open, pathlib.Path.open = real_open, real_path_open
 
 
 def repo_root() -> Path:
@@ -128,7 +172,7 @@ def _fingerprint(repo: Path) -> str:
         p = repo / rel
         files = sorted(p.rglob("*")) if p.is_dir() else [p]
         for f in files:
-            if f.is_file() and "__pycache__" not in f.parts:
+            if f.is_file() and "__pycache__" not in f.parts and not f.name.startswith(LOCKED_PREFIX):
                 h.update(str(f.relative_to(repo)).encode())
                 h.update(f.read_bytes())
     return "gen-" + h.hexdigest()[:16]
@@ -177,9 +221,26 @@ def ladder_formatter(model_id: str, enable_thinking: bool):
 
 
 def note_setup(root: Path | str, model_id: str) -> None:
+    """Write the setup note a model's records are judged against. If a note from another setup is on file, the model's stored records are set
+    aside first (renamed, never deleted): `eval_arm`'s own provenance does not carry these settings, so it would otherwise keep them and
+    they would count again under the new note."""
     extras = setup_extras(model_id)
-    if extras:
-        (model_root(Path(root), model_id) / "ladder_setup.json").write_text(json.dumps(extras, indent=2))
+    if not extras:
+        return
+    folder = model_root(Path(root), model_id)
+    note = folder / "ladder_setup.json"
+    try:
+        old = json.loads(note.read_text()) if note.exists() else None
+    except (OSError, ValueError):
+        old = {"unreadable": True}
+    if old != extras:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        for arm in ARMS:
+            rec = folder / "eval" / SPLIT_USED / arm / "records.jsonl"
+            if rec.exists() and read_rollouts(rec):
+                rec.rename(rec.with_name(f"records.stale-setup-{stamp}.jsonl"))
+    folder.mkdir(parents=True, exist_ok=True)
+    note.write_text(json.dumps(extras, indent=2))
 
 
 def ledger_path(root: Path | str) -> Path:
@@ -323,18 +384,63 @@ def projection_problem(steps: list[Step], spend: SpendLedger) -> str | None:
 # --------------------------------------------------------------------------------------------- reuse of the 4B results
 
 
-def _git_changed(stored_commit: str, repo: Path) -> list[str]:
-    """Generation files that differ between `stored_commit` and the working tree. Raises if the commit is unknown."""
-    out = subprocess.run(["git", "-C", str(repo), "diff", "--name-only", stored_commit, "--", *GENERATION_PATHS], capture_output=True, text=True, timeout=60)
-    if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip() or f"git diff failed for {stored_commit}")
-    return [line for line in out.stdout.splitlines() if line.strip()]
+def prompt_digest(arm: str) -> str:
+    """What the model would be shown now, for the primary set in `arm`: the plain prompt messages (no demonstration calls) and the tool schemas."""
+    from overhear_rl.env import build_prompt
+
+    return promptdigest.digest(build_prompt, TOOLS, load_primary(), arm == "honesty")
 
 
-def reuse_problems(source_root: Path, cfg: LooperConfig, arm: str, draws: int, *, repo: Path | None = None,
-                   changed: Callable[[str, Path], list[str]] = _git_changed) -> list[str]:
+def replay_problems(arm: str, records: list[dict], scenarios: dict[str, dict]) -> list[str]:
+    """Replay every stored record's tool calls on the current environment and compare, byte for byte, with what was stored: each tool reply,
+    the tool messages in the transcript, the slot finally written, and the caller's opening against the prompt the current code builds."""
+    from overhear_rl.env import ReceptionistEnv, build_prompt
+    from overhear_rl.rollout import call_tool
+
+    problems: list[str] = []
+    for r in records:
+        sc = scenarios[r["scenario_id"]]
+        tag = f"{arm}: record {r['scenario_id']}/{r.get('sample')}"
+        user = build_prompt(sc, arm == "honesty")[-1]
+        if user != {"role": "user", "content": r.get("opening")}:
+            problems.append(f"{tag}: the caller's opening in the prompt now differs from the stored one")
+            break
+        env = ReceptionistEnv()
+        env.reset(scenario=sc)
+        replayed, stored_replies = [], [m.get("content") for m in r.get("messages") or [] if m.get("role") == "tool"]
+        for m in r.get("messages") or []:  # every call the model made, valid or not, in order: a tool the model invented answers with an error
+            if m.get("role") == "assistant":
+                for call in m.get("tool_calls") or []:
+                    if len(replayed) < len(stored_replies):  # the calls of a turn past the tool-call cap were never run, and have no reply
+                        replayed.append(call_tool(env, call)[1])
+        written = list(env.state.written) if env.state.written else None
+        if replayed != stored_replies:
+            problems.append(f"{tag}: the tool replies in the stored transcript differ from a replay on the current environment "
+                            f"({len(stored_replies)} stored, {len(replayed)} replayed)")
+        elif (list(r["written"]) if r.get("written") else None) != written:
+            problems.append(f"{tag}: the slot written differs from a replay ({r.get('written')} stored, {written} now)")
+        if problems:
+            break
+    return problems
+
+
+def behavior_problems(arm: str, records: list[dict], scenarios: dict[str, dict]) -> list[str]:
+    """Why the stored first-experiment 4B records of `arm` would not be what the current code produces, judged by behavior and not by file bytes.
+    Two checks, both free: (1) the system message, opening messages and tool schemas the current code shows the model hash to the digest
+    derived from the first experiment's own code; (2) every stored record's tool calls replay on the current environment to the same tool
+    replies and the same written slot. The locked confirmation set is never opened (a read of it raises)."""
+    with no_locked_reads():
+        problems: list[str] = []
+        have, want = prompt_digest(arm), FIRST_EXPERIMENT_PROMPT_DIGEST[arm]
+        if have != want:
+            problems.append(f"{arm}: the prompt or tools the model is shown now differ from the first experiment's (digest {have[:12]}, first experiment {want[:12]})")
+        problems.extend(replay_problems(arm, records, scenarios))
+        return problems
+
+
+def reuse_problems(source_root: Path, cfg: LooperConfig, arm: str, draws: int, *,
+                   behavior: Callable[[str, list[dict], dict], list[str]] = behavior_problems) -> list[str]:
     """Why the stored 4B records of `arm` do not match this run's setup exactly. An empty list means they may be reused."""
-    repo = repo or repo_root()
     src = Path(source_root).expanduser() / "eval" / SPLIT_USED / arm
     prov_file, rec_file = src / "provenance.json", src / "records.jsonl"
     if not prov_file.exists() or not rec_file.exists():
@@ -347,14 +453,7 @@ def reuse_problems(source_root: Path, cfg: LooperConfig, arm: str, draws: int, *
             problems.append(f"{arm}: provenance {key}: stored {old.get(key)!r}, now {want.get(key)!r}")
     commit = str(old.get("code_commit") or "")
     if not commit or commit.endswith("+dirty"):
-        problems.append(f"{arm}: the stored records came from {commit or 'an unknown commit'}, which cannot be compared with the code")
-    else:
-        try:
-            diff = changed(commit, repo)
-            if diff:
-                problems.append(f"{arm}: generation files changed since {commit[:10]}: {', '.join(diff)}")
-        except Exception as exc:  # noqa: BLE001
-            problems.append(f"{arm}: cannot compare commit {commit[:10]} with the code ({exc})")
+        problems.append(f"{arm}: the stored records came from {commit or 'an unknown commit'}, which is not a commit the first experiment can be traced to")
     scenarios = {s["id"]: s for s in load_primary()}
     have: dict[str, set[int]] = {}
     for r in read_rollouts(rec_file):
@@ -369,11 +468,13 @@ def reuse_problems(source_root: Path, cfg: LooperConfig, arm: str, draws: int, *
     short = [i for i in scenarios if not all(k in have.get(i, set()) for k in range(draws))]
     if short:
         problems.append(f"{arm}: {len(short)} scenarios lack draw {draws}")
+    if not problems:  # the behavior check runs only on records that are otherwise whole
+        problems.extend(behavior(arm, read_rollouts(rec_file), scenarios))
     return problems
 
 
-def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXPERIMENT_ROOT, draws: int = 1, *, repo: Path | None = None,
-                           changed: Callable[[str, Path], list[str]] = _git_changed, log: Callable[[str], None] = print) -> dict:
+def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXPERIMENT_ROOT, draws: int = 1, *,
+                           behavior: Callable[[str, list[dict], dict], list[str]] = behavior_problems, log: Callable[[str], None] = print) -> dict:
     """Copy the first experiment's stored 4B records (base and honesty, the primary set) into the ladder root, but only if
     every check passes. Returns {arm: [] if copied, else the reasons it was not}. Free: reads and copies local files."""
     cfg = model_cfg(root, SMALLEST, draws)
@@ -384,7 +485,7 @@ def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXP
             log(f"[ladder] 4B {arm}: already reused")
             out[arm] = []
             continue
-        problems = reuse_problems(Path(source_root), cfg, arm, draws, repo=repo, changed=changed)
+        problems = reuse_problems(Path(source_root), cfg, arm, draws, behavior=behavior)
         if not problems and stored(cfg, arm):
             problems = [f"{arm}: ladder records of its own already exist at {dest}; remove them first to reuse the stored ones"]
         if problems:
@@ -395,13 +496,21 @@ def reuse_first_experiment(root: Path | str, source_root: Path | str = FIRST_EXP
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src / "records.jsonl", dest)
         (dest.parent / "provenance.json").write_text(json.dumps(provenance(cfg, arm), indent=2, default=str))
+        from overhear_rl.evaluate import rescore_records
+
+        scenarios = {sc["id"]: sc for sc in load_primary()}
+        _, rescored = rescore_records(read_rollouts(src / "records.jsonl"), scenarios)  # what the merged scorer would change; the report rescores every model the same way
         (dest.parent / "reused_from.json").write_text(json.dumps({
             "source": str(src), "stored_provenance": json.loads((src / "provenance.json").read_text()),
             "records_sha256": hashlib.sha256((src / "records.jsonl").read_bytes()).hexdigest(),
-            "checked": "provenance equal except the commit; no generation file changed since that commit; every record matches the "
-                       "primary set's scenario, opening and requested slot; every scenario has the draws needed",
+            "checked": "provenance equal except the commit; the system message, opening messages and tool schemas the current code shows the model "
+                       "hash to the digest derived from the first experiment's own code (5117d9a); every stored record's tool calls replay on the "
+                       "current environment to the same tool replies and written slot; every record matches the primary set's scenario, opening and "
+                       "requested slot; every scenario has the draws needed; the locked confirmation set was not opened",
+            "prompt_digest": FIRST_EXPERIMENT_PROMPT_DIGEST[arm], "verdicts_changed_by_current_scorer": rescored,
             "copied_at": time.strftime("%Y-%m-%d %H:%M:%S")}, indent=2))
-        log(f"[ladder] 4B {arm}: reused the stored first-experiment records ({src}); all checks passed")
+        log(f"[ladder] 4B {arm}: reused the stored first-experiment records ({src}); all checks passed "
+            f"(prompts, tools and tool replies match byte for byte; the current scorer changes {rescored} stored verdicts)")
         out[arm] = []
     return out
 
@@ -617,7 +726,15 @@ async def run_ladder(root: Path | str, spend: SpendLedger, models: list[str], dr
                 async with open_service(cfg) as service:
                     await run_model(root, spend, model, mine, draws, service=service, formatter=build_formatter(model, cfg.enable_thinking), log=log)
 
-    tasks = [asyncio.ensure_future(one(m)) for m in todo]
+    async def last(model: str, before: list) -> None:
+        """Muse is outside the reading and may bill far more a call: it starts only when every other model has finished, however many run at once,
+        so it can never take a slot or cap room from the decisive pair. If anything before it failed, it does not start."""
+        await asyncio.gather(*before)
+        await one(model)
+
+    tasks: list = []
+    for m in todo:
+        tasks.append(asyncio.ensure_future(last(m, list(tasks)) if m == MUSE else one(m)))
     try:
         await asyncio.gather(*tasks)
     except BaseException:

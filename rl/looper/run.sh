@@ -49,10 +49,16 @@ refuse_other_checkout() {
   exit 1
 }
 
-# An environment that already runs another checkout's code is never reinstalled or retargeted from here.
+# An environment that already runs another checkout's code is never reinstalled or retargeted from here. That includes one whose editable install
+# points at a checkout that no longer exists: the package is registered but will not import, so it is not ours to repair.
 BEFORE="$(installed_path)"
 if [ -n "$BEFORE" ] && [ "$BEFORE" != "$EXPECTED" ]; then
   refuse_other_checkout "$BEFORE"
+fi
+if [ -z "$BEFORE" ] && "$VENV/bin/python" -I -c 'import importlib.metadata as m, sys; m.distribution("overhear-rl-looper")' 2>/dev/null; then
+  echo "STOPPED: the Python environment $VENV has overhear-rl-looper installed but it does not import (its editable install points at a folder that is gone)." >&2
+  echo "Nothing was started and the environment was not changed. Use a fresh folder: OVERHEAR_LOOPER_VENV=<new folder> rl/looper/run.sh ..." >&2
+  exit 1
 fi
 
 STAMP="$VENV/.overhear-installed"
@@ -68,16 +74,16 @@ if [ "$AFTER" != "$EXPECTED" ]; then
   refuse_other_checkout "${AFTER:-nowhere}"
 fi
 
-if [ "$1" = "ladder" ]; then
-  # The ladder's own commands. Only `ladder probe --spend` and `ladder run --spend` sample; the rest are free.
-  if command -v caffeinate >/dev/null 2>&1; then
-    exec caffeinate -i "$VENV/bin/python" -m overhear_looper "$@"
-  fi
-  exec "$VENV/bin/python" -m overhear_looper "$@"
-fi
+# Run THIS checkout's code whatever the environment's editable installs point at (the environment is per checkout now; this is a second guard).
+export PYTHONPATH="$RL/src:$HERE/src${PYTHONPATH:+:$PYTHONPATH}"
+
+# `ladder` (the size ladder, Move 3) and `demo-test` (rl/followup/DEMO_PROMPT_TEST.md) are their own subcommands, not stages: passed through without `run`.
+# Only `ladder probe --spend` and `ladder run --spend` sample; the rest of the ladder is free.
+SUB=run
+if [ "$1" = "ladder" ] || [ "$1" = "demo-test" ]; then SUB=""; fi
 
 # Keep the Mac awake for the whole run: Looper ends a session it has not heard from for 60 seconds.
 if command -v caffeinate >/dev/null 2>&1; then
-  exec caffeinate -i "$VENV/bin/python" -m overhear_looper run "$@"
+  exec caffeinate -i "$VENV/bin/python" -m overhear_looper $SUB "$@"
 fi
-exec "$VENV/bin/python" -m overhear_looper run "$@"
+exec "$VENV/bin/python" -m overhear_looper $SUB "$@"

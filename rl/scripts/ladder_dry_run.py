@@ -70,14 +70,14 @@ def main() -> int:
     if args.online:
         listed = L.fetch_models()
         check("ladder matches Looper's model page", not L.models_problems(listed), ", ".join(listed))
-        from overhear_looper.client import build_formatter
         from overhear_looper.tools import TOOLS
         from overhear_rl.env import build_prompt
 
         sc = load_primary()[0]
-        for m in L.LADDER:
-            n = len(build_formatter(m.model_id, False).build_generation_prompt(build_prompt(sc), TOOLS))
-            check(f"{m.label}: tokenizer loads, first prompt {n} tokens", n < 2560)
+        for m in L.LADDER:  # the same formatter and limits a real run uses (Muse: reasoning strength low, 1,024 and 4,096)
+            cfg = L.model_cfg(out, m.model_id, 1)
+            n = len(L.ladder_formatter(m.model_id, cfg.enable_thinking).build_generation_prompt(build_prompt(sc), TOOLS))
+            check(f"{m.label}: tokenizer loads, first prompt {n} tokens, room under {cfg.max_episode_tokens}", n < cfg.max_episode_tokens)
     else:
         check("model page parser", L.parse_models_page("<h2>Training models</h2><table><tr><th>Largest LoRA rank</th></tr>" + "".join(
             f"<tr><td>{m.model_id}</td></tr>" for m in L.LADDER) + "</table><p>Things to know</p>").__len__() == len(L.LADDER))

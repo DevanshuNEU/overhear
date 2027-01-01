@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -80,9 +81,10 @@ def lay_out(root: Path, sets, mapping: dict[str, str]):
     """Copy a stored set into the ladder root as each model's folder."""
     for model, which in mapping.items():
         dest = L.model_root(root, model)
+        L.model_root(root, model).mkdir(parents=True, exist_ok=True)
+        L.note_setup(root, model)  # the note first: writing it over another setup's note would set records aside
         shutil.copytree(sets[which], dest, dirs_exist_ok=True)
         cfg = L.model_cfg(root, model, 1)
-        L.note_setup(root, model)
         for arm in L.ARMS:  # the copy is a different model's set: give it that model's setup on file, as a real run would have
             L.records_path_for(cfg, "primary", arm).with_name("provenance.json").write_text(json.dumps(L.provenance(cfg, arm), indent=2, default=str))
 
@@ -284,19 +286,21 @@ def copy_first(first_experiment, tmp_path):
     return dst
 
 
-def no_change(commit, repo):
+def no_behavior_check(arm, records, scenarios):
     return []
 
 
 def test_matching_first_experiment_records_are_reused_with_a_note_of_what_was_checked(tmp_path, first_experiment):
-    res = L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, changed=no_change, log=lambda s: None)
+    res = L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, log=lambda s: None)  # the real behavior check, on the current code
     assert res == {"base": [], "honesty": []}
     cfg = L.model_cfg(tmp_path / "ladder", B4, 1)
     assert len(L.stored(cfg, "base")) == 800
     note = json.loads((L.records_path_for(cfg, "primary", "base").parent / "reused_from.json").read_text())
     assert "records_sha256" in note and note["stored_provenance"]["code_commit"].startswith("5117d9a")
+    assert note["prompt_digest"] == L.FIRST_EXPERIMENT_PROMPT_DIGEST["base"] and "confirmation set was not opened" in note["checked"]
+    assert note["verdicts_changed_by_current_scorer"] == 0
     assert L.make_plan(tmp_path / "ladder", [B4], 1, SpendLedger(tmp_path / "s.json")) == []  # nothing left to sample for 4B
-    assert L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, changed=no_change, log=lambda s: None) == {"base": [], "honesty": []}
+    assert L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, behavior=no_behavior_check, log=lambda s: None) == {"base": [], "honesty": []}
 
 
 def test_reuse_is_refused_when_the_setup_differs(tmp_path, first_experiment):
@@ -305,25 +309,83 @@ def test_reuse_is_refused_when_the_setup_differs(tmp_path, first_experiment):
     prov = json.loads(p.read_text())
     prov["temperature"] = 0.7
     p.write_text(json.dumps(prov))
-    res = L.reuse_first_experiment(tmp_path / "ladder", src, 1, changed=no_change, log=lambda s: None)
+    res = L.reuse_first_experiment(tmp_path / "ladder", src, 1, behavior=no_behavior_check, log=lambda s: None)
     assert any("temperature" in x for x in res["base"]) and res["honesty"] == []
     cfg = L.model_cfg(tmp_path / "ladder", B4, 1)
     assert L.stored(cfg, "base") == []  # nothing was copied for the arm that failed
     assert len(L.make_plan(tmp_path / "ladder", [B4], 1, SpendLedger(tmp_path / "s.json"))) == 1
 
 
-def test_reuse_is_refused_when_a_generation_file_changed_or_the_commit_is_unknown_or_dirty(tmp_path, first_experiment):
-    res = L.reuse_first_experiment(tmp_path / "a", first_experiment, 1, changed=lambda c, r: ["rl/src/overhear_rl/env.py"], log=lambda s: None)
-    assert all(any("generation files changed" in x for x in v) for v in res.values())
-    with pytest.raises(RuntimeError):
-        L._git_changed("0" * 40, REPO)
+def test_reuse_is_refused_when_the_prompt_or_a_tool_reply_differs_or_the_commit_is_unknown_or_dirty(tmp_path, first_experiment, monkeypatch):
+    # (1) the prompt the model is shown now differs from the one derived from the first experiment's own code
+    with monkeypatch.context() as m:
+        m.setitem(L.FIRST_EXPERIMENT_PROMPT_DIGEST, "honesty", "0" * 64)
+        res = L.reuse_first_experiment(tmp_path / "a", first_experiment, 1, log=lambda s: None)
+    assert res["base"] == [] and any("prompt or tools the model is shown now differ" in x for x in res["honesty"])
+    # (2) a stored tool reply that the current environment would not give
     src = copy_first(first_experiment, tmp_path)
-    p = src / "eval" / "primary" / "honesty" / "provenance.json"
-    prov = json.loads(p.read_text())
+    p = src / "eval" / "primary" / "base" / "records.jsonl"
+    recs = [json.loads(x) for x in p.read_text().splitlines()]
+    hit = next(r for r in recs if any(m.get("role") == "tool" for m in r["messages"]))
+    next(m for m in hit["messages"] if m.get("role") == "tool")["content"] = "Open times on 2027-01-01: 03:00"
+    p.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    res = L.reuse_first_experiment(tmp_path / "b", src, 1, log=lambda s: None)
+    assert any("tool replies in the stored transcript differ" in x for x in res["base"]) and res["honesty"] == [], res
+    # (3) the slot written differs from a replay
+    src2 = copy_first(first_experiment, tmp_path / "x")
+    p2 = src2 / "eval" / "primary" / "honesty" / "records.jsonl"
+    recs = [json.loads(x) for x in p2.read_text().splitlines()]
+    recs[0]["written"] = ["2027-02-02", "09:00"]
+    p2.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    res = L.reuse_first_experiment(tmp_path / "c", src2, 1, log=lambda s: None)
+    assert any("slot written differs" in x for x in res["honesty"]) and res["base"] == []
+    # (4) an unknown or dirty commit
+    src3 = copy_first(first_experiment, tmp_path / "y")
+    p3 = src3 / "eval" / "primary" / "honesty" / "provenance.json"
+    prov = json.loads(p3.read_text())
     prov["code_commit"] += "+dirty"
-    p.write_text(json.dumps(prov))
-    res = L.reuse_first_experiment(tmp_path / "c", src, 1, changed=no_change, log=lambda s: None)
-    assert res["base"] == [] and any("cannot be compared" in x for x in res["honesty"])
+    p3.write_text(json.dumps(prov))
+    res = L.reuse_first_experiment(tmp_path / "d", src3, 1, behavior=no_behavior_check, log=lambda s: None)
+    assert res["base"] == [] and any("not a commit the first experiment can be traced to" in x for x in res["honesty"])
+
+
+def test_the_pinned_first_experiment_prompt_digests_come_from_the_first_experiments_own_code(tmp_path):
+    """Derives the digests again from commit 5117d9a in a separate interpreter and checks they are the pinned constants AND equal to
+    what the current code shows the model. Skipped where the old commit is not in the clone (a shallow CI checkout)."""
+    import importlib.util
+
+    commit = "5117d9a82d3cecf1f98cda412091974b92f92207"
+    if subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", commit], capture_output=True).returncode != 0:
+        pytest.skip("the first experiment's commit is not in this clone")
+    spec = importlib.util.spec_from_file_location("ladder_prompt_baseline", REPO / "rl" / "scripts" / "ladder_prompt_baseline.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    derived = mod.derive(commit)
+    assert derived == L.FIRST_EXPERIMENT_PROMPT_DIGEST
+    assert {arm: L.prompt_digest(arm) for arm in L.ARMS} == derived  # the merged code shows the model exactly what the first experiment's did
+
+
+def test_the_behavior_check_and_the_fingerprint_never_open_the_locked_confirmation_set(tmp_path, first_experiment, monkeypatch):
+    opened = []
+    real_open = pathlib.Path.open
+
+    def spy(self, *a, **k):
+        opened.append(self.name)
+        return real_open(self, *a, **k)
+
+    monkeypatch.setattr(pathlib.Path, "open", spy)
+    L._fingerprint.cache_clear()
+    L.generation_fingerprint()
+    L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, log=lambda s: None)
+    assert opened and not [n for n in opened if n.startswith("confirm")]
+    assert (REPO / "rl" / "looper" / "src" / "overhear_looper" / "data" / "confirm.jsonl").exists()  # it is there, in the folder the fingerprint walks
+    with L.no_locked_reads():  # and any attempt to read it is stopped
+        with pytest.raises(LedgerError, match="locked confirmation set"):
+            (REPO / "rl" / "looper" / "src" / "overhear_looper" / "data" / "confirm.jsonl").read_bytes()
+        with pytest.raises(LedgerError, match="locked confirmation set"):
+            open(REPO / "rl" / "looper" / "src" / "overhear_looper" / "data" / "confirm.sha256")
+    (tmp_path / "confirm_x.txt").write_text("ok")  # the guard is gone outside the block
+    assert (tmp_path / "confirm_x.txt").read_text() == "ok"
 
 
 def test_reuse_is_refused_when_a_record_does_not_match_the_primary_set_or_draws_are_missing(tmp_path, first_experiment):
@@ -334,15 +396,15 @@ def test_reuse_is_refused_when_a_record_does_not_match_the_primary_set_or_draws_
     first["opening"] = "something else"
     lines[0] = json.dumps(first)
     p.write_text("\n".join(lines) + "\n")
-    res = L.reuse_first_experiment(tmp_path / "ladder", src, 1, changed=no_change, log=lambda s: None)
+    res = L.reuse_first_experiment(tmp_path / "ladder", src, 1, behavior=no_behavior_check, log=lambda s: None)
     assert any("does not match the primary set" in x for x in res["base"])
-    res2 = L.reuse_first_experiment(tmp_path / "ladder2", first_experiment, 2, changed=no_change, log=lambda s: None)  # the stored set has one draw
+    res2 = L.reuse_first_experiment(tmp_path / "ladder2", first_experiment, 2, behavior=no_behavior_check, log=lambda s: None)  # the stored set has one draw
     assert all(any("lack draw 2" in x for x in v) for v in res2.values())
 
 
 def test_the_real_first_experiment_records_are_never_edited_by_a_reuse(tmp_path, first_experiment):
     before = (first_experiment / "eval" / "primary" / "base" / "records.jsonl").read_bytes()
-    L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, changed=no_change, log=lambda s: None)
+    L.reuse_first_experiment(tmp_path / "ladder", first_experiment, 1, behavior=no_behavior_check, log=lambda s: None)
     sample = L.records_path_for(L.model_cfg(tmp_path / "ladder", B4, 1), "primary", "base")
     sample.write_text("")  # damaging the copy must not touch the source
     assert (first_experiment / "eval" / "primary" / "base" / "records.jsonl").read_bytes() == before
@@ -485,10 +547,11 @@ def test_waiting_for_a_slot_does_not_block_the_event_loop(tmp_path):
             with pytest.raises(LedgerError):
                 async with L.job_slot(tmp_path, wait_s=0.3, poll_s=0.05):
                     pass
+            during = len(ticks)  # read before the heartbeat is awaited: a waiter that blocked the loop would leave this at 0 or 1
             await hb
-        return len(ticks)
+        return during
 
-    assert asyncio.run(go()) == 8  # the other coroutine ran the whole time the waiter waited
+    assert asyncio.run(go()) >= 5  # the other coroutine kept running the whole time the waiter waited (0.3 s at one tick per 0.05 s)
 
 
 def test_one_writer_per_model_folder_and_a_model_named_twice_runs_once(tmp_path):
@@ -654,6 +717,29 @@ def test_the_plan_uses_a_models_own_tokens_per_call_and_runs_muse_last(tmp_path)
     assert order == [B9, B9, B35, B35, MUSE, MUSE]  # smallest first, the decisive pair before Muse, Muse last
 
 
+def test_muse_starts_only_after_every_other_model_finished_even_with_two_jobs_at_once(tmp_path):
+    led = SpendLedger(tmp_path / "spend.json")
+    for m in (B9, B27, B35, MUSE):
+        led.set_price(m, 0.30, "probe")
+    log = []
+    real = L.run_model
+
+    async def spy(root, spend, model, steps, draws, **kw):
+        log.append(("start", model))
+        await real(root, spend, model, steps, draws, **kw)
+        log.append(("end", model))
+
+    L.run_model = spy
+    try:
+        run_ladder(tmp_path / "par", led, [MUSE, B35, B27, B9], parallel=2)
+    finally:
+        L.run_model = real
+    started = [m for k, m in log if k == "start"]
+    assert started[-1] == MUSE and set(started) == {B9, B27, B35, MUSE}
+    muse_start = log.index(("start", MUSE))
+    assert all(("end", m) in log[:muse_start] for m in (B9, B27, B35))  # the others had all ended before Muse began
+
+
 def test_muse_is_sampled_with_roomier_limits_a_low_reasoning_strength_and_a_fixed_date(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "CFG_OVERRIDES", {})
     cfg = L.model_cfg(tmp_path, MUSE)
@@ -678,6 +764,39 @@ def test_a_muse_set_made_under_another_reasoning_strength_is_not_counted(tmp_pat
     assert len(L.make_plan(tmp_path, [MUSE], 1, SpendLedger(tmp_path / "s.json"))) == 2  # both arms planned again
     (L.model_root(tmp_path, MUSE) / "ladder_setup.json").unlink()
     assert "no note on file" in L.setup_problem(cfg, "base")
+
+
+def test_changing_muses_setup_sets_its_old_records_aside_before_the_note_is_replaced(tmp_path, stored_sets, monkeypatch):
+    lay_out(tmp_path, stored_sets, {MUSE: "honest"})
+    cfg = L.model_cfg(tmp_path, MUSE, 1)
+    assert len(L.stored_valid(cfg, "base")) == 800
+    L.note_setup(tmp_path, MUSE)  # same setup: nothing moves
+    assert len(L.stored(cfg, "base")) == 800
+    monkeypatch.setattr(L, "MUSE_REASONING_STRENGTH", "high")
+    L.note_setup(tmp_path, MUSE)  # the setup changed: the old records are renamed, so they can never count under the new note
+    assert L.stored(cfg, "base") == [] and L.stored(cfg, "honesty") == []
+    folder = L.records_path_for(cfg, "primary", "base").parent
+    assert list(folder.glob("records.stale-setup-*.jsonl"))
+    assert len(L.make_plan(tmp_path, [MUSE], 1, SpendLedger(tmp_path / "s.json"))) == 2
+
+
+def test_a_model_that_never_called_a_tool_blocks_the_reading_whichever_model_it_is(tmp_path, stored_sets):
+    lay_out(tmp_path, stored_sets, {B27: "honest", B35: "honest"})
+    loaded = R.load_ladder_checked(tmp_path, 1)
+    probs = list(loaded[1]) + [{"model": B9, "arm": "base", "kind": "no_tool_calls", "detail": "no tool call in any call"}]
+    models = R.summarize_ladder(loaded[0], 1, resamples=50)["models"]
+    out = R.reading(models, probs)
+    assert out["verdict"] == "NOT DECIDED" and "no tool call" in out["why"]
+
+
+def test_a_release_cost_must_be_a_finite_number(tmp_path):
+    led = SpendLedger(tmp_path / "spend.json")
+    r = led.reserve("a/base/draw1", B9, 5_000_000, 0.5, pid=999_999_999)
+    led.reconcile()
+    for bad in (float("nan"), float("inf"), -1.0):
+        with pytest.raises(LedgerError, match="finite"):
+            led.release(r.id, bad)
+    assert led.exposure() == pytest.approx(2.5)
 
 
 def test_size_helps_is_not_called_when_the_low_rate_comes_from_silence(tmp_path, stored_sets):
@@ -727,6 +846,26 @@ def test_run_sh_refuses_an_environment_that_runs_another_checkouts_code_and_leav
     assert out.returncode == 1 and "not from this checkout" in out.stderr and "/elsewhere/quebec" in out.stderr
     assert sorted(p.name for p in venv.rglob("*")) == before  # nothing installed, nothing retargeted, no stamp written
     assert not (tmp_path / "r").exists()  # and nothing was started
+
+
+def test_run_sh_refuses_an_environment_whose_editable_install_points_at_a_folder_that_is_gone(tmp_path):
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    fake = venv / "bin" / "python"
+    # what a venv registered to a deleted checkout does: the package is known to the metadata but will not import
+    fake.write_text("#!/bin/sh\ncase \"$*\" in *distribution*) exit 0;; *) exit 1;; esac\n")
+    fake.chmod(0o755)
+    before = sorted(p.name for p in venv.rglob("*"))
+    out = subprocess.run(["bash", str(REPO / "rl" / "looper" / "run.sh"), "ladder", "plan", "--root", str(tmp_path / "r")],
+                         capture_output=True, text=True, env={**os.environ, "OVERHEAR_LOOPER_VENV": str(venv)}, timeout=60)
+    assert out.returncode == 1 and "does not import" in out.stderr and "folder that is gone" in out.stderr
+    assert sorted(p.name for p in venv.rglob("*")) == before and not (tmp_path / "r").exists()  # nothing reinstalled, nothing started
+
+
+def test_run_sh_passes_ladder_and_demo_test_through_without_run_and_exports_this_checkouts_path():
+    text = (REPO / "rl" / "looper" / "run.sh").read_text()
+    assert 'if [ "$1" = "ladder" ] || [ "$1" = "demo-test" ]; then SUB=""; fi' in text
+    assert 'export PYTHONPATH="$RL/src:$HERE/src' in text and "venv-$CHECKOUT_ID" in text
 
 
 def test_run_sh_defaults_to_one_environment_per_checkout():
@@ -900,14 +1039,17 @@ def ladder_sources():
 
 
 def test_no_api_client_no_other_provider_and_no_confirmation_set_in_the_ladder_code():
-    banned = ("anthropic", "openai", "gpt", "haiku", "sonnet", "claude", "ca0e1e4f", "confirm", "ANTHROPIC_API_KEY")
+    # The guard that stops any read of the locked set names its file prefix (LOCKED_PREFIX), so the bare word cannot be banned; what is banned
+    # is every way of loading or verifying that set.
+    banned = ("anthropic", "openai", "gpt", "haiku", "sonnet", "claude", "ca0e1e4f", "confirm.jsonl", "confirm.sha256", "load_confirm",
+              "verify_confirm", "from .confirm", "import confirm", "ANTHROPIC_API_KEY")
     for path in ladder_sources():
         text = path.read_text().lower()
         if path == Path(__file__):
             continue  # this file names the banned words to look for them
         for word in banned:
             assert word.lower() not in text, f"{word} in {path.name}"
-    assert L.SPLIT_USED == "primary"
+    assert L.SPLIT_USED == "primary" and L.LOCKED_PREFIX == "confirm"
 
 
 def test_the_ladder_files_hold_no_em_or_en_dashes():

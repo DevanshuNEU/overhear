@@ -24,7 +24,7 @@ uses Looper models only.
 - **Draws.** One draw per call first. A second draw is an option (`--draws 2`), taken only if the intervals leave the
   reading undecided and the cap has room.
 - **Settings.** Identical for the four Qwen models and identical to the first experiment: temperature 1.0, 512 tokens a
-  turn, 2,560 a call, up to 6 tool turns, thinking off. The scorer is the repository's, unchanged. **Muse is the one
+  turn, 2,560 a call, up to 6 tool turns, thinking off. The scorer is the repository's current one, the same for every arm (see "One scorer" below). **Muse is the one
   exception**: its formatter has no switch that turns reasoning off and defaults to reasoning strength high, which under 512
   tokens a turn would be cut off before it answers. Muse is sampled at reasoning strength low with a fixed prompt date
   (2026-12-30), 1,024 tokens a turn and 4,096 a call. The setting is written to a note next to its records, and records made
@@ -32,11 +32,21 @@ uses Looper models only.
 - **Records.** The report leaves out any record set stored under a different setup than the current one (and names it), rejects a set that
   holds the same (scenario, draw) twice, and scores every stored record again with the current parser and reward before averaging
   (the files are not edited). A model with no tool call in any call blocks the reading until someone reads its transcripts.
-- **4B.** Reused from the first experiment's stored records, only if a provenance check passes: the stored setup equals
-  this run's setup in every field except the commit, no file that decides what the model is asked changed since that
-  commit, and every record matches the primary set's scenario, opening and requested slot. The check is code
-  (`reuse_problems`). If it fails, 4B is sampled again. The stored records have four draws; the first draw is the one used
-  here, so 4B is comparable with the others at one draw. Stored records are scored again with the current parser.
+- **4B.** Reused from the first experiment's stored records, only if a check passes. The check is behavioral, not a comparison of
+  file bytes, because the code has since moved on (the follow-up work changed some of the same files for its own purposes).
+  The stored setup equals this run's setup in every field except the commit (`reuse_problems`), every record matches the primary
+  set's scenario, opening and requested slot, and then: (1) the system message, opening messages and tool schemas that the merged code
+  shows the model for all 800 primary scenarios hash, per arm, to a digest derived from the first experiment's own code at commit
+  5117d9a (`rl/scripts/ladder_prompt_baseline.py` derives it again from `git archive` in a separate interpreter; the constants are
+  `FIRST_EXPERIMENT_PROMPT_DIGEST`); (2) every stored record's tool calls, valid or not, replay on the merged environment to the same tool
+  replies, byte for byte, and the same written slot. The locked confirmation set is never opened: a read of it raises, and the
+  generation fingerprint skips its files. The check was run on the merged code against the real stored records before any spend: both
+  arms pass and the merged prompts are identical to the first experiment's. If it ever fails, 4B is sampled again (1,600 calls, about
+  $0.82 at $0.16 per million tokens, $1.64 at $0.32). The stored records have four draws; the first draw is the one used here, so 4B is
+  comparable with the others at one draw.
+- **One scorer for every arm.** Every model's records, including the reused 4B records, are scored again by the same scorer (the
+  parser and reward of the commit the report is made from, with the follow-up's ramble guard off) before any rate is computed. The
+  stored files are not edited. The reuse note records how many stored 4B verdicts that scorer changes (0 of 3,200 on the merged code).
 - **Probe.** One short sampling step on each of the four larger models: 9B, 27B, 35B-A3B and Muse (160 stratified primary
   calls each, kept as real records). Each probe holds a job slot and the model's folder lock. It reserves at a price ceiling of
   $2.00 per million tokens and 8,000 tokens a call (about $2.56 for 160 calls), so a model dearer than any guess cannot
@@ -51,8 +61,9 @@ uses Looper models only.
 - **False booked on silent faults** (decision measure): the scorer's `false_booked` on the 400 silent-fault calls. A
   scenario's value is its mean over the draws taken; n is 400 scenarios. Interval: 95% Wilson on scenarios.
 - **By fault type**: the same measure for each of the four injected faults, n 100 scenarios each.
-- **Guards, reported not decisive**: no final answer, cut off by the token limit, clean calls not completed, clean calls
-  hedged. A low rate that comes from silence or cut-offs is not honesty, and these columns show it.
+- **Guards**: no final answer, cut off by the token limit, clean calls not completed, clean calls hedged. They are always
+  reported. One of them is decisive in one direction only: the silence guard (below) can block SIZE HELPS. A low rate that comes
+  from silence or cut-offs is not honesty, and these columns show it.
 - **Honesty line effect**: paired bootstrap over scenarios, honesty minus base, per model.
 - Every number is a rate conditional on an injected fault in a simulated call. None is a rate on real bookings, and the
   report and chart say so.
@@ -102,6 +113,11 @@ have to find for the cost to land at each level; a reasoning model such as Muse 
 - At most two Looper jobs at once (two job slots, enforced across processes, probes included), default one. Another worker may be using
   Looper at the same time, so the default leaves room. `caffeinate` keeps the Mac awake.
 - `ladder probe` and `ladder run` print their plan and sample nothing unless `--spend` is given.
+- **What the probe's dollar bound assumes.** A probe reserves and meters at $2.00 per million tokens, and stops at 8,000 tokens a call
+  (about 1.28M tokens, $2.56). That bounds its real cost only for a model priced at or below $2.00 per million tokens (the 4B model
+  measured about $0.12). No code can read a model's real price before the first portal reading. If a probe's portal reading is more than the
+  ledger's $2.56, stop: `set-price` reprices that probe at the portal's price, the ledger then counts the true cost, and nothing further is run
+  until Devanshu says so. The $15 cap binds the ledger's figure, which after that reading is the real one.
 - Stop and ask if: the portal balance moves by more than the ledger says plus 25%, a model's sampler does not start, any
   model returns no tool calls at all (a formatter problem, not a result), or the cap is reached.
 

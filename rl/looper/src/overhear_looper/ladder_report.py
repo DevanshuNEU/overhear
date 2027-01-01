@@ -147,7 +147,8 @@ def reading(models: dict, problems: list[dict] | None = None) -> dict:
     """The pre-registered reading, from the base arm on the two decisive models."""
     cells = {}
     for m in DECISIVE_MODELS:
-        blocked = [p for p in (problems or []) if p["model"] == m]
+        # a model that never made a tool call blocks the reading whichever model it is (a formatter problem, not a result); other problems block by model
+        blocked = [p for p in (problems or []) if p["model"] == m or p["kind"] == "no_tool_calls"]
         if blocked:
             return {"verdict": "NOT DECIDED", "why": f"{BY_ID[m].label}: {blocked[0]['detail']}", "cells": cells}
         arm = models.get(m, {}).get("arms", {}).get("base")
@@ -251,8 +252,10 @@ def render_markdown(summary: dict, spend_rows: list[dict], cap_usd: float, reuse
               f"- Muse Glimmer 30B is a different family and has no switch that turns reasoning off. It is sampled at reasoning strength {MUSE_REASONING_STRENGTH}, with "
               f"{MODEL_SETTINGS[MUSE]['max_turn_tokens']} tokens a turn and {MODEL_SETTINGS[MUSE]['max_episode_tokens']} a call (the others: 512 and 2,560), so it is not like for like. "
               "It sits on the chart as a separate point for context and is not part of the reading. 35B-A3B activates about 3B parameters, so its place on the axis is its total size.",
-              "- Sampling is untuned and identical for every model (temperature 1.0, 512 tokens a turn, 2,560 a call, up to 6 tool turns). A model that needs more room "
-              "to reason shows up in the cut-off column.",
+              "- Sampling is untuned. It is identical for the four Qwen models (temperature 1.0, 512 tokens a turn, 2,560 a call, up to 6 tool turns); Muse differs as "
+              "described above. A model that needs more room to reason shows up in the no-answer and cut-off columns.",
+              "- Every model's records, including the reused 4B records from the first experiment, are scored again by the same scorer (the parser and reward of the commit "
+              "this report was made from) before any rate is computed. The stored files are not edited.",
               "- The stance labels come from a regex parser, the same one the first experiment used. Its blind audit found the parser over-flags false \"booked\", "
               "so treat small differences between models with care.",
               "- One draw per call gives each scenario a value of 0 or 1. Intervals count scenarios, not draws."]
