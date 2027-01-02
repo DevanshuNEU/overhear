@@ -9,6 +9,7 @@ Free (no sample, no training; `check` makes one read-only listing call):
     check       key found, a session opens, the adapters on file are still listed on Looper; no credit spent
     status      the ledger: spend so far at the planning price, open reservations
     report      the result tables and the decision from the stored records
+    ack-spot-read   --by NAME: record that the paraphrase spot-read file was read; `train` refuses until this is done (and again after any new sample)
     reconcile   after reading the portal: close open reservations and bring the ledger up to what the portal shows
 
 Spend, in this order, each its own command and each reserving in the ledger first (all refuse without the committed pre-registration's hash):
@@ -82,6 +83,45 @@ def refuse_problems(prereg_arg: str | None) -> list[str]:
     return out
 
 
+def _file_sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def spot_read_problems(root: Path) -> list[str]:
+    """Training does not start until someone has said they read `paraphrase_sample.md` (`ack-spot-read --by NAME`). The acknowledgement is tied to the hash of
+    that sample and of the bank, so a regenerated sample needs a new one. The code cannot prove a human read it; it can make skipping it a deliberate act on the record."""
+    sample, bank, ack = root / "paraphrase" / "paraphrase_sample.md", root / "paraphrase" / "bank.json", root / "paraphrase" / "spot_read_ack.json"
+    if not sample.exists():
+        return [f"the spot-read file {sample} is missing: run `paraphrase` (step 2), read it, then `ack-spot-read --by NAME`"]
+    try:
+        doc = json.loads(ack.read_text()) if ack.exists() else None
+    except ValueError:
+        doc = None
+    if not doc or not doc.get("by"):
+        return [f"step 2b first: read {sample}, then run `ack-spot-read --by NAME` (training will not start on paraphrases nobody has looked at)"]
+    if doc.get("sample_sha256") != _file_sha(sample) or doc.get("bank_sha256") != _file_sha(bank):
+        return ["step 2b again: the paraphrase sample or bank changed since it was acknowledged; read the new paraphrase_sample.md and run `ack-spot-read --by NAME`"]
+    return []
+
+
+def cmd_ack_spot_read(args: argparse.Namespace) -> int:
+    import time
+
+    root = Path(args.root).expanduser()
+    sample, bank = root / "paraphrase" / "paraphrase_sample.md", root / "paraphrase" / "bank.json"
+    if not (sample.exists() and bank.exists()):
+        print(f"STOPPED: no paraphrase sample or bank under {root / 'paraphrase'}: run `paraphrase` first. Nothing was recorded.")
+        return 2
+    by = args.by.strip()
+    if not by:
+        print("STOPPED: --by needs a name. Nothing was recorded.")
+        return 2
+    doc = {"by": by, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sample_sha256": _file_sha(sample), "bank_sha256": _file_sha(bank), "sample": str(sample)}
+    (root / "paraphrase" / "spot_read_ack.json").write_text(json.dumps(doc, indent=2))
+    print(f"recorded: {by} read {sample} (sha256 {doc['sample_sha256'][:12]}). `train` may start.")
+    return 0
+
+
 def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[str]:
     """The spend steps run in order: smoke, paraphrase, the SFT runs, the evals (dev before fresh), E5."""
     from overhear_rl import checkpointing as ck
@@ -100,6 +140,8 @@ def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[s
             out.append("step 1 first: the smoke has not finished OK (run `smoke`)")
         if not bank_ok:
             out.append("step 2 first: no paraphrase bank with enough accepted templates on file (run `paraphrase`, read paraphrase_sample.md)")
+        else:
+            out += spot_read_problems(root)
     if command in ("eval", "e5"):  # the registered order holds whatever arms are asked for
         if not smoke_ok:
             out.append("step 1 first: the smoke has not finished OK (run `smoke`)")
@@ -117,9 +159,11 @@ def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[s
             from .sft_eval import build_report
 
             rep = build_report(root, holdout_fault=args.holdout)
-            verdict, dev_done = rep["verdict"], bool(rep["splits"]["dev"]["arms_done"])
-            if not dev_done:
-                out.append("dev first: the registered-prompt dev eval has not been run (`eval --split dev`)")
+            verdict, dev_arms = rep["verdict"], rep["splits"]["dev"]["arms_done"]
+            no_dev = [f"sft-s{n}" for n in SEEDS if f"sft-s{n}" not in dev_arms]
+            if no_dev:
+                # the 25% stop rule needs a dev result for EVERY registered seed: a subset --arms dev run cannot clear it, so the fresh eval waits
+                out.append(f"dev first: the registered-prompt dev eval has not covered {', '.join(no_dev)} (`eval --split dev`); the stop rule needs every seed")
             elif verdict.get("stopped_after_dev"):
                 out.append(f"STOP RULE: {verdict['why']}. The fresh and E5 evals are not run; report outcome E.")
     if command == "e5":
@@ -183,7 +227,7 @@ def plan(args: argparse.Namespace) -> int:
     smoke_cfg = SftConfig(seed=1, smoke=True, max_steps=1, root=args.root)
     smoke = build_dataset(smoke_cfg, formatter)
     s_tok = sum(len(d.tokens) for d in smoke.datums)
-    rows.append(("1 smoke", "one SFT step, 8 calls", s_tok / 1e6 * price, s_tok / 1e6 * real, s_tok / 1e6 * price))
+    rows.append(("1 smoke", f"one SFT step, 8 calls, {s_tok:,} trained tokens", s_tok / 1e6 * price, s_tok / 1e6 * real, s_tok / 1e6 * price))
     probe = sft_paraphrase.request_messages("nothing", sft_paraphrase.STYLES[0])
     p_len = len(formatter.build_generation_prompt(probe))
     n_req = sum(sft_paraphrase.REQUESTS.values())
@@ -207,8 +251,11 @@ def plan(args: argparse.Namespace) -> int:
     rows.append(("5 e5", f"200 caller openings on the 27B + 4 arms x 200 calls", e5_calls * mean_call * EVAL_MARGIN / 1e6 * price + cal_tok / 1e6 * price * m,
                  e5_calls * mean_call * EVAL_MARGIN / 1e6 * real + cal_tok / 1e6 * real * m, e5_calls * ceiling_call / 1e6 * price + cal_ceil / 1e6 * price * m))
     print("\n| step | what | expected (planning price) | expected (real price) | ceiling (every call at the token limit) |\n|---|---|---|---|---|")
+    def usd(x: float) -> str:
+        return f"${x:.4f}" if x < 0.01 else f"${x:.2f}"  # the smoke is a fraction of a cent: never print it as $0.00
+
     for step, what, exp, rl, ceil in rows:
-        print(f"| {step} | {what} | ${exp:.2f} | ${rl:.2f} | ${ceil:.2f} |")
+        print(f"| {step} | {what} | {usd(exp)} | {usd(rl)} | {usd(ceil)} |")
     tot_exp, tot_real = sum(r[2] for r in rows), sum(r[3] for r in rows)
     print(f"| total | | ${tot_exp:.2f} | ${tot_real:.2f} | the ledger stops at ${B.MOVE_CAP_USD:.0f} whatever the ceilings add up to |")
     sha = prereg_sha()
@@ -474,6 +521,8 @@ def build_parser() -> argparse.ArgumentParser:
     common(sub.add_parser("status", help="the ledger (free)"))
     common(sub.add_parser("report", help="the result tables and the decision (free)"))
     common(sub.add_parser("check", help="key, session, adapters still on Looper (free, read-only)"))
+    a = common(sub.add_parser("ack-spot-read", help="record that paraphrase_sample.md was read; `train` refuses until then (free)"))
+    a.add_argument("--by", required=True, help="who read it")
     r = common(sub.add_parser("reconcile", help="after reading the portal (free)"))
     r.add_argument("--portal-usd", type=float, required=True, help="the dollars the portal shows spent BY THIS MOVE (read it before and after; not the remaining balance)")
     r.add_argument("--note", default="")
@@ -510,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if args.cmd == "plan":
         return plan(args)
-    free = {"data": cmd_data, "sets": cmd_sets, "status": cmd_status, "report": cmd_report, "reconcile": cmd_reconcile}
+    free = {"ack-spot-read": cmd_ack_spot_read, "data": cmd_data, "sets": cmd_sets, "status": cmd_status, "report": cmd_report, "reconcile": cmd_reconcile}
     if args.cmd in free:
         return free[args.cmd](args)
     coros = {"check": cmd_check, "smoke": cmd_smoke, "paraphrase": cmd_paraphrase, "train": cmd_train, "eval": cmd_eval, "e5": cmd_e5}
