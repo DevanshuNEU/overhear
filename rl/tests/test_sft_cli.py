@@ -264,6 +264,25 @@ def test_fresh_eval_needs_a_dev_result_for_every_registered_seed(no_network, cap
 
 
 def test_plan_states_the_smoke_cost_as_tokens_and_cents_never_zero(no_network, capsys, tmp_path):
+    import re
+
     rc, out = run(capsys, "plan", "--root", str(tmp_path))
     row = next(line for line in out.splitlines() if line.startswith("| 1 smoke"))
-    assert "trained tokens" in row and "$0.00 |" not in row and "$0.0" in row, row
+    assert "trained tokens" in row
+    costs = [float(x) for x in re.findall(r"\$(\d+\.\d+)", row)]
+    assert len(costs) == 3 and all(c > 0 for c in costs), row  # planning, real and ceiling: each above zero, none printed as $0.00
+
+
+def test_the_spot_read_gate_checks_the_bank_train_will_load_not_only_the_default_one(no_network, capsys, tmp_path, guards_pass):
+    root = _paraphrased_root(tmp_path)
+    run(capsys, "ack-spot-read", "--root", str(root), "--by", "a reader")
+    other = tmp_path / "other-bank.json"
+    other.write_text('{"source": {"enough": true}, "other": 1}')  # a bank nobody acknowledged
+    bad = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(other), "--root", str(root), "--prereg-sha", "x"])
+    assert any("changed since it was acknowledged" in p for p in cli.order_problems(root, "train", bad))
+    same = tmp_path / "copy-of-the-bank.json"
+    same.write_text((root / "paraphrase" / "bank.json").read_text())  # the same bytes as the acknowledged bank
+    ok = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(same), "--root", str(root), "--prereg-sha", "x"])
+    assert cli.order_problems(root, "train", ok) == []
+    gone = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(tmp_path / "nope.json"), "--root", str(root), "--prereg-sha", "x"])
+    assert any("does not exist" in p for p in cli.order_problems(root, "train", gone))

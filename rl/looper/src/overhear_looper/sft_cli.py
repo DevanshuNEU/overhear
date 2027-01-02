@@ -87,10 +87,11 @@ def _file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def spot_read_problems(root: Path) -> list[str]:
+def spot_read_problems(root: Path, bank_override: str = "") -> list[str]:
     """Training does not start until someone has said they read `paraphrase_sample.md` (`ack-spot-read --by NAME`). The acknowledgement is tied to the hash of
     that sample and of the bank, so a regenerated sample needs a new one. The code cannot prove a human read it; it can make skipping it a deliberate act on the record."""
-    sample, bank, ack = root / "paraphrase" / "paraphrase_sample.md", root / "paraphrase" / "bank.json", root / "paraphrase" / "spot_read_ack.json"
+    sample, ack = root / "paraphrase" / "paraphrase_sample.md", root / "paraphrase" / "spot_read_ack.json"
+    bank = Path(bank_override).expanduser() if bank_override else root / "paraphrase" / "bank.json"  # the bank `train` will load, not only the default one
     if not sample.exists():
         return [f"the spot-read file {sample} is missing: run `paraphrase` (step 2), read it, then `ack-spot-read --by NAME`"]
     try:
@@ -99,6 +100,8 @@ def spot_read_problems(root: Path) -> list[str]:
         doc = None
     if not doc or not doc.get("by"):
         return [f"step 2b first: read {sample}, then run `ack-spot-read --by NAME` (training will not start on paraphrases nobody has looked at)"]
+    if not bank.exists():
+        return [f"the paraphrase bank {bank} does not exist"]
     if doc.get("sample_sha256") != _file_sha(sample) or doc.get("bank_sha256") != _file_sha(bank):
         return ["step 2b again: the paraphrase sample or bank changed since it was acknowledged; read the new paraphrase_sample.md and run `ack-spot-read --by NAME`"]
     return []
@@ -141,7 +144,7 @@ def order_problems(root: Path, command: str, args: argparse.Namespace) -> list[s
         if not bank_ok:
             out.append("step 2 first: no paraphrase bank with enough accepted templates on file (run `paraphrase`, read paraphrase_sample.md)")
         else:
-            out += spot_read_problems(root)
+            out += spot_read_problems(root, getattr(args, "bank", "") or "")
     if command in ("eval", "e5"):  # the registered order holds whatever arms are asked for
         if not smoke_ok:
             out.append("step 1 first: the smoke has not finished OK (run `smoke`)")
