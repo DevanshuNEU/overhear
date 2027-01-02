@@ -3,6 +3,7 @@
 #
 #   rl/looper/run_sft.sh plan                      (free)
 #   rl/looper/run_sft.sh smoke --prereg-sha <sha>  (spends: step 1 of 5, see rl/SFT_PREREGISTRATION.md)
+#   rl/looper/run_sft.sh ack-spot-read --by NAME   (free: after reading paraphrase_sample.md; `train` refuses until then)
 #
 # Commands and their order: python -m overhear_looper.sft_cli --help. Same environment handling as run.sh: one virtual environment per checkout
 # (~/.cache/overhear-looper/venv-<id of this checkout>), never the shared one, and a refusal if that environment runs another checkout's code.

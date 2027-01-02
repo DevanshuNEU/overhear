@@ -87,6 +87,9 @@ def main() -> int:
     for step in steps:
         print(f"\n=== {' '.join(step)}")
         run(*step)
+        if step == ("paraphrase",):  # the registered gate: training refuses until the spot-read file is acknowledged (first check that it does)
+            assert sft_cli.main(["train", "--seed", "1", "--root", str(root), "--prereg-sha", "dry"]) == 2, "train must refuse before the spot-read acknowledgement"
+            assert sft_cli.main(["ack-spot-read", "--root", str(root), "--by", "dry run"]) == 0
         ledger = B.open_ledger(str(root))
         assert not ledger.reservations, f"open reservations after {step}: {ledger.reservations}"
         assert B.spent_usd(ledger) <= B.MOVE_CAP_USD

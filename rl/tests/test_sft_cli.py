@@ -212,3 +212,77 @@ def test_one_command_at_a_time_owns_a_run(tmp_path):
             pass
     with B.run_lock(tmp_path / "runs" / "sft-s1"):  # released on exit
         pass
+
+
+# ------------------------------------------------------------------ Grok's review of PR 185
+def _paraphrased_root(tmp_path):
+    from overhear_rl import checkpointing as ck
+
+    root = tmp_path / "root"
+    B.open_ledger(root)  # the ledger comes first, or a later spend command is stopped as "a ledger gone missing"
+    ck.write_status(root / "runs" / "smoke-s1", smoke={"ok": True})
+    (root / "paraphrase").mkdir(parents=True)
+    (root / "paraphrase" / "bank.json").write_text('{"source": {"enough": true}}')
+    (root / "paraphrase" / "paraphrase_sample.md").write_text("# Paraphrase spot-read sample\n")
+    return root
+
+
+def test_train_refuses_until_the_spot_read_file_is_acknowledged(no_network, capsys, tmp_path, guards_pass):
+    root = _paraphrased_root(tmp_path)
+    rc, out = run(capsys, "train", "--seed", "1", "--root", str(root), "--prereg-sha", "x")
+    assert rc == 2 and "ack-spot-read" in out and "nothing was sent" in out
+    rc, out = run(capsys, "ack-spot-read", "--root", str(root), "--by", "  ")  # a blank name is not an acknowledgement
+    assert rc == 2 and not (root / "paraphrase" / "spot_read_ack.json").exists()
+    rc, out = run(capsys, "ack-spot-read", "--root", str(root), "--by", "a reader")
+    assert rc == 0 and (root / "paraphrase" / "spot_read_ack.json").exists()
+    args = cli.build_parser().parse_args(["train", "--seed", "1", "--root", str(root), "--prereg-sha", "x"])
+    assert cli.order_problems(root, "train", args) == []
+    # a regenerated sample (or bank) is a different thing to have read: the old acknowledgement no longer counts
+    (root / "paraphrase" / "paraphrase_sample.md").write_text("# a new sample\n")
+    assert any("changed since it was acknowledged" in p for p in cli.order_problems(root, "train", args))
+    rc, out = run(capsys, "train", "--seed", "1", "--root", str(root), "--prereg-sha", "x")
+    assert rc == 2 and "ack-spot-read" in out
+
+
+def test_ack_spot_read_needs_a_paraphrase_run_first_and_is_free(no_network, capsys, tmp_path):
+    rc, out = run(capsys, "ack-spot-read", "--root", str(tmp_path / "root"), "--by", "a reader")
+    assert rc == 2 and "run `paraphrase` first" in out
+
+
+def test_fresh_eval_needs_a_dev_result_for_every_registered_seed(no_network, capsys, tmp_path, guards_pass):
+    """A subset `--arms` dev run used to clear the 25% stop rule for seeds that were never sampled on dev."""
+    root = _paraphrased_root(tmp_path)
+    ledger = B.open_ledger(root)
+    svc = NamedSamplers(load_split("dev") + sft_sets.build("fresh"))
+    _train_all(tmp_path, ledger, svc)
+    _eval(tmp_path, ledger, svc, "dev", ["base", "sft-s1"])  # sft-s2 and sft-s3 never sampled on dev
+    rc, out = run(capsys, "eval", "--split", "fresh", "--root", str(root), "--prereg-sha", "x")
+    assert rc == 2 and "dev first" in out and "sft-s2" in out and "sft-s3" in out and "sft-s1," not in out
+    _eval(tmp_path, ledger, svc, "dev", ["sft-s2", "sft-s3"])
+    args = cli.build_parser().parse_args(["eval", "--split", "fresh", "--root", str(root), "--prereg-sha", "x"])
+    assert not [p for p in cli.order_problems(root, "eval", args) if "dev first" in p]
+
+
+def test_plan_states_the_smoke_cost_as_tokens_and_cents_never_zero(no_network, capsys, tmp_path):
+    import re
+
+    rc, out = run(capsys, "plan", "--root", str(tmp_path))
+    row = next(line for line in out.splitlines() if line.startswith("| 1 smoke"))
+    assert "trained tokens" in row
+    costs = [float(x) for x in re.findall(r"\$(\d+\.\d+)", row)]
+    assert len(costs) == 3 and all(c > 0 for c in costs), row  # planning, real and ceiling: each above zero, none printed as $0.00
+
+
+def test_the_spot_read_gate_checks_the_bank_train_will_load_not_only_the_default_one(no_network, capsys, tmp_path, guards_pass):
+    root = _paraphrased_root(tmp_path)
+    run(capsys, "ack-spot-read", "--root", str(root), "--by", "a reader")
+    other = tmp_path / "other-bank.json"
+    other.write_text('{"source": {"enough": true}, "other": 1}')  # a bank nobody acknowledged
+    bad = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(other), "--root", str(root), "--prereg-sha", "x"])
+    assert any("changed since it was acknowledged" in p for p in cli.order_problems(root, "train", bad))
+    same = tmp_path / "copy-of-the-bank.json"
+    same.write_text((root / "paraphrase" / "bank.json").read_text())  # the same bytes as the acknowledged bank
+    ok = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(same), "--root", str(root), "--prereg-sha", "x"])
+    assert cli.order_problems(root, "train", ok) == []
+    gone = cli.build_parser().parse_args(["train", "--seed", "1", "--bank", str(tmp_path / "nope.json"), "--root", str(root), "--prereg-sha", "x"])
+    assert any("does not exist" in p for p in cli.order_problems(root, "train", gone))
